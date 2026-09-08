@@ -1,0 +1,14 @@
+.converg/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv/
+.venv-p1/
+.venv-p2/
+__pycache__/
+build/
+dist/
+*.pyc
+*.tar.gz
+proofs/p1-callback-capture/.work/
+proofs/p2-terminal-topology/.work/

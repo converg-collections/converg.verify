@@ -1,0 +1,11 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+converg
+
+This repository is licensed under GPL-3.0-or-later. See LICENSE for the full
+license text.
+
+No third-party source code has been copied into the current repository.
+Dependencies are separate works and retain their own licenses and notices.
+If third-party source code is copied later, this file must list each reused
+source file, source commit, license, attribution, and local change.
