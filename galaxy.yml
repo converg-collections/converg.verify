@@ -17,9 +17,17 @@ tags:
 repository: https://github.com/ostinato-forge/converg
 build_ignore:
   - .collections
+  - .mypy_cache
   - .venv*
+  - .build
+  - .git
+  - .gitignore
+  - docs
+  - docs/plans
   - docs/reference
+  - docs/reviews
   - lab
+  - pyproject.toml
   - tests
   - "**/__pycache__"
   - "**/*.pyc"

@@ -114,6 +114,7 @@ class Obligation:
     kind: str
     peer: str
     expected: Mapping[str, Any] = field(default_factory=dict)
+    required_samples: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "expected", _freeze_mapping(self.expected))
