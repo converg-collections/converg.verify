@@ -1,0 +1,228 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Record the tasks Ansible ran for later converg verification.
+
+The controller opens the run spool before task execution starts. Each result is
+reduced to task metadata, outcome flags, argument names, and the values claimed
+by the action's adapter. Full argument dictionaries are never persisted.
+
+Every callback hook contains its own failure boundary. An internal error is
+kept as a sticky callback failure and reported through Ansible's display, but
+is never raised into Ansible's execution path.
+"""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from ansible.plugins.callback import CallbackBase
+from ansible_collections.converg.verify.plugins.plugin_utils import adapters, spool
+
+DOCUMENTATION = r"""
+---
+name: capture
+type: aggregate
+short_description: Record executed tasks for converg verification
+version_added: "0.1.0"
+description:
+  - Records every task Ansible runs into a private run spool.
+  - Stores argument names for every readable invocation.
+  - Stores argument values only for fields claimed by a converg adapter.
+options:
+  base_dir:
+    description: Directory that holds converg run spools.
+    type: path
+    default: .converg
+    env:
+      - name: CONVERG_CAPTURE_DIR
+    ini:
+      - section: callback_converg_capture
+        key: base_dir
+requirements:
+  - Enable this callback before the playbook runs.
+"""
+
+
+class CallbackModule(CallbackBase):
+    CALLBACK_VERSION = 2.0
+    CALLBACK_TYPE = "aggregate"
+    CALLBACK_NAME = "converg.verify.capture"
+    CALLBACK_NEEDS_ENABLED = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._sequence = 0
+        self.capture_failed = False
+        self.capture_error = ""
+
+    def v2_playbook_on_start(self, playbook) -> None:
+        """Open one run in the controller before Ansible forks workers."""
+        try:
+            try:
+                base_dir = self.get_option("base_dir")
+            except Exception:  # noqa: BLE001
+                base_dir = None
+            spool.open_run(base_dir=base_dir)
+        except Exception as error:  # noqa: BLE001
+            self._mark_failed("could not open the capture spool", error)
+
+    def v2_runner_on_ok(self, result) -> None:
+        self._record(result)
+
+    def v2_runner_on_failed(self, result, ignore_errors: bool = False) -> None:
+        self._record(result, failed=True, ignored=ignore_errors)
+
+    def v2_runner_on_skipped(self, result) -> None:
+        self._record(result, skipped=True)
+
+    def v2_runner_on_unreachable(self, result) -> None:
+        self._record(result, unreachable=True)
+
+    def v2_runner_item_on_ok(self, result) -> None:
+        self._record(result, is_item=True)
+
+    def v2_runner_item_on_failed(self, result) -> None:
+        self._record(result, failed=True, is_item=True)
+
+    def v2_runner_item_on_skipped(self, result) -> None:
+        self._record(result, skipped=True, is_item=True)
+
+    def _record(
+        self,
+        result,
+        *,
+        failed: bool = False,
+        skipped: bool = False,
+        unreachable: bool = False,
+        ignored: bool = False,
+        is_item: bool = False,
+    ) -> None:
+        try:
+            run = spool.current_run()
+            if run is None:
+                raise spool.SpoolError(
+                    "the capture callback is enabled, but it has no open run spool"
+                )
+
+            payload = result.result or {}
+            if not isinstance(payload, dict):
+                raise TypeError("Ansible returned a non-dictionary task result")
+            if not is_item and isinstance(payload.get("results"), list):
+                return
+
+            sequence = self._sequence + 1
+            record = self._build(
+                result,
+                payload,
+                sequence,
+                failed=failed,
+                skipped=skipped,
+                unreachable=unreachable,
+                ignored=ignored,
+                is_item=is_item,
+            )
+            spool.append_task(run, record)
+            self._sequence = sequence
+        except Exception as error:  # noqa: BLE001
+            self._mark_failed("could not record an Ansible task", error)
+
+    def _build(
+        self,
+        result,
+        payload: dict[str, Any],
+        sequence: int,
+        *,
+        failed: bool,
+        skipped: bool,
+        unreachable: bool,
+        ignored: bool,
+        is_item: bool,
+    ) -> dict[str, Any]:
+        task = result.task
+        action = str(task.resolved_action or task.action or "")
+        args, available = self._arguments(payload, task)
+        adapter = adapters.for_action(action)
+        fields = adapter.extract(args) if adapter is not None and available else {}
+        delegated_to = self._delegated_to(task)
+
+        return {
+            "sequence": sequence,
+            "action": action,
+            "host": delegated_to or self._inventory_host_name(result),
+            "play": self._play(task),
+            "task_name": str(task.name or ""),
+            "task_uuid": str(task._uuid or ""),
+            "source": self._source(task),
+            "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "delegated_to": delegated_to,
+            "arg_keys": sorted(args) if available else [],
+            "fields": fields,
+            "args_available": available,
+            "check_mode": bool(task.check_mode),
+            "loop_index": self._loop_index(payload, sequence) if is_item else None,
+            "changed": bool(payload.get("changed", False)),
+            "failed": bool(failed or payload.get("failed", False)),
+            "skipped": bool(skipped or payload.get("skipped", False)),
+            "unreachable": bool(unreachable or payload.get("unreachable", False)),
+            "ignored": bool(ignored),
+        }
+
+    @staticmethod
+    def _arguments(payload: dict[str, Any], task) -> tuple[dict[str, Any], bool]:
+        if "invocation" not in payload:
+            return {}, False
+        if task.no_log or payload.get("censored") or payload.get("_ansible_no_log"):
+            return {}, False
+        invocation = payload.get("invocation")
+        if not isinstance(invocation, dict):
+            return {}, False
+        args = invocation.get("module_args")
+        if not isinstance(args, dict):
+            return {}, False
+        return args, True
+
+    @staticmethod
+    def _inventory_host_name(result) -> str:
+        try:
+            return str(result.host.get_name())
+        except Exception:  # noqa: BLE001
+            return ""
+
+    @staticmethod
+    def _source(task) -> str:
+        try:
+            return str(task.get_path() or "")
+        except Exception:  # noqa: BLE001
+            return ""
+
+    @staticmethod
+    def _play(task) -> str:
+        try:
+            play = task.get_play()
+            return str(play.get_name() or "")
+        except Exception:  # noqa: BLE001
+            return ""
+
+    @staticmethod
+    def _delegated_to(task) -> str | None:
+        value = task.delegate_to
+        return str(value) if value else None
+
+    @staticmethod
+    def _loop_index(payload: dict[str, Any], fallback: int) -> int:
+        loop = payload.get("ansible_loop")
+        if isinstance(loop, dict) and isinstance(loop.get("index0"), int):
+            return loop["index0"]
+        index_variable = payload.get("ansible_index_var")
+        if isinstance(index_variable, str) and isinstance(payload.get(index_variable), int):
+            return payload[index_variable]
+        return fallback
+
+    def _mark_failed(self, context: str, error: Exception) -> None:
+        self.capture_failed = True
+        if not self.capture_error:
+            self.capture_error = f"{context}: {error}"
+        try:
+            self._display.warning(f"converg capture failed: {self.capture_error}")
+        except Exception as display_error:  # noqa: BLE001
+            if "display warning failed" not in self.capture_error:
+                self.capture_error += f"; display warning failed: {display_error}"

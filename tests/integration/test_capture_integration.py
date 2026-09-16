@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+ANSIBLE_PLAYBOOK = REPO / ".venv-dev" / "bin" / "ansible-playbook"
+
+PLAYBOOK = """\
+---
+- name: Exercise capture callback
+  hosts: localhost
+  gather_facts: false
+  vars:
+    ansible_connection: local
+  tasks:
+    - name: Create first file
+      ansible.builtin.file:
+        path: "{{ capture_target }}/first"
+        state: touch
+
+    - name: Create hidden file
+      no_log: true
+      ansible.builtin.file:
+        path: "{{ capture_target }}/hidden"
+        state: touch
+
+    - name: Create final directory
+      ansible.builtin.file:
+        path: "{{ capture_target }}/final"
+        state: directory
+"""
+
+
+def _run_playbook(playbook: Path, spool_dir: Path, *, check: bool = False):
+    if not ANSIBLE_PLAYBOOK.is_file():
+        pytest.skip(f"ansible-playbook is not available at {ANSIBLE_PLAYBOOK}")
+
+    environment = dict(os.environ)
+    environment.update(
+        {
+            "ANSIBLE_COLLECTIONS_PATH": str(REPO / ".collections"),
+            "ANSIBLE_CALLBACKS_ENABLED": "converg.verify.capture",
+            "ANSIBLE_NOCOLOR": "True",
+            "ANSIBLE_RETRY_FILES_ENABLED": "False",
+            "CONVERG_CAPTURE_DIR": str(spool_dir),
+        }
+    )
+    command = [
+        str(ANSIBLE_PLAYBOOK),
+        "-i",
+        "localhost,",
+        str(playbook),
+        "-e",
+        f"capture_target={playbook.parent / 'target'}",
+    ]
+    if check:
+        command.append("--check")
+    return subprocess.run(
+        command,
+        cwd=REPO,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def _read_capture(spool_dir: Path) -> list[dict]:
+    runs = [path for path in spool_dir.iterdir() if path.is_dir()]
+    assert len(runs) == 1
+    return [
+        json.loads(line)
+        for line in (runs[0] / "tasks.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+
+
+def test_real_ansible_run_records_check_mode_no_log_and_order(tmp_path):
+    playbook = tmp_path / "capture.yml"
+    playbook.write_text(PLAYBOOK, encoding="utf-8")
+    (tmp_path / "target").mkdir()
+
+    normal_spool = tmp_path / "normal-spool"
+    normal = _run_playbook(playbook, normal_spool)
+    assert normal.returncode == 0, normal.stdout + normal.stderr
+    normal_records = _read_capture(normal_spool)
+
+    assert [record["task_name"] for record in normal_records] == [
+        "Create first file",
+        "Create hidden file",
+        "Create final directory",
+    ]
+    assert [record["sequence"] for record in normal_records] == [1, 2, 3]
+    assert all(record["check_mode"] is False for record in normal_records)
+    assert normal_records[0]["host"] == "localhost"
+    assert normal_records[0]["args_available"] is True
+    assert {"path", "state"}.issubset(normal_records[0]["arg_keys"])
+    assert normal_records[1]["args_available"] is False
+    assert normal_records[1]["arg_keys"] == []
+    assert normal_records[1]["fields"] == {}
+
+    check_spool = tmp_path / "check-spool"
+    checked = _run_playbook(playbook, check_spool, check=True)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    check_records = _read_capture(check_spool)
+
+    assert [record["task_name"] for record in check_records] == [
+        "Create first file",
+        "Create hidden file",
+        "Create final directory",
+    ]
+    assert [record["sequence"] for record in check_records] == [1, 2, 3]
+    assert all(record["check_mode"] is True for record in check_records)
