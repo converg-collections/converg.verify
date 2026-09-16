@@ -1,0 +1,8 @@
+---
+requires_ansible: ">=2.20.0,<2.21.0"
+action_groups:
+  verify:
+    - seal
+    - observe
+    - decide
+    - enforce

@@ -10,5 +10,8 @@ build/
 dist/
 *.pyc
 *.tar.gz
-proofs/p1-callback-capture/.work/
-proofs/p2-terminal-topology/.work/
+docs/reference/proofs/p1-callback-capture/.work/
+docs/reference/proofs/p2-terminal-topology/.work/
+.collections/
+.venv-dev/
+.build/

@@ -1,0 +1,9 @@
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/integration"]
+norecursedirs = [".collections", ".venv*", "docs", "lab"]
+addopts = "-q"
+
+[tool.ruff]
+exclude = ["docs/reference", ".collections", ".build"]
+line-length = 100
+target-version = "py311"

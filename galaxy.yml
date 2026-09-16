@@ -1,0 +1,27 @@
+---
+namespace: converg
+name: verify
+version: 0.1.0
+readme: README.md
+authors:
+  - eparenti
+description: >-
+  Verify that network automation reached the state it asked for, by reading the
+  affected devices after the change.
+license:
+  - GPL-3.0-or-later
+tags:
+  - networking
+  - infrastructure
+  - validation
+repository: https://github.com/ostinato-forge/converg
+build_ignore:
+  - .collections
+  - .venv*
+  - docs/reference
+  - lab
+  - tests
+  - "**/__pycache__"
+  - "**/*.pyc"
+  - ".pytest_cache"
+  - ".ruff_cache"
