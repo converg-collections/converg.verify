@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from ansible_collections.converg.verify.plugins.plugin_utils import packs
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def read(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def test_the_registry_selects_the_eos_pack_by_platform():
+    pack = packs.for_platform("arista.eos.eos")
+
+    assert pack is not None
+    assert pack.platform == "arista.eos.eos"
+    assert pack.name == "converg.verify.eos"
+    assert pack.version == "0.1.0"
+
+
+def test_the_pack_declares_only_the_json_summary_read():
+    pack = packs.for_platform("arista.eos.eos")
+
+    assert pack is not None
+    assert pack.read_module == "arista.eos.eos_command"
+    assert [(item.read_id, item.command) for item in pack.plan_reads([])] == [
+        ("bgp_summary", "show ip bgp summary vrf default | json")
+    ]
+
+
+def test_an_established_session_normalizes_string_as_numbers_to_integers():
+    pack = packs.for_platform("arista.eos.eos")
+
+    value = pack.normalize(
+        "bgp_summary", read("eos_bgp_summary_established.json")
+    )
+
+    assert value == {
+        "local_as": 65002,
+        "neighbors": {
+            "10.100.0.1": {
+                "state": "Established",
+                "remote_as": 65001,
+                "prefixes": 0,
+            }
+        },
+    }
+    assert type(value["local_as"]) is int
+    assert type(value["neighbors"]["10.100.0.1"]["remote_as"]) is int
+
+
+def test_eos_active_normalizes_to_the_shared_idle_state():
+    pack = packs.for_platform("arista.eos.eos")
+
+    value = pack.normalize("bgp_summary", read("eos_bgp_summary_idle.json"))
+
+    assert value["neighbors"]["10.100.0.1"] == {
+        "state": "Idle",
+        "remote_as": 65001,
+        "prefixes": None,
+    }
+
+
+def test_zero_neighbors_preserves_the_local_as_from_the_envelope():
+    pack = packs.for_platform("arista.eos.eos")
+
+    value = pack.normalize(
+        "bgp_summary", read("eos_bgp_summary_no_neighbors.json")
+    )
+
+    assert value == {"local_as": 65002, "neighbors": {}}
+
+
+def test_vendor_specific_uptime_is_not_part_of_the_normalized_shape():
+    pack = packs.for_platform("arista.eos.eos")
+
+    value = pack.normalize(
+        "bgp_summary", read("eos_bgp_summary_established.json")
+    )
+
+    neighbor = value["neighbors"]["10.100.0.1"]
+    assert set(neighbor) == {"state", "remote_as", "prefixes"}
+
+
+def test_non_json_output_raises_rather_than_returning_empty():
+    pack = packs.for_platform("arista.eos.eos")
+
+    with pytest.raises(packs.PackError, match="bgp_summary"):
+        pack.normalize("bgp_summary", "not json at all")
+
+
+def test_json_without_the_default_vrf_envelope_raises():
+    pack = packs.for_platform("arista.eos.eos")
+
+    with pytest.raises(packs.PackError, match="default VRF"):
+        pack.normalize("bgp_summary", '{"vrfs": {}}')
+
+
+def test_an_unknown_read_raises():
+    pack = packs.for_platform("arista.eos.eos")
+
+    with pytest.raises(packs.PackError, match="unknown read"):
+        pack.normalize("running_bgp", "router bgp 65002")
+
+
+def test_both_packs_normalize_to_the_same_structure_and_types():
+    ios_pack = packs.for_platform("cisco.ios.ios")
+    eos_pack = packs.for_platform("arista.eos.eos")
+
+    ios_value = ios_pack.normalize(
+        "bgp_summary", read("ios_bgp_summary_established.txt")
+    )
+    eos_value = eos_pack.normalize(
+        "bgp_summary", read("eos_bgp_summary_established.json")
+    )
+
+    assert set(ios_value) == set(eos_value) == {"local_as", "neighbors"}
+    assert type(ios_value["local_as"]) is type(eos_value["local_as"]) is int
+    assert type(ios_value["neighbors"]) is type(eos_value["neighbors"]) is dict
+
+    ios_neighbor = next(iter(ios_value["neighbors"].values()))
+    eos_neighbor = next(iter(eos_value["neighbors"].values()))
+    assert set(ios_neighbor) == set(eos_neighbor) == {
+        "state",
+        "remote_as",
+        "prefixes",
+    }
+    assert type(ios_neighbor["state"]) is type(eos_neighbor["state"]) is str
+    assert type(ios_neighbor["remote_as"]) is type(eos_neighbor["remote_as"]) is int
+    assert type(ios_neighbor["prefixes"]) is type(eos_neighbor["prefixes"]) is int

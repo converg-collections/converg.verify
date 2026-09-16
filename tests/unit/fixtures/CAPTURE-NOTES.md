@@ -1,0 +1,138 @@
+# Capture notes
+
+All ten fixtures are real device output from the `converg-lab` containerlab topology on the
+lab host `lab-host` (192.0.2.10). Captured 2026-09-16, between 19:59 and 20:12 UTC.
+Nothing here is hand written or hand edited.
+
+## Devices
+
+| Node | Platform | Version | Local AS | Router ID | Link address |
+|---|---|---|---|---|---|
+| ios-01 | Cisco c8000v, IOS-XE | `Cisco IOS XE Software, Version 17.06.05` | 65001 | 10.100.255.1 | Gi2 10.100.0.1/30 |
+| eos-01 | Arista cEOS | `4.32.0F-36401836.4320F (engineering build)` | 65002 | 10.100.255.2 | eth1 10.100.0.2/30 |
+
+Version strings come from `show version | include Cisco IOS XE Software` on ios-01 and
+`show version | include Software image version` on eos-01, run in the same sessions.
+
+## How it was captured
+
+A Paramiko interactive shell against the published loopback ports (127.0.0.1:46011 for ios-01,
+127.0.0.1:46012 for eos-01), user `admin`, password `admin`. `terminal length 0` was set on
+both, and `enable` was issued on eos-01 first because cEOS lands an SSH session in unprivileged
+mode. The full session byte stream was kept, then exactly two things were removed from each
+capture: the leading echo of the command itself, and the trailing prompt string (`ios-01#` or
+`eos-01#`). Nothing inside the output was touched.
+
+The pty emits CRLF. The fixtures use LF. That is the only byte-level change. A parser reading
+these devices over `ansible.netcommon.network_cli` sees LF, so LF is the correct fixture form.
+Blank lines inside and at the end of the output are preserved, including the trailing blank
+line IOS-XE prints after the neighbor table.
+
+## Files
+
+| File | Device | Command | Device state |
+|---|---|---|---|
+| `ios_bgp_summary_no_neighbors.txt` | ios-01 | `show bgp ipv4 unicast summary` | State A, BGP process up, zero neighbors |
+| `ios_running_bgp_no_neighbors.txt` | ios-01 | `show running-config \| section ^router bgp` | State A, zero neighbors |
+| `eos_bgp_summary_no_neighbors.json` | eos-01 | `show ip bgp summary vrf default \| json` | State A, zero neighbors |
+| `eos_running_bgp_no_neighbors.txt` | eos-01 | `show running-config section bgp` | State A, zero neighbors |
+| `ios_bgp_summary_idle.txt` | ios-01 | `show bgp ipv4 unicast summary` | State B, neighbor 10.100.0.2 configured, peer has no matching neighbor, session down |
+| `ios_bgp_summary_established.txt` | ios-01 | `show bgp ipv4 unicast summary` | State C, session Established |
+| `ios_running_bgp_established.txt` | ios-01 | `show running-config \| section ^router bgp` | State C, neighbor configured and activated |
+| `eos_bgp_summary_idle.json` | eos-01 | `show ip bgp summary vrf default \| json` | State B for EOS, neighbor 10.100.0.1 configured, peer neighbor removed, session down |
+| `eos_bgp_summary_established.json` | eos-01 | `show ip bgp summary vrf default \| json` | State C, session Established |
+| `eos_running_bgp_established.txt` | eos-01 | `show running-config section bgp` | State C, neighbor configured and activated |
+
+Capture times, UTC, 2026-09-16:
+
+- 19:59:57 `ios_bgp_summary_no_neighbors.txt`
+- 19:59:58 `ios_running_bgp_no_neighbors.txt`
+- 20:00:34 `eos_bgp_summary_no_neighbors.json`
+- 20:00:35 `eos_running_bgp_no_neighbors.txt`
+- 20:03:13 `ios_bgp_summary_idle.txt`
+- 20:08:19 `ios_bgp_summary_established.txt`
+- 20:08:21 `ios_running_bgp_established.txt`
+- 20:08:34 `eos_bgp_summary_established.json`
+- 20:08:35 `eos_running_bgp_established.txt`
+- 20:12:01 `eos_bgp_summary_idle.json`
+
+## Config applied and removed
+
+State B, on ios-01 only:
+
+```
+configure terminal
+router bgp 65001
+ neighbor 10.100.0.2 remote-as 65002
+ address-family ipv4 unicast
+  neighbor 10.100.0.2 activate
+end
+```
+
+State C added, on eos-01:
+
+```
+configure
+router bgp 65002
+ neighbor 10.100.0.1 remote-as 65001
+ address-family ipv4
+  neighbor 10.100.0.1 activate
+end
+```
+
+Cleanup removed `no neighbor <peer>` and `no address-family ipv4` on both nodes. Nothing was
+written to startup-config on either device. `write memory` and `copy running-config
+startup-config` were never issued.
+
+After cleanup, `show running-config` and `show ... summary` on both devices were diffed against
+the State A captures. All four are byte identical. The lab is back in the unpeered state.
+
+## Surprises worth knowing before writing a parser
+
+1. IOS-XE with zero neighbors prints nothing at all for
+   `show bgp ipv4 unicast summary`. Not an error, not the header block, not "no neighbors".
+   The entire output is one empty line. `ios_bgp_summary_no_neighbors.txt` is one newline byte.
+   A parser that assumes the header block is always present will crash on a fresh router.
+
+2. IOS-XE does not print a state word when the session is up. The last column is
+   `State/PfxRcd`, and an Established session shows the received prefix count, here `0`.
+   A parser looking for the string `Established` in IOS-XE summary output will never find it.
+   "Up" means the last field is numeric.
+
+3. The down state strings differ by platform, for the same physical situation.
+   IOS-XE settled on `Idle`, sampled seven times over about four minutes with no change.
+   EOS settled on `Active`, sampled three times. Both mean "configured, not up". A parser
+   must treat both as down and must not assume one word.
+
+4. The EOS JSON key for session state is `peerState`, not `state` or `bgpState`.
+
+5. EOS reports AS numbers as JSON strings, not numbers: `"asn": "65002"` and the peer's
+   `"asn": "65001"`. `version` and the message counters are numbers. Mixed types in one object.
+
+6. EOS `upDownTime` is a float Unix epoch timestamp (`1789589180.540305`), not a duration and
+   not a formatted string. IOS-XE `Up/Down` is a formatted duration (`00:01:57`) or the literal
+   word `never`. The `never` value is 5 characters in an 8 character column, so the column
+   spacing shifts between the down and established fixtures.
+
+7. EOS with zero neighbors still returns the full JSON envelope with `"peers": {}`. It does not
+   omit the key and does not error. That is a much friendlier empty case than IOS-XE.
+
+8. IOS-XE rewrites `address-family ipv4 unicast` as `address-family ipv4` in running-config.
+   A parser or an idempotency check comparing the command it sent against the config it reads
+   back will see a mismatch.
+
+9. The two running-config formats differ more than expected. IOS-XE uses one space of indent,
+   two under the address family, and closes with `exit-address-family`. EOS uses three spaces,
+   six under the address family, and emits no closing marker at all. Both emit a bare `!`
+   separator line before the address family block.
+
+10. Removing the neighbor with `no neighbor 10.100.0.2` on IOS-XE leaves an empty
+    `address-family ipv4` / `exit-address-family` block behind in running-config. Returning to
+    the exact State A config needed an explicit `no address-family ipv4`. Any converg teardown
+    path has to do the same or it will not be idempotent.
+
+11. The cEOS control-plane firewall was checked before State C, because this host kernel lacks
+    the `ip_tables` module and cEOS can boot with a firewall that silently drops inbound BGP.
+    `iptables -L INPUT -n` inside `clab-converg-lab-eos-01` showed `policy ACCEPT`, so the
+    post-deploy fix from `topology.clab.yml` was still in effect. The session came up on its
+    own within about 75 seconds of configuring the eos-01 side. No firewall work was needed.

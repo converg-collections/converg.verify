@@ -1,0 +1,24 @@
+{
+    "vrfs": {
+        "default": {
+            "vrf": "default",
+            "routerId": "10.100.255.2",
+            "asn": "65002",
+            "peers": {
+                "10.100.0.1": {
+                    "version": 4,
+                    "msgReceived": 10,
+                    "msgSent": 9,
+                    "inMsgQueue": 0,
+                    "outMsgQueue": 0,
+                    "asn": "65001",
+                    "prefixAccepted": 0,
+                    "prefixReceived": 0,
+                    "upDownTime": 1789589180.540305,
+                    "underMaintenance": false,
+                    "peerState": "Established"
+                }
+            }
+        }
+    }
+}

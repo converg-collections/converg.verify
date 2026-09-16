@@ -1,0 +1,2 @@
+router bgp 65002
+   router-id 10.100.255.2
