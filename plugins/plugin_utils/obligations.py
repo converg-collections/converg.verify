@@ -119,6 +119,7 @@ def derive(intents: list[NeighborIntent]) -> list[Obligation]:
     process_devices: set[str] = set()
     for intent in intents:
         if intent.present is False:
+            # Merged-only adapters always set present=True, so removal cannot reach here.
             # The current address-family summary cannot distinguish an absent neighbor
             # from a configured neighbor that is not activated in that address family.
             # This branch must gain a stronger read before deleted intent is supported.

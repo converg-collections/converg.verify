@@ -35,6 +35,7 @@ class ActionModule(ActionBase):
         from ansible_collections.converg.verify.plugins.plugin_utils import (
             observing,
             packs,
+            planning,
             spool,
         )
 
@@ -75,8 +76,9 @@ class ActionModule(ActionBase):
         try:
             run = spool.require_run()
             plan = spool.read_document(run, "plan")
+            planning.verify_plan(plan)
             policy = observing.policy_from_plan(plan)
-        except (spool.SpoolError, observing.ObservationPlanError) as error:
+        except (spool.SpoolError, observing.ObservationPlanError, planning.PlanIntegrityError) as error:
             raise AnsibleError(str(error)) from error
 
         devices = plan.get("devices")

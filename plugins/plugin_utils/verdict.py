@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import obligations as obl
+from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Finding,
     Obligation,
@@ -77,7 +78,7 @@ def _decide(
     reported = []
     for code, detail in problems:
         normalized_code = str(code)
-        normalized_detail = str(detail)
+        normalized_detail = sanitize_message(detail)
         if normalized_code not in KNOWN_CODES:
             reported.append(
                 (
@@ -343,7 +344,7 @@ def _failed(obligation: Obligation, failures: dict[str, str]) -> tuple[Finding, 
             obligation.device,
             "failed",
             leading,
-            failures[leading],
+            sanitize_message(failures[leading]),
         ),
         codes,
     )
@@ -364,8 +365,8 @@ def _summarize(
     leading = codes[0]
     for code, detail in problems:
         if code == leading:
-            return f"{leading}: {detail}"
+            return sanitize_message(f"{leading}: {detail}")
     for finding in findings:
         if finding.code == leading:
-            return f"{leading}: {finding.detail}"
+            return sanitize_message(f"{leading}: {finding.detail}")
     return leading

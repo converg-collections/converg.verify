@@ -330,3 +330,72 @@ def test_an_open_failure_is_marked_as_a_callback_failure(tmp_path, monkeypatch):
     with pytest.raises(spool.SpoolError, match="cannot open capture directory") as error:
         spool.require_run()
     assert "Fix the capture error and rerun" in str(error.value)
+
+
+def test_stats_reports_captured_tasks_without_a_verdict(callback, monkeypatch):
+    errors = []
+    monkeypatch.setattr(callback._display, "error", errors.append)
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "ios-01", {}))
+
+    callback.v2_playbook_on_stats(None)
+    callback.v2_playbook_on_stats(None)
+
+    run = spool.require_run()
+    marker = spool.read_document(run, "missing_verdict")
+    assert marker["run_id"] == run.token
+    assert marker["schema_version"] == spool.SCHEMA_VERSION
+    assert marker["task_count"] == 1
+    assert errors == [marker["reason"]]
+    assert "NOT verified" in errors[0]
+    assert "tag filter" in errors[0]
+    assert "host limit" in errors[0]
+    assert "ended early" in errors[0]
+    assert "rerun the playbook" in errors[0]
+    assert (run.path / "missing_verdict.json").stat().st_mode & 0o777 == 0o600
+    assert callback.capture_failed is False
+
+
+@pytest.mark.parametrize("status", ["PASS", "FAIL"])
+def test_stats_does_not_report_a_stored_verdict(callback, monkeypatch, status):
+    errors = []
+    monkeypatch.setattr(callback._display, "error", errors.append)
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "ios-01", {}))
+    run = spool.require_run()
+    spool.write_document(run, "verdict", {"status": status})
+
+    callback.v2_playbook_on_stats(None)
+
+    assert errors == []
+    assert not (run.path / "missing_verdict.json").exists()
+
+
+@pytest.mark.parametrize("open_run", [True, False])
+def test_stats_does_not_report_an_empty_or_absent_run(callback, monkeypatch, open_run):
+    errors = []
+    monkeypatch.setattr(callback._display, "error", errors.append)
+    run = spool.require_run()
+    if not open_run:
+        spool.close_run()
+
+    callback.v2_playbook_on_stats(None)
+
+    assert errors == []
+    assert not (run.path / "missing_verdict.json").exists()
+
+
+@pytest.mark.parametrize("failure", ["write", "display"])
+def test_stats_failure_never_raises_into_ansible(callback, monkeypatch, failure):
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "ios-01", {}))
+
+    def explode(*args, **kwargs):
+        raise OSError("report unavailable")
+
+    if failure == "write":
+        monkeypatch.setattr(spool, "write_document", explode)
+    else:
+        monkeypatch.setattr(callback._display, "error", explode)
+
+    callback.v2_playbook_on_stats(None)
+
+    assert callback.capture_failed is True
+    assert "report unavailable" in callback.capture_error

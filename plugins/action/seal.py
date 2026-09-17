@@ -30,6 +30,10 @@ class ActionModule(ActionBase):
             )
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error
+        except Exception as error:  # noqa: BLE001
+            raise AnsibleError(
+                f"INTEGRITY_FAILED: converg could not seal the capture: {type(error).__name__}"
+            ) from None
 
         result["converg_devices"] = plan.devices
         result["converg_plan_digest"] = plan.digest()

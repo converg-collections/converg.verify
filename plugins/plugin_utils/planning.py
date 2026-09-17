@@ -25,6 +25,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     obligations as obligations_module,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
     NeighborIntent,
@@ -66,7 +67,7 @@ class Plan:
             "devices": list(self.devices),
             "obligations": [item.to_dict() for item in self.obligations],
             "intents": [item.to_dict() for item in self.intents],
-            "problems": [{"code": code, "detail": detail} for code, detail in self.problems],
+            "problems": [{"code": code, "detail": sanitize_message(detail)} for code, detail in self.problems],
             "packs": dict(self.packs),
             "sampling_policy": self.sampling_policy.to_dict(),
         }
@@ -74,6 +75,22 @@ class Plan:
     def digest(self) -> str:
         payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+class PlanIntegrityError(ValueError):
+    """The stored plan does not match its sealed digest."""
+
+
+def verify_plan(plan: dict) -> None:
+    """Check the complete stored plan before trusting any of its fields."""
+    if not isinstance(plan, dict):
+        raise PlanIntegrityError("sealed plan integrity failed: malformed document")
+    payload = {key: value for key, value in plan.items() if key != "digest"}
+    digest = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    if digest != plan.get("digest"):
+        raise PlanIntegrityError("sealed plan integrity failed: digest mismatch")
 
 
 def network_hosts(hostvars: dict) -> dict[str, str]:
@@ -119,10 +136,19 @@ def build_plan(
     hosts = network_hosts(hostvars)
     tasks = [captured_task(record) for record in task_records]
     applied: list[CapturedTask] = []
+    unsupported_hosts: set[str] = set()
 
     for task in tasks:
+        result = classify.classify(task, hosts)
         platform = hosts.get(task.host)
-        if platform is not None and packs.for_platform(platform) is None:
+        if (
+            result.klass in {classify.SUPPORTED_CONFIG, classify.CHECK_MODE_CONFIG, classify.UNSUPPORTED}
+            and platform is not None
+            and packs.for_platform(platform) is None
+        ):
+            if task.host in unsupported_hosts:
+                continue
+            unsupported_hosts.add(task.host)
             plan.problems.append(
                 (
                     "PLATFORM_UNSUPPORTED",
@@ -135,7 +161,6 @@ def build_plan(
             )
             continue
 
-        result = classify.classify(task, hosts)
         if result.klass == classify.SUPPORTED_CONFIG:
             applied.append(task)
         elif result.klass == classify.CHECK_MODE_CONFIG:
@@ -170,11 +195,17 @@ def build_plan(
 
     try:
         plan.intents = intent_module.compile_intent(applied)
+        plan.obligations = obligations_module.derive(plan.intents)
     except intent_module.IntentConflict as error:
         plan.problems.append(("INTENT_CONFLICT", str(error)))
         return plan
+    except obligations_module.ObligationDerivationError as error:
+        plan.problems.append(("NO_VERIFIABLE_INTENT", str(error)))
+        return plan
+    except obligations_module.ObligationIdCollision as error:
+        plan.problems.append(("INTEGRITY_FAILED", str(error)))
+        return plan
 
-    plan.obligations = obligations_module.derive(plan.intents)
     plan.devices = intent_module.affected_devices(plan.intents)
     plan.packs = {device: hosts[device] for device in plan.devices}
     return plan

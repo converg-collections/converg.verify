@@ -69,6 +69,35 @@ class CallbackModule(CallbackBase):
         except Exception as error:  # noqa: BLE001
             self._mark_failed("could not open the capture spool", error)
 
+    def v2_playbook_on_stats(self, stats) -> None:
+        """Report an unverified capture without changing Ansible's exit code."""
+        try:
+            run = spool.current_run()
+            if run is None or (run.path / "verdict.json").exists():
+                return
+            records = spool.read_tasks(run)
+            if not records or (run.path / "missing_verdict.json").exists():
+                return
+            message = (
+                "converg captured tasks but never reached a verdict. "
+                "The change was NOT verified. The verification role probably did not run "
+                "because of a tag filter, a host limit, or a playbook that ended early. "
+                "Check those settings and rerun the playbook with the verification role included."
+            )
+            spool.write_document(
+                run,
+                "missing_verdict",
+                {
+                    "schema_version": spool.SCHEMA_VERSION,
+                    "run_id": run.token,
+                    "task_count": len(records),
+                    "reason": message,
+                },
+            )
+            self._display.error(message)
+        except Exception as error:  # noqa: BLE001
+            self._mark_failed("could not report a capture with no verdict", error)
+
     def v2_runner_on_ok(self, result) -> None:
         self._record(result)
 

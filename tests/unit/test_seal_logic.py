@@ -326,3 +326,100 @@ def test_capture_failure_is_a_digested_integrity_problem_with_recovery_advice(tm
     assert "rerun the playbook" in detail
     assert not (run.path / "seal.json").exists()
     assert spool.read_document(run, "plan")["digest"] == plan.digest()
+
+
+@pytest.mark.parametrize("shape,missing", [("shutdown", "remote_as"), ("second_task", "local_as")])
+def test_incomplete_playbook_intent_seals_a_writable_failure(shape, missing, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from ansible.plugins.action import ActionBase
+    from ansible_collections.converg.verify.plugins.action import decide, seal
+
+    if shape == "shutdown":
+        task = bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")
+        task["fields"]["neighbors"][0].pop("remote_as")
+        task["fields"]["neighbors"][0]["shutdown"] = {"set": True}
+        task["fields"]["shape"] = [
+            "config.as_number", "config.neighbors[].neighbor_address",
+            "config.neighbors[].shutdown.set", "state",
+        ]
+        tasks = [task]
+    else:
+        tasks = [bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"),
+                 bgp_task(2, "ios-01", "10.100.0.3", "65003", "65001")]
+        tasks[1]["fields"]["as_number"] = None
+        tasks[1]["fields"]["shape"] = [
+            field for field in tasks[1]["fields"]["shape"] if field != "config.as_number"
+        ]
+    run = spool.open_run(base_dir=tmp_path / "spool")
+    for task in tasks:
+        spool.append_task(run, task)
+    monkeypatch.setattr(ActionBase, "run", lambda *a, **kw: {})
+    sealer = object.__new__(seal.ActionModule)
+    sealer._task = SimpleNamespace(args={})
+    result = sealer.run(task_vars={"hostvars": HOSTVARS})
+    assert result["converg_devices"] == []
+    stored = spool.read_document(run, "plan")
+    assert stored["problems"][0]["code"] == "NO_VERIFIABLE_INTENT"
+    assert missing in stored["problems"][0]["detail"]
+    decider = object.__new__(decide.ActionModule)
+    decider._task = SimpleNamespace(args={"artifact_dir": str(tmp_path / "evidence")})
+    public = decider.run(task_vars={})["converg_result"]
+    assert public["status"] == "FAIL"
+    assert public["failure_codes"] == ["NO_VERIFIABLE_INTENT"]
+    assert list((tmp_path / "evidence").glob("*.json"))
+
+
+def test_obligation_collision_becomes_a_named_integrity_problem(monkeypatch):
+    from ansible_collections.converg.verify.plugins.plugin_utils import obligations
+
+    monkeypatch.setattr(obligations, "_identifier", lambda *args: "a" * 16)
+    plan = planning.build_plan([bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")], HOSTVARS)
+    assert codes(plan) == ["INTEGRITY_FAILED"]
+    assert "identifies both" in plan.problems[0][1]
+    assert plan.obligations == []
+
+
+def test_unexpected_seal_exception_is_a_named_failure(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from ansible.errors import AnsibleError
+    from ansible.plugins.action import ActionBase
+    from ansible_collections.converg.verify.plugins.action import seal
+
+    spool.open_run(base_dir=tmp_path)
+    monkeypatch.setattr(ActionBase, "run", lambda *a, **kw: {})
+
+    def broken(*args):
+        raise TypeError("unsafe raw exception text")
+
+    monkeypatch.setattr(planning, "seal_capture", broken)
+    plugin = object.__new__(seal.ActionModule)
+    plugin._task = SimpleNamespace(args={})
+    with pytest.raises(AnsibleError, match="INTEGRITY_FAILED:.*TypeError") as raised:
+        plugin.run(task_vars={})
+    assert "unsafe raw exception text" not in str(raised.value)
+
+
+@pytest.mark.parametrize("updates,expected", [
+    ({"failed": True}, ["AUTOMATION_FAILED"]),
+    ({"unreachable": True}, ["AUTOMATION_FAILED"]),
+    ({"skipped": True}, []),
+    ({"action": "converg.verify.observe"}, []),
+    ({"action": "ansible.builtin.include_tasks"}, []),
+])
+def test_platform_check_preserves_task_classification(updates, expected):
+    good = bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")
+    odd = {**bgp_task(2, "odd-01", "10.100.0.3", "65003", "65001"), **updates}
+    plan = planning.build_plan([good, odd], {
+        **HOSTVARS, "odd-01": {"ansible_network_os": "junipernetworks.junos.junos"},
+    })
+    assert codes(plan) == expected
+    assert plan.devices == ["ios-01"]
+
+
+def test_unsupported_platform_is_reported_once_per_host():
+    tasks = [bgp_task(i, "odd-01", "10.100.0.3", "65003", "65001") for i in range(1, 21)]
+    plan = planning.build_plan(tasks, {"odd-01": {"ansible_network_os": "junos"}})
+    assert codes(plan) == ["PLATFORM_UNSUPPORTED"]
+    assert "odd-01" in plan.problems[0][1]

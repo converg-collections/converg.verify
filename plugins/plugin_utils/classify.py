@@ -154,16 +154,6 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             "network host.",
         )
 
-    declared_platform = str(network_hosts[task.host]).strip()
-    platform = canonical_platform(declared_platform)
-    if platform is None:
-        return Classification(
-            UNSUPPORTED,
-            f"{_task_reference(task)} targets network host {task.host}, which declares "
-            f"unsupported platform {declared_platform!r}. converg cannot select a pack "
-            "for that host.",
-        )
-
     if task.unreachable:
         return Classification(
             AUTOMATION_FAILED,
@@ -187,6 +177,16 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             STRUCTURAL,
             f"{_task_reference(task)} controls Ansible task structure and does not "
             "configure the device directly.",
+        )
+
+    declared_platform = str(network_hosts[task.host]).strip()
+    platform = canonical_platform(declared_platform)
+    if platform is None:
+        return Classification(
+            UNSUPPORTED,
+            f"{_task_reference(task)} targets network host {task.host}, which declares "
+            f"unsupported platform {declared_platform!r}. converg cannot select a pack "
+            "for that host.",
         )
 
     expected_platform = _ACTION_PLATFORMS.get(action)

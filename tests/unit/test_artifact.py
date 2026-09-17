@@ -253,3 +253,42 @@ def test_altering_one_byte_changes_the_computed_digest(tmp_path):
     written.path.write_bytes(altered)
 
     assert hashlib.sha256(written.path.read_bytes()).hexdigest() != written.digest
+
+
+@pytest.mark.parametrize("state", ["Active", "Connect", "Admin"])
+def test_evidence_neighbor_state_must_be_normalized(state, tmp_path):
+    body = a_body()
+    body["observations"][0]["value"]["neighbors"]["10.100.0.2"].update(state=state, prefixes=None)
+    with pytest.raises(artifact.ArtifactError, match="state is not normalized"):
+        artifact.write(tmp_path, "test", a_verdict(), body, {})
+
+
+@pytest.mark.parametrize("field", ["intent", "obligations", "observations"])
+def test_closed_body_requires_every_field(field, tmp_path):
+    body = a_body()
+    body.pop(field)
+    with pytest.raises(artifact.ArtifactError, match="body has invalid fields"):
+        artifact.write(tmp_path, "test", a_verdict(), body, {})
+
+
+def test_pass_with_failure_codes_is_rejected(tmp_path):
+    decision = a_verdict("PASS", codes=["STATE_MISMATCH"], summary="STATE_MISMATCH: bad state")
+    with pytest.raises(artifact.ArtifactError, match="passing decision cannot carry failure codes"):
+        artifact.write(tmp_path, "test", decision, a_body(), {})
+
+
+@pytest.mark.parametrize("peer", ["2001:db8::1", "Ethernet1", "010.100.0.2"])
+def test_evidence_neighbor_key_must_be_canonical_ipv4(peer, tmp_path):
+    body = a_body()
+    neighbors = body["observations"][0]["value"]["neighbors"]
+    neighbors[peer] = neighbors.pop("10.100.0.2")
+    with pytest.raises(artifact.ArtifactError, match="neighbors key must be.*IPv4"):
+        artifact.write(tmp_path, "test", a_verdict(), body, {})
+
+
+def test_observation_error_does_not_exempt_nonempty_value_from_schema(tmp_path):
+    body = a_body()
+    body["observations"][0].update(error="read failed", value={"raw": "untrusted device text"})
+    with pytest.raises(artifact.ArtifactError, match="value has invalid fields"):
+        artifact.write(tmp_path, "test", a_verdict(), body, {})
+    assert not list(tmp_path.iterdir())

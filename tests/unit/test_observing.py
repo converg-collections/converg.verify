@@ -126,7 +126,7 @@ def test_a_read_error_is_recorded_once_without_a_sample_count():
     assert samples == 0
     assert observations[0].samples == 0
     assert observations[0].value == {}
-    assert observations[0].error == "read failed: connection reset"
+    assert observations[0].error == "read failed: RuntimeError: connection reset"
 
 
 def test_an_empty_read_is_successful_and_cannot_be_mistaken_for_a_read_error():
@@ -290,3 +290,56 @@ def test_observation_document_names_are_valid_and_do_not_embed_inventory_names()
 
     assert re.fullmatch(r"observations_[0-9a-f]{32}", name)
     assert "ios-01" not in name
+
+
+def test_two_healthy_reads_then_error_clears_evidence_samples(tmp_path):
+    from ansible_collections.converg.verify.plugins.plugin_utils import artifact, verdict
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+    calls = 0
+
+    def reader(command, timeout):
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            raise RuntimeError("connection reset")
+        return ios_text("ios_bgp_summary_established.txt")
+
+    items = [{**PLAN_OBLIGATIONS[0], "obligation_id": "a" * 16}]
+    observations, samples = observe(reader, sample_policy=policy(deadline=10, required_samples=3),
+                                    obligations=items)
+    assert calls == 3
+    assert samples == observations[0].samples == 0
+    decision = verdict.decide([Obligation(**items[0])], observations, [])
+    assert decision.codes == ["OBSERVATION_FAILED"]
+    written = artifact.write(tmp_path, "test", decision, {
+        "intent": [], "obligations": items,
+        "observations": [item.to_dict() for item in observations],
+    }, {})
+    import json
+    assert json.loads(written.path.read_text())["observations"][0]["samples"] == 0
+
+
+@pytest.mark.parametrize("method", ["plan_reads", "normalize"])
+def test_unexpected_pack_exception_is_a_named_observation_failure(method):
+    from types import SimpleNamespace
+
+    from ansible_collections.converg.verify.plugins.plugin_utils import verdict
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+    real = packs.for_platform("cisco.ios.ios")
+
+    def broken(*args):
+        raise TypeError("unexpected data")
+
+    pack = SimpleNamespace(name=real.name, version=real.version,
+                           plan_reads=real.plan_reads, normalize=real.normalize)
+    setattr(pack, method, broken)
+    observations, samples = observing.observe_device(
+        "ios-01", pack, PLAN_OBLIGATIONS, ios_reader("ios_bgp_summary_established.txt"),
+        policy=policy(),
+    )
+    assert samples == 0
+    assert observations[0].error == "pack failed: TypeError: unexpected data"
+    result = verdict.decide([Obligation(**PLAN_OBLIGATIONS[0])], observations, [])
+    assert result.codes == ["OBSERVATION_FAILED"]

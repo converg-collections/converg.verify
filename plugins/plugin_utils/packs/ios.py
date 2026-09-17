@@ -48,10 +48,14 @@ class IosPack:
         neighbors: dict[str, dict] = {}
         for line in text.splitlines():
             fields = line.split()
-            if len(fields) < 10 or _IPV4_ADDRESS.fullmatch(fields[0]) is None:
+            if not fields or _IPV4_ADDRESS.fullmatch(fields[0]) is None:
                 continue
 
+            if len(fields) < 10:
+                raise PackError(f"{self.name} neighbor {fields[0]} has a short summary row")
             peer, remote_as = fields[0], fields[2]
+            if peer in neighbors:
+                raise PackError(f"{self.name} neighbor {peer} has a duplicate summary row")
             if not remote_as.isdigit():
                 raise PackError(
                     f"{self.name} could not read {BGP_SUMMARY}: "

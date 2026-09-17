@@ -12,6 +12,7 @@ import importlib
 from functools import cache
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
 
 SUPPORTED_STATES = frozenset({"merged"})
@@ -200,7 +201,7 @@ class BgpGlobalAdapter:
                 invalid.append(prefix)
                 continue
             peer = neighbor.get("neighbor_address")
-            if peer is None or (isinstance(peer, str) and not peer.strip()):
+            if not is_canonical_ipv4(peer):
                 invalid.append(f"{prefix}.neighbor_address")
             try:
                 _as_int(neighbor.get("remote_as"), f"{prefix}.remote_as")

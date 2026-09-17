@@ -14,11 +14,11 @@ import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.obligations import (
     SESSION_ESTABLISHED,
     SESSION_NOT_ESTABLISHED,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.packs import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
 
@@ -130,16 +130,16 @@ def _read_once(
     read_timeout: float,
 ) -> tuple[dict[str, Any], str | None]:
     merged: dict[str, Any] = {}
-    for planned_read in pack.plan_reads(plan_obligations):
-        try:
-            raw = reader(planned_read.command, read_timeout)
-        except Exception as error:  # noqa: BLE001
-            return {}, f"read failed: {error}"
-        try:
+    try:
+        for planned_read in pack.plan_reads(plan_obligations):
+            try:
+                raw = reader(planned_read.command, read_timeout)
+            except Exception as error:  # noqa: BLE001
+                return {}, sanitize_message(f"read failed: {type(error).__name__}: {error}")
             normalized = pack.normalize(planned_read.read_id, raw)
-        except PackError as error:
-            return {}, str(error)
-        merged.update(normalized)
+            merged.update(normalized)
+    except Exception as error:  # noqa: BLE001
+        return {}, sanitize_message(f"pack failed: {type(error).__name__}: {error}")
     return merged, None
 
 

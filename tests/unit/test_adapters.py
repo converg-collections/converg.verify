@@ -315,3 +315,21 @@ def test_every_neighbor_entry_must_have_a_nonempty_address(invalid_neighbor):
     assert adapter.invalid_fields(fields) == ("config.neighbors[1].neighbor_address",)
     with pytest.raises(adapters.AdapterFieldError, match=r"neighbors\[1\]"):
         adapter.to_intent("ios-01", fields)
+
+
+@pytest.mark.parametrize("peer", ["2001:db8::1", "Ethernet1", "010.100.0.2", "10.0.0.256",
+                                  " 10.100.0.2", 1234])
+@pytest.mark.parametrize("action,key", [(IOS_ACTION, "neighbors"), (EOS_ACTION, "neighbor")])
+def test_non_canonical_ipv4_intent_names_the_unsupported_task(peer, action, key):
+    from ansible_collections.converg.verify.plugins.plugin_utils import planning
+
+    adapter = adapters.for_action(action)
+    fields = adapter.extract(_payload(key, {"neighbor_address": peer, "remote_as": "65002"}))
+    task = {"sequence": 1, "action": action, "host": "router-01",
+            "task_name": "Configure peer", "fields": fields}
+    platform = "cisco.ios.ios" if action == IOS_ACTION else "arista.eos.eos"
+    plan = planning.build_plan([task], {"router-01": {"ansible_network_os": platform}})
+    assert plan.obligations == []
+    assert plan.problems[0][0] == "TASK_UNSUPPORTED"
+    assert "Configure peer" in plan.problems[0][1]
+    assert "neighbor_address" in plan.problems[0][1]

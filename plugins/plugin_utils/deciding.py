@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils import verdict
+from ansible_collections.converg.verify.plugins.plugin_utils import planning, verdict
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     Observation,
@@ -54,6 +54,11 @@ def reconcile(plan: dict, fragments: list[dict]) -> verdict.Verdict:
     """Require one fresh fragment per device, then invoke the verdict engine."""
     if not isinstance(plan, Mapping):
         return verdict.decide([], [], [("INTEGRITY_FAILED", "the sealed plan is malformed")])
+
+    try:
+        planning.verify_plan(plan)
+    except planning.PlanIntegrityError as error:
+        return verdict.decide([], [], [("INTEGRITY_FAILED", str(error))])
 
     problems = _plan_problems(plan)
     stored_devices = plan.get("devices", [])

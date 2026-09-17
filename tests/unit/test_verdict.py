@@ -247,6 +247,8 @@ def test_a_stray_observation_fails_integrity():
 
     assert result.status == "FAIL"
     assert "INTEGRITY_FAILED" in result.codes
+    assert any("not-from-this-plan" in detail and "does not belong to this plan" in detail
+               for code, detail in result.problems if code == "INTEGRITY_FAILED")
 
 
 def test_an_observation_for_the_wrong_device_fails_integrity():
@@ -367,3 +369,42 @@ def test_an_observation_error_cannot_pass():
 
     assert result.status == "FAIL"
     assert result.codes == ["OBSERVATION_FAILED"]
+
+
+@pytest.mark.parametrize("kind,detail", [
+    ("bgp.unknown", "no evaluation rule"),
+    ("bgp.neighbor.absent", "cannot prove that a neighbor configuration is absent"),
+])
+def test_unanswerable_obligation_kinds_fail_integrity(kind, detail):
+    from dataclasses import replace
+
+    item = replace(session_obligation(), kind=kind, required_samples=None, expected={})
+    value = {"local_as": 65001, "neighbors": {}}
+    result = verdict.decide([item], observations_for([item], value=value), [])
+    assert result.status == "FAIL"
+    assert result.codes == ["INTEGRITY_FAILED"]
+    assert result.findings[0].status == "failed"
+    assert detail in result.findings[0].detail
+
+
+@pytest.mark.parametrize("state", ["Active", "Connect", "OpenSent", "OpenConfirm", "Admin", "NoNeg"])
+def test_non_normalized_state_is_integrity_failure(state):
+    item = next(item for item in established_obligations()
+                if item.kind == obligations.NEIGHBOR_CONFIGURED)
+    value = normalized_value()
+    value["neighbors"][item.peer].update(state=state, prefixes=None)
+    result = verdict.decide([item], observations_for([item], value=value), [])
+    assert result.codes == ["INTEGRITY_FAILED"]
+    assert "invalid state" in result.findings[0].detail
+    assert state in result.findings[0].detail
+
+
+@pytest.mark.parametrize("field", ["pack", "pack_version"])
+@pytest.mark.parametrize("missing", ["", " "])
+def test_missing_pack_identity_is_an_explicit_integrity_failure(field, missing):
+    item = session_obligation()
+    observation = Observation(**{**observations_for([item])[0].to_dict(), field: missing})
+    result = verdict.decide([item], [observation], [])
+    assert result.codes[0] == "INTEGRITY_FAILED"
+    assert any(item.obligation_id in detail and "no pack identity or version" in detail
+               for code, detail in result.problems if code == "INTEGRITY_FAILED")

@@ -107,3 +107,40 @@ def test_an_unknown_read_raises():
 
     with pytest.raises(packs.PackError, match="unknown read"):
         pack.normalize("running_bgp", "router bgp 65001")
+
+
+@pytest.mark.parametrize("state", [
+    "Idle", "Active", "Connect", "OpenSent", "OpenConfirm", "Idle (Admin)",
+    "Idle (PfxCt)", "Admin", "NoNeg", "0", "1", "123456",
+])
+def test_real_session_vocabulary_requires_numeric_prefix_counts(state):
+    raw = read("ios_bgp_summary_idle.txt").replace("never    Idle", f"never    {state}")
+    assert f"never    {state}" in raw
+    value = packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)
+    assert value["neighbors"]["10.100.0.2"] == {
+        "state": "Established" if state.isdigit() else "Idle",
+        "remote_as": 65002,
+        "prefixes": int(state) if state.isdigit() else None,
+    }
+
+
+def test_short_peer_row_is_a_parse_error():
+    raw = read("ios_bgp_summary_idle.txt")
+    row = next(line for line in raw.splitlines() if line.startswith("10.100.0.2"))
+    raw = raw.replace(row, " ".join(row.split()[:9]))
+    with pytest.raises(packs.PackError, match="10.100.0.2.*short summary row"):
+        packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)
+
+
+def test_non_numeric_remote_as_is_a_named_parse_error():
+    raw = read("ios_bgp_summary_idle.txt").replace("65002", "invalid")
+    with pytest.raises(packs.PackError, match="10.100.0.2.*invalid remote AS"):
+        packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)
+
+
+def test_duplicate_peer_rows_are_a_parse_error():
+    raw = read("ios_bgp_summary_idle.txt")
+    row = next(line for line in raw.splitlines() if line.startswith("10.100.0.2"))
+    raw += "\n" + row.replace("Idle", "0")
+    with pytest.raises(packs.PackError, match="10.100.0.2.*duplicate summary row"):
+        packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)

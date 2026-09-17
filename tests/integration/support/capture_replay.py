@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Test transport served by ansible-connection, with no device transport."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import stat
+from pathlib import Path
+
+from ansible.errors import AnsibleConnectionFailure
+from ansible.plugins.connection import NetworkConnectionBase
+
+DOCUMENTATION = r"""
+name: capture_replay
+short_description: Replay committed captures through persistent JSON RPC
+options:
+  persistent_connect_timeout:
+    type: int
+    default: 60
+  persistent_command_timeout:
+    type: int
+    default: 30
+  persistent_log_messages:
+    type: bool
+    default: false
+  fixture_dir:
+    type: path
+    env:
+      - name: CONVERG_TEST_FIXTURE_DIR
+  rpc_log:
+    type: path
+    env:
+      - name: CONVERG_TEST_RPC_LOG
+"""
+
+CAPTURES = {
+    "cisco.ios.ios": (
+        "show bgp ipv4 unicast summary",
+        "ios_bgp_summary_established.txt",
+    ),
+    "arista.eos.eos": (
+        "show ip bgp summary vrf default | json",
+        "eos_bgp_summary_established.json",
+    ),
+}
+
+
+class Connection(NetworkConnectionBase):
+    transport = "capture_replay"
+
+    def _connect(self):
+        self._connected = True
+        return self
+
+    def get(self, command=None):
+        expected, filename = CAPTURES[self._network_os]
+        if command != expected:
+            raise AnsibleConnectionFailure(f"unexpected replay command: {command!r}")
+        raw = (Path(self.get_option("fixture_dir")) / filename).read_bytes()
+        socket_path = Path(self.socket_path)
+        if not stat.S_ISSOCK(socket_path.stat().st_mode):
+            raise AnsibleConnectionFailure("ansible-connection did not create a Unix socket")
+        record = {
+            "host": self._play_context.remote_addr,
+            "command": command,
+            "fixture": filename,
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "socket_path": str(socket_path),
+            "pid": os.getpid(),
+        }
+        with Path(self.get_option("rpc_log")).open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+        return raw.decode("utf-8")

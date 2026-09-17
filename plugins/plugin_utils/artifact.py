@@ -18,6 +18,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
+    UNSAFE_MESSAGE as _UNSAFE_MESSAGE,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.records import SCHEMA_VERSION
 from ansible_collections.converg.verify.plugins.plugin_utils.verdict import CODE_PRECEDENCE
 
@@ -79,15 +82,7 @@ _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _OBLIGATION_ID = re.compile(r"[0-9a-f]{16}")
 _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
-_UNSAFE_MESSAGE = re.compile(
-    r"\b(?:password|passwd|secret|credential|community|private[ _-]?key|"
-    r"api[ _-]?key|access[ _-]?token|auth(?:entication)?[ _-]?token|"
-    r"show\s+running-config|running-config|current configuration|"
-    r"router\s+bgp|bgp router identifier|local AS number)\b|"
-    r"[A-Za-z0-9+/=_-]{32,}|"
-    r"^(?:\d{1,3}\.){3}\d{1,3}\s+\d+\s+\d+",
-    re.IGNORECASE,
-)
+
 
 
 class ArtifactError(Exception):

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -30,13 +32,24 @@ PLAN = {
 }
 
 
+def seal(plan):
+    plan["digest"] = hashlib.sha256(json.dumps(
+        {k: v for k, v in plan.items() if k != "digest"},
+        sort_keys=True, separators=(",", ":"),
+    ).encode()).hexdigest()
+    return plan
+
+
+seal(PLAN)
+
+
 def fragment(
     *,
     device: str = "ios-01",
     observation_device: str | None = None,
     obligation_id: str = OBLIGATION_ID,
     state: str = "Established",
-    digest: str = "d1",
+    digest: str = PLAN["digest"],
     samples: int = 3,
 ) -> dict:
     return {
@@ -161,11 +174,12 @@ def test_an_observation_for_an_obligation_outside_the_plan_is_an_integrity_failu
 def test_an_observation_cannot_be_substituted_between_device_fragments():
     plan = deepcopy(PLAN)
     plan["devices"] = ["eos-01", "ios-01"]
+    seal(plan)
     decision = deciding.reconcile(
         plan,
         [
             fragment(device="ios-01", observation_device="eos-01"),
-            {"device": "eos-01", "plan_digest": "d1", "observations": []},
+            {"device": "eos-01", "plan_digest": plan["digest"], "observations": []},
         ],
     )
 
@@ -177,7 +191,8 @@ def test_plan_problems_are_carried_into_the_decision():
     plan = deepcopy(PLAN)
     plan["problems"] = [{"code": "TASK_UNSUPPORTED", "detail": "shell on ios-01"}]
 
-    decision = deciding.reconcile(plan, [fragment()])
+    seal(plan)
+    decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
 
     assert decision.status == "FAIL"
     assert "TASK_UNSUPPORTED" in decision.codes

@@ -7,6 +7,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import PackError, Read
 
 BGP_SUMMARY = "bgp_summary"
@@ -71,6 +72,7 @@ class EosPack:
         neighbors = {
             str(peer): _neighbor(str(peer), data, self.name)
             for peer, data in peers.items()
+            if is_canonical_ipv4(peer)
         }
         return {"local_as": local_as, "neighbors": neighbors}
 

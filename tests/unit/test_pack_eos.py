@@ -131,3 +131,39 @@ def test_both_packs_normalize_to_the_same_structure_and_types():
     assert type(ios_neighbor["state"]) is type(eos_neighbor["state"]) is str
     assert type(ios_neighbor["remote_as"]) is type(eos_neighbor["remote_as"]) is int
     assert type(ios_neighbor["prefixes"]) is type(eos_neighbor["prefixes"]) is int
+
+
+@pytest.mark.parametrize("peer", ["2001:db8::1", "Ethernet1", "010.100.0.1"])
+def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
+    import json
+
+    from ansible_collections.converg.verify.plugins.plugin_utils import (
+        artifact,
+        obligations,
+        verdict,
+    )
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+        NeighborIntent,
+        Observation,
+    )
+
+    payload = json.loads(read("eos_bgp_summary_established.json"))
+    payload["vrfs"]["default"]["peers"][peer] = {"peerState": "Established", "asn": 65003,
+                                                   "prefixAccepted": 0}
+    pack = packs.for_platform("arista.eos.eos")
+    value = pack.normalize("bgp_summary", json.dumps(payload))
+    assert set(value["neighbors"]) == {"10.100.0.1"}
+    intents = [NeighborIntent(device="eos-01", peer="10.100.0.1", local_as=65002,
+                              remote_as=65001, present=True)]
+    items = obligations.derive(intents)
+    observations = [Observation(obligation_id=item.obligation_id, device="eos-01",
+                                pack=pack.name, pack_version=pack.version, value=value,
+                                samples=3) for item in items]
+    decision = verdict.decide(items, observations, [])
+    assert decision.status == "PASS"
+    written = artifact.write(tmp_path, "test", decision, {
+        "intent": [item.to_dict() for item in intents],
+        "obligations": [item.to_dict() for item in items],
+        "observations": [item.to_dict() for item in observations],
+    }, {})
+    assert written.path.exists()
