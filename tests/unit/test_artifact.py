@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+from ansible_collections.converg.verify.plugins.plugin_utils import artifact, verdict
+from ansible_collections.converg.verify.plugins.plugin_utils.records import Finding
+
+
+def a_verdict(
+    status: str = "PASS",
+    *,
+    codes: list[str] | None = None,
+    summary: str | None = None,
+) -> verdict.Verdict:
+    failure_codes = codes if codes is not None else []
+    return verdict.Verdict(
+        status=status,
+        summary=summary or "2 obligations met on 2 devices",
+        codes=failure_codes,
+        findings=[
+            Finding("aaaaaaaaaaaaaaaa", "ios-01", "met"),
+            Finding("bbbbbbbbbbbbbbbb", "eos-01", "met"),
+        ],
+    )
+
+
+def a_body() -> dict:
+    return {
+        "intent": [
+            {
+                "device": "ios-01",
+                "peer": "10.100.0.2",
+                "local_as": 65001,
+                "remote_as": 65002,
+                "present": True,
+                "enabled": True,
+                "ipv4_unicast": True,
+                "sources": [1],
+            },
+            {
+                "device": "eos-01",
+                "peer": "10.200.0.2",
+                "local_as": 65101,
+                "remote_as": 65102,
+                "present": True,
+                "enabled": True,
+                "ipv4_unicast": True,
+                "sources": [2],
+            },
+        ],
+        "obligations": [
+            {
+                "obligation_id": "aaaaaaaaaaaaaaaa",
+                "device": "ios-01",
+                "kind": "bgp.session.established",
+                "peer": "10.100.0.2",
+                "expected": {"remote_as": 65002},
+                "required_samples": 3,
+            },
+            {
+                "obligation_id": "bbbbbbbbbbbbbbbb",
+                "device": "eos-01",
+                "kind": "bgp.session.established",
+                "peer": "10.200.0.2",
+                "expected": {"remote_as": 65102},
+                "required_samples": 3,
+            },
+        ],
+        "observations": [
+            {
+                "obligation_id": "aaaaaaaaaaaaaaaa",
+                "device": "ios-01",
+                "pack": "converg.verify.ios",
+                "pack_version": "0.1.0",
+                "value": {
+                    "local_as": 65001,
+                    "neighbors": {
+                        "10.100.0.2": {
+                            "state": "Established",
+                            "remote_as": 65002,
+                            "prefixes": 4,
+                        }
+                    },
+                },
+                "samples": 3,
+                "error": None,
+            },
+            {
+                "obligation_id": "bbbbbbbbbbbbbbbb",
+                "device": "eos-01",
+                "pack": "converg.verify.eos",
+                "pack_version": "0.1.0",
+                "value": {
+                    "local_as": 65101,
+                    "neighbors": {
+                        "10.200.0.2": {
+                            "state": "Established",
+                            "remote_as": 65102,
+                            "prefixes": 7,
+                        }
+                    },
+                },
+                "samples": 3,
+                "error": None,
+            },
+        ],
+    }
+
+
+def counts() -> dict[str, int]:
+    return {"tasks": 2, "obligations": 2, "observations": 2}
+
+
+def write_artifact(tmp_path, decision=None):
+    return artifact.write(
+        tmp_path,
+        "run-1",
+        decision or a_verdict(),
+        a_body(),
+        runtime={"ansible_core": "2.20.0", "collection": "converg.verify 0.1.0"},
+    )
+
+
+def test_writing_produces_a_file_and_a_digest(tmp_path):
+    written = write_artifact(tmp_path)
+
+    assert written.path.exists()
+    assert written.digest == hashlib.sha256(written.path.read_bytes()).hexdigest()
+
+
+def test_the_file_never_contains_its_own_digest(tmp_path):
+    written = write_artifact(tmp_path)
+
+    assert written.digest not in written.path.read_text(encoding="utf-8")
+
+
+def test_writing_twice_refuses_rather_than_overwriting(tmp_path):
+    write_artifact(tmp_path)
+
+    with pytest.raises(artifact.ArtifactError):
+        write_artifact(tmp_path)
+
+
+def test_the_file_is_readable_json_with_the_verdict_inside(tmp_path):
+    written = write_artifact(tmp_path)
+
+    payload = json.loads(written.path.read_text(encoding="utf-8"))
+    assert payload["result"]["status"] == "PASS"
+    assert payload["schema_version"]
+
+
+def test_the_public_result_carries_every_promised_field(tmp_path):
+    decision = a_verdict()
+    written = write_artifact(tmp_path, decision)
+
+    result = artifact.public_result("run-1", decision, written, counts())
+
+    assert result == {
+        "schema_version": "converg.v1",
+        "run_id": "run-1",
+        "status": "PASS",
+        "summary": "2 obligations met on 2 devices",
+        "failure_codes": [],
+        "counts": {"tasks": 2, "obligations": 2, "observations": 2},
+        "affected_devices": ["eos-01", "ios-01"],
+        "vendors": ["arista.eos.eos", "cisco.ios.ios"],
+        "artifact": {
+            "filename": written.path.name,
+            "body_sha256": written.digest,
+        },
+    }
+
+
+def test_a_passing_result_has_no_failure_codes(tmp_path):
+    decision = a_verdict()
+    written = write_artifact(tmp_path, decision)
+
+    result = artifact.public_result("run-1", decision, written, counts())
+
+    assert result["failure_codes"] == []
+
+
+def test_a_failing_result_carries_every_code_in_precedence_order(tmp_path):
+    decision = a_verdict(
+        "FAIL",
+        codes=["CHECK_MODE_ONLY", "STATE_MISMATCH", "CONVERGENCE_TIMEOUT"],
+        summary="CHECK_MODE_ONLY: the configuration was only previewed",
+    )
+    written = write_artifact(tmp_path, decision)
+
+    result = artifact.public_result("run-1", decision, written, counts())
+
+    assert result["failure_codes"] == [
+        "CHECK_MODE_ONLY",
+        "STATE_MISMATCH",
+        "CONVERGENCE_TIMEOUT",
+    ]
+    assert result["summary"].startswith(result["failure_codes"][0] + ":")
+
+
+def test_the_file_is_written_with_restricted_permissions(tmp_path):
+    written = write_artifact(tmp_path)
+
+    assert written.path.stat().st_mode & 0o777 == 0o600
+
+
+def test_body_outside_the_normalized_schema_is_refused_without_persisting_secrets(
+    tmp_path,
+):
+    secret = "password 7 08314D5D1A48"
+    unsafe_body = a_body()
+    unsafe_body["observations"][0] = {
+        **unsafe_body["observations"][0],
+        "value": {},
+        "error": f"router bgp 65001; neighbor 10.0.0.2 {secret}",
+    }
+
+    with pytest.raises(artifact.ArtifactError, match="body"):
+        artifact.write(tmp_path, "run-1", a_verdict(), unsafe_body, runtime={})
+
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert secret not in path.read_text(encoding="utf-8")
+
+
+def test_writing_refuses_a_symlink_without_creating_its_target(tmp_path):
+    target = tmp_path / "symlink-target.json"
+    path = tmp_path / "converg-run-1.json"
+    path.symlink_to(target)
+
+    with pytest.raises(artifact.ArtifactError):
+        write_artifact(tmp_path)
+
+    assert not target.exists()
+
+
+def test_write_reads_back_and_rejects_content_that_does_not_match(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(artifact, "_read_written_bytes", lambda path: b"{}")
+
+    with pytest.raises(artifact.ArtifactError, match="does not match"):
+        write_artifact(tmp_path)
+
+
+def test_altering_one_byte_changes_the_computed_digest(tmp_path):
+    written = write_artifact(tmp_path)
+    altered = bytearray(written.path.read_bytes())
+    altered[-1] ^= 1
+    written.path.write_bytes(altered)
+
+    assert hashlib.sha256(written.path.read_bytes()).hexdigest() != written.digest

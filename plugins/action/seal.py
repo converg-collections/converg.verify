@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Seal the capture and store its immutable observation plan."""
+
+from __future__ import annotations
+
+from ansible.errors import AnsibleError
+from ansible.plugins.action import ActionBase
+
+
+class ActionModule(ActionBase):
+    TRANSFERS_FILES = False
+    _requires_connection = False
+
+    def run(self, tmp=None, task_vars=None):
+        from ansible_collections.converg.verify.plugins.plugin_utils import (
+            planning,
+            spool,
+        )
+
+        result = super().run(tmp, task_vars)
+        result["changed"] = False
+
+        try:
+            run = spool.current_run()
+            if run is None:
+                run = spool.require_run()
+            plan, task_count = planning.seal_capture(
+                run,
+                (task_vars or {}).get("hostvars", {}),
+            )
+        except spool.SpoolError as error:
+            raise AnsibleError(str(error)) from error
+
+        result["converg_devices"] = plan.devices
+        result["converg_plan_digest"] = plan.digest()
+        result["converg_task_count"] = task_count
+        return result

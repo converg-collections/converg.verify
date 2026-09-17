@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Fail the play from the verdict stored in the private run spool."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+
+from ansible.errors import AnsibleError
+from ansible.plugins.action import ActionBase
+
+
+class ActionModule(ActionBase):
+    TRANSFERS_FILES = False
+    _requires_connection = False
+
+    def run(self, tmp=None, task_vars=None):
+        from ansible_collections.converg.verify.plugins.plugin_utils import spool
+
+        result = super().run(tmp, task_vars)
+        result["changed"] = False
+
+        unknown = set(self._task.args) - {"mode"}
+        if unknown:
+            names = ", ".join(sorted(unknown))
+            raise AnsibleError(f"converg.verify.enforce does not accept: {names}")
+        mode = str(self._task.args.get("mode", "enforce"))
+        if mode not in {"enforce", "audit"}:
+            raise AnsibleError("converg mode must be enforce or audit")
+
+        try:
+            run = spool.require_run()
+            verdict_record = spool.read_document(run, "verdict")
+        except spool.SpoolError as error:
+            run = spool.current_run()
+            if run is not None and not os.path.lexists(run.path / "verdict.json"):
+                raise AnsibleError(
+                    "the converg decide step did not run, so there is no stored verdict"
+                ) from error
+            raise AnsibleError(str(error)) from error
+
+        if not isinstance(verdict_record, Mapping):
+            raise AnsibleError("the stored converg verdict is malformed")
+        if verdict_record.get("run_id") != run.token:
+            raise AnsibleError("the stored converg verdict belongs to a different run")
+        status = verdict_record.get("status")
+        codes = verdict_record.get("failure_codes")
+        if status not in {"PASS", "FAIL"} or not isinstance(codes, list):
+            raise AnsibleError("the stored converg verdict is malformed")
+        if status == "PASS" and codes:
+            raise AnsibleError("the stored converg verdict contradicts itself")
+
+        result["converg_status"] = status
+        if mode == "enforce" and status != "PASS":
+            named_codes = ", ".join(str(code) for code in codes) or "unknown"
+            summary = str(verdict_record.get("summary", ""))
+            artifact = verdict_record.get("artifact")
+            filename = artifact.get("filename") if isinstance(artifact, Mapping) else None
+            raise AnsibleError(
+                f"converg did not pass this change ({status}: {named_codes}). "
+                f"{summary} The evidence is in {filename or 'the run spool'}."
+            )
+        return result

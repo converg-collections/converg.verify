@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  author: eparenti
+  description: Verify that network automation reached the state it asked for.
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.20.0"
+dependencies: []

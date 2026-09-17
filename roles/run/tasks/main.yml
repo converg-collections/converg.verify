@@ -1,0 +1,115 @@
+---
+# The one public converg role. It runs on the controller, reads the devices the
+# change touched, and publishes a verdict.
+#
+# The order matters:
+# seal -> observe (per device, delegated) -> decide -> publish -> report -> enforce.
+# decide returns success for a completed FAIL verdict so the result is delivered.
+# enforce fails the play afterwards from the stored verdict. Reversing them would
+# lose the result on exactly the runs where it is needed most.
+#
+# The sampling policy is fixed for 0.1.0 and stored under the sealed plan digest:
+# wait 5 seconds, read every 5 seconds, allow 120 seconds per device, require 3
+# consecutive healthy samples, and allow 30 seconds per read. Future policy
+# settings must be supplied at seal time so downstream tasks cannot weaken them.
+
+- name: Run the converg verification stages
+  tags:
+    - always
+  block:
+    - name: Seal the capture and plan the observation
+      converg.verify.seal:
+      register: converg_plan
+
+    - name: Observe each affected device over its own connection
+      converg.verify.observe:
+      loop: "{{ converg_plan.converg_devices }}"
+      loop_control:
+        loop_var: converg_device
+      delegate_to: "{{ converg_device }}"
+      register: converg_observations
+      ignore_unreachable: true
+
+    - name: Fail when an affected device was unreachable
+      ansible.builtin.fail:
+        msg: >-
+          converg could not observe every affected device because a delegated
+          device was unreachable.
+      when: >-
+        (converg_observations.unreachable | default(false) | bool)
+        or (
+          converg_observations.results | default([])
+          | selectattr('unreachable', 'defined')
+          | selectattr('unreachable')
+          | list
+          | length > 0
+        )
+
+    - name: Decide and write the evidence
+      converg.verify.decide:
+        artifact_dir: "{{ converg_artifact_dir }}"
+      register: converg_decision
+
+  rescue:
+    - name: Remember why converg could not complete
+      ansible.builtin.set_fact:
+        converg_run_failure: >-
+          {{ ansible_failed_result.msg
+             | default('a converg verification stage failed without a message') }}
+
+    - name: Try to decide from the observations available after the failure
+      block:
+        - name: Decide from the observations available after the failure
+          converg.verify.decide:
+            artifact_dir: "{{ converg_artifact_dir }}"
+          register: converg_recovery_decision
+      rescue:
+        - name: Remember why no recovery result could be produced
+          ansible.builtin.set_fact:
+            converg_recovery_failure: >-
+              {{ ansible_failed_result.msg
+                 | default('the recovery decision failed without a message') }}
+
+    - name: Publish the result available after the failure
+      ansible.builtin.set_fact:
+        converg_result: "{{ converg_recovery_decision.converg_result }}"
+      when: converg_recovery_decision.converg_result is defined
+
+    - name: Report the verdict available after the failure
+      ansible.builtin.debug:
+        msg: "converg {{ converg_result.status }}: {{ converg_result.summary }}"
+      when: converg_recovery_decision.converg_result is defined
+
+    - name: Report that no verdict could be published
+      ansible.builtin.debug:
+        msg: >-
+          converg FAIL: no result could be published after the verification
+          failure: {{ converg_recovery_failure
+                       | default('no decision result was available') }}
+      when: converg_recovery_decision.converg_result is not defined
+
+    - name: Fail after an incomplete converg verification
+      ansible.builtin.fail:
+        msg: |-
+          converg could not complete verification.
+          Cause: {{ converg_run_failure }}
+          Any result published above records only the evidence available before
+          the failure and must not be treated as a pass.
+
+- name: Publish the converg result
+  ansible.builtin.set_fact:
+    converg_result: "{{ converg_decision.converg_result }}"
+  tags:
+    - always
+
+- name: Report the converg verdict
+  ansible.builtin.debug:
+    msg: "converg {{ converg_result.status }}: {{ converg_result.summary }}"
+  tags:
+    - always
+
+- name: Enforce the stored converg verdict
+  converg.verify.enforce:
+    mode: "{{ converg_mode }}"
+  tags:
+    - always

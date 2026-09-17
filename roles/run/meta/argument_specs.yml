@@ -1,0 +1,48 @@
+---
+argument_specs:
+  main:
+    short_description: Verify that network automation reached the requested state
+    description:
+      - >-
+        Reads the tasks this playbook actually ran, derives their intended state,
+        reads each affected device independently, and publishes PASS or FAIL.
+      - >-
+        The C(converg.verify.capture) callback must be enabled before the playbook
+        starts. Without it there is no trusted capture and the role fails closed.
+      - >-
+        Version 0.1.0 fixes the sampling policy in the sealed plan: wait 5 seconds,
+        read every 5 seconds, use a 120 second deadline per device, require 3
+        consecutive healthy samples, and allow 30 seconds for each read. The role
+        does not accept sampling settings. Any future setting must be supplied at
+        seal time so it remains protected by the plan digest.
+      - >-
+        Run this role in a final play for localhost and make sure localhost is
+        included by any inventory limit. The role uses the C(always) tag to survive
+        ordinary tag selection. Skipping the C(always) tag, skipping the final play,
+        or ending the playbook before this role can still produce exit status zero
+        without a converg verdict. Treat a run as verified only when
+        C(converg_result.status) exists and equals C(PASS).
+    options:
+      converg_mode:
+        type: str
+        default: enforce
+        choices:
+          - enforce
+          - audit
+        description:
+          - >-
+            C(enforce) fails the play when the stored verdict is not PASS. C(audit)
+            reports the verdict without failing for a completed verification. Both
+            modes write evidence, and a hard verification failure fails either mode.
+          - >-
+            Any other value is rejected by role argument validation before the role
+            runs.
+      converg_artifact_dir:
+        type: path
+        default: ./converg-artifacts
+        description:
+          - Directory on the controller where the evidence file is written.
+          - >-
+            A value with the wrong type is rejected before the role runs. If the
+            directory cannot be created or written safely, converg fails and does not
+            publish a PASS verdict.

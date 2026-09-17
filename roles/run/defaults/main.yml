@@ -1,0 +1,3 @@
+---
+converg_mode: enforce
+converg_artifact_dir: ./converg-artifacts

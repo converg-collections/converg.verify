@@ -1,0 +1,273 @@
+from __future__ import annotations
+
+from copy import deepcopy
+from types import SimpleNamespace
+
+import pytest
+from ansible.errors import AnsibleError
+from ansible.plugins.action import ActionBase
+from ansible_collections.converg.verify.plugins.action import decide as decide_action
+from ansible_collections.converg.verify.plugins.action import enforce as enforce_action
+from ansible_collections.converg.verify.plugins.plugin_utils import deciding, observing, spool
+
+OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
+PLAN = {
+    "digest": "d1",
+    "devices": ["ios-01"],
+    "obligations": [
+        {
+            "obligation_id": OBLIGATION_ID,
+            "device": "ios-01",
+            "kind": "bgp.session.established",
+            "peer": "10.100.0.2",
+            "expected": {"remote_as": 65002},
+            "required_samples": 3,
+        },
+    ],
+    "intents": [],
+    "problems": [],
+    "packs": {"ios-01": "cisco.ios.ios"},
+}
+
+
+def fragment(
+    *,
+    device: str = "ios-01",
+    observation_device: str | None = None,
+    obligation_id: str = OBLIGATION_ID,
+    state: str = "Established",
+    digest: str = "d1",
+    samples: int = 3,
+) -> dict:
+    return {
+        "device": device,
+        "plan_digest": digest,
+        "samples": samples,
+        "observations": [
+            {
+                "obligation_id": obligation_id,
+                "device": observation_device or device,
+                "pack": "converg.verify.ios",
+                "pack_version": "0.1.0",
+                "samples": samples,
+                "error": None,
+                "value": {
+                    "local_as": 65001,
+                    "neighbors": {
+                        "10.100.0.2": {
+                            "state": state,
+                            "remote_as": 65002,
+                            "prefixes": 2 if state == "Established" else None,
+                        }
+                    },
+                },
+            }
+        ],
+    }
+
+
+@pytest.fixture(autouse=True)
+def _reset_spool():
+    spool.close_run()
+    spool.clear_capture_failure()
+    yield
+    spool.close_run()
+    spool.clear_capture_failure()
+
+
+def action(module, monkeypatch, *, args=None):
+    monkeypatch.setattr(ActionBase, "run", lambda self, *pos, **kw: {})
+    instance = object.__new__(module.ActionModule)
+    instance._task = SimpleNamespace(args=args or {})
+    return instance
+
+
+def stored_run(tmp_path, public_verdict=None):
+    run = spool.open_run(base_dir=tmp_path / "spool")
+    if public_verdict is not None:
+        spool.write_document(run, "verdict", {**public_verdict, "run_id": run.token})
+    return run
+
+
+def failed_public_verdict() -> dict:
+    return {
+        "schema_version": "converg.v1",
+        "run_id": "0123456789abcdef0123456789abcdef",
+        "status": "FAIL",
+        "summary": "CONVERGENCE_TIMEOUT: the session did not converge",
+        "failure_codes": ["CONVERGENCE_TIMEOUT"],
+        "counts": {"tasks": 1, "obligations": 1, "observations": 1},
+        "affected_devices": ["ios-01"],
+        "vendors": ["cisco.ios.ios"],
+        "artifact": {
+            "filename": "converg-result.json",
+            "body_sha256": "0" * 64,
+        },
+    }
+
+
+def test_a_converged_run_passes():
+    decision = deciding.reconcile(PLAN, [fragment()])
+
+    assert decision.status == "PASS"
+
+
+def test_a_down_session_fails_with_a_timeout():
+    decision = deciding.reconcile(PLAN, [fragment(state="Idle", samples=0)])
+
+    assert decision.status == "FAIL"
+    assert "CONVERGENCE_TIMEOUT" in decision.codes
+
+
+def test_a_missing_device_fragment_fails_and_names_the_device():
+    decision = deciding.reconcile(PLAN, [])
+
+    assert decision.status == "FAIL"
+    assert "OBSERVATION_FAILED" in decision.codes
+    assert "ios-01" in decision.summary
+
+
+def test_a_stale_fragment_from_a_different_plan_is_an_integrity_failure():
+    decision = deciding.reconcile(PLAN, [fragment(digest="another")])
+
+    assert decision.status == "FAIL"
+    assert "INTEGRITY_FAILED" in decision.codes
+
+
+def test_a_duplicate_fragment_for_one_device_is_an_integrity_failure():
+    decision = deciding.reconcile(PLAN, [fragment(), fragment()])
+
+    assert decision.status == "FAIL"
+    assert "INTEGRITY_FAILED" in decision.codes
+
+
+def test_a_stray_fragment_for_a_device_outside_the_plan_is_an_integrity_failure():
+    decision = deciding.reconcile(PLAN, [fragment(), fragment(device="ios-99")])
+
+    assert decision.status == "FAIL"
+    assert "INTEGRITY_FAILED" in decision.codes
+
+
+def test_an_observation_for_an_obligation_outside_the_plan_is_an_integrity_failure():
+    decision = deciding.reconcile(
+        PLAN,
+        [fragment(obligation_id="bbbbbbbbbbbbbbbb")],
+    )
+
+    assert decision.status == "FAIL"
+    assert "INTEGRITY_FAILED" in decision.codes
+
+
+def test_an_observation_cannot_be_substituted_between_device_fragments():
+    plan = deepcopy(PLAN)
+    plan["devices"] = ["eos-01", "ios-01"]
+    decision = deciding.reconcile(
+        plan,
+        [
+            fragment(device="ios-01", observation_device="eos-01"),
+            {"device": "eos-01", "plan_digest": "d1", "observations": []},
+        ],
+    )
+
+    assert decision.status == "FAIL"
+    assert "INTEGRITY_FAILED" in decision.codes
+
+
+def test_plan_problems_are_carried_into_the_decision():
+    plan = deepcopy(PLAN)
+    plan["problems"] = [{"code": "TASK_UNSUPPORTED", "detail": "shell on ios-01"}]
+
+    decision = deciding.reconcile(plan, [fragment()])
+
+    assert decision.status == "FAIL"
+    assert "TASK_UNSUPPORTED" in decision.codes
+
+
+def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
+    tmp_path,
+    monkeypatch,
+):
+    run = spool.open_run(base_dir=tmp_path / "spool")
+    spool.seal_run(run)
+    spool.write_document(run, "plan", PLAN)
+    spool.write_document(
+        run,
+        observing.observation_document_name("ios-01"),
+        fragment(state="Idle", samples=0),
+    )
+    plugin = action(
+        decide_action,
+        monkeypatch,
+        args={"artifact_dir": str(tmp_path / "artifacts")},
+    )
+
+    result = plugin.run(task_vars={"converg_result": {"status": "PASS"}})
+
+    assert result.get("failed") is not True
+    assert result["converg_result"]["status"] == "FAIL"
+    assert result["converg_result"]["failure_codes"] == ["CONVERGENCE_TIMEOUT"]
+    assert result["converg_result"]["counts"] == {
+        "tasks": 0,
+        "obligations": 1,
+        "observations": 1,
+    }
+    assert result["converg_result"]["artifact"]["filename"]
+    assert result["converg_result"]["artifact"]["body_sha256"]
+    assert spool.read_document(run, "verdict") == result["converg_result"]
+
+    gate = action(enforce_action, monkeypatch)
+    with pytest.raises(AnsibleError, match="CONVERGENCE_TIMEOUT"):
+        gate.run(task_vars={"converg_result": {"status": "PASS"}})
+
+
+def test_a_playbook_variable_named_like_the_result_cannot_forge_a_pass(
+    tmp_path,
+    monkeypatch,
+):
+    stored_run(tmp_path, failed_public_verdict())
+    plugin = action(enforce_action, monkeypatch)
+
+    with pytest.raises(AnsibleError, match="did not pass"):
+        plugin.run(
+            task_vars={
+                "converg_result": {"status": "PASS"},
+                "converg_status": "PASS",
+            }
+        )
+
+
+def test_a_registered_result_claiming_pass_cannot_forge_a_pass(tmp_path, monkeypatch):
+    stored_run(tmp_path, failed_public_verdict())
+    plugin = action(enforce_action, monkeypatch)
+
+    with pytest.raises(AnsibleError, match="did not pass"):
+        plugin.run(
+            task_vars={
+                "decide_result": {
+                    "status": "PASS",
+                    "converg_result": {"status": "PASS"},
+                }
+            }
+        )
+
+
+def test_a_failed_spool_verdict_fails_regardless_of_input(tmp_path, monkeypatch):
+    stored_run(tmp_path, failed_public_verdict())
+    plugin = action(enforce_action, monkeypatch)
+
+    with pytest.raises(AnsibleError, match="CONVERGENCE_TIMEOUT"):
+        plugin.run(
+            task_vars={
+                "status": "PASS",
+                "failure_codes": [],
+                "artifact": {"filename": "forged.json"},
+            }
+        )
+
+
+def test_enforce_fails_closed_when_the_decide_step_did_not_run(tmp_path, monkeypatch):
+    stored_run(tmp_path)
+    plugin = action(enforce_action, monkeypatch)
+
+    with pytest.raises(AnsibleError, match="decide step did not run"):
+        plugin.run(task_vars={"converg_result": {"status": "PASS"}})

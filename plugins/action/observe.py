@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Read one device through its delegated persistent connection."""
+
+from __future__ import annotations
+
+import socket
+
+from ansible.errors import AnsibleError
+from ansible.module_utils.common.text.converters import to_text
+from ansible.module_utils.connection import Connection
+from ansible.module_utils.connection import ConnectionError as ModuleConnectionError
+from ansible.plugins.action import ActionBase
+
+
+def _read(socket_path: str, command: str, timeout: float) -> str:
+    """Run one cliconf read with a bounded controller-side socket wait."""
+    previous_timeout = socket.getdefaulttimeout()
+    socket.setdefaulttimeout(timeout)
+    try:
+        try:
+            output = Connection(socket_path).get(command=command)
+        except (ModuleConnectionError, AnsibleError) as error:
+            raise RuntimeError(to_text(error)) from error
+    finally:
+        socket.setdefaulttimeout(previous_timeout)
+    return to_text(output, errors="surrogate_or_strict") if output is not None else ""
+
+
+class ActionModule(ActionBase):
+    TRANSFERS_FILES = False
+    _supports_check_mode = True
+    _supports_async = False
+
+    def run(self, tmp=None, task_vars=None):
+        from ansible_collections.converg.verify.plugins.plugin_utils import (
+            observing,
+            packs,
+            spool,
+        )
+
+        del tmp
+        result = super().run(task_vars=task_vars)
+        result.pop("invocation", None)
+        result["changed"] = False
+
+        if self._task.args:
+            return {
+                **result,
+                "failed": True,
+                "msg": (
+                    "converg.verify.observe takes no policy arguments; its sampling policy "
+                    "comes from the sealed plan"
+                ),
+            }
+
+        device = str(self._task.delegate_to or "").strip()
+        if not device:
+            return {
+                **result,
+                "failed": True,
+                "msg": "converg.verify.observe must be delegated to a device",
+            }
+
+        try:
+            socket_path = self._connection.socket_path
+        except AttributeError:
+            socket_path = None
+        if not socket_path:
+            return {
+                **result,
+                "failed": True,
+                "msg": f"no persistent connection socket for {device}",
+            }
+
+        try:
+            run = spool.require_run()
+            plan = spool.read_document(run, "plan")
+            policy = observing.policy_from_plan(plan)
+        except (spool.SpoolError, observing.ObservationPlanError) as error:
+            raise AnsibleError(str(error)) from error
+
+        devices = plan.get("devices")
+        if not isinstance(devices, list) or device not in devices:
+            raise AnsibleError(
+                f"{device} is not one of the devices covered by the sealed observation plan"
+            )
+
+        platform = (plan.get("packs") or {}).get(device)
+        pack = packs.for_platform(platform)
+        if pack is None:
+            raise AnsibleError(f"converg has no pack for platform {platform!r}")
+
+        obligations = plan.get("obligations")
+        if not isinstance(obligations, list):
+            raise AnsibleError("the sealed observation plan has no obligations list")
+        mine = [item for item in obligations if item.get("device") == device]
+
+        def reader(command: str, timeout: float) -> str:
+            return _read(socket_path, command, timeout)
+
+        observations, samples = observing.observe_device(
+            device,
+            pack,
+            mine,
+            reader,
+            policy=policy,
+        )
+
+        try:
+            spool.write_document(
+                run,
+                observing.observation_document_name(device),
+                {
+                    "device": device,
+                    "plan_digest": plan.get("digest"),
+                    "samples": samples,
+                    "observations": [item.to_dict() for item in observations],
+                },
+            )
+        except spool.SpoolError as error:
+            raise AnsibleError(str(error)) from error
+
+        result["converg_observed"] = device
+        result["converg_samples"] = samples
+        return result

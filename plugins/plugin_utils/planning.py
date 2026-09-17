@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Turn a captured task stream into one immutable observation plan.
+
+Every captured task is accounted for. Tasks that cannot contribute safe,
+verifiable intent become named problems instead of disappearing from the plan.
+The sampling policy is part of the digested plan so later actions cannot weaken
+it through playbook variables.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    classify,
+    packs,
+    spool,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    intent as intent_module,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    obligations as obligations_module,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+    CapturedTask,
+    NeighborIntent,
+    Obligation,
+)
+
+
+@dataclass(frozen=True)
+class SamplingPolicy:
+    """The timing rules sealed into every observation plan."""
+
+    initial_delay: float = 5.0
+    interval: float = 5.0
+    deadline: float = 120.0
+    required_samples: int = 3
+    read_timeout: float = 30.0
+
+    def to_dict(self) -> dict[str, float | int]:
+        return {
+            "initial_delay": self.initial_delay,
+            "interval": self.interval,
+            "deadline": self.deadline,
+            "required_samples": self.required_samples,
+            "read_timeout": self.read_timeout,
+        }
+
+
+@dataclass
+class Plan:
+    devices: list[str] = field(default_factory=list)
+    obligations: list[Obligation] = field(default_factory=list)
+    intents: list[NeighborIntent] = field(default_factory=list)
+    problems: list[tuple[str, str]] = field(default_factory=list)
+    packs: dict[str, str] = field(default_factory=dict)
+    sampling_policy: SamplingPolicy = field(default_factory=SamplingPolicy)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "devices": list(self.devices),
+            "obligations": [item.to_dict() for item in self.obligations],
+            "intents": [item.to_dict() for item in self.intents],
+            "problems": [{"code": code, "detail": detail} for code, detail in self.problems],
+            "packs": dict(self.packs),
+            "sampling_policy": self.sampling_policy.to_dict(),
+        }
+
+    def digest(self) -> str:
+        payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def network_hosts(hostvars: dict) -> dict[str, str]:
+    """Map declared network hosts to canonical platforms when one is known."""
+    found: dict[str, str] = {}
+    for host, variables in (hostvars or {}).items():
+        platform = (variables or {}).get("ansible_network_os")
+        if not platform:
+            continue
+        declared = str(platform).strip()
+        found[str(host)] = classify.canonical_platform(declared) or declared
+    return found
+
+
+def captured_task(record: dict) -> CapturedTask:
+    """Normalize one persisted task record into the immutable record type."""
+    return CapturedTask.from_dict(_normalize(record))
+
+
+def build_plan(
+    task_records: list[dict],
+    hostvars: dict,
+    *,
+    capture_failure: str | None = None,
+) -> Plan:
+    """Classify a complete capture and derive everything later actions may use."""
+    plan = Plan()
+    if capture_failure:
+        plan.problems.append(("INTEGRITY_FAILED", _capture_failure_detail(capture_failure)))
+        return plan
+    if not task_records:
+        plan.problems.append(
+            (
+                "CAPTURE_MISSING",
+                (
+                    "the capture contained no task records. Enable the capture callback, "
+                    "confirm it can write its private spool, and rerun the playbook."
+                ),
+            )
+        )
+        return plan
+
+    hosts = network_hosts(hostvars)
+    tasks = [captured_task(record) for record in task_records]
+    applied: list[CapturedTask] = []
+
+    for task in tasks:
+        platform = hosts.get(task.host)
+        if platform is not None and packs.for_platform(platform) is None:
+            plan.problems.append(
+                (
+                    "PLATFORM_UNSUPPORTED",
+                    (
+                        f"host {task.host} declares platform {platform!r}, which converg has "
+                        "no pack for. Supported platforms are "
+                        f"{', '.join(packs.supported_platforms())}."
+                    ),
+                )
+            )
+            continue
+
+        result = classify.classify(task, hosts)
+        if result.klass == classify.SUPPORTED_CONFIG:
+            applied.append(task)
+        elif result.klass == classify.CHECK_MODE_CONFIG:
+            plan.problems.append(("CHECK_MODE_ONLY", result.reason))
+        elif (
+            result.klass == classify.READ_ONLY
+            or result.klass == classify.CONVERG_INTERNAL
+            or result.klass == classify.STRUCTURAL
+            or result.klass == classify.SKIPPED
+            or result.klass == classify.OUT_OF_SCOPE
+        ):
+            pass
+        elif result.klass == classify.AUTOMATION_FAILED:
+            plan.problems.append(("AUTOMATION_FAILED", result.reason))
+        elif result.klass == classify.UNSUPPORTED:
+            plan.problems.append(("TASK_UNSUPPORTED", result.reason))
+        else:
+            raise RuntimeError(f"unhandled task classification {result.klass!r}")
+
+    if not applied:
+        if not plan.problems:
+            plan.problems.append(
+                (
+                    "NO_VERIFIABLE_INTENT",
+                    (
+                        "no supported configuration task actually applied, so converg has "
+                        "nothing it can verify."
+                    ),
+                )
+            )
+        return plan
+
+    try:
+        plan.intents = intent_module.compile_intent(applied)
+    except intent_module.IntentConflict as error:
+        plan.problems.append(("INTENT_CONFLICT", str(error)))
+        return plan
+
+    plan.obligations = obligations_module.derive(plan.intents)
+    plan.devices = intent_module.affected_devices(plan.intents)
+    plan.packs = {device: hosts[device] for device in plan.devices}
+    return plan
+
+
+def seal_capture(run: spool.Run, hostvars: dict) -> tuple[Plan, int]:
+    """Close one capture and write its observation plan exactly once."""
+    capture_failure = spool.capture_failure_reason(run)
+    if capture_failure is None:
+        spool.seal_run(run)
+        records = spool.read_tasks(run, require_sealed=True)
+    else:
+        records = spool.read_tasks(run)
+
+    plan = build_plan(records, hostvars, capture_failure=capture_failure)
+    spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})
+    return plan, len(records)
+
+
+def _capture_failure_detail(reason: str) -> str:
+    return (
+        f"converg capture failed: {str(reason).strip()}. The captured task stream may be "
+        "incomplete and cannot be verified. Fix the capture error and rerun the playbook."
+    )
+
+
+def _normalize(record: dict) -> dict:
+    """Fill fields absent from a minimal or older persisted record."""
+    defaults = {
+        "sequence": 0,
+        "action": "",
+        "host": "",
+        "play": "",
+        "task_name": "",
+        "task_uuid": "",
+        "source": "",
+        "timestamp": "",
+        "delegated_to": None,
+        "arg_keys": (),
+        "fields": {},
+        "args_available": True,
+        "check_mode": False,
+        "loop_index": None,
+        "changed": False,
+        "failed": False,
+        "skipped": False,
+        "unreachable": False,
+        "ignored": False,
+    }
+    merged = {**defaults, **record}
+    merged["arg_keys"] = tuple(merged.get("arg_keys") or ())
+    return merged
