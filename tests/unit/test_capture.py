@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +25,7 @@ def make_result(
     check_mode: bool = False,
     delegate_to: str | None = None,
     no_log: bool = False,
+    loop=None,
     payload_updates: dict | None = None,
 ):
     payload = {"invocation": {"module_args": args}, "changed": changed}
@@ -44,6 +46,7 @@ def make_result(
         delegate_to=delegate_to,
         no_log=no_log,
         check_mode=check_mode,
+        loop=loop,
     )
     return SimpleNamespace(
         host=FakeHost(host),
@@ -66,6 +69,15 @@ def callback(tmp_path, monkeypatch):
 def test_playbook_start_opens_a_run(callback):
     assert spool.current_run() is not None
     assert callback.capture_failed is False
+
+
+def test_multiple_playbooks_in_one_invocation_keep_one_run(callback):
+    first = spool.current_run()
+
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="verify.yml"))
+
+    assert spool.current_run() is first
+    assert len([path for path in first.path.parent.iterdir() if path.is_dir()]) == 1
 
 
 def test_a_supported_task_records_only_the_adapter_projection(callback):
@@ -117,6 +129,24 @@ def test_a_real_no_log_shape_is_recorded_as_unavailable(callback):
     assert record["args_available"] is False
     assert record["arg_keys"] == []
     assert record["fields"] == {}
+
+
+def test_censored_payload_with_invocation_never_exposes_arguments(callback):
+    secret = "must-not-be-recorded"
+    callback.v2_runner_on_ok(
+        make_result(
+            "cisco.ios.ios_bgp_global",
+            "ios-01",
+            {"config": {"password": secret}},
+            payload_updates={"censored": "output hidden"},
+        )
+    )
+
+    record = spool.read_tasks(spool.require_run())[0]
+    assert record["args_available"] is False
+    assert record["arg_keys"] == []
+    assert record["fields"] == {}
+    assert secret not in str(record)
 
 
 def test_check_mode_comes_from_the_task_not_the_result_payload(callback):
@@ -177,6 +207,74 @@ def test_sequence_increases_with_execution_order(callback):
     assert [record["sequence"] for record in records] == [1, 2]
 
 
+def test_non_loop_module_results_list_is_recorded(callback):
+    callback.v2_runner_on_ok(
+        make_result(
+            "ansible.builtin.dnf",
+            "localhost",
+            {"name": "example"},
+            payload_updates={"results": ["installed example"]},
+        )
+    )
+
+    records = spool.read_tasks(spool.require_run())
+    assert len(records) == 1
+    assert records[0]["action"] == "ansible.builtin.dnf"
+
+
+def test_loop_parent_result_is_not_recorded(callback):
+    callback.v2_runner_on_ok(
+        make_result(
+            "ansible.builtin.debug",
+            "localhost",
+            {},
+            loop=["one", "two"],
+            payload_updates={"results": [{}, {}]},
+        )
+    )
+
+    assert spool.read_tasks(spool.require_run()) == []
+
+
+def test_unknown_loop_item_indexes_are_recorded_as_unknown(callback):
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "localhost", {}))
+    for item in ("one", "two"):
+        callback.v2_runner_item_on_ok(
+            make_result(
+                "ansible.builtin.debug",
+                "localhost",
+                {},
+                loop=["one", "two"],
+                payload_updates={"item": item},
+            )
+        )
+
+    records = spool.read_tasks(spool.require_run())
+    assert [record["sequence"] for record in records] == [1, 2, 3]
+    assert [record["loop_index"] for record in records] == [None, None, None]
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"ansible_loop": {"index0": 4}}, 4),
+        ({"ansible_index_var": "position", "position": 7}, 7),
+    ],
+)
+def test_explicit_loop_item_indexes_are_preserved(callback, payload, expected):
+    callback.v2_runner_item_on_ok(
+        make_result(
+            "ansible.builtin.debug",
+            "localhost",
+            {},
+            loop=["item"],
+            payload_updates=payload,
+        )
+    )
+
+    assert spool.read_tasks(spool.require_run())[0]["loop_index"] == expected
+
+
 def test_a_callback_failure_never_raises_into_ansible(callback, monkeypatch):
     def explode(*args, **kwargs):
         raise RuntimeError("disk gone")
@@ -187,6 +285,33 @@ def test_a_callback_failure_never_raises_into_ansible(callback, monkeypatch):
 
     assert callback.capture_failed is True
     assert "disk gone" in callback.capture_error
+
+
+def test_a_failed_middle_append_leaves_a_gap_and_blocks_sealing(callback, monkeypatch):
+    real_append = spool.append_task
+    calls = 0
+
+    def fail_middle(run, record):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("No space left on device")
+        real_append(run, record)
+
+    monkeypatch.setattr(spool, "append_task", fail_middle)
+
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "ios-01", {}))
+    callback.v2_runner_on_ok(make_result("cisco.ios.ios_bgp_global", "ios-01", {}))
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "ios-01", {}))
+
+    run = spool.current_run()
+    assert run is not None
+    assert [record["sequence"] for record in spool.read_tasks(run)] == [1, 3]
+    marker = spool.read_document(run, spool.CAPTURE_FAILURE_DOCUMENT)
+    assert "No space left on device" in marker["reason"]
+    assert "No space left on device" in os.environ[spool.ENV_CAPTURE_FAILED]
+    with pytest.raises(spool.SpoolError, match="capture failed"):
+        spool.seal_run(run)
 
 
 def test_an_open_failure_is_marked_as_a_callback_failure(tmp_path, monkeypatch):
@@ -202,3 +327,6 @@ def test_an_open_failure_is_marked_as_a_callback_failure(tmp_path, monkeypatch):
     assert callback.capture_failed is True
     assert "cannot open capture directory" in callback.capture_error
     assert spool.current_run() is None
+    with pytest.raises(spool.SpoolError, match="cannot open capture directory") as error:
+        spool.require_run()
+    assert "Fix the capture error and rerun" in str(error.value)

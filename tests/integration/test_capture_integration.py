@@ -36,7 +36,7 @@ PLAYBOOK = """\
 """
 
 
-def _run_playbook(playbook: Path, spool_dir: Path, *, check: bool = False):
+def _run_playbook(playbook: Path | list[Path], spool_dir: Path, *, check: bool = False):
     if not ANSIBLE_PLAYBOOK.is_file():
         pytest.skip(f"ansible-playbook is not available at {ANSIBLE_PLAYBOOK}")
 
@@ -50,13 +50,14 @@ def _run_playbook(playbook: Path, spool_dir: Path, *, check: bool = False):
             "CONVERG_CAPTURE_DIR": str(spool_dir),
         }
     )
+    playbooks = [playbook] if isinstance(playbook, Path) else playbook
     command = [
         str(ANSIBLE_PLAYBOOK),
         "-i",
         "localhost,",
-        str(playbook),
+        *(str(path) for path in playbooks),
         "-e",
-        f"capture_target={playbook.parent / 'target'}",
+        f"capture_target={playbooks[0].parent / 'target'}",
     ]
     if check:
         command.append("--check")
@@ -116,3 +117,45 @@ def test_real_ansible_run_records_check_mode_no_log_and_order(tmp_path):
     ]
     assert [record["sequence"] for record in check_records] == [1, 2, 3]
     assert all(record["check_mode"] is True for record in check_records)
+
+
+def test_real_multi_playbook_invocation_uses_one_run(tmp_path):
+    first = tmp_path / "first.yml"
+    second = tmp_path / "second.yml"
+    first.write_text(
+        """\
+---
+- name: First playbook
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: First captured task
+      ansible.builtin.debug:
+        msg: first
+""",
+        encoding="utf-8",
+    )
+    second.write_text(
+        """\
+---
+- name: Second playbook
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Second captured task
+      ansible.builtin.debug:
+        msg: second
+""",
+        encoding="utf-8",
+    )
+    spool_dir = tmp_path / "multi-spool"
+
+    result = _run_playbook([first, second], spool_dir)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    records = _read_capture(spool_dir)
+    assert [record["task_name"] for record in records] == [
+        "First captured task",
+        "Second captured task",
+    ]
+    assert [record["sequence"] for record in records] == [1, 2]

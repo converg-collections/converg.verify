@@ -36,8 +36,16 @@ class ObligationIdCollision(Exception):
     """Different obligations produced the same stable identifier."""
 
 
+class ObligationDerivationError(Exception):
+    """Intent is incomplete or contradictory and cannot become obligations."""
+
+
 def _identifier(device: str, kind: str, peer: str) -> str:
-    digest = hashlib.sha256(f"{device}|{kind}|{peer}".encode()).hexdigest()
+    encoded = b"".join(
+        len(part.encode()).to_bytes(8, "big") + part.encode()
+        for part in (device, kind, peer)
+    )
+    digest = hashlib.sha256(encoded).hexdigest()
     return digest[:16]
 
 
@@ -49,6 +57,12 @@ def _make(
     *,
     required_samples: int | None = None,
 ) -> Obligation:
+    missing = [field for field, value in expected.items() if value is None]
+    if missing:
+        raise ObligationDerivationError(
+            f"cannot derive {kind} for {device} neighbor {peer}: "
+            f"expected field(s) {', '.join(missing)} are absent"
+        )
     return Obligation(
         obligation_id=_identifier(device, kind, peer),
         device=device,
@@ -63,6 +77,31 @@ def derive(intents: list[NeighborIntent]) -> list[Obligation]:
     """Derive every summary-answerable obligation implied by the intent."""
     derived: list[Obligation] = []
     by_id: dict[str, Obligation] = {}
+    local_as_by_device: dict[str, int] = {}
+
+    for intent in intents:
+        if intent.present is None:
+            raise ObligationDerivationError(
+                f"intent for {intent.device} neighbor {intent.peer} does not say whether "
+                "the neighbor must be present"
+            )
+        if intent.present is False:
+            continue
+        if intent.local_as is None:
+            raise ObligationDerivationError(
+                f"intent for {intent.device} neighbor {intent.peer} has no local_as"
+            )
+        if intent.remote_as is None:
+            raise ObligationDerivationError(
+                f"intent for {intent.device} neighbor {intent.peer} has no remote_as"
+            )
+        existing_local_as = local_as_by_device.get(intent.device)
+        if existing_local_as is not None and existing_local_as != intent.local_as:
+            raise ObligationDerivationError(
+                f"conflicting local_as for {intent.device}: "
+                f"{existing_local_as} and {intent.local_as}"
+            )
+        local_as_by_device[intent.device] = intent.local_as
 
     def add(item: Obligation) -> None:
         existing = by_id.get(item.obligation_id)
@@ -77,8 +116,12 @@ def derive(intents: list[NeighborIntent]) -> list[Obligation]:
                 f"{item.kind} for {item.device} neighbor {item.peer}"
             )
 
+    process_devices: set[str] = set()
     for intent in intents:
-        if not intent.present:
+        if intent.present is False:
+            # The current address-family summary cannot distinguish an absent neighbor
+            # from a configured neighbor that is not activated in that address family.
+            # This branch must gain a stronger read before deleted intent is supported.
             add(_make(intent.device, NEIGHBOR_ABSENT, intent.peer, {}))
             add(
                 _make(
@@ -91,14 +134,16 @@ def derive(intents: list[NeighborIntent]) -> list[Obligation]:
             )
             continue
 
-        add(
-            _make(
-                intent.device,
-                PROCESS_PRESENT,
-                intent.peer,
-                {"local_as": intent.local_as},
+        if intent.device not in process_devices:
+            add(
+                _make(
+                    intent.device,
+                    PROCESS_PRESENT,
+                    "",
+                    {"local_as": local_as_by_device[intent.device]},
+                )
             )
-        )
+            process_devices.add(intent.device)
         add(
             _make(
                 intent.device,

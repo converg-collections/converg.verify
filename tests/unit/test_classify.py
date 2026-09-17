@@ -105,6 +105,27 @@ def test_a_supported_action_in_an_unsupported_state_is_unsupported():
     assert "overridden" in result.reason
 
 
+def test_unparseable_as_numbers_are_unsupported_by_field_name_only():
+    fields = config_fields()
+    fields["as_number"] = "PRIVATE-AS-VALUE"
+
+    result = classify.classify(task(IOS_ACTION, fields=fields), NETWORK_HOSTS)
+
+    assert result.klass == classify.UNSUPPORTED
+    assert "config.as_number" in result.reason
+    assert "PRIVATE-AS-VALUE" not in result.reason
+
+
+def test_a_missing_neighbor_address_is_unsupported_by_index():
+    fields = config_fields()
+    fields["neighbors"].append({"remote_as": "65003"})
+
+    result = classify.classify(task(IOS_ACTION, fields=fields), NETWORK_HOSTS)
+
+    assert result.klass == classify.UNSUPPORTED
+    assert "config.neighbors[1].neighbor_address" in result.reason
+
+
 def test_a_supported_action_that_extracts_no_intent_is_unsupported():
     fields = adapters.for_action(IOS_ACTION).extract(
         {"config": {"as_number": "65001", "neighbors": []}, "state": "merged"}
@@ -188,7 +209,48 @@ def test_a_failed_task_is_an_automation_failure_even_when_ignored():
     assert "ignore_errors" in result.reason
 
 
-def test_delegation_away_from_a_network_host_is_out_of_scope():
+def test_a_failed_converg_action_is_an_automation_failure():
+    result = classify.classify(
+        task("converg.verify.observe", failed=True), NETWORK_HOSTS
+    )
+
+    assert result.klass == classify.AUTOMATION_FAILED
+    assert "failed" in result.reason
+
+
+def test_supported_check_mode_config_is_a_blocking_preview_class():
+    checked = task(IOS_ACTION, fields=config_fields(), check_mode=True)
+
+    result = classify.classify(checked, NETWORK_HOSTS)
+
+    assert result.klass == classify.CHECK_MODE_CONFIG
+    assert result.klass in classify.BLOCKING_CLASSES
+    assert "check mode" in result.reason
+
+
+def test_an_all_check_mode_run_has_no_compilable_supported_subset():
+    checked = [
+        task(IOS_ACTION, fields=config_fields(), check_mode=True),
+        CapturedTask(
+            sequence=2,
+            action=EOS_ACTION,
+            host="eos-01",
+            fields=config_fields(EOS_ACTION),
+            check_mode=True,
+        ),
+    ]
+    results = [classify.classify(item, NETWORK_HOSTS) for item in checked]
+    supported = [
+        item
+        for item, result in zip(checked, results, strict=True)
+        if result.klass == classify.SUPPORTED_CONFIG
+    ]
+
+    assert supported == []
+    assert all(result.klass in classify.BLOCKING_CLASSES for result in results)
+
+
+def test_supported_config_delegated_to_an_unknown_host_is_unsupported():
     result = classify.classify(
         task(
             IOS_ACTION,
@@ -198,7 +260,21 @@ def test_delegation_away_from_a_network_host_is_out_of_scope():
         ),
         NETWORK_HOSTS,
     )
-    assert result.klass == classify.OUT_OF_SCOPE
+    assert result.klass == classify.UNSUPPORTED
+    assert IOS_ACTION in result.reason
+    assert "localhost" in result.reason
+    assert "network host map" in result.reason
+
+
+def test_supported_config_with_an_empty_effective_host_is_unsupported():
+    result = classify.classify(
+        task(IOS_ACTION, host="", fields=config_fields()),
+        NETWORK_HOSTS,
+    )
+
+    assert result.klass == classify.UNSUPPORTED
+    assert IOS_ACTION in result.reason
+    assert "effective host ''" in result.reason
 
 
 def test_delegation_to_a_network_host_is_classified_on_the_effective_host():
@@ -262,3 +338,23 @@ def test_every_task_gets_exactly_one_class():
     results = [classify.classify(item, NETWORK_HOSTS) for item in tasks]
     assert len(results) == len(tasks)
     assert all(result.klass in classify.ALL_CLASSES for result in results)
+    assert all(result.reason.strip() for result in results)
+
+
+def test_every_classification_class_has_a_nonempty_reason():
+    cases = [
+        task(IOS_ACTION, fields=config_fields()),
+        task("cisco.ios.ios_facts"),
+        task("converg.verify.observe"),
+        task("ansible.builtin.include_tasks"),
+        task(IOS_ACTION, skipped=True),
+        task("ansible.builtin.debug", host="localhost"),
+        task(IOS_ACTION, failed=True, fields=config_fields()),
+        task(IOS_ACTION, check_mode=True, fields=config_fields()),
+        task("ansible.builtin.shell"),
+    ]
+
+    results = [classify.classify(item, NETWORK_HOSTS) for item in cases]
+
+    assert {result.klass for result in results} == classify.ALL_CLASSES
+    assert all(result.reason.strip() for result in results)

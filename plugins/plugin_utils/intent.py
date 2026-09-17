@@ -16,23 +16,59 @@ class IntentConflict(Exception):
     """Two tasks expressed incompatible intent for the same neighbor."""
 
 
+class IntentCompilationError(Exception):
+    """A task outside the classified supported subset reached compilation."""
+
+
 @dataclass(frozen=True)
 class _ComposedIntent:
     intent: NeighborIntent
     fixed_field_sources: dict[str, int]
 
 
-def compile_intent(tasks: list[CapturedTask]) -> list[NeighborIntent]:
-    """Fold captured tasks in execution order into one intent per neighbor."""
+def compile_intent(supported_tasks: list[CapturedTask]) -> list[NeighborIntent]:
+    """Fold a classified supported subset into one intent per neighbor."""
     composed: dict[tuple[str, str], _ComposedIntent] = {}
 
-    for task in sorted(tasks, key=lambda item: item.sequence):
+    for task in sorted(supported_tasks, key=lambda item: item.sequence):
         adapter = adapters.for_action(task.action)
         if adapter is None:
-            continue
+            raise IntentCompilationError(
+                f"task sequence {task.sequence} has no intent adapter"
+            )
+
+        if (
+            not task.args_available
+            or task.failed
+            or task.skipped
+            or task.unreachable
+            or task.check_mode
+        ):
+            raise IntentCompilationError(
+                f"task sequence {task.sequence} is not in the supported configuration subset"
+            )
 
         fields = task.to_dict()["fields"]
-        for produced in adapter.to_intent(task.host, fields):
+        invalid_fields = adapter.invalid_fields(fields)
+        if invalid_fields:
+            raise IntentCompilationError(
+                f"task sequence {task.sequence} cannot compile field {invalid_fields[0]}"
+            )
+        if not adapter.supports(fields):
+            raise IntentCompilationError(
+                f"task sequence {task.sequence} is not supported by its intent adapter"
+            )
+        try:
+            produced_intents = adapter.to_intent(task.host, fields)
+        except adapters.AdapterFieldError as error:
+            raise IntentCompilationError(
+                f"task sequence {task.sequence} cannot compile field {error.field}"
+            ) from error
+        if not produced_intents:
+            raise IntentCompilationError(
+                f"task sequence {task.sequence} produced no verifiable intent"
+            )
+        for produced in produced_intents:
             key = (produced.device, produced.peer)
             existing = composed.get(key)
             if existing is None:

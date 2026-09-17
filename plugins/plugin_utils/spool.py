@@ -25,10 +25,12 @@ from typing import Any
 from ansible_collections.converg.verify.plugins.plugin_utils.records import SCHEMA_VERSION
 
 ENV_BASE_DIR = "CONVERG_CAPTURE_DIR"
+ENV_CAPTURE_FAILED = "CONVERG_CAPTURE_FAILED"
 DEFAULT_BASE_DIR = ".converg"
 TASKS_FILE = "tasks.jsonl"
 RUN_DOCUMENT = "run"
 SEAL_DOCUMENT = "seal"
+CAPTURE_FAILURE_DOCUMENT = "capture_failure"
 TOKEN_PATTERN = re.compile(r"[0-9a-f]{32}")
 DOCUMENT_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
@@ -102,14 +104,70 @@ def close_run() -> None:
     _CURRENT = None
 
 
+def clear_capture_failure() -> None:
+    """Clear controller-local failure state before a new invocation starts."""
+    os.environ.pop(ENV_CAPTURE_FAILED, None)
+
+
+def mark_capture_failed(run: Run | None, reason: str) -> None:
+    """Publish a sticky capture failure to workers and the current run."""
+    message = str(reason).strip() or "the capture callback failed without a reason"
+    os.environ[ENV_CAPTURE_FAILED] = message
+    if run is None:
+        return
+    path = run.path / f"{CAPTURE_FAILURE_DOCUMENT}.json"
+    if os.path.lexists(path):
+        return
+    write_document(
+        run,
+        CAPTURE_FAILURE_DOCUMENT,
+        {
+            "schema_version": SCHEMA_VERSION,
+            "run_id": run.token,
+            "reason": message,
+        },
+    )
+
+
+def capture_failure_reason(run: Run | None = None) -> str | None:
+    """Return the sticky capture failure visible to this process or run."""
+    environment_reason = os.environ.get(ENV_CAPTURE_FAILED, "").strip()
+    if environment_reason:
+        return environment_reason
+    if run is None:
+        return None
+    path = run.path / f"{CAPTURE_FAILURE_DOCUMENT}.json"
+    if not os.path.lexists(path):
+        return None
+    marker = read_document(run, CAPTURE_FAILURE_DOCUMENT)
+    if not isinstance(marker, dict):
+        return "the capture failure marker is not a document"
+    reason = marker.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        return "the capture failure marker has no reason"
+    return reason.strip()
+
+
+def _raise_for_capture_failure(run: Run | None = None) -> None:
+    reason = capture_failure_reason(run)
+    if reason is None:
+        return
+    raise SpoolError(
+        f"converg capture failed: {reason}. The captured task stream may be incomplete "
+        "and cannot be verified. Fix the capture error and rerun the playbook."
+    )
+
+
 def require_run() -> Run:
     """Return the current run or fail closed with the reason a user can act on."""
     run = current_run()
     if run is None:
+        _raise_for_capture_failure()
         raise SpoolError(
             "no converg capture is open. Enable the callback with "
             "callbacks_enabled = converg.verify.capture before the playbook runs."
         )
+    _raise_for_capture_failure(run)
     return run
 
 
@@ -192,6 +250,7 @@ def read_tasks(run: Run, *, require_sealed: bool = False) -> list[dict[str, Any]
     contents = _read_bytes(path)
     records = _parse_tasks(path, contents)
     if require_sealed:
+        _raise_for_capture_failure(run)
         _validate_sequence(path, records)
         seal = read_document(run, SEAL_DOCUMENT)
         if not isinstance(seal, dict):
@@ -209,6 +268,7 @@ def read_tasks(run: Run, *, require_sealed: bool = False) -> list[dict[str, Any]
 
 def seal_run(run: Run) -> Path:
     """Seal the current task stream with its count and exact byte digest."""
+    _raise_for_capture_failure(run)
     path = run.path / TASKS_FILE
     contents = _read_bytes(path)
     records = _parse_tasks(path, contents)

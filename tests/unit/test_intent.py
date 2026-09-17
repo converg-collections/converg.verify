@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import random
+
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import adapters
 from ansible_collections.converg.verify.plugins.plugin_utils import intent as intent_module
@@ -17,13 +19,15 @@ def config_task(
     *,
     action: str = IOS_ACTION,
     as_number: str = "65001",
+    state: str = "merged",
+    **task_flags,
 ) -> CapturedTask:
     neighbor_key = "neighbors" if action == IOS_ACTION else "neighbor"
     validator = ios_args if action == IOS_ACTION else eos_args
     args = validator(
         {
             "config": {"as_number": as_number, neighbor_key: neighbors},
-            "state": "merged",
+            "state": state,
         }
     )
     adapter = adapters.for_action(action)
@@ -33,6 +37,7 @@ def config_task(
         action=action,
         host=host,
         fields=adapter.extract(args),
+        **task_flags,
     )
 
 
@@ -156,3 +161,57 @@ def test_affected_devices_are_the_devices_with_intent():
     intents = intent_module.compile_intent(tasks)
 
     assert intent_module.affected_devices(intents) == ["eos-01", "ios-01"]
+
+
+def test_deleted_state_cannot_be_compiled_as_present_intent():
+    deleted = config_task(
+        1,
+        "ios-01",
+        [ios_neighbor()],
+        state="deleted",
+    )
+
+    with pytest.raises(intent_module.IntentCompilationError, match="not supported"):
+        intent_module.compile_intent([deleted])
+
+
+@pytest.mark.parametrize(
+    "flag",
+    ["failed", "skipped", "unreachable", "check_mode"],
+)
+def test_non_supported_outcomes_cannot_reach_intent_compilation(flag):
+    unsafe = config_task(1, "ios-01", [ios_neighbor()], **{flag: True})
+
+    with pytest.raises(intent_module.IntentCompilationError, match="supported configuration subset"):
+        intent_module.compile_intent([unsafe])
+
+
+def test_unreadable_arguments_cannot_reach_intent_compilation():
+    unreadable = config_task(
+        1,
+        "ios-01",
+        [ios_neighbor()],
+        args_available=False,
+    )
+
+    with pytest.raises(intent_module.IntentCompilationError, match="supported configuration subset"):
+        intent_module.compile_intent([unreadable])
+
+
+def test_unknown_actions_cannot_be_silently_skipped_during_compilation():
+    unknown = CapturedTask(sequence=1, action="ansible.builtin.shell", host="ios-01")
+
+    with pytest.raises(intent_module.IntentCompilationError, match="no intent adapter"):
+        intent_module.compile_intent([unknown])
+
+
+def test_compilation_order_is_determined_by_execution_sequence():
+    ordered = [
+        config_task(1, "ios-01", [ios_neighbor(shutdown=True)]),
+        config_task(2, "ios-01", [ios_neighbor(shutdown=False)]),
+        config_task(3, "ios-01", [ios_neighbor()]),
+    ]
+    shuffled = list(ordered)
+    random.Random(7).shuffle(shuffled)
+
+    assert intent_module.compile_intent(shuffled) == intent_module.compile_intent(ordered)

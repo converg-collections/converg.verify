@@ -15,6 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import adapters
 from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
 
 SUPPORTED_CONFIG = "supported_config"
+CHECK_MODE_CONFIG = "check_mode_config"
 READ_ONLY = "read_only"
 CONVERG_INTERNAL = "converg_internal"
 STRUCTURAL = "structural"
@@ -26,6 +27,7 @@ UNSUPPORTED = "unsupported"
 ALL_CLASSES = frozenset(
     {
         SUPPORTED_CONFIG,
+        CHECK_MODE_CONFIG,
         READ_ONLY,
         CONVERG_INTERNAL,
         STRUCTURAL,
@@ -35,6 +37,8 @@ ALL_CLASSES = frozenset(
         UNSUPPORTED,
     }
 )
+
+BLOCKING_CLASSES = frozenset({AUTOMATION_FAILED, CHECK_MODE_CONFIG, UNSUPPORTED})
 
 READ_ONLY_ACTIONS = frozenset(
     {
@@ -84,7 +88,11 @@ _ACTION_PLATFORMS = {
 @dataclass(frozen=True)
 class Classification:
     klass: str
-    reason: str = ""
+    reason: str
+
+    def __post_init__(self) -> None:
+        if not self.reason.strip():
+            raise ValueError("a classification reason cannot be empty")
 
 
 def canonical_platform(platform: str) -> str | None:
@@ -95,6 +103,7 @@ def canonical_platform(platform: str) -> str | None:
 def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classification:
     """Classify one captured task using its already resolved effective host."""
     action = task.action
+    adapter = adapters.for_action(action)
 
     if _contains_template(task.host):
         return Classification(
@@ -103,14 +112,47 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             "converg cannot tell which device the task targeted.",
         )
 
+    if action.startswith(CONVERG_PREFIX) and task.unreachable:
+        return Classification(
+            AUTOMATION_FAILED,
+            f"{_task_reference(task)} was unreachable on {task.host}. converg's own "
+            "verification action did not complete.",
+        )
+
+    if action.startswith(CONVERG_PREFIX) and task.failed:
+        return Classification(
+            AUTOMATION_FAILED,
+            f"{_task_reference(task)} failed on {task.host}. converg's own verification "
+            "action did not complete.",
+        )
+
     if action.startswith(CONVERG_PREFIX):
-        return Classification(CONVERG_INTERNAL)
+        return Classification(
+            CONVERG_INTERNAL,
+            f"{_task_reference(task)} is part of converg's own verification work.",
+        )
 
     if task.skipped:
-        return Classification(SKIPPED)
+        return Classification(
+            SKIPPED,
+            f"{_task_reference(task)} was skipped and did not configure {task.host!r}.",
+        )
+
+    if adapter is not None and (not task.host or task.host not in network_hosts):
+        return Classification(
+            UNSUPPORTED,
+            f"{_task_reference(task)} is a supported configuration action, but its "
+            f"effective host {task.host!r} is not in the network host map. Add that "
+            "effective host and its platform to the map, including delegated or "
+            "dynamically added hosts.",
+        )
 
     if task.host not in network_hosts:
-        return Classification(OUT_OF_SCOPE)
+        return Classification(
+            OUT_OF_SCOPE,
+            f"{_task_reference(task)} targeted {task.host!r}, which is not a declared "
+            "network host.",
+        )
 
     declared_platform = str(network_hosts[task.host]).strip()
     platform = canonical_platform(declared_platform)
@@ -141,7 +183,11 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         )
 
     if action in STRUCTURAL_ACTIONS:
-        return Classification(STRUCTURAL)
+        return Classification(
+            STRUCTURAL,
+            f"{_task_reference(task)} controls Ansible task structure and does not "
+            "configure the device directly.",
+        )
 
     expected_platform = _ACTION_PLATFORMS.get(action)
     if expected_platform is not None and expected_platform != platform:
@@ -152,9 +198,11 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         )
 
     if action in READ_ONLY_ACTIONS:
-        return Classification(READ_ONLY)
+        return Classification(
+            READ_ONLY,
+            f"{_task_reference(task)} is a known read-only action on {task.host}.",
+        )
 
-    adapter = adapters.for_action(action)
     if adapter is None:
         return Classification(
             UNSUPPORTED,
@@ -176,6 +224,14 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} set unsupported argument path(s): "
             f"{', '.join(unsupported_paths)}.",
+        )
+
+    invalid_fields = adapter.invalid_fields(fields)
+    if invalid_fields:
+        return Classification(
+            UNSUPPORTED,
+            f"{_task_reference(task)} on {task.host} has field(s) that cannot become "
+            f"verifiable intent: {', '.join(invalid_fields)}.",
         )
 
     state = fields.get("state")
@@ -209,7 +265,18 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             "verifiable intent was extracted.",
         )
 
-    return Classification(SUPPORTED_CONFIG)
+    if task.check_mode:
+        return Classification(
+            CHECK_MODE_CONFIG,
+            f"{_task_reference(task)} on {task.host} ran in check mode. It only previewed "
+            "the configuration, so converg cannot report verification success. Rerun "
+            "without check mode.",
+        )
+
+    return Classification(
+        SUPPORTED_CONFIG,
+        f"{_task_reference(task)} on {task.host} produced verifiable configuration intent.",
+    )
 
 
 def _contains_template(value: str) -> bool:

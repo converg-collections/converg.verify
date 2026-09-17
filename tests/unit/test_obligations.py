@@ -77,6 +77,19 @@ def test_identical_intents_derive_identical_ids_without_duplicate_obligations():
     ]
 
 
+def test_obligation_identifier_parts_cannot_collide_through_delimiters():
+    assert obligations._identifier("a|b", "c", "d") != obligations._identifier(
+        "a", "b", "c|d"
+    )
+
+
+def test_different_obligations_with_the_same_identifier_raise(monkeypatch):
+    monkeypatch.setattr(obligations, "_identifier", lambda *args: "collision")
+
+    with pytest.raises(obligations.ObligationIdCollision, match="identifies both"):
+        obligations.derive([present_intent()])
+
+
 def test_an_absent_neighbor_requires_absence_and_no_established_session():
     intent = NeighborIntent(
         device="ios-01",
@@ -92,6 +105,36 @@ def test_an_absent_neighbor_requires_absence_and_no_established_session():
         obligations.NEIGHBOR_ABSENT,
         obligations.SESSION_NOT_ESTABLISHED,
     }
+
+
+def test_unspecified_presence_cannot_be_derived_as_absence():
+    unspecified = NeighborIntent(
+        device="ios-01",
+        peer="10.100.0.2",
+        local_as=65001,
+        remote_as=65002,
+        present=None,
+    )
+
+    with pytest.raises(obligations.ObligationDerivationError, match="does not say"):
+        obligations.derive([unspecified])
+
+
+@pytest.mark.parametrize(
+    ("local_as", "remote_as", "missing"),
+    [(None, 65002, "local_as"), (65001, None, "remote_as")],
+)
+def test_none_as_expectations_are_refused(local_as, remote_as, missing):
+    incomplete = NeighborIntent(
+        device="ios-01",
+        peer="10.100.0.2",
+        local_as=local_as,
+        remote_as=remote_as,
+        present=True,
+    )
+
+    with pytest.raises(obligations.ObligationDerivationError, match=missing):
+        obligations.derive([incomplete])
 
 
 def test_the_expected_as_numbers_are_carried_on_summary_obligations():
@@ -156,6 +199,34 @@ def test_two_devices_produce_obligations_for_both():
     )
 
     assert {item.device for item in derived} == {"ios-01", "eos-01"}
+
+
+def test_one_process_obligation_is_emitted_per_device():
+    derived = obligations.derive(
+        [
+            present_intent(),
+            present_intent(peer="10.100.0.3", remote_as=65003),
+        ]
+    )
+
+    process = [item for item in derived if item.kind == obligations.PROCESS_PRESENT]
+    assert len(process) == 1
+    assert process[0].peer == ""
+    assert process[0].expected == {"local_as": 65001}
+
+
+def test_conflicting_local_as_values_on_one_device_are_refused():
+    intents = [
+        present_intent(),
+        present_intent(
+            peer="10.100.0.3",
+            local_as=65099,
+            remote_as=65003,
+        ),
+    ]
+
+    with pytest.raises(obligations.ObligationDerivationError, match="conflicting local_as"):
+        obligations.derive(intents)
 
 
 def test_obligations_for_a_device_can_be_selected():

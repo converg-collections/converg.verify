@@ -11,6 +11,7 @@ is never raised into Ansible's execution path.
 """
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from typing import Any
 
@@ -50,12 +51,15 @@ class CallbackModule(CallbackBase):
 
     def __init__(self) -> None:
         super().__init__()
+        spool.clear_capture_failure()
         self._sequence = 0
         self.capture_failed = False
         self.capture_error = ""
 
     def v2_playbook_on_start(self, playbook) -> None:
         """Open one run in the controller before Ansible forks workers."""
+        if self.capture_failed or spool.current_run() is not None:
+            return
         try:
             try:
                 base_dir = self.get_option("base_dir")
@@ -106,14 +110,15 @@ class CallbackModule(CallbackBase):
             payload = result.result or {}
             if not isinstance(payload, dict):
                 raise TypeError("Ansible returned a non-dictionary task result")
-            if not is_item and isinstance(payload.get("results"), list):
+            task_has_loop = getattr(result.task, "loop", None) is not None
+            if not is_item and task_has_loop and isinstance(payload.get("results"), list):
                 return
 
-            sequence = self._sequence + 1
+            self._sequence += 1
             record = self._build(
                 result,
                 payload,
-                sequence,
+                self._sequence,
                 failed=failed,
                 skipped=skipped,
                 unreachable=unreachable,
@@ -121,7 +126,6 @@ class CallbackModule(CallbackBase):
                 is_item=is_item,
             )
             spool.append_task(run, record)
-            self._sequence = sequence
         except Exception as error:  # noqa: BLE001
             self._mark_failed("could not record an Ansible task", error)
 
@@ -158,7 +162,7 @@ class CallbackModule(CallbackBase):
             "fields": fields,
             "args_available": available,
             "check_mode": bool(task.check_mode),
-            "loop_index": self._loop_index(payload, sequence) if is_item else None,
+            "loop_index": self._loop_index(payload) if is_item else None,
             "changed": bool(payload.get("changed", False)),
             "failed": bool(failed or payload.get("failed", False)),
             "skipped": bool(skipped or payload.get("skipped", False)),
@@ -208,19 +212,25 @@ class CallbackModule(CallbackBase):
         return str(value) if value else None
 
     @staticmethod
-    def _loop_index(payload: dict[str, Any], fallback: int) -> int:
+    def _loop_index(payload: dict[str, Any]) -> int | None:
         loop = payload.get("ansible_loop")
         if isinstance(loop, dict) and isinstance(loop.get("index0"), int):
             return loop["index0"]
         index_variable = payload.get("ansible_index_var")
         if isinstance(index_variable, str) and isinstance(payload.get(index_variable), int):
             return payload[index_variable]
-        return fallback
+        return None
 
     def _mark_failed(self, context: str, error: Exception) -> None:
         self.capture_failed = True
         if not self.capture_error:
             self.capture_error = f"{context}: {error}"
+        try:
+            spool.mark_capture_failed(spool.current_run(), self.capture_error)
+        except Exception as marker_error:  # noqa: BLE001
+            os.environ[spool.ENV_CAPTURE_FAILED] = self.capture_error
+            if "failure marker write failed" not in self.capture_error:
+                self.capture_error += f"; failure marker write failed: {marker_error}"
         try:
             self._display.warning(f"converg capture failed: {self.capture_error}")
         except Exception as display_error:  # noqa: BLE001

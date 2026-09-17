@@ -44,6 +44,34 @@ def test_each_vendor_reads_its_canonical_key_once(action, validator, spelling, p
     alias = "neighbor" if action == IOS_ACTION else "neighbors"
     assert f"config.{canonical}[].neighbor_address" in fields["shape"]
     assert f"config.{alias}[].neighbor_address" not in fields["shape"]
+    assert adapters.for_action(action).supports(fields) is True
+    assert [item.peer for item in adapters.for_action(action).to_intent("router-01", fields)] == [
+        peer
+    ]
+
+
+@pytest.mark.parametrize(
+    ("action", "validator", "payload"),
+    [
+        (
+            IOS_ACTION,
+            ios_args,
+            _payload("neighbor", {"neighbor_address": "10.100.0.2", "remote_as": "65002"}),
+        ),
+        (
+            EOS_ACTION,
+            eos_args,
+            _payload("neighbor", {"peer": "10.100.0.1", "remote_as": "65002"}),
+        ),
+    ],
+)
+def test_vendor_alias_spellings_produce_one_supported_peer(action, validator, payload):
+    adapter = adapters.for_action(action)
+    fields = adapter.extract(validator(payload))
+
+    assert adapter.supports(fields) is True
+    assert len(fields["neighbors"]) == 1
+    assert len(adapter.to_intent("router-01", fields)) == 1
 
 
 def test_ios_adapter_extracts_neighbor_intent_from_validated_arguments():
@@ -217,3 +245,73 @@ def test_a_set_nested_unclaimed_field_forces_unsupported(action, validator, key,
 
     assert path in fields["shape"]
     assert adapters.for_action(action).supports(fields) is False
+
+
+@pytest.mark.parametrize(
+    ("action", "key"),
+    [(IOS_ACTION, "neighbors"), (EOS_ACTION, "neighbor")],
+)
+def test_asdot_numbers_are_converted_to_32_bit_values(action, key):
+    adapter = adapters.for_action(action)
+    fields = adapter.extract(
+        {
+            "config": {
+                "as_number": "1.1",
+                key: [{"neighbor_address": "10.100.0.2", "remote_as": "1.10"}],
+            },
+            "state": "merged",
+        }
+    )
+
+    assert adapter.supports(fields) is True
+    intent = adapter.to_intent("router-01", fields)[0]
+    assert intent.local_as == 65537
+    assert intent.remote_as == 65546
+
+
+@pytest.mark.parametrize(
+    ("as_number", "remote_as", "field"),
+    [
+        ("not-an-as", "65002", "config.as_number"),
+        ("65001", "1.70000", "config.neighbors[0].remote_as"),
+    ],
+)
+def test_present_but_unparseable_as_numbers_are_not_supported(as_number, remote_as, field):
+    adapter = adapters.for_action(IOS_ACTION)
+    fields = adapter.extract(
+        _payload(
+            "neighbors",
+            {"neighbor_address": "10.100.0.2", "remote_as": remote_as},
+        )
+    )
+    fields["as_number"] = as_number
+
+    assert adapter.supports(fields) is False
+    assert field in adapter.invalid_fields(fields)
+    with pytest.raises(adapters.AdapterFieldError, match=field.replace("[", r"\[").replace("]", r"\]")):
+        adapter.to_intent("ios-01", fields)
+
+
+@pytest.mark.parametrize(
+    "invalid_neighbor",
+    [{"remote_as": "65003"}, {"neighbor_address": "", "remote_as": "65003"}],
+)
+def test_every_neighbor_entry_must_have_a_nonempty_address(invalid_neighbor):
+    adapter = adapters.for_action(IOS_ACTION)
+    fields = adapter.extract(
+        {
+            "config": {
+                "as_number": "65001",
+                "neighbors": [
+                    {"neighbor_address": "10.100.0.2", "remote_as": "65002"},
+                    invalid_neighbor,
+                ],
+            },
+            "state": "merged",
+        }
+    )
+
+    assert adapter.supports(fields) is False
+    assert adapter.invalid_fields(fields) == ("config.neighbors[1].neighbor_address",)
+    with pytest.raises(adapters.AdapterFieldError, match=r"neighbors\[1\]"):
+        adapter.to_intent("ios-01", fields)

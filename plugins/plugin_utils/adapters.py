@@ -8,20 +8,81 @@ path in ``shape`` so unsupported changes fail closed without recording values.
 
 from __future__ import annotations
 
+import importlib
+from functools import cache
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
 
 SUPPORTED_STATES = frozenset({"merged"})
+MAX_AS_NUMBER = (1 << 32) - 1
 
 
-def _as_int(value: Any) -> int | None:
+class AdapterFieldError(ValueError):
+    """A captured field cannot be converted into verifiable intent."""
+
+    def __init__(self, field: str) -> None:
+        self.field = field
+        super().__init__(f"field {field} is not verifiable")
+
+
+def _as_int(value: Any, field: str) -> int | None:
     if value is None:
         return None
+    if isinstance(value, bool):
+        raise AdapterFieldError(field)
+    text = str(value).strip()
     try:
-        return int(str(value).strip())
-    except (TypeError, ValueError):
-        return None
+        if "." in text:
+            parts = text.split(".")
+            if len(parts) != 2 or any(not part.isdigit() for part in parts):
+                raise ValueError
+            high, low = (int(part) for part in parts)
+            if high > 65535 or low > 65535:
+                raise ValueError
+            parsed = high * 65536 + low
+        else:
+            parsed = int(text)
+        if parsed < 0 or parsed > MAX_AS_NUMBER:
+            raise ValueError
+        return parsed
+    except (TypeError, ValueError) as error:
+        raise AdapterFieldError(field) from error
+
+
+def _collect_alias_paths(
+    options: dict[str, Any],
+    prefix: str = "",
+) -> set[str]:
+    paths: set[str] = set()
+    for name, definition in options.items():
+        if not isinstance(definition, dict):
+            continue
+        canonical = f"{prefix}.{name}" if prefix else name
+        for alias in definition.get("aliases") or []:
+            paths.add(f"{prefix}.{alias}" if prefix else str(alias))
+        children = definition.get("options")
+        if isinstance(children, dict):
+            child_prefix = f"{canonical}[]" if definition.get("type") == "list" else canonical
+            paths.update(_collect_alias_paths(children, child_prefix))
+    return paths
+
+
+@cache
+def _load_argspec_alias_paths(module_name: str, class_name: str) -> frozenset[str]:
+    module = importlib.import_module(module_name)
+    argument_spec = getattr(module, class_name).argument_spec
+    if not isinstance(argument_spec, dict):
+        return frozenset()
+    return frozenset(_collect_alias_paths(argument_spec))
+
+
+def _argspec_alias_paths(module_name: str, class_name: str) -> frozenset[str]:
+    """Build value-free alias paths from the vendor's installed argument spec."""
+    try:
+        return _load_argspec_alias_paths(module_name, class_name)
+    except ModuleNotFoundError:
+        return frozenset()
 
 
 def _set_key_paths(
@@ -55,13 +116,15 @@ class BgpGlobalAdapter:
         self,
         action: str,
         neighbor_key: str,
-        neighbor_alias: str,
         shutdown_is_dict: bool,
+        argspec_module: str,
+        argspec_class: str,
     ) -> None:
         self.action = action
         self.neighbor_key = neighbor_key
-        self.neighbor_alias = neighbor_alias
         self.shutdown_is_dict = shutdown_is_dict
+        self.argspec_module = argspec_module
+        self.argspec_class = argspec_class
 
     @property
     def claimed_fields(self) -> tuple[str, ...]:
@@ -87,6 +150,7 @@ class BgpGlobalAdapter:
         neighbors: list[dict[str, Any]] = []
         for raw_neighbor in raw_neighbors:
             if not isinstance(raw_neighbor, dict):
+                neighbors.append({})
                 continue
             neighbor: dict[str, Any] = {}
             for key in ("neighbor_address", "remote_as"):
@@ -101,7 +165,7 @@ class BgpGlobalAdapter:
                 neighbor["shutdown"] = shutdown
             neighbors.append(neighbor)
 
-        ignored = frozenset({f"config.{self.neighbor_alias}"})
+        ignored = _argspec_alias_paths(self.argspec_module, self.argspec_class)
         return {
             "as_number": config.get("as_number"),
             "state": args.get("state"),
@@ -113,17 +177,48 @@ class BgpGlobalAdapter:
         shape = fields.get("shape")
         if not isinstance(shape, (list, tuple, set, frozenset)):
             return False
-        return fields.get("state") in SUPPORTED_STATES and set(shape).issubset(self.claimed_fields)
+        return (
+            fields.get("state") in SUPPORTED_STATES
+            and set(shape).issubset(self.claimed_fields)
+            and not self.invalid_fields(fields)
+        )
 
-    def to_intent(self, device: str, fields: dict[str, Any]) -> list[NeighborIntent]:
-        local_as = _as_int(fields.get("as_number"))
-        intents: list[NeighborIntent] = []
-        for neighbor in fields.get("neighbors") or []:
+    def invalid_fields(self, fields: dict[str, Any]) -> tuple[str, ...]:
+        """Name fields whose present values cannot become intent."""
+        invalid: list[str] = []
+        try:
+            _as_int(fields.get("as_number"), "config.as_number")
+        except AdapterFieldError as error:
+            invalid.append(error.field)
+
+        neighbors = fields.get("neighbors")
+        if not isinstance(neighbors, (list, tuple)):
+            return ("config.neighbors",)
+        for index, neighbor in enumerate(neighbors):
+            prefix = f"config.{self.neighbor_key}[{index}]"
             if not isinstance(neighbor, dict):
+                invalid.append(prefix)
                 continue
             peer = neighbor.get("neighbor_address")
-            if not peer:
-                continue
+            if peer is None or (isinstance(peer, str) and not peer.strip()):
+                invalid.append(f"{prefix}.neighbor_address")
+            try:
+                _as_int(neighbor.get("remote_as"), f"{prefix}.remote_as")
+            except AdapterFieldError as error:
+                invalid.append(error.field)
+        return tuple(invalid)
+
+    def to_intent(self, device: str, fields: dict[str, Any]) -> list[NeighborIntent]:
+        invalid = self.invalid_fields(fields)
+        if invalid:
+            raise AdapterFieldError(invalid[0])
+        local_as = _as_int(fields.get("as_number"), "config.as_number")
+        intents: list[NeighborIntent] = []
+        neighbors = fields.get("neighbors")
+        if not isinstance(neighbors, (list, tuple)):
+            raise AdapterFieldError("config.neighbors")
+        for index, neighbor in enumerate(neighbors):
+            peer = neighbor.get("neighbor_address")
             enabled: bool | None = None
             if "shutdown" in neighbor:
                 shutdown = neighbor["shutdown"]
@@ -136,7 +231,10 @@ class BgpGlobalAdapter:
                     device=device,
                     peer=str(peer),
                     local_as=local_as,
-                    remote_as=_as_int(neighbor.get("remote_as")),
+                    remote_as=_as_int(
+                        neighbor.get("remote_as"),
+                        f"config.{self.neighbor_key}[{index}].remote_as",
+                    ),
                     present=True,
                     enabled=enabled,
                     ipv4_unicast=True,
@@ -149,14 +247,22 @@ _REGISTRY: dict[str, BgpGlobalAdapter] = {
     "cisco.ios.ios_bgp_global": BgpGlobalAdapter(
         action="cisco.ios.ios_bgp_global",
         neighbor_key="neighbors",
-        neighbor_alias="neighbor",
         shutdown_is_dict=True,
+        argspec_module=(
+            "ansible_collections.cisco.ios.plugins.module_utils.network.ios.argspec."
+            "bgp_global.bgp_global"
+        ),
+        argspec_class="Bgp_globalArgs",
     ),
     "arista.eos.eos_bgp_global": BgpGlobalAdapter(
         action="arista.eos.eos_bgp_global",
         neighbor_key="neighbor",
-        neighbor_alias="neighbors",
         shutdown_is_dict=False,
+        argspec_module=(
+            "ansible_collections.arista.eos.plugins.module_utils.network.eos.argspec."
+            "bgp_global.bgp_global"
+        ),
+        argspec_class="Bgp_globalArgs",
     ),
 }
 

@@ -10,8 +10,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils import spool
 @pytest.fixture(autouse=True)
 def _reset():
     spool.close_run()
+    spool.clear_capture_failure()
     yield
     spool.close_run()
+    spool.clear_capture_failure()
 
 
 def test_no_run_is_open_by_default():
@@ -273,3 +275,13 @@ def test_an_empty_completed_run_can_be_sealed(tmp_path):
     run = spool.open_run(base_dir=tmp_path)
     spool.seal_run(run)
     assert spool.read_tasks(run, require_sealed=True) == []
+
+
+def test_failure_marker_blocks_sealed_reads(tmp_path):
+    run = spool.open_run(base_dir=tmp_path)
+    spool.append_task(run, {"sequence": 1})
+    spool.seal_run(run)
+    spool.mark_capture_failed(run, "task append failed")
+
+    with pytest.raises(spool.SpoolError, match="task append failed"):
+        spool.read_tasks(run, require_sealed=True)
