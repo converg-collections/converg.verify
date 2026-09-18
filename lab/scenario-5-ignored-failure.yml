@@ -1,0 +1,29 @@
+---
+- name: Configure the peers and attempt a conflicting BGP process
+  hosts: ios-01,eos-01
+  gather_facts: false
+  tasks:
+    - name: Apply the real vendor neighbor changes
+      ansible.builtin.import_tasks: tasks/add-neighbors.yml
+
+    # EOS permits one BGP instance. arista.eos 12.2.0 rejects a merged request
+    # for AS 65003 when the real running process is AS 65002. It reads the
+    # device first and fails before sending configuration commands.
+    # This is a real vendor-module failure, with no failed_when override.
+    - name: Attempt a second EOS BGP AS and ignore the vendor failure
+      arista.eos.eos_bgp_global:
+        config:
+          as_number: "65003"
+          neighbor:
+            - neighbor_address: 10.100.0.1
+              remote_as: "65001"
+        state: merged
+      ignore_errors: true
+      when: inventory_hostname == 'eos-01'
+
+- name: Verify and reject the ignored vendor failure
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  roles:
+    - role: converg.verify.run

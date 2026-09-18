@@ -1,0 +1,3 @@
+---
+- name: Run the clean two vendor change and verification
+  ansible.builtin.import_playbook: change-bgp.yml

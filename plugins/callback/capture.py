@@ -15,6 +15,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
+from ansible import context
 from ansible.plugins.callback import CallbackBase
 from ansible_collections.converg.verify.plugins.plugin_utils import adapters, spool
 
@@ -53,11 +54,13 @@ class CallbackModule(CallbackBase):
         super().__init__()
         spool.clear_capture_failure()
         self._sequence = 0
+        self._playbooks_started = 0
         self.capture_failed = False
         self.capture_error = ""
 
     def v2_playbook_on_start(self, playbook) -> None:
         """Open one run in the controller before Ansible forks workers."""
+        self._playbooks_started += 1
         if self.capture_failed or spool.current_run() is not None:
             return
         try:
@@ -72,6 +75,9 @@ class CallbackModule(CallbackBase):
     def v2_playbook_on_stats(self, stats) -> None:
         """Report an unverified capture without changing Ansible's exit code."""
         try:
+            playbooks = context.CLIARGS.get("args", ())
+            if self._playbooks_started < len(playbooks):
+                return
             run = spool.current_run()
             if run is None or (run.path / "verdict.json").exists():
                 return

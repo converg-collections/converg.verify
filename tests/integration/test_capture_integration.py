@@ -159,3 +159,8 @@ def test_real_multi_playbook_invocation_uses_one_run(tmp_path):
         "Second captured task",
     ]
     assert [record["sequence"] for record in records] == [1, 2]
+    runs = list(spool_dir.iterdir())
+    assert len(runs) == 1
+    marker = json.loads((runs[0] / "missing_verdict.json").read_text())
+    assert marker["task_count"] == 2
+    assert (result.stdout + result.stderr).count("converg captured tasks but never reached") == 1

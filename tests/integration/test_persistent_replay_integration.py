@@ -99,7 +99,7 @@ def replay(tmp_path):
                     Connection(str(path)).close()
 
 
-def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False):
+def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False, split=False):
     settings = PLATFORMS[vendor]
     root = replay.root / f"{vendor}-{scenario}-{mode}"
     root.mkdir()
@@ -181,7 +181,12 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
         "CONVERG_CAPTURE_DIR": str(root / "spool"),
         "CONVERG_TEST_RPC_LOG": str(root / "rpc.jsonl"),
     })
-    command = [str(ANSIBLE_PLAYBOOK), "-i", str(root / "inventory.yml"), str(root / "playbook.yml")]
+    files = [root / "playbook.yml"]
+    if split:
+        files = [root / "change.yml", root / "verify.yml"]
+        for path, play in zip(files, playbook, strict=True):
+            path.write_text(yaml.safe_dump([play], sort_keys=False), encoding="utf-8")
+    command = [str(ANSIBLE_PLAYBOOK), "-i", str(root / "inventory.yml"), *map(str, files)]
     if check:
         command.append("--check")
     if scenario == "role_skipped":
@@ -381,3 +386,12 @@ def test_tag_filter_skipping_the_role_reports_missing_verdict_without_failing(re
     assert not (run.root / "published.json").exists()
     assert not (run.root / "rpc.jsonl").exists()
     assert not any(task["action"].startswith("converg.verify.") for task in run.tasks)
+
+
+def test_two_file_verification_has_no_premature_missing_verdict_warning(replay):
+    run = run_playbook(replay, split=True)
+    assert run.process.returncode == 0, run.output
+    result, _evidence = read_result(run)
+    assert result["status"] == "PASS"
+    assert "never reached a verdict" not in run.output
+    assert not (run.run / "missing_verdict.json").exists()

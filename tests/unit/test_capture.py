@@ -399,3 +399,27 @@ def test_stats_failure_never_raises_into_ansible(callback, monkeypatch, failure)
 
     assert callback.capture_failed is True
     assert "report unavailable" in callback.capture_error
+
+
+@pytest.mark.parametrize("has_verdict", [True, False])
+def test_two_files_report_missing_verdict_only_after_last_file(callback, monkeypatch, has_verdict):
+    monkeypatch.setattr(capture_module.context, "CLIARGS", {"args": ("change.yml", "verify.yml")})
+    errors = []
+    monkeypatch.setattr(callback._display, "error", errors.append)
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "localhost", {"msg": "first"}))
+    run = spool.require_run()
+    callback.v2_playbook_on_stats(None)
+    assert errors == []
+    assert not (run.path / "missing_verdict.json").exists()
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="verify.yml"))
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "localhost", {"msg": "second"}))
+    if has_verdict:
+        spool.write_document(run, "verdict", {"status": "PASS"})
+    callback.v2_playbook_on_stats(None)
+    if has_verdict:
+        assert errors == []
+        assert not (run.path / "missing_verdict.json").exists()
+    else:
+        assert len(errors) == 1
+        assert "never reached a verdict" in errors[0]
+        assert spool.read_document(run, "missing_verdict")["task_count"] == 2

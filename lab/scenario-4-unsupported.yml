@@ -1,0 +1,41 @@
+---
+- name: Configure the peers and run an unsupported shell task
+  hosts: ios-01,eos-01
+  gather_facts: false
+  tasks:
+    - name: Apply the real vendor neighbor changes
+      ansible.builtin.import_tasks: tasks/add-neighbors.yml
+
+    # network_cli cannot execute the shell module. Use a controller shell to
+    # issue a real SSH read to eos-01. Keep the inventory host as eos-01.
+    # Do not delegate to localhost, which would put this task out of scope.
+    # sshpass must be installed on the controller. A failed SSH read invalidates
+    # the unsupported-task proof even if converg correctly reports that failure.
+    - name: Read EOS through unsupported shell SSH
+      ansible.builtin.shell:
+        cmd: >-
+          sshpass -e ssh -T
+          -o StrictHostKeyChecking=no
+          -o ConnectTimeout=15
+          -o NumberOfPasswordPrompts=1
+          -o PreferredAuthentications=password,keyboard-interactive
+          -o PubkeyAuthentication=no
+          -p {{ ansible_port | int }}
+          {{ (ansible_user ~ '@' ~ ansible_host) | quote }}
+          'show version'
+      vars:
+        ansible_connection: local
+        ansible_become: false
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+      environment:
+        SSHPASS: "{{ ansible_password }}"
+      changed_when: false
+      ignore_errors: true
+      when: inventory_hostname == 'eos-01'
+
+- name: Verify and reject the unsupported task
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  roles:
+    - role: converg.verify.run

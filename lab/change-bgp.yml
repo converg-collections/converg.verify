@@ -1,0 +1,14 @@
+---
+- name: Peer the two routers
+  hosts: ios-01,eos-01
+  gather_facts: false
+  tasks:
+    - name: Apply the real vendor neighbor changes
+      ansible.builtin.import_tasks: tasks/add-neighbors.yml
+
+- name: Verify the change reached the network
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  roles:
+    - role: converg.verify.run
