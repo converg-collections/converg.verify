@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, Row, SubjectKey
 
 SCHEMA_VERSION = "converg.v1"
 DEADLINE_EXPIRED = "observation deadline expired"
@@ -95,6 +96,12 @@ class CapturedTask:
         return cls(**payload)
 
 
+def _default_cell():
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CELL
+
+    return CELL
+
+
 @dataclass(frozen=True)
 class NeighborIntent:
     """What the automation expressed about one BGP neighbor on one device."""
@@ -107,10 +114,16 @@ class NeighborIntent:
     enabled: bool | None = None
     ipv4_unicast: bool = True
     sources: tuple[int, ...] = ()
+    cell: Cell = field(default_factory=_default_cell)
+
+    @property
+    def subject(self):
+        return SubjectKey(self.device, self.cell, self.peer)
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["sources"] = list(self.sources)
+        data["cell"] = self.cell.to_dict()
         return data
 
 
@@ -124,12 +137,26 @@ class Obligation:
     peer: str
     expected: Mapping[str, Any] = field(default_factory=dict)
     required_samples: int | None = None
+    cell: Cell = field(default_factory=_default_cell)
+    category: str = "bgp"
+    rows: tuple[Row, ...] = ()
+
+    @property
+    def subject(self):
+        return SubjectKey(self.device, self.cell, self.peer)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "expected", _freeze_mapping(self.expected))
+        if isinstance(self.cell, Mapping):
+            object.__setattr__(self, "cell", Cell.from_dict(self.cell))
+        object.__setattr__(self, "rows", tuple(
+            Row.from_dict(row) if isinstance(row, Mapping) else row for row in self.rows))
 
     def to_dict(self) -> dict[str, Any]:
-        return _record_dict(self)
+        result = _record_dict(self)
+        result["cell"] = self.cell.to_dict()
+        result["rows"] = [row.to_dict() for row in self.rows]
+        return result
 
 
 @dataclass(frozen=True)

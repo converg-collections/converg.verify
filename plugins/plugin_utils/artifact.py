@@ -190,7 +190,33 @@ def _ipv4(value: Any, label: str, *, allow_empty: bool = False) -> str:
 
 def _validate_intent(value: Any, index: int) -> None:
     label = f"body.intent[{index}]"
-    item = _mapping(value, label, _INTENT_FIELDS)
+    if isinstance(value, Mapping) and "category" in value:
+        from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
+        from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
+
+        item = _mapping(value, label, frozenset({
+            "category", "subject", "platform", "assertions", "sources"}))
+        category = get(item["category"])
+        subject = _mapping(item["subject"], label + ".subject", frozenset({"device", "cell", "key"}))
+        _safe_text(subject["device"], label + ".device")
+        _ipv4(subject["key"], label + ".key")
+        key = SubjectKey.from_dict(subject)
+        category.read(item["platform"], key.cell)
+        seen = set()
+        for assertion in _list(item["assertions"], label + ".assertions"):
+            _mapping(assertion, label + ".assertion", frozenset({"attribute", "value", "polarity"}))
+            spec = category.attribute(assertion["attribute"])
+            category.admission(spec.name, item["platform"])
+            if (spec.name in seen or assertion["polarity"] not in {"asserted", "default"}
+                    or not spec.domain(assertion["value"])):
+                raise ArtifactError("invalid admitted assertion")
+            seen.add(spec.name)
+        for source in _list(item["sources"], label + ".sources"):
+            _integer(source, label + ".source", minimum=1)
+        return
+    item = _mapping(value, label, _INTENT_FIELDS | ({"cell"} if "cell" in value else set()))
+    if "cell" in item and item["cell"] != preservation.CELL:
+        raise ArtifactError("unsupported intent cell")
     _safe_text(item["device"], f"{label}.device")
     _ipv4(item["peer"], f"{label}.peer")
     _as_number(item["local_as"], f"{label}.local_as", optional=True)
@@ -211,7 +237,21 @@ def _validate_expected(value: Any, label: str) -> None:
 
 def _validate_obligation(value: Any, index: int) -> None:
     label = f"body.obligations[{index}]"
-    item = _mapping(value, label, _OBLIGATION_FIELDS)
+    extra = {"cell", "category", "rows"} & set(value)
+    item = _mapping(value, label, _OBLIGATION_FIELDS | extra)
+    if extra:
+        from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
+        from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+        try:
+            obligation = Obligation(**dict(item))
+            category = get(obligation.category)
+            if obligation.cell.to_dict() != preservation.CELL:
+                raise ValueError("unsupported obligation cell")
+            if obligation.rows and obligation.rows != category.rows(obligation):
+                raise ValueError("altered obligation rows")
+        except (ValueError, TypeError, KeyError) as error:
+            raise ArtifactError(str(error)) from error
     _safe_text(item["obligation_id"], f"{label}.obligation_id", pattern=_OBLIGATION_ID)
     _safe_text(item["device"], f"{label}.device")
     if item["kind"] not in _OBLIGATION_KINDS:

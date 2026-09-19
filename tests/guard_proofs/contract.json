@@ -1,0 +1,142 @@
+[
+  [
+    "state-admission",
+    "plugins/plugin_utils/engine.py",
+    "if semantics is None or not semantics.admitted:",
+    "if semantics is None:",
+    "tests/unit/test_contract.py::test_state_table_and_execution_boundary"
+  ],
+  [
+    "scalar-silence",
+    "plugins/plugin_utils/engine.py",
+    "values = {a.attribute: a for a in previous.assertions} if previous else {}",
+    "values = {}",
+    "tests/unit/test_contract.py::test_subject_cell_and_attribute_composition"
+  ],
+  [
+    "set-union",
+    "plugins/plugin_utils/engine.py",
+    "frozenset(old.value) | frozenset(assertion.value)",
+    "frozenset(assertion.value)",
+    "tests/unit/test_contract.py::test_subject_cell_and_attribute_composition"
+  ],
+  [
+    "attribute-domain",
+    "plugins/plugin_utils/engine.py",
+    "if not spec.domain(value):",
+    "if False:",
+    "tests/unit/test_contract.py::test_attribute_admission_domain_and_presence_guards"
+  ],
+  [
+    "creatable-presence",
+    "plugins/plugin_utils/engine.py",
+    "if spec.kind == Kind.PRESENCE and not category.creatable:",
+    "if False:",
+    "tests/unit/test_contract.py::test_attribute_admission_domain_and_presence_guards"
+  ],
+  [
+    "default-expression",
+    "plugins/plugin_utils/engine.py",
+    "and spec.name not in named:",
+    ":",
+    "tests/unit/test_contract.py::test_default_fill_is_platform_scoped_and_does_not_override_expression"
+  ],
+  [
+    "default-platform",
+    "plugins/plugin_utils/engine.py",
+    "if rule.platform == item.platform and spec.name not in named:",
+    "if spec.name not in named:",
+    "tests/unit/test_contract.py::test_default_fill_is_platform_scoped_and_does_not_override_expression"
+  ],
+  [
+    "row-polarity",
+    "plugins/plugin_utils/engine.py",
+    "if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT}:",
+    "if False:",
+    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+  ],
+  [
+    "row-subject",
+    "plugins/plugin_utils/engine.py",
+    "if row.subject != fact.subject:",
+    "if False:",
+    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+  ],
+  [
+    "row-ceiling",
+    "plugins/plugin_utils/engine.py",
+    "if row.ceiling not in levels or levels[row.ceiling] > levels[ceiling]:",
+    "if row.ceiling not in levels:",
+    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+  ],
+  [
+    "relational-condition",
+    "plugins/plugin_utils/engine.py",
+    "if row.condition is not None and row.condition not in conditions:",
+    "if False:",
+    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+  ],
+  [
+    "equality-refutation",
+    "plugins/plugin_utils/engine.py",
+    "type(actual) is type(row.expected) and actual == row.expected",
+    "True",
+    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+  ],
+  [
+    "admission-justification",
+    "plugins/plugin_utils/engine.py",
+    "or not admission.justification",
+    "or False",
+    "tests/unit/test_contract.py::test_fact_schema_and_admission_evidence"
+  ],
+  [
+    "admission-negative",
+    "plugins/plugin_utils/engine.py",
+    "or not admission.negative_fixture",
+    "or False",
+    "tests/unit/test_contract.py::test_fact_schema_and_admission_evidence"
+  ],
+  [
+    "admission-human",
+    "plugins/plugin_utils/engine.py",
+    "or not admission.human_read",
+    "or False",
+    "tests/unit/test_contract.py::test_fact_schema_and_admission_evidence"
+  ],
+  [
+    "admission-certified",
+    "plugins/plugin_utils/engine.py",
+    "or not read.certified",
+    "or False",
+    "tests/unit/test_contract.py::test_fact_schema_and_admission_evidence"
+  ],
+  [
+    "preservation-population",
+    "plugins/plugin_utils/engine.py",
+    "fact.subject not in set(named_subjects)",
+    "True",
+    "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
+  ],
+  [
+    "platform-witness",
+    "plugins/plugin_utils/engine.py",
+    "if not read.certified or not read.witness_carrying:",
+    "if not read.certified:",
+    "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
+  ],
+  [
+    "health-predicate",
+    "plugins/plugin_utils/engine.py",
+    "healthy = category.health.holds(fact)",
+    "healthy = True",
+    "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
+  ],
+  [
+    "preservation-interval",
+    "plugins/plugin_utils/engine.py",
+    "low >= longest",
+    "high >= longest",
+    "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
+  ]
+]

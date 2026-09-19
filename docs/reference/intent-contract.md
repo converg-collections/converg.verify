@@ -1,0 +1,81 @@
+# Intent contract
+
+The category registry is keyed by subject category. Module spellings only extract
+assertions. Composition groups them by category and `(device, cell, key)`.
+BGP uses `(vrf, afi, safi)` as its cell and the peer address as its key.
+
+The engine owns scalar and set composition, default fill, role ceilings, row
+comparison, population subtraction, and preservation decisions. BGP declares
+its fields, domains, read cells, health state, witness, and obligation rows.
+The existing AS conflict guard is an admission restriction. It refuses a
+transcript that changes an AS identity parameter instead of guessing its result.
+
+Only merged expressions execute. The shared table records the polarities for
+replaced, overridden, and deleted. None of those states is admitted. An absence
+claim cannot pass from a missing summary row. A missing row cannot distinguish
+an absent neighbor from a configured neighbor outside the active read cell.
+
+A platform default fills only an attribute that the complete transcript did
+not express. IOS IPv4 activation uses the declared `bgp default ipv4-unicast`
+assumption. The EOS entry preserves the pre-existing IPv4 verification scope.
+It is not evidence that EOS has the IOS command or the same device default.
+Both are explicit conditional assumptions. Neither is a fresh device read.
+
+## Evidence roles
+
+| BGP fact | Role | What it can license |
+|---|---|---|
+| subject key | key | Identity only |
+| local AS | config-echo | Configuration at the read |
+| remote AS | config-echo | Configuration at the read, not far-end AS identity |
+| neighbor occurrence | config-echo | Presence in the read cell at the read |
+| state | state | State at sampled reads |
+| age | witness | A state interval with certified semantics and clock bounds |
+| prefixes | counter | No admitted intent claim |
+
+A config echo does not gain an interval from a nearby timer. Each session group
+contains a point remote-AS row and a temporal state row. The group's legacy
+`interval` label refers to the state row. Administrative shutdown remains
+sampled evidence. An Established timer cannot prove administrative shutdown.
+No relational claim is admitted for BGP. The engine requires a named and
+established condition before a relational field can license a claim.
+
+## Named assumptions for admission
+
+These names are local catalogue assumptions. They do not amend the paper.
+
+* `S-reader-local-as`: The summary local-AS field echoes the local configured AS
+  for the read cell. A different returned AS refutes the configured expectation.
+* `S-reader-remote-as`: A summary row's AS field echoes the locally configured
+  remote AS. It does not attest to the remote device's configuration.
+* `S-cell-membership`: A neighbor row in this summary establishes configured
+  neighbor membership and activation in this read cell. A missing row refutes
+  positive membership. It cannot prove configuration absence.
+* `S-reader-state`: A numeric IOS State/PfxRcd field or EOS Established peerState
+  establishes the normalized healthy state. The Idle fixtures refute it.
+* `S-ios-ipv4-default`: IOS-XE has `bgp default ipv4-unicast` enabled for this
+  supported scope. Explicit address-family expressions take precedence.
+* `S-eos-ipv4-scope`: The existing merged BGP contract requires IPv4 activation
+  unless an admitted explicit expression supplies it.
+
+Intervals also retain S-reader, S-timer, S-reset, S-grain, S-clock, S-one-session,
+S-cell, S-snapshot, and S-transcript from the existing witness documentation.
+The committed fixtures do not establish reset behavior for every version.
+The negative AS fixtures are real summary captures evaluated against a
+contradictory AS expectation. They are not captures of a newly misconfigured lab.
+
+IOS is witness-carrying for the certified Established duration format. EOS is
+point-only because the available read has no certified clock basis. Without a
+baseline, EOS preservation stays open with `uncertified_clock_basis`.
+
+## Print the catalogue
+
+Run offline from the repository root:
+
+```sh
+PYTHONPATH=.collections .venv-dev/bin/python -m ansible_collections.converg.verify.plugins.plugin_utils.catalogue
+```
+
+The printed ceiling is derived from field roles and the platform declaration.
+Admission also requires a named entailment assumption, a refuting reader fixture,
+and a human command and field. Tests exercise those fixtures through each pack.

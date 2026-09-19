@@ -24,6 +24,20 @@ class IosPack:
     version: str = "0.1.0"
     read_module: str = "cisco.ios.ios_command"
 
+    @property
+    def family_read(self):
+        from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
+            CATEGORY,
+            CELL,
+        )
+
+        return CATEGORY.read(self.platform, CELL)
+
+    def facts(self, device, value):
+        from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CATEGORY
+
+        return CATEGORY.decode(device, value, self.family_read.cell)
+
     def plan_reads(self, obligations: object) -> list[Read]:
         """Plan the one summary read needed for every 0.1.0 obligation."""
         return [Read(BGP_SUMMARY, "show bgp ipv4 unicast summary")]

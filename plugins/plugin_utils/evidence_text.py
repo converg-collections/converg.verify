@@ -26,3 +26,8 @@ def sanitize_message(value: object) -> str:
         text = text[:unsafe.start()] + "[redacted]"
     text = text.replace("{", "[").replace("}", "]")
     return text[:MAX_MESSAGE] or "[empty diagnostic]"
+
+
+def counted(count: int, noun: str) -> str:
+    """Use the same singular rule in every surfaced count."""
+    return f"{count} {noun}{'s' if count != 1 else ''}"

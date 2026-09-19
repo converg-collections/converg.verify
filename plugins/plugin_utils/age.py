@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
 
@@ -54,24 +53,3 @@ def eos_age(epoch: object, state: str) -> dict:
         "basis": "eos_epoch_without_clock",
         "transition_epoch": epoch if finite_nonnegative(epoch) else None,
     }
-
-
-def licensed_seconds(neighbor: Mapping, skew_bound: float) -> float | None:
-    """Return an Established interval length, never an unconditioned duration."""
-    if neighbor.get("state") != "Established":
-        return None
-    age = neighbor.get("age")
-    if not isinstance(age, Mapping) or age.get("certified") is not True:
-        return None
-    if age.get("semantics") != "established_duration":
-        return None
-    # This is the sole currently certified format and clock basis.
-    if (age.get("basis") != "ios_duration" or type(age.get("granularity_seconds")) is not int
-            or age["granularity_seconds"] != 1):
-        return None
-    seconds = age.get("seconds")
-    if not finite_nonnegative(seconds) or not 0 <= seconds < 86400:
-        return None
-    if not finite_nonnegative(skew_bound) or skew_bound < CLOCK_SKEW_BOUND_SECONDS:
-        return None
-    return seconds - age["granularity_seconds"] - 2 * skew_bound

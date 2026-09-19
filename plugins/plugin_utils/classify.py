@@ -200,7 +200,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             "for that host.",
         )
 
-    expected_platform = _ACTION_PLATFORMS.get(action)
+    expected_platform = adapter.platform if adapter is not None else _ACTION_PLATFORMS.get(action)
     if expected_platform is not None and expected_platform != platform:
         return Classification(
             UNSUPPORTED,
@@ -262,7 +262,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         )
 
     try:
-        produced = adapter.to_intent(task.host, fields)
+        produced = adapter.to_assertions(task.host, fields)
     except Exception:  # noqa: BLE001
         return Classification(
             UNSUPPORTED,

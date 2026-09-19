@@ -1,6 +1,12 @@
 # A theory of after-the-fact verification for network automation
 
-Working paper, revision 3.
+Working paper, revision 4.
+
+Revision 4 rewrites the paper for a distributed system. Revisions 1 to 3 were device-scoped
+almost everywhere, which is wrong: a change to one device matters because of what it does to
+the rest of the network. The fact space gains a vantage, the time model loses its dependence
+on controller clock skew, three theorems are added, and two limits are restated because they
+turned out to be narrower or wider than claimed.
 
 Revision 1 contained three defective theorems, one unsupported premise presented as verified
 standard text, one sentence that violated our own secret rule, and novelty claims that a
@@ -23,6 +29,12 @@ fixture or experiment).
 An automation run mutates a network and reports success. Whether the network reached the
 state the automation asked for is unknown. Whether the run broke something it was not trying
 to touch is also unknown, and that second question is the one that pages people at night.
+
+The network is a distributed system, so both questions are about more than the devices the
+run touched. A neighbor statement applied to one router is only meaningful if the router at
+the other end agreed, and a change that is locally correct can still withdraw a prefix three
+autonomous systems away. Revision 4 takes that seriously throughout: what is read is a set of
+local views at named vantages, and every claim about the network is a join across them.
 
 **What is already solved, and by whom.** This matters more than the gap, because revision 1
 overstated the gap.
@@ -48,6 +60,11 @@ general-purpose automation tool. That single property is the contribution. It me
 specification costs the operator nothing and its size scales with the size of the change
 rather than the size of the network.
 
+**Bounded in revision 4.** The transcript gives device-local obligations for free. It does
+not give system obligations, because it does not record which prefixes needed to survive or
+which paths were redundant (section 10). The free-specification claim holds for claim 1 of
+the three in section 10 and not for claims 2 and 3.
+
 **The stronger argument is not novelty.** It is that the incumbent tools return success they
 did not earn:
 
@@ -72,8 +89,18 @@ confirming commit.
 
 ## 2. Frame
 
-Let `F` be a finite set of scoped facts. A scope carries every discriminator the device uses
-to disambiguate the fact (for BGP: device, vrf, afi, safi, peer, attribute).
+Let `F` be a finite set of scoped facts, keyed by `vantage x cell x key`. The **vantage** is
+the device the observation was made from. The **cell** carries the discriminators a read is
+scoped by (for BGP: vrf, afi, safi). The **key** identifies the subject within the cell (a peer
+address, an interface name, a prefix).
+
+A device-scoped fact is the singleton case, where the vantage is the device the subject lives
+on. A **relational** subject is two vantage facts joined by rows whose comparators relate a
+field at one vantage to a field at the other. Claims and evidence are therefore multi-vantage
+objects, and section 7 (composition) is the general case rather than a special one.
+
+A vantage identifies a local view. It does not by itself say what two views are views **of**;
+that is the binding premise in Sigma.
 
 A **world** is a trajectory `w : F x Time -> V`. Worlds are trajectories rather than points
 because every claim about "after the change" is a claim about an interval.
@@ -177,8 +204,17 @@ text nor an observation is a hole.
    nothing else material to the claim. Certified per version.
 4. **S-grain.** The rendering truncates rather than rounds up, with granularity `g` known per
    format boundary.
-5. **S-clock.** Device clock skew against the controller is bounded by `beta`. For
-   epoch-based renderings the device clock is read in the same session.
+5. **S-drift.** A device's own elapsed-time counter drifts at a rate bounded by `rho`
+   (tens of parts per million, so the correction is milliseconds over an hour). This is all a
+   DURATION witness needs. Controller clock skew does not enter.
+5a. **S-anchor.** An EPOCH witness is converted to a duration only by differencing it against
+   a device-now read taken in the same session and bracketed with it. It is never differenced
+   against the controller clock.
+5b. **S-nostep.** The device wall clock was not stepped between the recorded transition and
+   the now read. An NTP step of hours is a real failure mode for epoch witnesses and does not
+   exist for duration witnesses.
+5c. **S-fresh.** A BGP route read at a vantage is not stale under RFC 4724 graceful restart.
+   Established by reading the stale marking, or by the origin's own confirmation.
 6. **S-accept.** A numeric configured remote AS is an exact-match acceptance rule on this
    platform. **This is not in the standard** (section 4) and is per-platform.
 7. **S-echo.** In non-Established states the AS column echoes the configured value; in
@@ -194,6 +230,9 @@ text nor an observation is a hole.
 13. **S-snapshot.** Rows within one read are contemporaneous within the read duration, or each
     row carries its own age witness.
 14. **S-transcript.** The transcript contains every mutation of the touched devices.
+15. **S-binding.** An address observed at one vantage belongs to the device claimed. Sources,
+    in decreasing strength: that device's own interface read, an LLDP system name matched to
+    inventory, or a declared address-to-host table. Every relational join depends on this.
 
 ## 4. Grounding
 
@@ -289,9 +328,15 @@ on a BGP-learned route, so a withdrawal can drop a remote session. No cut at fin
 is sound. Without S-transport the theorem holds for route facts and the consequence follows
 for those.
 
-*Consequence.* A declared blast radius can only shrink the derived one, and shrinking is
-unsound by Theorem 1. Blast radius is never a customer-declared knob. What a customer may
-declare is which fact families and cells are read.
+*Consequence, corrected in revision 4.* Revisions 1 to 3 used this theorem to justify
+stopping at the touched device. That was the wrong corollary. The theorem is the reason the
+**read extent must be a declared, sealed scope parameter and must be printed**, not a reason
+to read one device. A declared blast radius can still only SHRINK the derived radius, and
+shrinking is unsound by Theorem 1, so the radius itself is not a knob. The extent of the READ
+is a knob, and a necessary one: at many sites a change ticket names its devices and a
+read-only login to a device outside the ticket is not permitted. Default extent is the touched
+devices plus one hop where resolvable; the customer may set it to zero; the ledger prints what
+was read, what was resolved, and what was not.
 
 ### Theorem 3 (age witness)
 
@@ -307,10 +352,21 @@ and licenses nothing before `T - A` and nothing after `T`.
 The reset clause is part of the definition in revision 2; in revision 1 it lived only in the
 failure modes and contradicted the statement.
 
+**The time model (revision 4).** The reference clock is the controller's monotonic clock.
+Every read carries a bracket `[s, e]` on it. A DURATION witness is elapsed time measured by
+the device's own counter and anchored at the read, so it converts with no skew term at all:
+the licensed interval is `[e - A + g + rho*A, s]` under S-drift. An EPOCH witness converts
+only by differencing against a device-now read in the same session (S-anchor, S-nostep), which
+again yields a duration and needs no skew. **Controller clock skew therefore drops out of the
+model**, and pairwise device skew never appears: two devices' intervals are both expressed on
+the reference clock through their own brackets, and no clock on any device is ever compared
+with a clock on another.
+
+Rows within one read are rendered over the bracket, so each row's instant is unknown within
+`[s, e]`; per-row age witnesses absorb this by anchoring the start at `e` and the end at `s`.
+
 **Failure modes, with direction.** Reset under-reports, so the licensed interval is a
-sub-interval of the truth: sound. Clock basis: IOS renders a duration; EOS returns an epoch
-needing the device's own now, so read the device clock in session or require `A >= Delta +
-beta`. Granularity: truncation is conservative, rounding up is not. Vendor divergence: **the
+sub-interval of the truth: sound. Granularity: truncation is conservative, rounding up is not. Vendor divergence: **the
 MIB is normative for the SNMP object only; a CLI column has no normative semantics**, so
 whether a rendering follows the disjunction is S-timer, established by fixture.
 
@@ -418,11 +474,138 @@ value, upgrades the exclusion set for the unmanaged case; an impostor without th
 complete the handshake. Revision 1 said "reading a configured key", which would read a secret
 and contradicts design section 15. (Both RFCs CITED, load bearing for this sentence only.)
 
+### Theorem 7 (system conjunction from overlapping intervals)
+
+Let facts `f_1..f_n`, at any vantages, have licensed intervals `I_1..I_n` on the reference
+clock by Theorem 3. If the intersection `I` of those intervals is non-empty, then the
+conjunction of their class predicates held throughout `I`.
+
+*Proof.* Each predicate holds throughout its own interval; `I` lies inside every one. []
+
+The proof is trivial. All the content is in the time model, which is why Theorem 3's revision
+4 form comes first.
+
+**What this buys.** Section 10 previously conceded that `for all d, exists t` does not give
+`exists t, for all d`, so per-device reads could not license a claim about the network at an
+instant. That limit is **lifted for witness-carrying facts**. No snapshot protocol is needed,
+because the devices keep the timers and the reads are passive.
+
+**Prior art, CITED and not yet verified.** This appears to be the "Definitely" modality of
+Cooper and Marzullo (1991) for global predicate detection, evaluated on real time with bounded
+drift rather than on causal cuts. If so it is stronger than a Chandy-Lamport snapshot (1985),
+which yields a consistent cut that need not have occurred at any real instant, whereas here
+the conjunction held at every instant of `I`. Halpern and Moses (1990) is the frame for the
+negative results in section 10. **None of these citations has been read. They must not be
+presented as verified, and no novelty claim may rest on them until they are.**
+
+**The corollary, and why it is not fatal.** A point observation has a zero-width interval, so
+mixing a point-only fact into the intersection empties it and licenses no conjunction.
+
+1. Point-only families cannot enter a witnessed system conjunction. Measured example: IOS-XE
+   interfaces render last input and output traffic times, not a link state change time.
+2. It does **not** block pairwise relational claims, which are the ones that matter most,
+   because those join on shared invariants (reciprocal AS, matching identifier, agreeing
+   establishment instant), not on time intersection. Two Established sessions with duration
+   witnesses have wide intervals that overlap easily.
+3. A baseline read converts a point-only fact into a width, but not into continuity. Two point
+   reads showing state `s` at brackets `b_0` and `b_1` give preservation (the endpoints were
+   healthy) and never continuity across the gap, because by Theorem 4 no finite set of points
+   excludes a transition between them. That is the honest ceiling for point-only families.
+
+### Theorem 8 (LSA age and sequence as a network witness)
+
+The device remembers; so does the network, with limits that the standard fixes.
+
+VERIFIED, RFC 2328: LS age "is set to 0 when the LSA is originated ... incremented by
+InfTransDelay on every hop of the flooding procedure ... also aged as they are held in each
+router's database" (12.1.1). Appendix B fixes LSRefreshTime at 30 minutes, MaxAge at 1 hour,
+MinLSInterval at 5 seconds, MinLSArrival at 1 second, MaxAgeDiff at 15 minutes. Section 12.4
+reoriginates an LSA on reaching LSRefreshTime "even though the contents ... will be the same"
+(event 1), and on a neighbour changing to or from FULL (event 4). Sections 12.1.6 and 13.1
+make the sequence number order instances.
+
+*Claim.* An LSA read at any vantage in an area, with age `a` conditioned as in Theorem 3,
+licenses: this exact instance (advertising router, link state ID, sequence number, contents)
+has existed in the routing domain for at least `a` less flooding and quantization terms.
+Because origination is triggered by the 12.4 events, this is evidence that the topology the
+LSA describes has not changed for roughly `a`.
+
+**Four VERIFIED constants narrow it, and the first is decisive.**
+
+1. **LSRefreshTime caps the witness at 30 minutes.** An unchanged LSA is reoriginated with a
+   reset age. Beyond 30 minutes the age says "refreshed", not "unchanged". The unbounded age
+   witness a session timer provides does not exist for LSAs.
+2. **The witness is per LSA.** An area claim is the intersection of every LSA's witness, so by
+   Theorem 7 it is only as old as the youngest LSA. One reconverged corner collapses it, which
+   is the correct signal.
+3. **MinLSInterval and MaxAgeDiff blur the edges.** A change is not reoriginated faster than
+   every 5 seconds, and age disperses by up to 15 minutes across the domain. Good for "stable
+   for tens of minutes", useless for "converged two seconds ago".
+4. **The sequence number across two reads is the sharp form** and has no 30-minute cap. An
+   unchanged sequence number between a baseline read and an after read proves no new instance
+   was originated in between. It costs a baseline read and is the load-bearing version.
+
+IS-IS LSP Remaining Lifetime counts down rather than up and its analogue is the LSP sequence
+number, same structure (CITED, not fetched).
+
+### Theorem 9 (propagation witness)
+
+This is the only place a single observation speaks about devices never read.
+
+VERIFIED, RFC 4271 5.1.2 b.1: on advertisement to an external peer "the local system prepends
+its own AS number as the last element of the sequence". VERIFIED, 5.1.2 a: on advertisement to
+an internal peer the speaker "SHALL NOT modify the AS_PATH". VERIFIED, 8.2.2: closing a
+session "deletes all routes associated with this connection".
+
+*Claim.* Observe at vantage `B` a route to prefix `p` with AS_PATH `[A_k .. A_1]`, `A_1` the
+origin. Then at the instant `B`'s Adj-RIB-In held that route, for each adjacent pair in the
+path an eBGP session existed between speakers in those ASes over which the route was
+advertised, and `p` was reachable in the control plane from the origin to `B` along that AS
+sequence. Each eBGP hop prepends exactly its own AS, so a missing hop cannot appear and a
+speaker not in an AS cannot prepend it.
+
+**Three conditions, all necessary.**
+
+- **AS granularity only.** iBGP does not prepend, so which routers inside each AS carried the
+  route is invisible. The witness is about autonomous systems, not devices.
+- **Not stale (S-fresh).** RFC 4724 requires a receiver to retain routes from a restarting
+  peer, mark them stale, and not differentiate them when forwarding. So a route in `B`'s table
+  can reflect a session that is currently down. The route witnesses that the path worked at
+  advertisement time, never that it works now.
+- **Time.** Without a per-prefix table age the claim anchors only at the read.
+
+AS prepending and AS_SET aggregation mean path length is not hop count. The claim is about the
+set of ASes crossed, not distance.
+
+### What one vantage can and cannot license
+
+A vantage licenses claims about facts in its own local state, and about the **past** existence
+of remote state that the protocol required in order to produce what the vantage now holds
+(AS_PATH, a flooded LSA). It licenses nothing about the **current** state of any device it did
+not read, because unbounded propagation delay (Theorem 2) and graceful-restart holding
+(RFC 4724) both intervene.
+
+A vantage knows the network's past through what reached it, and its own present through what
+it holds. It knows nothing of another device's present.
+
 ## 7. Composition
 
-For a relational claim, neither end's local view need suffice while the pair does.
-Containment requires linking premises in Sigma that identify the fact across vantages; without
-them, two locally consistent views of two different sessions compose into a false PROVEN.
+Composition is the general case, not an extra. A network claim is almost always a join across
+vantages, and there are exactly two ways to join.
+
+**Join on a shared invariant** (reciprocity, identity, an agreed establishment instant). This
+is how a pairwise relational claim is built. It does not require the two reads to overlap in
+time, because the invariant is what ties them, so it works with narrow or even point evidence.
+What it needs is linking premises in Sigma; without them, two locally consistent views of two
+different sessions compose into a false PROVEN.
+
+**Join on time** (Theorem 7). This is how a claim about the whole system at an instant is
+built. It requires every conjunct to carry a witness, and it is only as wide as the narrowest
+one.
+
+A practical claim uses both. Reciprocity and identity say the two ends are looking at the same
+session; the intersected duration witnesses say when that session was up. Neither alone gets
+there.
 
 - **Reciprocity** is S-accept, not standard text (section 4).
 - **Identity** is S-ident. RFC 6286 gives a lowercase "should" and checks only internal peers.
@@ -439,10 +622,17 @@ A failure-mode taxonomy for `c` is a finite family covering the complement of `c
 set is those members disjoint from `[E]_Sigma`, and containment holds iff every member is
 excluded.
 
-The ledger has **three** parts: modes excluded, modes open, and Sigma. The excluded list is
-sound. The open list is complete only relative to the taxonomy. Failures of Sigma are model
-error, not modes. The ledger is monotone in evidence and antitone in assumptions, so it forms
-a lattice and upgrades are lattice moves.
+The ledger has **four** parts: modes excluded, modes open, Sigma, and the read extent. The
+excluded list is sound. The open list is complete only relative to the taxonomy. Failures of
+Sigma are model error, not modes. The ledger is monotone in evidence and antitone in
+assumptions, so it forms a lattice and upgrades are lattice moves.
+
+The fourth part is new in revision 4 and follows from Theorem 2's corollary. The extent names
+what was read: which devices, which vantages, which protocol scopes (this area, this address
+family, this AS). Two runs with identical verdicts and different extents are different claims,
+and a reader who cannot see the extent cannot tell how much of the network the verdict is
+about. The extent is a sealed plan parameter, so it is fixed before the reads rather than
+inferred from whatever happened to answer.
 
 This is eliminative argumentation (Goodenough, Weinstock and Klein, ICSE 2013) applied to
 network change. Cite rather than claim.
@@ -450,7 +640,13 @@ network change. Cite rather than claim.
 ## 9. Representation
 
 Represent `[E]_Sigma` as a map from facts to finite lists of (interval, value-set)
-constraints, with unmentioned facts and uncovered sub-intervals unconstrained.
+constraints, with unmentioned facts and uncovered sub-intervals unconstrained. The fact key is
+`vantage x cell x key` (section 2). Dropping vantage from the key is the representation-level
+version of the composition error in section 7: it silently merges two vantages' readings of
+different objects into one fact and normalizes them against each other.
+
+Relational subjects get their own rows, keyed by the join, with the linking premises recorded
+as the Sigma entries the row depends on.
 
 **Normalization is required before any test.** On every overlapping interval, intersect all
 applicable value sets. `{Idle, Active}` and `{Active, Established}` jointly prove `Active`,
@@ -472,16 +668,92 @@ intervals and arbitrary predicates.
 
 ## 10. Limits stated rather than hidden
 
-**Causality is not claimed.** "Did not cause harm" is strictly stronger than "no harm
-observed". One observed history cannot identify the counterfactual: an unrelated failure can
-land during a harmless change, and a harmful change can be masked by a simultaneous repair.
-converg claims bounded observed preservation.
+### Three claims, and none implies the next
 
-**Quantifier order.** For-all-devices-exists-a-time does not imply
-exists-a-time-for-all-devices. A per-device loop proves the first.
+Revision 4's main practical result is that these must be stated and reported separately,
+because they have different evidence and different failure modes.
 
-**No future stability.** Every verdict carries an observation horizon. A timeout proves
-failure to obtain evidence within budget, not that convergence never occurred.
+1. **The local consequences of the config change hold.** Per device, per vantage. This is
+   what sections 5 and 6 license.
+2. **A relational network predicate held over a certified interval.** Both ends of a session
+   agree, both ends carry a witness, the witnesses overlap. This is sections 7 and Theorem 7.
+3. **The distributed system finished processing the change.** Nothing is in flight, no router
+   is mid-computation, no further state will change as a consequence.
+
+Claim 1 does not give claim 2: a config line that took locally says nothing about the far end
+accepting it. Claim 2 does not give claim 3, for the reason below.
+
+### In-flight state is not observable from device reads
+
+A device read returns the device's state. It does not return the messages in transit toward
+it, the updates queued behind its output policy, or the SPF run it has scheduled. So a
+conjunction under Theorem 7 licenses a **state predicate over an interval**, never "the
+network has converged". If an UPDATE withdrawing the prefix is on the wire at the instant
+every read agrees the prefix is present, both the reads and the conjunction are correct and
+the network is about to change.
+
+This is why the product reports "this held for at least N seconds" and not "convergence is
+complete". The first is provable from the evidence we take. The second is not.
+
+### Causality: the refusal stands, with one survivor
+
+"Did not cause harm" is strictly stronger than "no harm observed", and one observed history
+cannot identify the counterfactual: an unrelated failure can land during a harmless change,
+and a harmful change can be masked by a simultaneous repair. That holds, and revision 4 makes
+it worse rather than better, because the cross-device case adds propagation delay to the
+confound.
+
+One claim does survive, and it is worth naming because it is the honest version of what
+operators want. If a fact carries a witness whose licensed interval **spans the entire change
+window** with no transition in it, then the change did not disturb that fact. Not "did not
+cause harm" in general: **non-interference with that specific fact, over that window**. A BGP
+session whose Established duration exceeds the time since the play started was not bounced by
+the play. That is a real, provable, useful statement, and it is the one preservation should
+make.
+
+### Quantifier order, partly lifted
+
+Revision 3 conceded that for-all-devices-exists-a-time does not imply
+exists-a-time-for-all-devices, so a per-device loop could not speak about the network at an
+instant. Theorem 7 lifts that **for witness-carrying facts**: intersecting licensed intervals
+gives the strong order directly. It is not lifted for point-only facts, and the measured
+example is real: IOS-XE interfaces render last input and output times, not a link state change
+time, so an interface-state conjunction that includes an IOS-XE interface has no width.
+
+### Unlicensable properties, and the test for them
+
+A property is unlicensable from a given evidence channel when two histories both allowed by
+Sigma produce identical evidence and disagree on the property. This is a test, not a slogan,
+and it is **channel-relative**: adding a channel can license a property that final state plus
+age cannot.
+
+Named now, with the test applied:
+
+- **Transient microloops during reconvergence.** Two histories, one with a loop that resolved
+  before the read and one without, produce the same final tables and the same ages. Nothing in
+  a final-state read distinguishes them. An event or trace channel would.
+- **Convergence time.** The age witness bounds how long the current state has held. It does
+  not say when the previous state ended, because the two are the same instant only if there
+  was exactly one transition. Timestamped protocol events would license it.
+- **Packet loss during the change.** Counters give totals, not when the drops happened, and
+  RFC 2578 is explicit that a single counter value has no information content.
+
+### System intent is not in the transcript
+
+The transcript records what the automation did, per device. It does not record what system
+property the operator wanted preserved. The same BGP neighbor change is safe when the affected
+prefixes have a redundant path and unsafe when that session is the sole path, and the two runs
+produce identical transcripts.
+
+This bounds revision 3's claim that specification costs nothing. Device-local obligations are
+free from the transcript. **System obligations are not**, and something outside the transcript
+must supply them: an operator declaration, a topology model, or a baseline read taken before
+the change. Choosing which is an open item, not a settled one.
+
+### Still true from earlier revisions
+
+**No future stability.** Every verdict carries an observation horizon. A timeout proves failure
+to obtain evidence within budget, not that convergence never occurred.
 
 **Planning is adaptive.** Minimising acquisition cost subject to containment describes a
 certificate after the evidence exists. If the claim is false no sound planner can guarantee
@@ -523,3 +795,26 @@ theory found in code that had already passed a live hardware proof:
 - Whether the self-healed bounce can be separated from a legitimate bring-up without a
   baseline. **Open.**
 - Whether preservation defaults on or opt-in. **Design partners.**
+
+New in revision 4, from the distributed-system pass:
+
+- **Read the four cited papers.** Cooper and Marzullo 1991, Chandy and Lamport 1985, Halpern
+  and Moses 1990, and Marzullo and Owicki 1983 are all CITED FROM MEMORY and none has been
+  fetched. Theorem 7's relationship to the "Definitely" modality is a guess until they are
+  read. **No novelty claim may rest on them, and none is made here.** ACM returned 403 on the
+  direct fetch; try an author preprint or an institutional copy.
+- **Where system intent comes from** when the transcript cannot supply it: operator
+  declaration, topology model, or pre-change baseline. Each has a different cost and a
+  different failure mode. **A design spike, then a design partner check.**
+- **Whether the drift bound rho is measurable in practice**, or whether it has to be an
+  assumed constant. S-drift is load-bearing for Theorem 7 and currently unquantified.
+  **A lab run reading both devices' clocks against the controller over an hour.**
+- **How wide the intersected interval actually is on a real change**, since Theorem 7 is only
+  useful if the narrowest witness is still wide enough to be worth reporting. **Measure it on
+  the lab BGP change.**
+- **Whether the LSA sequence number is readable on both platforms** in a form the adapter can
+  consume, which decides if Theorem 8's sharp form is shippable. **Fixtures.**
+- **Whether a per-prefix table age exists** on either platform, which would anchor Theorem 9
+  in time instead of only at the read. **Fixtures.**
+- **Whether IS-IS LSP sequence numbers behave as the OSPF analogue** in the way section 6
+  assumes. **Read the IS-IS standard, do not assume from OSPF.**

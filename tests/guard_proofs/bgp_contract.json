@@ -1,0 +1,72 @@
+[
+  [
+    "sealed-row-derivation",
+    "plugins/plugin_utils/verdict.py",
+    "if obligation.rows and obligation.rows != canonical:",
+    "if False:",
+    "tests/unit/test_bgp_contract.py::test_rows_cannot_be_weakened_or_relabelled"
+  ],
+  [
+    "point-only-verdict",
+    "plugins/plugin_utils/verdict.py",
+    "if observation.evidence_basis == \"age_witness\" and not read.witness_carrying:",
+    "if False:",
+    "tests/unit/test_bgp_contract.py::test_point_only_platform_cannot_borrow_an_ios_witness"
+  ],
+  [
+    "platform-default-declaration",
+    "plugins/plugin_utils/categories/bgp.py",
+    "c.DefaultFill(IOS, True,",
+    "c.DefaultFill(IOS, False,",
+    "tests/unit/test_bgp_contract.py::test_silent_address_family_still_carries_the_activation_obligation"
+  ],
+  [
+    "platform-default-declaration-eos",
+    "plugins/plugin_utils/categories/bgp.py",
+    "c.DefaultFill(EOS, True,",
+    "c.DefaultFill(EOS, False,",
+    "tests/unit/test_bgp_contract.py::test_silent_address_family_still_carries_the_activation_obligation"
+  ],
+  [
+    "unclaimed-leaf",
+    "plugins/plugin_utils/adapters.py",
+    "and set(shape).issubset(self.claimed_fields)",
+    "and True",
+    "tests/unit/test_bgp_contract.py::test_unclaimed_leaf_and_invalid_boolean_are_refused"
+  ],
+  [
+    "shutdown-boolean",
+    "plugins/plugin_utils/adapters.py",
+    "if type(shutdown) is not bool:",
+    "if False:",
+    "tests/unit/test_bgp_contract.py::test_unclaimed_leaf_and_invalid_boolean_are_refused"
+  ],
+  [
+    "assertion-absence",
+    "plugins/plugin_utils/engine.py",
+    "elif assertion.polarity != Polarity.ASSERTED:",
+    "elif False:",
+    "tests/unit/test_bgp_contract.py::test_absence_polarity_is_refused_even_when_every_other_assertion_is_complete"
+  ],
+  [
+    "assertion-default",
+    "plugins/plugin_utils/engine.py",
+    "if not any(rule.platform == item.platform and rule.value == assertion.value\n                       for rule in spec.defaults):",
+    "if False:",
+    "tests/unit/test_bgp_contract.py::test_a_default_assertion_needs_a_declared_fill_for_its_own_platform"
+  ],
+  [
+    "assertion-default-platform-axis",
+    "plugins/plugin_utils/engine.py",
+    "rule.platform == item.platform and rule.value == assertion.value",
+    "rule.value == assertion.value",
+    "tests/unit/test_bgp_contract.py::test_a_default_assertion_needs_a_declared_fill_for_its_own_platform"
+  ],
+  [
+    "as-conflict",
+    "plugins/plugin_utils/engine.py",
+    "if old is not None and spec.reject_conflict and old.value != assertion.value:",
+    "if False:",
+    "tests/unit/test_intent.py::test_contradictory_remote_as_names_both_sources_and_is_not_guessed"
+  ]
+]

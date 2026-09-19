@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from types import SimpleNamespace
 
-from ansible_collections.converg.verify.plugins.plugin_utils import adapters, classify
-from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
-from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
+from ansible_collections.converg.verify.plugins.plugin_utils import adapters, classify, engine
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import for_pack
+from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CATEGORY
+from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CELL as BGP_CELL
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
     Observation,
@@ -32,7 +35,7 @@ REASON_TEXT = {
     "timing_uncertainty": "timing uncertainty",
 }
 SCOPE = "sessions present at read outside transcript intent in ipv4 unicast (default vrf)"
-CELL = {"vrf": "default", "afi": "ipv4", "safi": "unicast"}
+CELL = BGP_CELL.to_dict()
 
 
 def transcript_context(tasks: list[CapturedTask], hosts: dict, enabled: bool) -> dict:
@@ -40,15 +43,16 @@ def transcript_context(tasks: list[CapturedTask], hosts: dict, enabled: bool) ->
     if type(enabled) is not bool:
         raise ValueError("preservation must be a boolean")
     excluded: dict[str, set[str]] = {}
+    subjects = set()
     starts = []
     complete = True
     for task in tasks:
         adapter = adapters.for_action(task.action)
         if adapter is not None:
-            for neighbor in task.fields.get("neighbors", ()):
-                peer = neighbor.get("neighbor_address")
-                if is_canonical_ipv4(peer):
-                    excluded.setdefault(task.host, set()).add(peer)
+            for subject in adapter.subject_keys(task.host, task.to_dict()["fields"]):
+                subjects.add(subject)
+                if subject.cell == BGP_CELL:
+                    excluded.setdefault(subject.device, set()).add(subject.key)
         klass = classify.classify(task, hosts).klass
         if klass not in {classify.SUPPORTED_CONFIG, classify.UNSUPPORTED, classify.AUTOMATION_FAILED}:
             continue
@@ -61,34 +65,29 @@ def transcript_context(tasks: list[CapturedTask], hosts: dict, enabled: bool) ->
         else:
             starts.append(start)
     return {"enabled": enabled, "started_monotonic": min(starts) if starts and complete else None,
-            "excluded": {device: sorted(peers) for device, peers in sorted(excluded.items())}}
+            "excluded": {device: sorted(peers) for device, peers in sorted(excluded.items())},
+            "subjects": [subject.to_dict() for subject in sorted(subjects)]}
 
 
 def _witness_bounds(neighbor: Mapping, skew: float) -> tuple[float, float] | None:
-    state = neighbor.get("state")
-    if state not in {"Established", "Idle", "Idle (Admin)"}:
-        return None
-    age = neighbor.get("age")
-    if not isinstance(age, Mapping) or age.get("certified") is not True:
-        return None
-    semantics = "established_duration" if state == "Established" else "since_last_established"
-    if age.get("semantics") != semantics:
-        return None
-    if (age.get("basis") != "ios_duration" or type(age.get("granularity_seconds")) is not int
-            or age["granularity_seconds"] != 1):
-        return None
-    seconds = age.get("seconds")
-    if not finite_nonnegative(seconds) or not 0 <= seconds < 86400:
-        return None
-    if not finite_nonnegative(skew) or skew < CLOCK_SKEW_BOUND_SECONDS:
-        return None
-    margin = age["granularity_seconds"] + 2 * skew
-    return seconds - margin, seconds + margin
+    return CATEGORY.witness.bounds(SimpleNamespace(values=neighbor), skew)
 
 
 def _context_valid(context: object) -> bool:
+    if isinstance(context, dict) and "subjects" in context:
+        try:
+            projection = {}
+            for value in context["subjects"]:
+                subject = SubjectKey.from_dict(value)
+                if subject.cell == BGP_CELL:
+                    projection.setdefault(subject.device, set()).add(subject.key)
+            if {device: sorted(keys) for device, keys in projection.items()} != context["excluded"]:
+                return False
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return False
     return (isinstance(context, dict)
-            and set(context) == {"enabled", "started_monotonic", "excluded"}
+            and set(context) in ({"enabled", "started_monotonic", "excluded"},
+                                 {"enabled", "started_monotonic", "excluded", "subjects"})
             and type(context["enabled"]) is bool
             and isinstance(context["excluded"], dict)
             and all(isinstance(device, str) and isinstance(peers, list)
@@ -123,26 +122,33 @@ def _finding(device: str, peer: str | None, obs: Observation | None, start: obje
     if problem:
         item["exclusion_reason"], item["detail"] = problem
         return item
-    neighbor = obs.value["neighbors"][peer]
+    category, platform = for_pack(obs.pack)
+    read = category.read(platform, BGP_CELL)
+    try:
+        fact = category.decode(device, obs.value, read.cell).get(SubjectKey(device, read.cell, peer))
+    except ValueError:
+        fact = None
+    neighbor = fact.values if fact is not None else {}
     item["evidence"].update(state=neighbor.get("state"),
                             age=_plain(neighbor.get("age")))
-    bounds = _witness_bounds(neighbor, obs.clock_skew_bound_seconds)
-    if bounds is None:
-        item["exclusion_reason"] = "no_certified_age_witness"
-        item["detail"] = "No certified age witness covers this session; preservation is unknown."
-        if neighbor.get("age", {}).get("basis") == "eos_epoch_without_clock":
-            item["exclusion_reason"] = "uncertified_clock_basis"
-            item["detail"] = "The EOS clock basis is uncertified; preservation is unknown."
-        return item
-    low, high = bounds
     timing = obs.read_timing
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
+    status, bounds = engine.preservation_outcome(
+        category, fact, read, obs.clock_skew_bound_seconds, shortest, longest
+    ) if fact is not None else ("UNKNOWN", None)
+    if bounds is None:
+        item["exclusion_reason"] = "no_certified_age_witness"
+        item["detail"] = "No certified age witness covers this session; preservation is unknown."
+        if read.availability_reason == "uncertified_clock_basis":
+            item["exclusion_reason"] = "uncertified_clock_basis"
+            item["detail"] = "The EOS clock basis is uncertified; preservation is unknown."
+        return item
     item["evidence"].update(age_bounds_seconds=list(bounds),
                             window_bounds_seconds=[shortest, longest])
-    if low >= longest:
+    if status == "PRESERVED":
         item["status"] = "PRESERVED"
-        if neighbor["state"] == "Established":
+        if category.health.holds(fact):
             item["healthy_at_start"] = "PROVEN"
             item["detail"] = (
                 "The session remained Established from the first captured mutating task "
@@ -154,7 +160,7 @@ def _finding(device: str, peer: str | None, obs: Observation | None, start: obje
                 "The session was not Established at any point in the window. "
                 "Preservation holds vacuously."
             )
-    elif neighbor["state"] == "Established" and high < shortest:
+    elif status == "REESTABLISHED":
         item["status"] = "REESTABLISHED"
         item["claim"] = "established_during_window"
         item["detail"] = (
@@ -162,12 +168,12 @@ def _finding(device: str, peer: str | None, obs: Observation | None, start: obje
             "Established at some point inside it. Whether it was healthy before the "
             "change is not established by this evidence."
         )
-    elif neighbor["state"] == "Established":
+    elif category.health.holds(fact):
         item["detail"] = (
             "The session is Established at the read, but its certified age does not cover "
             "the full window. An in-window flap cannot be excluded."
         )
-    elif high < shortest:
+    elif status == "REFUTED":
         item["status"] = "REFUTED"
         item["claim"] = "no_in_window_transition_to_unhealthy_and_no_in_window_rebirth"
         item["detail"] = (
@@ -226,7 +232,17 @@ def evaluate(context: dict, devices: list[str], observations: list[Observation])
         problem = _read_problem(obs, start)
         if not obs.error:
             report["cells"].append({"device": device, **CELL, "population": "present_at_read"})
-        peers = sorted(set(obs.value["neighbors"]) - set(context["excluded"].get(device, [])))
+        category, platform = for_pack(obs.pack)
+        read = category.read(platform, BGP_CELL)
+        named = {SubjectKey.from_dict(item) for item in context["subjects"]} if "subjects" in context else {
+            SubjectKey(device, read.cell, peer) for peer in context["excluded"].get(device, [])}
+        try:
+            family = category.decode(device, obs.value, read.cell)
+            peers = sorted(fact.subject.key for fact in
+                           engine.preservation_population(family.records, named))
+        except ValueError:
+            peers = []
+            problem = ("no_certified_age_witness", "No certified fact record covers this read.")
         if problem and not peers:
             report["findings"].append(_finding(device, None, obs, start, problem))
         for peer in peers:
@@ -339,12 +355,11 @@ def _validate_witness_classification(finding: dict) -> None:
         if finding["status"] != "UNKNOWN":
             raise ValueError("finding has no certified window witness")
         return
-    low, high = bounds
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
-    expected = ("PRESERVED" if low >= longest else
-                ("REESTABLISHED" if neighbor["state"] == "Established" else "REFUTED")
-                if high < shortest else "UNKNOWN")
+    expected, _ = engine.preservation_outcome(
+        CATEGORY, SimpleNamespace(values=neighbor, fields=CATEGORY.fields), CATEGORY.reads[0],
+        evidence["clock_skew_bound_seconds"], shortest, longest)
     if finding["status"] != expected:
         raise ValueError("finding contradicts its retained witness")
     if (evidence["age_bounds_seconds"] != list(bounds)

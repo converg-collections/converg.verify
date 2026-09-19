@@ -1,89 +1,5 @@
 [
   [
-    "age-state",
-    "plugins/plugin_utils/age.py",
-    "if neighbor.get(\"state\") != \"Established\":",
-    "if False:",
-    "tests/unit/test_age_witness.py::test_licensed_duration_itself_requires_established_state"
-  ],
-  [
-    "age-certified",
-    "plugins/plugin_utils/age.py",
-    "if not isinstance(age, Mapping) or age.get(\"certified\") is not True:",
-    "if not isinstance(age, Mapping):",
-    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
-  ],
-  [
-    "age-semantics",
-    "plugins/plugin_utils/age.py",
-    "if age.get(\"semantics\") != \"established_duration\":",
-    "if False:",
-    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
-  ],
-  [
-    "age-clock-basis",
-    "plugins/plugin_utils/age.py",
-    "age.get(\"basis\") != \"ios_duration\" or ",
-    "",
-    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
-  ],
-  [
-    "age-granularity-type",
-    "plugins/plugin_utils/age.py",
-    "type(age.get(\"granularity_seconds\")) is not int",
-    "False",
-    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
-  ],
-  [
-    "age-granularity",
-    "plugins/plugin_utils/age.py",
-    "or age[\"granularity_seconds\"] != 1",
-    "or False",
-    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
-  ],
-  [
-    "age-finite",
-    "plugins/plugin_utils/age.py",
-    "not finite_nonnegative(seconds) or ",
-    "",
-    "tests/unit/test_age_witness.py::test_boolean_age_is_not_a_licensed_interval"
-  ],
-  [
-    "age-range",
-    "plugins/plugin_utils/age.py",
-    "or not 0 <= seconds < 86400",
-    "",
-    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
-  ],
-  [
-    "skew-minimum",
-    "plugins/plugin_utils/age.py",
-    "or skew_bound < CLOCK_SKEW_BOUND_SECONDS",
-    "",
-    "tests/unit/test_age_witness.py::test_verdict_rechecks_witness_context"
-  ],
-  [
-    "skew-finite",
-    "plugins/plugin_utils/age.py",
-    "not finite_nonnegative(skew_bound) or ",
-    "",
-    "tests/unit/test_age_witness.py::test_verdict_rechecks_witness_context"
-  ],
-  [
-    "grain-correction",
-    "plugins/plugin_utils/age.py",
-    "seconds - age[\"granularity_seconds\"] - 2 * skew_bound",
-    "seconds - 2 * skew_bound",
-    "tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted"
-  ],
-  [
-    "double-skew",
-    "plugins/plugin_utils/age.py",
-    "- 2 * skew_bound",
-    "- skew_bound",
-    "tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted"
-  ],
-  [
     "hms-range",
     "plugins/plugin_utils/age.py",
     "if hours < 24 and minutes < 60 and remainder < 60:",
@@ -128,9 +44,9 @@
   [
     "age-kind",
     "plugins/plugin_utils/verdict.py",
-    "if obligation.kind != obl.SESSION_ESTABLISHED:",
-    "if False:",
-    "tests/unit/test_age_witness.py::test_age_does_not_license_configuration_continuity"
+    "if not temporal or any(row.ceiling != \"interval\" or row.witness is None for row in temporal):",
+    "if not temporal:",
+    "tests/unit/test_age_witness.py::test_a_temporal_row_without_an_interval_ceiling_cannot_use_an_age_witness"
   ],
   [
     "age-predicate",
@@ -142,8 +58,8 @@
   [
     "age-target",
     "plugins/plugin_utils/verdict.py",
-    "licensed >= max(required * interval, target_seconds)",
-    "licensed >= 0",
+    "bounds[0] < max(required * interval, target_seconds)",
+    "bounds[0] < 0",
     "tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted"
   ],
   [
@@ -327,5 +243,19 @@
     "policy = policy_from_plan(plan)",
     "policy = planning.SamplingPolicy()",
     "tests/unit/test_age_witness.py::test_age_requires_a_complete_sealed_policy"
+  ],
+  [
+    "sealed-policy-interval",
+    "plugins/plugin_utils/deciding.py",
+    "record.get(\"interval_seconds\") != policy.interval",
+    "record.get(\"interval_seconds\") != 5.0",
+    "tests/unit/test_age_witness.py::test_a_sealed_nondefault_policy_is_what_the_observation_must_match"
+  ],
+  [
+    "sealed-policy-target",
+    "plugins/plugin_utils/deciding.py",
+    "record.get(\"stability_target_seconds\") != policy.required_samples * policy.interval",
+    "record.get(\"stability_target_seconds\") != 15.0",
+    "tests/unit/test_age_witness.py::test_a_sealed_nondefault_policy_is_what_the_observation_must_match"
   ]
 ]

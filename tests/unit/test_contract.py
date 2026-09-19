@@ -1,0 +1,135 @@
+from dataclasses import replace
+
+import pytest
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils import engine
+
+
+def declaration():
+    cell = c.Cell((("partition", "one"),))
+    boolean = lambda value: type(value) is bool
+    fields = (c.FactField("configured", c.Role.CONFIG, boolean),
+              c.FactField("healthy", c.Role.STATE, boolean),
+              c.FactField("age", c.Role.WITNESS, lambda value: type(value) is int),
+              c.FactField("far_end", c.Role.RELATIONAL, boolean, optional=True),
+              c.FactField("count", c.Role.COUNTER, lambda value: True, optional=True))
+    attributes = (c.Attribute("enabled", c.Kind.SCALAR, boolean, "boolean"),
+                  c.Attribute("members", c.Kind.SET, lambda v: isinstance(v, frozenset), "set"),
+                  c.Attribute("present", c.Kind.PRESENCE, boolean, "boolean"))
+    return c.Category(
+        "probe", ("partition",), attributes, fields,
+        (c.FamilyRead("platform", "read", cell, "show probe", True, True),),
+        c.Health("healthy", True), c.Witness("age", lambda fact, skew: (97, 103)),
+        tuple(c.Admission(a.name, "configured", "platform", "Sigma-probe", "negative.txt",
+                          "show probe / configured") for a in attributes),
+        lambda assertions: (), lambda value: (), creatable=True,
+    )
+
+
+def subject(partition="one"):
+    return c.SubjectKey("device", c.Cell((("partition", partition),)), "key")
+
+
+def row(**changes):
+    return replace(c.Row(subject(), "configured", "eq", True, c.Polarity.ASSERTED,
+                         "point", "point", "show probe / configured"), **changes)
+
+
+def fact(**changes):
+    return c.FactRecord(subject(), declaration().fields,
+                        {"configured": True, "healthy": True, "age": 100, **changes})
+
+
+def test_state_table_and_execution_boundary():
+    assert c.STATE_SEMANTICS["replaced"].unnamed_attributes == c.Polarity.DEFAULT
+    assert c.STATE_SEMANTICS["overridden"].unnamed_subjects == c.Polarity.ABSENT
+    assert c.STATE_SEMANTICS["overridden"].needs_domain_witness
+    assert c.STATE_SEMANTICS["deleted"].named == c.Polarity.ABSENT
+    for state in ("replaced", "overridden", "deleted", "unknown"):
+        with pytest.raises(ValueError, match="not admitted"):
+            engine.assert_named(declaration(), subject(), "platform", {"enabled": True}, state)
+
+
+def test_subject_cell_and_attribute_composition():
+    category = declaration()
+    items = [engine.assert_named(category, key, "platform", values, sources=(index,))
+             for index, key, values in (
+                 (1, subject(), {"enabled": False, "members": frozenset({"a"})}),
+                 (2, subject(), {"members": frozenset({"b"})}),
+                 (3, subject("two"), {"enabled": True}))]
+    result = engine.compose(category, items)
+    assert len(result) == 2
+    assert result[0].enabled is False
+    assert result[0].members == frozenset({"a", "b"})
+    assert result[0].sources == (1, 2)
+    assert c.SubjectKey.from_dict(subject().to_dict()) == subject()
+
+
+def test_attribute_admission_domain_and_presence_guards():
+    category = declaration()
+    for values in ({"unknown": True}, {"enabled": "yes"}):
+        with pytest.raises(ValueError):
+            engine.assert_named(category, subject(), "platform", values)
+    with pytest.raises(ValueError, match="cannot be created"):
+        engine.assert_named(replace(category, creatable=False), subject(), "platform", {"present": True})
+    with pytest.raises(ValueError, match="unadmitted"):
+        engine.assert_named(category, subject(), "other", {"enabled": True})
+
+
+def test_default_fill_is_platform_scoped_and_does_not_override_expression():
+    category = declaration()
+    attr = replace(category.attributes[0], defaults=(c.DefaultFill("platform", True, "Sigma-default"),))
+    category = replace(category, attributes=(attr,))
+    empty = engine.assert_named(category, subject(), "platform", {})
+    filled = engine.fill_defaults(category, empty)
+    assert filled.enabled is True
+    assert filled.assertions[0].polarity == c.Polarity.DEFAULT
+    explicit = engine.assert_named(category, subject(), "platform", {"enabled": False})
+    assert engine.fill_defaults(category, explicit).enabled is False
+    assert not engine.fill_defaults(category, replace(empty, platform="other")).assertions
+
+
+def test_row_roles_subject_comparator_and_missing_evidence():
+    assert engine.evaluate_row(row(), fact())
+    assert not engine.evaluate_row(row(), fact(configured=False))
+    assert not engine.evaluate_row(row(comparator="ne"), None)
+    for change in ({"ceiling": "interval"}, {"subject": subject("two")},
+                   {"field": "count"}, {"polarity": c.Polarity.ABSENT},
+                   {"comparator": "guess"}, {"field": "far_end", "condition": "lemma"}):
+        with pytest.raises((ValueError, KeyError)):
+            engine.evaluate_row(row(**change), fact())
+    assert not engine.evaluate_row(row(field="far_end", condition="lemma"), fact(),
+                                   conditions={"lemma"})
+    assert engine.evaluate_row(row(field="healthy", ceiling="interval", witness="age"), fact())
+    with pytest.raises(ValueError):
+        engine.evaluate_row(row(field="healthy", ceiling="interval", witness="configured"), fact())
+
+
+def test_fact_schema_and_admission_evidence():
+    with pytest.raises(ValueError, match="untyped"):
+        fact(secret="not a fact")
+    with pytest.raises(ValueError, match="invalid fact"):
+        fact(healthy="yes")
+    category = declaration()
+    admission = category.admissions[0]
+    assert engine.validate_admission(category, admission) == "point"
+    for field in ("justification", "negative_fixture", "human_read"):
+        with pytest.raises(ValueError):
+            engine.validate_admission(category, replace(admission, **{field: ""}))
+    with pytest.raises(ValueError):
+        engine.validate_admission(replace(category, reads=(replace(category.reads[0], certified=False),)),
+                                  admission)
+
+
+def test_preservation_uses_health_witness_and_full_subject_keys():
+    category = declaration()
+    read = category.reads[0]
+    record = fact()
+    assert engine.preservation_population([record], {subject("two")}) == [record]
+    assert engine.preservation_population([fact()], {subject()}) == []
+    assert engine.preservation_outcome(category, fact(), read, 1, 20, 25)[0] == "PRESERVED"
+    assert engine.preservation_outcome(category, fact(), read, 1, 104, 105)[0] == "REESTABLISHED"
+    assert engine.preservation_outcome(category, fact(healthy=False), read, 1, 104, 105)[0] == "REFUTED"
+    assert engine.preservation_outcome(category, fact(), read, 1, 95, 100)[0] == "UNKNOWN"
+    assert engine.preservation_outcome(category, fact(), replace(read, witness_carrying=False),
+                                       1, 20, 25) == ("UNKNOWN", None)

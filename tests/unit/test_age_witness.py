@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp as bgp_category
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PACK as EOS
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PACK as IOS
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
@@ -222,9 +223,11 @@ def test_policy_target_uses_all_required_intervals():
 
 
 def test_licensed_duration_itself_requires_established_state():
-    peer = value()["neighbors"][ITEM.peer]
-    peer["state"] = "Idle"
-    assert age.licensed_seconds(peer, age.CLOCK_SKEW_BOUND_SECONDS) is None
+    data = value()
+    peer = data["neighbors"][ITEM.peer]
+    peer["state"], peer["prefixes"] = "Idle", None
+    fact = bgp_category.decode("ios-01", data).records[0]
+    assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
 def test_age_acceptance_requires_full_obligation_predicate():
@@ -323,9 +326,10 @@ def test_age_does_not_license_configuration_continuity():
 
 
 def test_boolean_age_is_not_a_licensed_interval():
-    peer = value()["neighbors"][ITEM.peer]
-    peer["age"]["seconds"] = True
-    assert age.licensed_seconds(peer, age.CLOCK_SKEW_BOUND_SECONDS) is None
+    data = value()
+    data["neighbors"][ITEM.peer]["age"]["seconds"] = True
+    fact = bgp_category.decode("ios-01", data).records[0]
+    assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
 def test_measured_read_counts_with_and_without_age():
@@ -377,9 +381,10 @@ def test_eos_invalid_epochs_stay_unknown(epoch):
 
 
 def test_missing_age_cannot_license_an_interval():
-    peer = value()["neighbors"][ITEM.peer]
-    peer.pop("age")
-    assert age.licensed_seconds(peer, age.CLOCK_SKEW_BOUND_SECONDS) is None
+    data = value()
+    data["neighbors"][ITEM.peer].pop("age")
+    fact = bgp_category.decode("ios-01", data).records[0]
+    assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
 @pytest.mark.parametrize("target", [None, True, -1, float("nan"), float("inf")])
@@ -406,3 +411,53 @@ def test_age_requires_a_complete_sealed_policy(policy):
     result = deciding.reconcile(plan, [fragment])
     assert result.status == "FAIL"
     assert "INTEGRITY_FAILED" in result.codes
+    # The plan must be refused for its policy, not for some other integrity problem.
+    assert any("no valid sealed policy" in detail for _, detail in result.problems)
+
+
+def test_a_sealed_nondefault_policy_is_what_the_observation_must_match():
+    """Reconcile compares an observation to the plan's own policy, not to the defaults.
+
+    A run that seals a non-default interval must still reconcile. If the comparison
+    silently used the built-in defaults, a sealed policy could be ignored and an
+    observation taken under different timing rules would still be accepted.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils import deciding
+    from test_deciding import seal
+
+    policy = planning.SamplingPolicy(initial_delay=0, interval=7, deadline=120)
+    assert policy.interval != planning.SamplingPolicy().interval
+    records, count, _, _ = run(policy=policy)
+    assert records[0].interval_seconds == 7
+    plan = seal({
+        "run_id": "age-test", "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
+        "obligations": [ITEM.to_dict()], "intents": [], "problems": [],
+        "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
+        "sampling_policy": policy.to_dict(),
+    })
+    fragment = {"device": "ios-01", "plan_digest": plan["digest"],
+                "samples": count, "observations": [records[0].to_dict()]}
+    result = deciding.reconcile(plan, [fragment])
+    assert result.status == "PASS", result.problems
+
+
+def test_a_temporal_row_without_an_interval_ceiling_cannot_use_an_age_witness(monkeypatch):
+    """No category may license an interval from a row that does not carry one.
+
+    Nothing shipped reaches this today. The only samples-temporal kind is
+    administrative shutdown, whose fact is never Established, so the health check
+    refuses it first. The clause still has to hold for the next category that
+    declares a samples row, which is why it is here rather than assumed.
+    """
+    from dataclasses import replace
+
+    assert verdict.age_satisfies(ITEM, value(), 5)
+
+    def weakened(obligation):
+        return tuple(
+            replace(row, ceiling="points", witness=None) if row.temporal != "point" else row
+            for row in bgp_category.rows_for(obligation)
+        )
+
+    monkeypatch.setattr(bgp_category, "CATEGORY", replace(bgp_category.CATEGORY, rows=weakened))
+    assert not verdict.age_satisfies(ITEM, value(), 5)

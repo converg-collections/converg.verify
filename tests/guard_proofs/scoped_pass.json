@@ -22,9 +22,9 @@
   ],
   [
     "reestablished-upper-bound",
-    "plugins/plugin_utils/preservation.py",
-    "elif neighbor[\"state\"] == \"Established\" and high < shortest:",
-    "elif neighbor[\"state\"] == \"Established\" and low < longest:",
+    "plugins/plugin_utils/engine.py",
+    "if high < shortest else \"UNKNOWN\"",
+    "if low < longest else \"UNKNOWN\"",
     "tests/unit/test_scoped_pass.py::test_reestablishment_requires_strict_upper_bound"
   ],
   [
@@ -120,9 +120,9 @@
   ],
   [
     "reestablished-strict-boundary",
-    "plugins/plugin_utils/preservation.py",
-    "elif neighbor[\"state\"] == \"Established\" and high < shortest:",
-    "elif neighbor[\"state\"] == \"Established\" and high <= shortest:",
+    "plugins/plugin_utils/engine.py",
+    "if high < shortest else \"UNKNOWN\"",
+    "if high <= shortest else \"UNKNOWN\"",
     "tests/unit/test_scoped_pass.py::test_reestablishment_requires_strict_upper_bound"
   ],
   [

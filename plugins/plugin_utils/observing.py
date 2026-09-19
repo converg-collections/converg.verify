@@ -15,11 +15,6 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
-from ansible_collections.converg.verify.plugins.plugin_utils.obligations import (
-    SESSION_ADMIN_DOWN,
-    SESSION_ESTABLISHED,
-    SESSION_NOT_ESTABLISHED,
-)
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     DEADLINE_EXPIRED,
@@ -33,7 +28,6 @@ from ansible_collections.converg.verify.plugins.plugin_utils.verdict import (
 )
 
 Reader = Callable[[str, float], Any]
-_SESSION_KINDS = frozenset({SESSION_ESTABLISHED, SESSION_NOT_ESTABLISHED, SESSION_ADMIN_DOWN})
 
 
 class ObservationPlanError(ValueError):
@@ -99,7 +93,7 @@ def observe_device(
         sleep(min(policy.initial_delay, max(0.0, expires - now())))
 
     temporal = [
-        item for item in plan_obligations if item.get("kind") in _SESSION_KINDS
+        item for item in plan_obligations if item.get("required_samples") is not None
     ]
     required_samples = policy.required_samples if temporal else 1
     target_seconds = policy.required_samples * policy.interval

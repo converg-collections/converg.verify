@@ -64,84 +64,91 @@
   ],
   [
     "state-partition",
-    "plugins/plugin_utils/preservation.py",
-    "if state not in {\"Established\", \"Idle\", \"Idle (Admin)\"}:",
-    "if False:",
+    "plugins/plugin_utils/categories/bgp.py",
+    "\n    if state not in {\"Established\", \"Idle\", \"Idle (Admin)\"}:",
+    "\n    if False:",
+    "tests/unit/test_preservation.py::test_unknown_normalized_state_is_not_unhealthy_evidence"
+  ],
+  [
+    "decode-state-partition",
+    "plugins/plugin_utils/categories/bgp.py",
+    "\n        if state not in {\"Established\", \"Idle\", \"Idle (Admin)\"}:",
+    "\n        if False:",
     "tests/unit/test_preservation.py::test_unknown_normalized_state_is_not_unhealthy_evidence"
   ],
   [
     "certified-witness",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "or age.get(\"certified\") is not True",
     "or False",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "state-conditioned-semantics",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "if age.get(\"semantics\") != semantics:",
     "if False:",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "clock-basis",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "age.get(\"basis\") != \"ios_duration\" or ",
     "",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "grain-type",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "type(age.get(\"granularity_seconds\")) is not int",
     "False",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "grain-format",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "or age[\"granularity_seconds\"] != 1",
     "or False",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "finite-age",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "not finite_nonnegative(seconds) or ",
     "",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "age-range",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "or not 0 <= seconds < 86400",
     "or False",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "finite-skew",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "not finite_nonnegative(skew) or ",
     "",
     "tests/unit/test_preservation.py::test_missing_or_unbound_evidence_is_unknown"
   ],
   [
     "skew-minimum",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "or skew < CLOCK_SKEW_BOUND_SECONDS",
     "or False",
     "tests/unit/test_preservation.py::test_missing_or_unbound_evidence_is_unknown"
   ],
   [
     "grain-margin",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "margin = age[\"granularity_seconds\"] + 2 * skew",
     "margin = 2 * skew",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
     "twice-skew",
-    "plugins/plugin_utils/preservation.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "margin = age[\"granularity_seconds\"] + 2 * skew",
     "margin = age[\"granularity_seconds\"] + skew",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
@@ -191,22 +198,22 @@
   [
     "whole-read-bracket",
     "plugins/plugin_utils/preservation.py",
-    "longest = timing[\"read_ended_monotonic\"] - start\n    item[\"evidence\"]",
-    "longest = timing[\"read_started_monotonic\"] - start\n    item[\"evidence\"]",
+    "longest = timing[\"read_ended_monotonic\"] - start\n    status, bounds",
+    "longest = timing[\"read_started_monotonic\"] - start\n    status, bounds",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
     "preserved-threshold",
-    "plugins/plugin_utils/preservation.py",
-    "if low >= longest:",
-    "if low < longest:",
+    "plugins/plugin_utils/engine.py",
+    "low >= longest",
+    "low < longest",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
     "refuted-upper-bound",
-    "plugins/plugin_utils/preservation.py",
-    "elif high < shortest:",
-    "elif low < longest:",
+    "plugins/plugin_utils/engine.py",
+    "if high < shortest else \"UNKNOWN\"",
+    "if low < longest else \"UNKNOWN\"",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
@@ -218,16 +225,16 @@
   ],
   [
     "derived-population",
-    "plugins/plugin_utils/preservation.py",
-    "peers = sorted(set(obs.value[\"neighbors\"]) - set(context[\"excluded\"].get(device, [])))",
-    "peers = []",
+    "plugins/plugin_utils/engine.py",
+    "return [fact for fact in facts if fact.subject not in set(named_subjects)]",
+    "return []",
     "tests/unit/test_preservation.py::test_population_is_all_read_peers_except_all_named_peers"
   ],
   [
     "intent-exclusion",
-    "plugins/plugin_utils/preservation.py",
-    " - set(context[\"excluded\"].get(device, []))",
-    "",
+    "plugins/plugin_utils/engine.py",
+    "fact.subject not in set(named_subjects)",
+    "True",
     "tests/unit/test_preservation.py::test_population_is_all_read_peers_except_all_named_peers"
   ],
   [
@@ -379,9 +386,9 @@
   ],
   [
     "canonical-exclusion",
-    "plugins/plugin_utils/preservation.py",
-    "if is_canonical_ipv4(peer):",
-    "if isinstance(peer, str):",
+    "plugins/plugin_utils/adapters.py",
+    "and is_canonical_ipv4(neighbor.get(\"neighbor_address\"))",
+    "and isinstance(neighbor.get(\"neighbor_address\"), str)",
     "tests/unit/test_preservation.py::test_malformed_transcript_peer_is_not_published"
   ],
   [
@@ -401,14 +408,14 @@
   [
     "event-earliest-read",
     "plugins/plugin_utils/preservation.py",
-    "shortest = timing[\"read_started_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    item[\"evidence\"]",
-    "shortest = timing[\"read_ended_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    item[\"evidence\"]",
+    "shortest = timing[\"read_started_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    status, bounds",
+    "shortest = timing[\"read_ended_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    status, bounds",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
     "healthy-short-witness",
     "plugins/plugin_utils/preservation.py",
-    "elif neighbor[\"state\"] == \"Established\":",
+    "elif category.health.holds(fact):",
     "elif False:",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],

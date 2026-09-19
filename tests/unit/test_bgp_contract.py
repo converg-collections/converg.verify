@@ -1,0 +1,190 @@
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    adapters,
+    catalogue,
+    engine,
+    obligations,
+    packs,
+    preservation,
+    verdict,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
+    CATEGORY,
+    CELL,
+    EOS,
+    IOS,
+    IPV4_UNICAST_ACTIVE,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    Assertion,
+    Cell,
+    DefaultFill,
+    Polarity,
+    Role,
+)
+from test_contract import declaration, subject
+from test_intent import EOS_ACTION, config_task, ios_neighbor
+from test_preservation import observation
+from test_verdict import observations_for, session_obligation
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def test_catalogue_admissions_have_refuting_reader_fixtures():
+    for admission in CATEGORY.admissions:
+        pack = packs.for_platform(admission.platform)
+        value = pack.normalize("bgp_summary", Path(admission.negative_fixture).read_text())
+        family = pack.facts("router", value)
+        ceiling = engine.validate_admission(CATEGORY, admission)
+        assert ceiling == ("interval" if admission.attribute == "enabled" and admission.platform == IOS
+                           else "points" if admission.attribute == "enabled" else "point")
+        if admission.field == "present":
+            assert not family.records
+        elif admission.field == "state":
+            assert all(f.values["state"] != "Established" for f in family.records)
+        else:
+            # A real reader value refutes a different configured AS expectation.
+            fact = family.context if admission.field == "local_as" else family.records[0]
+            assert fact.values[admission.field] != 65099
+        assert admission.human_read.startswith(pack.family_read.command)
+    assert "interval (Established)" in catalogue.render()
+    assert "arista.eos.eos | enabled | points" in catalogue.render()
+
+
+def test_compiled_assertions_and_rows_are_cell_qualified_and_roles_are_typed():
+    from ansible_collections.converg.verify.plugins.plugin_utils.intent import compile_intent
+
+    item = compile_intent([config_task(1, "ios-01", [ios_neighbor()])])[0]
+    assert item.subject.cell == CELL
+    assert next(a for a in item.assertions if a.attribute == "ipv4_unicast").polarity == Polarity.DEFAULT
+    rows = [row for group in obligations.derive([item]) for row in group.rows]
+    assert rows and all(row.subject.cell == CELL and row.human_read for row in rows)
+    assert next(f for f in CATEGORY.fields if f.name == "remote_as").role == Role.CONFIG
+    assert next(f for f in CATEGORY.fields if f.name == "age").role == Role.WITNESS
+    for polarity in (Polarity.ABSENT, Polarity.DEFAULT):
+        forged = replace(item, assertions=(Assertion("remote_as", 65002, polarity),))
+        with pytest.raises(obligations.ObligationDerivationError):
+            obligations.derive([forged])
+    with pytest.raises(obligations.ObligationDerivationError):
+        obligations.derive([replace(item, subject=replace(item.subject,
+            cell=Cell((("vrf", "other"), ("afi", "ipv4"), ("safi", "unicast")))))])
+
+
+def test_rows_cannot_be_weakened_or_relabelled():
+    item = session_obligation()
+    weakened = replace(item, rows=(replace(item.rows[-1], expected="Idle"),))
+    result = verdict.decide([weakened], observations_for([weakened]), [])
+    assert result.codes[0] == "INTEGRITY_FAILED"
+    assert "admitted derivation" in result.findings[0].detail
+
+
+def test_point_only_platform_cannot_borrow_an_ios_witness():
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
+
+    obs = Observation(**{**observation().to_dict(), "pack": "converg.verify.eos"})
+    result = preservation.evaluate({"enabled": True, "excluded": {}, "started_monotonic": 10},
+                                   ["ios-01"], [obs])
+    assert result["findings"][0]["status"] == "UNKNOWN"
+    assert result["findings"][0]["exclusion_reason"] == "uncertified_clock_basis"
+    assert CATEGORY.read(EOS, CELL).witness_carrying is False
+    item = session_obligation()
+    observed = Observation(**{**observations_for([item])[0].to_dict(), "pack": "converg.verify.eos",
+                       "evidence_basis": "age_witness", "interval_seconds": 5,
+                       "stability_target_seconds": 15, "read_timing": dict(obs.read_timing),
+                       "sample_timings": (dict(obs.read_timing),) * 3})
+    assert verdict.decide([item], [observed], []).codes == ["INTEGRITY_FAILED"]
+
+
+def test_unclaimed_leaf_and_invalid_boolean_are_refused():
+    adapter = adapters.for_action("cisco.ios.ios_bgp_global")
+    fields = adapter.extract({"config": {"as_number": "65001", "neighbors": [
+        {"neighbor_address": "10.100.0.2", "remote_as": "65002", "shutdown": {"set": "false"}}]},
+        "state": "merged"})
+    assert not adapter.supports(fields)
+    fields["neighbors"][0]["shutdown"]["set"] = False
+    fields["shape"] += ("config.neighbors[].unadmitted",)
+    assert not adapter.supports(fields)
+
+
+@pytest.mark.parametrize("count", [0, 1, 2])
+def test_surfaced_device_counts_have_one_plural_rule(count):
+    from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import counted
+
+    scope = {"intent": {"devices": [str(n) for n in range(count)], "obligations": [],
+                        "proven": [], "domain": "test", "evidence_scopes": []},
+             "preservation": "test"}
+    assert f"on {counted(count, 'device')} " in verdict.scope_text(scope)
+    assert counted(count, "device") == f"{count} {'device' if count == 1 else 'devices'}"
+
+
+def _merged_intent(host="ios-01", action=None, as_number="65001", neighbors=None):
+    """One compiled intent from one real vendor-validated merged task."""
+    from ansible_collections.converg.verify.plugins.plugin_utils.intent import compile_intent
+
+    task = config_task(1, host, neighbors or [ios_neighbor()],
+                       **({"action": action, "as_number": as_number} if action else {}))
+    return compile_intent([task])[0]
+
+
+def test_silent_address_family_still_carries_the_activation_obligation():
+    """A merged task that never mentions the address family must still be checked in it.
+
+    The platform default is what turns that silence into an obligation. If a platform
+    declared the default as False, a neighbor configured but never activated for IPv4
+    unicast would stop being verified and the run would pass without looking.
+    """
+    for host, action, as_number, neighbors in (
+        ("ios-01", None, "65001", [ios_neighbor()]),
+        ("eos-01", EOS_ACTION, "65002",
+         [{"neighbor_address": "10.100.0.1", "remote_as": "65001"}]),
+    ):
+        item = _merged_intent(host, action, as_number, neighbors)
+        filled = next(a for a in item.assertions if a.attribute == "ipv4_unicast")
+        assert filled.polarity == Polarity.DEFAULT
+        assert IPV4_UNICAST_ACTIVE in [group.kind for group in obligations.derive([item])]
+
+
+def test_absence_polarity_is_refused_even_when_every_other_assertion_is_complete():
+    """The polarity guard must fire on its own, not because something else is missing."""
+    item = _merged_intent()
+    assert obligations.derive([item]), "the unforged intent must derive cleanly"
+    forged = replace(item, assertions=tuple(
+        replace(a, polarity=Polarity.ABSENT) if a.attribute == "remote_as" else a
+        for a in item.assertions))
+    assert forged.remote_as == item.remote_as, "value must survive so only polarity differs"
+    with pytest.raises(obligations.ObligationDerivationError,
+                       match="absence assertions are not executable"):
+        obligations.derive([forged])
+
+
+def test_a_default_assertion_needs_a_declared_fill_for_its_own_platform():
+    """A DEFAULT polarity claims a platform licensed the value. Check that it did.
+
+    Two axes: a value nobody declared, and a value declared for a different platform.
+    Without both checks a forged document could licence any silence it liked.
+    """
+    item = _merged_intent()
+    forged = replace(item, assertions=tuple(
+        replace(a, value=False) if a.attribute == "ipv4_unicast" else a
+        for a in item.assertions))
+    assert next(a for a in forged.assertions
+                if a.attribute == "ipv4_unicast").polarity == Polarity.DEFAULT
+    with pytest.raises(obligations.ObligationDerivationError, match="unlicensed default assertion"):
+        obligations.derive([forged])
+
+    category = declaration()
+    declared = replace(category.attributes[0],
+                       defaults=(DefaultFill("platform", True, "S-probe-default"),))
+    licensed = replace(category, attributes=(declared, *category.attributes[1:]))
+    empty = engine.assert_named(licensed, subject(), "platform", {})
+    claimed = replace(empty, assertions=(Assertion("enabled", True, Polarity.DEFAULT),))
+    engine.validate_assertions(licensed, claimed)
+
+    elsewhere = replace(licensed, attributes=(
+        replace(declared, defaults=(DefaultFill("other", True, "S-probe-default"),)),
+        *category.attributes[1:]))
+    with pytest.raises(ValueError, match="unlicensed default assertion"):
+        engine.validate_assertions(elsewhere, claimed)

@@ -12,12 +12,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils import obligations as obl
+from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.age import (
     CLOCK_SKEW_BOUND_SECONDS,
-    licensed_seconds,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import for_pack, get
+from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
+    counted,
+    sanitize_message,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     DEADLINE_EXPIRED,
     Finding,
@@ -88,8 +91,7 @@ def scope_text(scope: dict) -> str:
               "interval": "certified interval", "none": "none"}
     evidence = ", ".join(labels[item] for item in intent["evidence_scopes"]) or "none"
     return (f"{len(intent['proven'])}/{len(intent['obligations'])} obligations proven for "
-            f"{intent['domain']} on {len(intent['devices'])} "
-            f"device{'s' if len(intent['devices']) != 1 else ''} "
+            f"{intent['domain']} on {counted(len(intent['devices']), 'device')} "
             f"(evidence: {evidence}); "
             + scope["preservation"])
 
@@ -228,9 +230,8 @@ def _decide(
     return Verdict(
         status=PASS,
         summary=(
-            f"{len(findings)} obligation{'s' if len(findings) != 1 else ''} met on "
-            f"{len({item.device for item in items})} "
-            f"device{'s' if len({item.device for item in items}) != 1 else ''}"
+            f"{counted(len(findings), 'obligation')} met on "
+            f"{counted(len({item.device for item in items}), 'device')}"
         ),
         codes=[],
         findings=findings,
@@ -241,10 +242,7 @@ def _decide(
 def _evaluate(obligation: Obligation, observation: Observation | None) -> tuple[Finding, set[str]]:
     if observation is None or observation.error:
         detail = observation.error if observation else "no observation was returned"
-        missing = {obl.SESSION_ADMIN_DOWN: (
-            "administrative shutdown evidence is missing; cannot distinguish shutdown "
-            "from connection failure"
-        )}.get(obligation.kind, obligation.kind)
+        missing = get(obligation.category).vocabulary.get(obligation.kind, obligation.kind)
         return _failed(
             obligation,
             {("CONVERGENCE_TIMEOUT" if detail == DEADLINE_EXPIRED else "OBSERVATION_FAILED"):
@@ -256,6 +254,10 @@ def _evaluate(obligation: Obligation, observation: Observation | None) -> tuple[
 
     finding, codes = _evaluate_value(obligation, observation.value, failures)
     if finding.status == "met":
+        category, platform = for_pack(observation.pack)
+        read = category.read(platform, obligation.cell)
+        if observation.evidence_basis == "age_witness" and not read.witness_carrying:
+            return _failed(obligation, {"INTEGRITY_FAILED": "platform read is point-only"})
         basis = observation.evidence_basis if obligation.required_samples is not None else "point"
         scope = {"age_witness": "interval", "samples": "points", "point": "point"}[basis]
         finding = replace(finding, evidence_basis=basis, evidence_scope=scope)
@@ -275,101 +277,18 @@ def _evaluate_value(
         failures["INTEGRITY_FAILED"] = "the normalized observation is not a mapping"
         return _failed(obligation, failures)
 
-    neighbors = value.get("neighbors")
-    if not isinstance(neighbors, Mapping):
-        failures["INTEGRITY_FAILED"] = "the normalized observation has no neighbors mapping"
-        return _failed(obligation, failures)
-
-    if obligation.kind == obl.PROCESS_PRESENT:
-        expected = _required_as(obligation, "local_as", failures)
-        actual = value.get("local_as")
-        if expected is not None and actual != expected:
-            failures["STATE_MISMATCH"] = (
-                f"expected local AS {expected}, but the device reports {actual}"
-            )
-        return _result(obligation, failures)
-
-    if not obligation.peer:
-        failures["INTEGRITY_FAILED"] = f"obligation kind {obligation.kind} has no neighbor address"
-        return _failed(obligation, failures)
-
-    neighbor = neighbors.get(obligation.peer)
-    if neighbor is not None and not isinstance(neighbor, Mapping):
-        failures["INTEGRITY_FAILED"] = f"normalized neighbor {obligation.peer} is not a mapping"
-        return _failed(obligation, failures)
-    if isinstance(neighbor, Mapping):
-        _validate_neighbor(obligation, neighbor, failures)
-        if "INTEGRITY_FAILED" in failures:
-            return _failed(obligation, failures)
-
-    if obligation.kind == obl.NEIGHBOR_CONFIGURED:
-        expected = _required_as(obligation, "remote_as", failures)
-        if neighbor is None:
-            failures["STATE_MISMATCH"] = (
-                f"neighbor {obligation.peer} is not present in the address family summary"
-            )
-        elif expected is not None and neighbor.get("remote_as") != expected:
-            failures["STATE_MISMATCH"] = (
-                f"neighbor {obligation.peer} reports remote AS "
-                f"{neighbor.get('remote_as')}, not {expected}"
-            )
-        return _result(obligation, failures)
-
-    if obligation.kind == obl.NEIGHBOR_ABSENT:
-        failures["INTEGRITY_FAILED"] = (
-            "the address family summary cannot prove that a neighbor configuration is absent"
-        )
-        return _failed(obligation, failures)
-
-    if obligation.kind == obl.IPV4_UNICAST_ACTIVE:
-        if neighbor is None:
-            failures["STATE_MISMATCH"] = (
-                f"neighbor {obligation.peer} is not present in the IPv4 unicast summary"
-            )
-        return _result(obligation, failures)
-
-    if obligation.kind == obl.SESSION_ESTABLISHED:
-        expected = _required_as(obligation, "remote_as", failures)
-        if neighbor is None:
-            failures["STATE_MISMATCH"] = f"no session to neighbor {obligation.peer} exists"
-            return _failed(obligation, failures)
-        if expected is not None and neighbor.get("remote_as") != expected:
-            failures["STATE_MISMATCH"] = (
-                f"neighbor {obligation.peer} reports remote AS "
-                f"{neighbor.get('remote_as')}, not {expected}"
-            )
-        if neighbor.get("state") != "Established":
-            failures["CONVERGENCE_TIMEOUT"] = (
-                f"the session to {obligation.peer} did not reach Established; "
-                f"it is {neighbor.get('state')}"
-            )
-        return _result(obligation, failures)
-
-    if obligation.kind == obl.SESSION_ADMIN_DOWN:
-        expected = _required_as(obligation, "remote_as", failures)
-        if neighbor is None or neighbor.get("state") != "Idle (Admin)":
-            failures["STATE_MISMATCH"] = (
-                f"neighbor {obligation.peer} lacks administrative shutdown evidence; "
-                "non-establishment alone cannot distinguish shutdown from connection failure"
-            )
-        elif expected is not None and neighbor.get("remote_as") != expected:
-            failures["STATE_MISMATCH"] = (
-                f"neighbor {obligation.peer} reports remote AS "
-                f"{neighbor.get('remote_as')}, not {expected}"
-            )
-        return _result(obligation, failures)
-
-    if obligation.kind == obl.SESSION_NOT_ESTABLISHED:
-        if neighbor is not None and neighbor.get("state") == "Established":
-            failures["STATE_MISMATCH"] = (
-                f"the session to {obligation.peer} is Established but must be down"
-            )
-        return _result(obligation, failures)
-
-    failures["INTEGRITY_FAILED"] = (
-        f"converg has no evaluation rule for obligation kind {obligation.kind!r}"
-    )
-    return _failed(obligation, failures)
+    try:
+        category = get(obligation.category)
+        canonical = category.rows(obligation)
+        if obligation.rows and obligation.rows != canonical:
+            raise ValueError("sealed obligation rows differ from the admitted derivation")
+        family = category.decode(obligation.device, value, obligation.cell)
+        for row in canonical:
+            if not engine.evaluate_row(row, family.get(row.subject)):
+                failures[row.failure_code] = row.detail
+    except (ValueError, KeyError, TypeError) as error:
+        failures["INTEGRITY_FAILED"] = str(error)
+    return _result(obligation, failures)
 
 
 def age_satisfies(
@@ -377,19 +296,28 @@ def age_satisfies(
     skew_bound: float = CLOCK_SKEW_BOUND_SECONDS,
     target_seconds: float = 0,
 ) -> bool:
-    """An Established timer licenses only that session's Established partition."""
+    """Only rows with a state role and a declared witness can license an interval."""
     required = obligation.required_samples
-    if obligation.kind != obl.SESSION_ESTABLISHED:
-        return False
     if isinstance(required, bool) or not isinstance(required, int) or required < 1:
         return False
     if not finite_nonnegative(interval) or not finite_nonnegative(target_seconds):
         return False
     if not sample_satisfies(obligation, value):
         return False
-    neighbor = value["neighbors"][obligation.peer]
-    licensed = licensed_seconds(neighbor, skew_bound)
-    return licensed is not None and licensed >= max(required * interval, target_seconds)
+    category = get(obligation.category)
+    rows = category.rows(obligation)
+    temporal = [row for row in rows if row.temporal != "point"]
+    if not temporal or any(row.ceiling != "interval" or row.witness is None for row in temporal):
+        return False
+    family = category.decode(obligation.device, value, obligation.cell)
+    for row in temporal:
+        fact = family.get(row.subject)
+        if fact is None or not category.health.holds(fact):
+            return False
+        bounds = category.witness.bounds(fact, skew_bound)
+        if bounds is None or bounds[0] < max(required * interval, target_seconds):
+            return False
+    return True
 
 
 def _check_sampling(
@@ -434,46 +362,6 @@ def _check_sampling(
         failures["CONVERGENCE_TIMEOUT"] = (
             f"{obligation.kind} required {required} consecutive healthy samples, "
             f"but the retained sample values prove {actual}"
-        )
-
-
-def _required_as(
-    obligation: Obligation,
-    field_name: str,
-    failures: dict[str, str],
-) -> int | None:
-    value: Any = obligation.expected.get(field_name)
-    if isinstance(value, bool) or not isinstance(value, int):
-        failures["INTEGRITY_FAILED"] = (
-            f"obligation {obligation.obligation_id} has no valid {field_name} expectation"
-        )
-        return None
-    return value
-
-
-def _validate_neighbor(
-    obligation: Obligation,
-    neighbor: Mapping[str, Any],
-    failures: dict[str, str],
-) -> None:
-    remote_as = neighbor.get("remote_as")
-    state = neighbor.get("state")
-    prefixes = neighbor.get("prefixes")
-    if isinstance(remote_as, bool) or not isinstance(remote_as, int):
-        failures["INTEGRITY_FAILED"] = (
-            f"normalized neighbor {obligation.peer} has an invalid remote AS"
-        )
-    elif state not in {"Established", "Idle", "Idle (Admin)"}:
-        failures["INTEGRITY_FAILED"] = (
-            f"normalized neighbor {obligation.peer} has invalid state {state!r}"
-        )
-    elif state == "Established" and (isinstance(prefixes, bool) or not isinstance(prefixes, int)):
-        failures["INTEGRITY_FAILED"] = (
-            f"normalized Established neighbor {obligation.peer} has invalid prefixes"
-        )
-    elif state in {"Idle", "Idle (Admin)"} and prefixes is not None:
-        failures["INTEGRITY_FAILED"] = (
-            f"normalized Idle neighbor {obligation.peer} has nonempty prefixes"
         )
 
 

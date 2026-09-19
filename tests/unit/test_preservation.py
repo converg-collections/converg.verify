@@ -156,7 +156,10 @@ def test_transcript_uses_earliest_start_and_names_unchanged_tasks():
                     ended_monotonic=20, changed=False)
     plan = planning.build_plan(tasks, HOSTVARS)
     assert plan.preservation == {"enabled": True, "started_monotonic": 5,
-                                 "excluded": {"ios-01": ["10.100.0.2", "10.100.0.3"]}}
+                                 "excluded": {"ios-01": ["10.100.0.2", "10.100.0.3"]},
+                                 "subjects": [{"device": "ios-01", "cell": preservation.CELL,
+                                               "key": peer}
+                                              for peer in ("10.100.0.2", "10.100.0.3")]}
     tasks[0]["start_status"] = "missing"
     assert planning.build_plan(tasks, HOSTVARS).preservation["started_monotonic"] is None
 
@@ -256,10 +259,20 @@ def test_equal_but_invalid_brackets_cannot_prove():
 
 
 def test_unknown_normalized_state_is_not_unhealthy_evidence():
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+
     obs = observation("Idle", 5).to_dict()
     obs["value"]["neighbors"]["10.100.0.3"]["state"] = "Unknown"
     obs["sample_values"] = [deepcopy(obs["value"])]
     assert finding(Observation(**obs))["status"] == "UNKNOWN"
+    # UNKNOWN alone cannot say which check refused the state: all of them fail closed
+    # to it. Name them one at a time. The witness takes a raw mapping, so a state
+    # outside the certified partition reaches it carrying an otherwise valid age.
+    borrowed = {"state": "Unknown", "remote_as": 65003, "prefixes": None,
+                "age": {**age.ios_age("00:01:40", "Idle"), "seconds": 100, "certified": True}}
+    assert preservation._witness_bounds(borrowed, 1) is None
+    with pytest.raises(ValueError, match="invalid state"):
+        bgp.decode("ios-01", obs["value"])
 
 
 @pytest.mark.parametrize("updates", [

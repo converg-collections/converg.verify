@@ -12,10 +12,15 @@ import importlib
 from functools import cache
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
-from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
+from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CATEGORY, CELL
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    STATE_SEMANTICS,
+    SubjectKey,
+)
 
-SUPPORTED_STATES = frozenset({"merged"})
+SUPPORTED_STATES = frozenset(state for state, semantics in STATE_SEMANTICS.items() if semantics.admitted)
 MAX_AS_NUMBER = (1 << 32) - 1
 
 
@@ -122,6 +127,8 @@ class BgpGlobalAdapter:
         argspec_class: str,
     ) -> None:
         self.action = action
+        self.platform = "cisco.ios.ios" if action.startswith("cisco.ios.") else "arista.eos.eos"
+        self.category = CATEGORY
         self.neighbor_key = neighbor_key
         self.shutdown_is_dict = shutdown_is_dict
         self.argspec_module = argspec_module
@@ -200,6 +207,12 @@ class BgpGlobalAdapter:
             if not isinstance(neighbor, dict):
                 invalid.append(prefix)
                 continue
+            if "shutdown" in neighbor:
+                shutdown = neighbor["shutdown"]
+                if self.shutdown_is_dict:
+                    shutdown = shutdown.get("set") if isinstance(shutdown, dict) else None
+                if type(shutdown) is not bool:
+                    invalid.append(f"{prefix}.shutdown")
             peer = neighbor.get("neighbor_address")
             if not is_canonical_ipv4(peer):
                 invalid.append(f"{prefix}.neighbor_address")
@@ -209,42 +222,42 @@ class BgpGlobalAdapter:
                 invalid.append(error.field)
         return tuple(invalid)
 
-    def to_intent(self, device: str, fields: dict[str, Any]) -> list[NeighborIntent]:
+    def subject_keys(self, device, fields):
+        """Name transcript subjects even when a different leaf makes the task unsupported."""
+        return tuple(SubjectKey(device, CELL, neighbor["neighbor_address"])
+                     for neighbor in fields.get("neighbors", ())
+                     if isinstance(neighbor, dict)
+                     and is_canonical_ipv4(neighbor.get("neighbor_address")))
+
+    def to_assertions(self, device, fields):
         invalid = self.invalid_fields(fields)
         if invalid:
             raise AdapterFieldError(invalid[0])
+        if not self.supports(fields):
+            raise AdapterFieldError("shape or state")
         local_as = _as_int(fields.get("as_number"), "config.as_number")
-        intents: list[NeighborIntent] = []
-        neighbors = fields.get("neighbors")
-        if not isinstance(neighbors, (list, tuple)):
-            raise AdapterFieldError("config.neighbors")
-        for index, neighbor in enumerate(neighbors):
-            peer = neighbor.get("neighbor_address")
-            enabled: bool | None = None
+        produced = []
+        for index, neighbor in enumerate(fields["neighbors"]):
+            values = {"present": True}
+            if local_as is not None:
+                values["local_as"] = local_as
+            remote_as = _as_int(neighbor.get("remote_as"),
+                                f"config.{self.neighbor_key}[{index}].remote_as")
+            if remote_as is not None:
+                values["remote_as"] = remote_as
             if "shutdown" in neighbor:
                 shutdown = neighbor["shutdown"]
-                if self.shutdown_is_dict:
-                    enabled = not shutdown["set"]
-                else:
-                    enabled = not shutdown
-            intents.append(
-                NeighborIntent(
-                    device=device,
-                    peer=str(peer),
-                    local_as=local_as,
-                    remote_as=_as_int(
-                        neighbor.get("remote_as"),
-                        f"config.{self.neighbor_key}[{index}].remote_as",
-                    ),
-                    present=True,
-                    enabled=enabled,
-                    ipv4_unicast=True,
-                )
-            )
-        return intents
+                values["enabled"] = not (shutdown["set"] if self.shutdown_is_dict else shutdown)
+            produced.append(engine.assert_named(self.category,
+                SubjectKey(device, CELL, neighbor["neighbor_address"]), self.platform,
+                values, fields["state"]))
+        return produced
+
+    def to_intent(self, device, fields):
+        return self.to_assertions(device, fields)
 
 
-_REGISTRY: dict[str, BgpGlobalAdapter] = {
+_SPELLINGS: dict[str, BgpGlobalAdapter] = {
     "cisco.ios.ios_bgp_global": BgpGlobalAdapter(
         action="cisco.ios.ios_bgp_global",
         neighbor_key="neighbors",
@@ -270,9 +283,9 @@ _REGISTRY: dict[str, BgpGlobalAdapter] = {
 
 def for_action(action: str) -> BgpGlobalAdapter | None:
     """Return the adapter for an exact action name, if one is supported."""
-    return _REGISTRY.get(action)
+    return _SPELLINGS.get(action)
 
 
 def supported_actions() -> frozenset[str]:
     """Return every action with an intent adapter."""
-    return frozenset(_REGISTRY)
+    return frozenset(_SPELLINGS)
