@@ -444,3 +444,70 @@ def test_delegated_unknown_mutation_stays_in_the_plan(callback, action, delegate
     assert "inventory host 'ios-01'" in plan.problems[0][1]
     assert repr(delegate) in plan.problems[0][1]
     assert "cannot tell whether that task changed the device" in plan.problems[0][1]
+
+
+def test_start_is_before_execution_not_receipt(callback, monkeypatch):
+    result = make_result("cisco.ios.ios_bgp_global", "ios-01", {})
+    ticks = iter([0.0, 20.0])
+    monkeypatch.setattr(capture_module.time, "monotonic", lambda: next(ticks))
+    callback.v2_playbook_on_task_start(result.task, False)
+    callback.v2_runner_on_ok(result)
+    record = spool.read_tasks(spool.require_run())[0]
+    assert record["start_status"] == "paired"
+    assert record["started_monotonic"] == 0.0
+    assert record["ended_monotonic"] == 20.0
+    assert record["started_at"].endswith("Z")
+    assert record["ended_at"] == record["timestamp"]
+    assert 15 < 30 - record["started_monotonic"]
+
+
+def test_missing_start_is_explicit(callback):
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "ios-01", {}))
+    record = spool.read_tasks(spool.require_run())[0]
+    assert record["start_status"] == "missing"
+    assert record["started_at"] is None
+    assert record["started_monotonic"] is None
+    assert record["ended_monotonic"] is not None
+
+
+def test_loop_items_share_the_earliest_task_start(callback, monkeypatch):
+    result = make_result("ansible.builtin.debug", "ios-01", {}, loop=[1, 2])
+    ticks = iter([0.0, 10.0, 12.0, 20.0])
+    monkeypatch.setattr(capture_module.time, "monotonic", lambda: next(ticks))
+    callback.v2_playbook_on_task_start(result.task, False)
+    callback.v2_runner_item_on_ok(result)
+    callback.v2_playbook_on_task_start(result.task, False)
+    callback.v2_runner_item_on_ok(result)
+    records = spool.read_tasks(spool.require_run())
+    assert [r["started_monotonic"] for r in records] == [0.0, 0.0]
+    assert [r["ended_monotonic"] for r in records] == [10.0, 20.0]
+
+
+def test_later_start_cannot_be_paired_to_an_earlier_result(callback, monkeypatch):
+    result = make_result("ansible.builtin.debug", "ios-01", {}, loop=[1])
+    ticks = iter([20.0, 10.0])
+    monkeypatch.setattr(capture_module.time, "monotonic", lambda: next(ticks))
+    callback.v2_playbook_on_task_start(result.task, False)
+    callback.v2_runner_item_on_ok(result)
+    record = spool.read_tasks(spool.require_run())[0]
+    assert record["start_status"] == "invalid_order"
+    assert record["started_monotonic"] is None
+    assert record["started_at"] is None
+
+
+def test_start_is_matched_by_uuid(callback):
+    first = make_result("ansible.builtin.debug", "ios-01", {})
+    callback.v2_playbook_on_task_start(first.task, False)
+    other = make_result("ansible.builtin.debug", "ios-01", {})
+    other.task._uuid = "another-task"
+    callback.v2_runner_on_ok(other)
+    assert spool.read_tasks(spool.require_run())[0]["start_status"] == "missing"
+
+
+def test_start_hook_failure_is_sticky(callback, monkeypatch):
+    def broken():
+        raise RuntimeError("clock unavailable")
+    monkeypatch.setattr(capture_module.time, "monotonic", broken)
+    callback.v2_playbook_on_task_start(make_result("debug", "ios-01", {}).task, False)
+    assert callback.capture_failed
+    assert "clock unavailable" in callback.capture_error

@@ -6,7 +6,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils import packs, planning, verdict
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    packs,
+    planning,
+    preservation,
+    verdict,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.observing import (
+    ObservationPlanError,
+    policy_from_plan,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     Observation,
@@ -151,6 +160,18 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -
                     "version that does not match its planned platform",
                 )
                 continue
+            if record.get("evidence_basis") == "age_witness":
+                try:
+                    policy = policy_from_plan(plan)
+                except ObservationPlanError:
+                    _problem(problems, f"age witness from {device} has no valid sealed policy")
+                    continue
+                if (
+                    record.get("interval_seconds") != policy.interval
+                    or record.get("stability_target_seconds") != policy.required_samples * policy.interval
+                ):
+                    _problem(problems, f"observation {record_index} from {device} alters its interval")
+                    continue
             try:
                 observations.append(Observation(**dict(record)))
             except (TypeError, ValueError):
@@ -168,4 +189,10 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -
         )
 
     obligations = _obligations(plan, problems)
-    return verdict.decide(obligations, observations, problems)
+    decision = verdict.decide(obligations, observations, problems)
+    try:
+        report = preservation.evaluate(plan.get("preservation"), sorted(expected_devices), observations)
+        return preservation.apply(decision, report)
+    except (TypeError, ValueError, KeyError, AttributeError) as error:
+        _problem(problems, f"preservation integrity failed: {error}")
+        return verdict.decide(obligations, observations, problems)

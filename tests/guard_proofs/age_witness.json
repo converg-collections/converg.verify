@@ -1,0 +1,331 @@
+[
+  [
+    "age-state",
+    "plugins/plugin_utils/age.py",
+    "if neighbor.get(\"state\") != \"Established\":",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_licensed_duration_itself_requires_established_state"
+  ],
+  [
+    "age-certified",
+    "plugins/plugin_utils/age.py",
+    "if not isinstance(age, Mapping) or age.get(\"certified\") is not True:",
+    "if not isinstance(age, Mapping):",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
+  ],
+  [
+    "age-semantics",
+    "plugins/plugin_utils/age.py",
+    "if age.get(\"semantics\") != \"established_duration\":",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
+  ],
+  [
+    "age-clock-basis",
+    "plugins/plugin_utils/age.py",
+    "age.get(\"basis\") != \"ios_duration\" or ",
+    "",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
+  ],
+  [
+    "age-granularity-type",
+    "plugins/plugin_utils/age.py",
+    "type(age.get(\"granularity_seconds\")) is not int",
+    "False",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
+  ],
+  [
+    "age-granularity",
+    "plugins/plugin_utils/age.py",
+    "or age[\"granularity_seconds\"] != 1",
+    "or False",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
+  ],
+  [
+    "age-finite",
+    "plugins/plugin_utils/age.py",
+    "not finite_nonnegative(seconds) or ",
+    "",
+    "tests/unit/test_age_witness.py::test_boolean_age_is_not_a_licensed_interval"
+  ],
+  [
+    "age-range",
+    "plugins/plugin_utils/age.py",
+    "or not 0 <= seconds < 86400",
+    "",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
+  ],
+  [
+    "skew-minimum",
+    "plugins/plugin_utils/age.py",
+    "or skew_bound < CLOCK_SKEW_BOUND_SECONDS",
+    "",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_witness_context"
+  ],
+  [
+    "skew-finite",
+    "plugins/plugin_utils/age.py",
+    "not finite_nonnegative(skew_bound) or ",
+    "",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_witness_context"
+  ],
+  [
+    "grain-correction",
+    "plugins/plugin_utils/age.py",
+    "seconds - age[\"granularity_seconds\"] - 2 * skew_bound",
+    "seconds - 2 * skew_bound",
+    "tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted"
+  ],
+  [
+    "double-skew",
+    "plugins/plugin_utils/age.py",
+    "- 2 * skew_bound",
+    "- skew_bound",
+    "tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted"
+  ],
+  [
+    "hms-range",
+    "plugins/plugin_utils/age.py",
+    "if hours < 24 and minutes < 60 and remainder < 60:",
+    "if True:",
+    "tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age"
+  ],
+  [
+    "coarse-certification",
+    "plugins/plugin_utils/age.py",
+    "seconds, grain = major * large + minor * small, small",
+    "seconds, grain = major * large + minor * small, small\n                    certified = True",
+    "tests/unit/test_age_witness.py::test_coarse_unit_arithmetic_is_never_certification"
+  ],
+  [
+    "coarse-range",
+    "plugins/plugin_utils/age.py",
+    "if major > 0 and minor * small < large:",
+    "if True:",
+    "tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age"
+  ],
+  [
+    "timer-conditioning",
+    "plugins/plugin_utils/age.py",
+    "certified = state == \"Established\"",
+    "certified = True",
+    "tests/unit/test_age_witness.py::test_active_duration_does_not_witness_established"
+  ],
+  [
+    "never-undefined",
+    "plugins/plugin_utils/age.py",
+    "semantics = \"never_established\"",
+    "semantics = \"never_established\"\n        seconds = 0",
+    "tests/unit/test_age_witness.py::test_committed_ios_fixture_supplies_a_state_conditioned_witness"
+  ],
+  [
+    "eos-no-age",
+    "plugins/plugin_utils/age.py",
+    "\"seconds\": None,",
+    "\"seconds\": 999999,",
+    "tests/unit/test_age_witness.py::test_eos_epoch_has_no_controller_clock_age"
+  ],
+  [
+    "age-kind",
+    "plugins/plugin_utils/verdict.py",
+    "if obligation.kind != obl.SESSION_ESTABLISHED:",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_age_does_not_license_configuration_continuity"
+  ],
+  [
+    "age-predicate",
+    "plugins/plugin_utils/verdict.py",
+    "if not sample_satisfies(obligation, value):",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_age_acceptance_requires_full_obligation_predicate"
+  ],
+  [
+    "age-target",
+    "plugins/plugin_utils/verdict.py",
+    "licensed >= max(required * interval, target_seconds)",
+    "licensed >= 0",
+    "tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted"
+  ],
+  [
+    "policy-target",
+    "plugins/plugin_utils/verdict.py",
+    "max(required * interval, target_seconds)",
+    "required * interval",
+    "tests/unit/test_age_witness.py::test_policy_target_uses_all_required_intervals"
+  ],
+  [
+    "age-context",
+    "plugins/plugin_utils/verdict.py",
+    "or not age_satisfies(obligation, observation.value, observation.interval_seconds,\n                                 observation.clock_skew_bound_seconds, observation.stability_target_seconds)",
+    "or False",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
+  ],
+  [
+    "age-read-timing",
+    "plugins/plugin_utils/verdict.py",
+    "not valid_read_timing(observation.read_timing)",
+    "False",
+    "tests/unit/test_age_witness.py::test_invalid_matching_brackets_cannot_license_age"
+  ],
+  [
+    "age-timing-count",
+    "plugins/plugin_utils/verdict.py",
+    "or len(observation.sample_timings) != len(history)",
+    "",
+    "tests/unit/test_age_witness.py::test_age_witness_must_match_retained_read"
+  ],
+  [
+    "age-final-timing",
+    "plugins/plugin_utils/verdict.py",
+    "or observation.sample_timings[-1] != observation.read_timing",
+    "",
+    "tests/unit/test_age_witness.py::test_age_witness_must_match_retained_read"
+  ],
+  [
+    "age-final-value",
+    "plugins/plugin_utils/verdict.py",
+    "if history and history[-1] != observation.value:",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_age_witness_must_match_retained_read"
+  ],
+  [
+    "evidence-basis",
+    "plugins/plugin_utils/verdict.py",
+    "if observation.evidence_basis != \"samples\":",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_unknown_basis_cannot_use_three_samples"
+  ],
+  [
+    "finding-scope",
+    "plugins/plugin_utils/verdict.py",
+    "\"samples\": \"points\"",
+    "\"samples\": \"interval\"",
+    "tests/unit/test_age_witness.py::test_unavailable_short_or_uncertified_age_uses_three_samples"
+  ],
+  [
+    "one-read",
+    "plugins/plugin_utils/observing.py",
+    "if temporal and all(",
+    "if False and all(",
+    "tests/unit/test_age_witness.py::test_one_read_replaces_three_and_records_interval_evidence"
+  ],
+  [
+    "all-peers",
+    "plugins/plugin_utils/observing.py",
+    "if temporal and all(",
+    "if temporal and any(",
+    "tests/unit/test_age_witness.py::test_one_peer_witness_does_not_cover_another_peer"
+  ],
+  [
+    "full-streak-predicate",
+    "plugins/plugin_utils/observing.py",
+    "return all(sample_satisfies(Obligation(**dict(item)), value) for item in temporal_obligations)",
+    "return True",
+    "tests/unit/test_observing.py::test_wrong_as_samples_do_not_count_toward_healthy_streak"
+  ],
+  [
+    "late-age-read",
+    "plugins/plugin_utils/observing.py",
+    "            if now() >= expires:\n                return merged, DEADLINE_EXPIRED\n    except",
+    "            if False:\n                return merged, DEADLINE_EXPIRED\n    except",
+    "tests/unit/test_age_witness.py::test_age_read_completed_after_deadline_does_not_count"
+  ],
+  [
+    "late-sample-read",
+    "plugins/plugin_utils/observing.py",
+    "            if now() >= expires:\n                return merged, DEADLINE_EXPIRED\n    except",
+    "            if False:\n                return merged, DEADLINE_EXPIRED\n    except",
+    "tests/unit/test_observing.py::test_late_third_healthy_sample_fails_closed"
+  ],
+  [
+    "retained-predicate",
+    "plugins/plugin_utils/verdict.py",
+    "actual = actual + 1 if sample_satisfies(obligation, value) else 0",
+    "actual = actual + 1",
+    "tests/unit/test_verdict.py::test_forged_streak_is_recomputed_from_full_sample_predicates"
+  ],
+  [
+    "sealed-interval",
+    "plugins/plugin_utils/deciding.py",
+    "record.get(\"interval_seconds\") != policy.interval",
+    "False",
+    "tests/unit/test_age_witness.py::test_witness_target_is_bound_to_the_sealed_plan"
+  ],
+  [
+    "sealed-target",
+    "plugins/plugin_utils/deciding.py",
+    "record.get(\"stability_target_seconds\") != policy.required_samples * policy.interval",
+    "False",
+    "tests/unit/test_age_witness.py::test_witness_target_is_bound_to_the_sealed_plan"
+  ],
+  [
+    "artifact-age-numeric",
+    "plugins/plugin_utils/artifact.py",
+    "if age[name] is not None and not finite_nonnegative(age[name]):",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
+  ],
+  [
+    "artifact-age-certification",
+    "plugins/plugin_utils/artifact.py",
+    "if not isinstance(age[\"certified\"], bool):",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
+  ],
+  [
+    "artifact-evidence-basis",
+    "plugins/plugin_utils/artifact.py",
+    "if item.get(\"evidence_basis\", \"samples\") not in {\"age_witness\", \"samples\"}:",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
+  ],
+  [
+    "artifact-evidence-numeric",
+    "plugins/plugin_utils/artifact.py",
+    "if number is not None and not finite_nonnegative(number):",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
+  ],
+  [
+    "artifact-sample-timing",
+    "plugins/plugin_utils/artifact.py",
+    "if not valid_read_timing(sample_timing):",
+    "if False:",
+    "tests/unit/test_timing.py::test_retained_sample_brackets_are_validated"
+  ],
+  [
+    "age-requirement",
+    "plugins/plugin_utils/verdict.py",
+    "if isinstance(required, bool) or not isinstance(required, int) or required < 1:\n        return False",
+    "if False:\n        return False",
+    "tests/unit/test_age_witness.py::test_age_requires_a_valid_sample_requirement"
+  ],
+  [
+    "age-interval",
+    "plugins/plugin_utils/verdict.py",
+    "if not finite_nonnegative(interval) or not finite_nonnegative(target_seconds):",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_verdict_rechecks_witness_context"
+  ],
+  [
+    "eos-epoch-type",
+    "plugins/plugin_utils/age.py",
+    "epoch if finite_nonnegative(epoch) else None",
+    "epoch",
+    "tests/unit/test_age_witness.py::test_eos_invalid_epochs_stay_unknown"
+  ],
+  [
+    "unknown-age",
+    "plugins/plugin_utils/age.py",
+    "seconds, grain, certified = None, None, False",
+    "seconds, grain, certified = 999, 1, True",
+    "tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age"
+  ],
+  [
+    "sealed-policy",
+    "plugins/plugin_utils/deciding.py",
+    "policy = policy_from_plan(plan)",
+    "policy = planning.SamplingPolicy()",
+    "tests/unit/test_age_witness.py::test_age_requires_a_complete_sealed_policy"
+  ]
+]

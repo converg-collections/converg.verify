@@ -1,0 +1,65 @@
+[
+  [
+    "read-start",
+    "plugins/plugin_utils/observing.py",
+    "\"read_started_monotonic\": read_start,",
+    "\"read_started_monotonic\": now(),",
+    "tests/unit/test_timing.py::test_read_brackets_use_monotonic_time_and_preserve_utc"
+  ],
+  [
+    "device-time",
+    "plugins/plugin_utils/observing.py",
+    "\"device_time\": None,",
+    "\"device_time\": now(),",
+    "tests/unit/test_timing.py::test_read_brackets_use_monotonic_time_and_preserve_utc"
+  ],
+  [
+    "timing-order",
+    "plugins/plugin_utils/timing.py",
+    "and start <= end",
+    "",
+    "tests/unit/test_timing.py::test_invalid_timing_is_rejected"
+  ],
+  [
+    "timing-finite",
+    "plugins/plugin_utils/timing.py",
+    "and math.isfinite(value)",
+    "",
+    "tests/unit/test_timing.py::test_invalid_timing_is_rejected"
+  ],
+  [
+    "timing-bool",
+    "plugins/plugin_utils/timing.py",
+    "not isinstance(value, bool) and ",
+    "",
+    "tests/unit/test_timing.py::test_invalid_timing_is_rejected"
+  ],
+  [
+    "timing-negative",
+    "plugins/plugin_utils/timing.py",
+    "and value >= 0",
+    "",
+    "tests/unit/test_timing.py::test_invalid_timing_is_rejected"
+  ],
+  [
+    "timing-utc",
+    "plugins/plugin_utils/timing.py",
+    "datetime.fromisoformat(text)",
+    "pass",
+    "tests/unit/test_timing.py::test_invalid_timing_is_rejected"
+  ],
+  [
+    "artifact-timing",
+    "plugins/plugin_utils/artifact.py",
+    "if timing != {} and not valid_read_timing(timing):",
+    "if False:",
+    "tests/unit/test_timing.py::test_invalid_timing_is_rejected"
+  ],
+  [
+    "sample-timings",
+    "plugins/plugin_utils/artifact.py",
+    "if (timing or timings) and len(timings) != len(item[\"sample_values\"]):",
+    "if False:",
+    "tests/unit/test_timing.py::test_timing_cannot_be_missing_from_retained_samples"
+  ]
+]

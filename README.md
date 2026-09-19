@@ -4,8 +4,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 converg is an Ansible collection that verifies network automation after it runs.
 It derives intended state from the Ansible tasks that actually executed, reads
-the affected devices independently, and returns PASS only when every supported
-change is understood, observed, and operationally converged.
+the affected devices independently, and checks intent and scoped observed
+preservation. PASS always states what was proven and over which domain.
+Refuted claims fail the gate.
 
 converg does not apply configuration. Users do not write a separate
 verification specification.
@@ -29,3 +30,12 @@ The planned Galaxy collection is `converg.verify`.
 
 The capture callback is `converg.verify.capture`. The final verification role
 is `converg.verify.run`.
+
+## Preservation
+
+Preservation is on by default. Set `converg_preservation: false` to disable it.
+The result keeps intent counts separate from preservation counts. UNKNOWN is
+visible and nonblocking; REFUTED blocks enforcement. REESTABLISHED has its own
+count and a visible warning in the same summary line. Coverage is limited to
+sessions present in the read cell. Deletions, other cells and untouched devices
+remain open. Read the [result contract and limits](docs/reference/preservation.md).

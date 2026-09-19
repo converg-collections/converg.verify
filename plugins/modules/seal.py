@@ -13,7 +13,12 @@ description:
     derives obligations, and stores one immutable observation plan.
   - Stores the sampling policy in the digested plan.
   - This module runs entirely on the controller and never contacts a device.
-options: {}
+options:
+  preservation:
+    type: bool
+    default: true
+    description:
+      - Enable bounded observed preservation. Stored in the sealed plan.
 author:
   - eparenti
 """

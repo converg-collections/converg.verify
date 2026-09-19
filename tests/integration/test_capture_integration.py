@@ -98,6 +98,11 @@ def test_real_ansible_run_records_check_mode_no_log_and_order(tmp_path):
     ]
     assert [record["sequence"] for record in normal_records] == [1, 2, 3]
     assert all(record["check_mode"] is False for record in normal_records)
+    for record in normal_records:
+        assert record["start_status"] == "paired"
+        assert record["started_monotonic"] < record["ended_monotonic"]
+        assert record["started_at"].endswith("Z")
+        assert record["ended_at"] == record["timestamp"]
     assert normal_records[0]["host"] == "localhost"
     assert normal_records[0]["args_available"] is True
     assert {"path", "state"}.issubset(normal_records[0]["arg_keys"])
@@ -164,3 +169,26 @@ def test_real_multi_playbook_invocation_uses_one_run(tmp_path):
     marker = json.loads((runs[0] / "missing_verdict.json").read_text())
     assert marker["task_count"] == 2
     assert (result.stdout + result.stderr).count("converg captured tasks but never reached") == 1
+
+
+def test_real_loop_items_inherit_one_task_start(tmp_path):
+    playbook = tmp_path / "loop.yml"
+    playbook.write_text(
+        "- hosts: localhost\n"
+        "  gather_facts: false\n"
+        "  tasks:\n"
+        "    - name: Looped task\n"
+        "      ansible.builtin.debug:\n"
+        "        msg: '{{ item }}'\n"
+        "      loop: [one, two]\n",
+        encoding="utf-8",
+    )
+    spool_dir = tmp_path / "loop-spool"
+    result = _run_playbook(playbook, spool_dir)
+    assert result.returncode == 0, result.stdout + result.stderr
+    records = _read_capture(spool_dir)
+    assert len(records) == 2
+    assert all(record["start_status"] == "paired" for record in records)
+    assert records[0]["started_monotonic"] == records[1]["started_monotonic"]
+    assert records[0]["started_at"] == records[1]["started_at"]
+    assert all(record["started_monotonic"] <= record["ended_monotonic"] for record in records)

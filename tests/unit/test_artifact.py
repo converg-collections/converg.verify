@@ -85,6 +85,7 @@ def a_body() -> dict:
                     },
                 },
                 "samples": 3,
+                "sample_values": [],
                 "error": None,
             },
             {
@@ -103,6 +104,7 @@ def a_body() -> dict:
                     },
                 },
                 "samples": 3,
+                "sample_values": [],
                 "error": None,
             },
         ],
@@ -161,7 +163,8 @@ def test_the_public_result_carries_every_promised_field(tmp_path):
         "schema_version": "converg.v1",
         "run_id": "run-1",
         "status": "PASS",
-        "summary": "2 obligations met on 2 devices",
+        "summary": decision.summary,
+        "scope": decision.scope,
         "failure_codes": [],
         "counts": {"tasks": 2, "obligations": 2, "observations": 2},
         "affected_devices": ["eos-01", "ios-01"],
@@ -292,3 +295,11 @@ def test_observation_error_does_not_exempt_nonempty_value_from_schema(tmp_path):
     with pytest.raises(artifact.ArtifactError, match="value has invalid fields"):
         artifact.write(tmp_path, "test", a_verdict(), body, {})
     assert not list(tmp_path.iterdir())
+
+
+def test_retained_sample_values_cannot_bypass_evidence_validation(tmp_path):
+    body = a_body()
+    body["observations"][0]["sample_values"] = [{"password": "must-not-be-written"}]
+    with pytest.raises(artifact.ArtifactError, match="sample_values"):
+        artifact.write(tmp_path, "test", a_verdict(), body, {})
+    assert not list(tmp_path.glob("*.json"))

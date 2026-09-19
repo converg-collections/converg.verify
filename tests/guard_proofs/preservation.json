@@ -1,0 +1,478 @@
+[
+  [
+    "earliest-start",
+    "plugins/plugin_utils/preservation.py",
+    "min(starts) if starts and complete",
+    "max(starts) if starts and complete",
+    "tests/unit/test_preservation.py::test_transcript_uses_earliest_start_and_names_unchanged_tasks"
+  ],
+  [
+    "missing-start-poisons-window",
+    "plugins/plugin_utils/preservation.py",
+    "if starts and complete else None",
+    "if starts else None",
+    "tests/unit/test_preservation.py::test_transcript_uses_earliest_start_and_names_unchanged_tasks"
+  ],
+  [
+    "paired-start",
+    "plugins/plugin_utils/preservation.py",
+    "task.start_status != \"paired\"",
+    "False",
+    "tests/unit/test_preservation.py::test_transcript_invalid_timing_is_unknown"
+  ],
+  [
+    "finite-start",
+    "plugins/plugin_utils/preservation.py",
+    "not finite_nonnegative(start)\n                or not finite_nonnegative(end)",
+    "False\n                or not finite_nonnegative(end)",
+    "tests/unit/test_preservation.py::test_transcript_invalid_timing_is_unknown"
+  ],
+  [
+    "finite-end",
+    "plugins/plugin_utils/preservation.py",
+    "or not finite_nonnegative(end) or start > end",
+    "or False or start > end",
+    "tests/unit/test_preservation.py::test_transcript_invalid_timing_is_unknown"
+  ],
+  [
+    "start-end-order",
+    "plugins/plugin_utils/preservation.py",
+    "or start > end):",
+    "or False):",
+    "tests/unit/test_preservation.py::test_transcript_invalid_timing_is_unknown"
+  ],
+  [
+    "failed-task-window",
+    "plugins/plugin_utils/preservation.py",
+    "classify.SUPPORTED_CONFIG, classify.UNSUPPORTED, classify.AUTOMATION_FAILED",
+    "classify.SUPPORTED_CONFIG, classify.UNSUPPORTED",
+    "tests/unit/test_preservation.py::test_failed_and_unsupported_tasks_widen_start_and_keep_names"
+  ],
+  [
+    "unsupported-task-window",
+    "plugins/plugin_utils/preservation.py",
+    "classify.SUPPORTED_CONFIG, classify.UNSUPPORTED, classify.AUTOMATION_FAILED",
+    "classify.SUPPORTED_CONFIG, classify.AUTOMATION_FAILED",
+    "tests/unit/test_preservation.py::test_failed_and_unsupported_tasks_widen_start_and_keep_names"
+  ],
+  [
+    "unchanged-task-exclusion",
+    "plugins/plugin_utils/preservation.py",
+    "if adapter is not None:",
+    "if adapter is not None and task.changed:",
+    "tests/unit/test_preservation.py::test_transcript_uses_earliest_start_and_names_unchanged_tasks"
+  ],
+  [
+    "state-partition",
+    "plugins/plugin_utils/preservation.py",
+    "if state not in {\"Established\", \"Idle\", \"Idle (Admin)\"}:",
+    "if False:",
+    "tests/unit/test_preservation.py::test_unknown_normalized_state_is_not_unhealthy_evidence"
+  ],
+  [
+    "certified-witness",
+    "plugins/plugin_utils/preservation.py",
+    "or age.get(\"certified\") is not True",
+    "or False",
+    "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
+  ],
+  [
+    "state-conditioned-semantics",
+    "plugins/plugin_utils/preservation.py",
+    "if age.get(\"semantics\") != semantics:",
+    "if False:",
+    "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
+  ],
+  [
+    "clock-basis",
+    "plugins/plugin_utils/preservation.py",
+    "age.get(\"basis\") != \"ios_duration\" or ",
+    "",
+    "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
+  ],
+  [
+    "grain-type",
+    "plugins/plugin_utils/preservation.py",
+    "type(age.get(\"granularity_seconds\")) is not int",
+    "False",
+    "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
+  ],
+  [
+    "grain-format",
+    "plugins/plugin_utils/preservation.py",
+    "or age[\"granularity_seconds\"] != 1",
+    "or False",
+    "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
+  ],
+  [
+    "finite-age",
+    "plugins/plugin_utils/preservation.py",
+    "not finite_nonnegative(seconds) or ",
+    "",
+    "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
+  ],
+  [
+    "age-range",
+    "plugins/plugin_utils/preservation.py",
+    "or not 0 <= seconds < 86400",
+    "or False",
+    "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
+  ],
+  [
+    "finite-skew",
+    "plugins/plugin_utils/preservation.py",
+    "not finite_nonnegative(skew) or ",
+    "",
+    "tests/unit/test_preservation.py::test_missing_or_unbound_evidence_is_unknown"
+  ],
+  [
+    "skew-minimum",
+    "plugins/plugin_utils/preservation.py",
+    "or skew < CLOCK_SKEW_BOUND_SECONDS",
+    "or False",
+    "tests/unit/test_preservation.py::test_missing_or_unbound_evidence_is_unknown"
+  ],
+  [
+    "grain-margin",
+    "plugins/plugin_utils/preservation.py",
+    "margin = age[\"granularity_seconds\"] + 2 * skew",
+    "margin = 2 * skew",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "twice-skew",
+    "plugins/plugin_utils/preservation.py",
+    "margin = age[\"granularity_seconds\"] + 2 * skew",
+    "margin = age[\"granularity_seconds\"] + skew",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "final-read-error",
+    "plugins/plugin_utils/preservation.py",
+    "if obs.error:",
+    "if False:",
+    "tests/unit/test_preservation.py::test_missing_or_unbound_evidence_is_unknown"
+  ],
+  [
+    "valid-read-bracket",
+    "plugins/plugin_utils/preservation.py",
+    "not valid_read_timing(obs.read_timing) or ",
+    "",
+    "tests/unit/test_preservation.py::test_equal_but_invalid_brackets_cannot_prove"
+  ],
+  [
+    "retained-count",
+    "plugins/plugin_utils/preservation.py",
+    "or len(obs.sample_timings) != len(obs.sample_values)",
+    "or False",
+    "tests/unit/test_preservation.py::test_retained_sample_count_is_checked_independently"
+  ],
+  [
+    "retained-timing",
+    "plugins/plugin_utils/preservation.py",
+    "or obs.sample_timings[-1] != obs.read_timing",
+    "or False",
+    "tests/unit/test_preservation.py::test_retained_value_and_timing_must_match"
+  ],
+  [
+    "retained-value",
+    "plugins/plugin_utils/preservation.py",
+    "or obs.sample_values[-1] != obs.value",
+    "or False",
+    "tests/unit/test_preservation.py::test_retained_value_and_timing_must_match"
+  ],
+  [
+    "start-before-read",
+    "plugins/plugin_utils/preservation.py",
+    "or start > obs.read_timing[\"read_started_monotonic\"]",
+    "or False",
+    "tests/unit/test_preservation.py::test_missing_or_late_start_cannot_prove"
+  ],
+  [
+    "whole-read-bracket",
+    "plugins/plugin_utils/preservation.py",
+    "longest = timing[\"read_ended_monotonic\"] - start\n    item[\"evidence\"]",
+    "longest = timing[\"read_started_monotonic\"] - start\n    item[\"evidence\"]",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "preserved-threshold",
+    "plugins/plugin_utils/preservation.py",
+    "if low >= longest:",
+    "if low < longest:",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "refuted-upper-bound",
+    "plugins/plugin_utils/preservation.py",
+    "elif high < shortest:",
+    "elif low < longest:",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "refuted-start-unknown",
+    "plugins/plugin_utils/preservation.py",
+    "\"Whether it was healthy at the start is unknown.\"",
+    "\"It was healthy at the start.\"",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "derived-population",
+    "plugins/plugin_utils/preservation.py",
+    "peers = sorted(set(obs.value[\"neighbors\"]) - set(context[\"excluded\"].get(device, [])))",
+    "peers = []",
+    "tests/unit/test_preservation.py::test_population_is_all_read_peers_except_all_named_peers"
+  ],
+  [
+    "intent-exclusion",
+    "plugins/plugin_utils/preservation.py",
+    " - set(context[\"excluded\"].get(device, []))",
+    "",
+    "tests/unit/test_preservation.py::test_population_is_all_read_peers_except_all_named_peers"
+  ],
+  [
+    "missing-read",
+    "plugins/plugin_utils/preservation.py",
+    "            report[\"findings\"].append(_finding(\n                device, None, obs, start,\n                (\"unread_cell\", \"No complete read cell is available; preservation is unknown.\")\n            ))",
+    "            pass",
+    "tests/unit/test_preservation.py::test_no_read_or_empty_read_cannot_hide_domain"
+  ],
+  [
+    "inconsistent-reads",
+    "plugins/plugin_utils/preservation.py",
+    "            raise ValueError(f\"inconsistent preservation reads for {device}\")",
+    "            pass",
+    "tests/unit/test_preservation.py::test_inconsistent_device_views_fail_integrity"
+  ],
+  [
+    "sealed-context",
+    "plugins/plugin_utils/preservation.py",
+    "if not _context_valid(context):",
+    "if False:",
+    "tests/unit/test_preservation.py::test_invalid_context_fails_integrity"
+  ],
+  [
+    "enabled-policy",
+    "plugins/plugin_utils/preservation.py",
+    "    if not context[\"enabled\"]:\n        return report",
+    "    if False:\n        return report",
+    "tests/unit/test_preservation.py::test_explicit_switch_disables_preservation"
+  ],
+  [
+    "refutation-blocks",
+    "plugins/plugin_utils/preservation.py",
+    "        codes.add(\"PRESERVATION_REFUTED\")",
+    "        pass",
+    "tests/unit/test_preservation.py::test_reconciliation_gate_and_artifact"
+  ],
+  [
+    "scoped-pass-status",
+    "plugins/plugin_utils/preservation.py",
+    "status = \"FAIL\" if ordered else \"PASS\"",
+    "status = \"FAIL\"",
+    "tests/unit/test_preservation.py::test_reconciliation_gate_and_artifact"
+  ],
+  [
+    "policy-identity",
+    "plugins/plugin_utils/preservation.py",
+    "or report[\"policy\"] != POLICY",
+    "or False",
+    "tests/unit/test_preservation.py::test_public_policy_cannot_disguise_missing_evidence"
+  ],
+  [
+    "finding-class",
+    "plugins/plugin_utils/preservation.py",
+    "finding.get(\"claim_class\") != \"preservation\"",
+    "False",
+    "tests/unit/test_preservation.py::test_public_policy_cannot_disguise_missing_evidence"
+  ],
+  [
+    "finding-detail",
+    "plugins/plugin_utils/preservation.py",
+    "or not finding.get(\"detail\")",
+    "or False",
+    "tests/unit/test_preservation.py::test_public_policy_cannot_disguise_missing_evidence"
+  ],
+  [
+    "separate-counts",
+    "plugins/plugin_utils/preservation.py",
+    "if report[\"counts\"] != counts:",
+    "if False:",
+    "tests/unit/test_preservation.py::test_public_policy_cannot_disguise_missing_evidence"
+  ],
+  [
+    "disabled-no-claims",
+    "plugins/plugin_utils/preservation.py",
+    "if report[\"findings\"] or report[\"open\"] or report[\"cells\"]:",
+    "if False:",
+    "tests/unit/test_preservation.py::test_disabled_preservation_cannot_carry_findings"
+  ],
+  [
+    "visible-holes",
+    "plugins/plugin_utils/preservation.py",
+    "elif {hole[\"reason\"] for hole in report[\"open\"]} != {\n            \"deleted_out_of_band\", \"unread_cells\", \"untouched_devices\"}:",
+    "elif False:",
+    "tests/unit/test_preservation.py::test_public_policy_cannot_disguise_missing_evidence"
+  ],
+  [
+    "scope-always-visible",
+    "plugins/plugin_utils/verdict.py",
+    "object.__setattr__(self, \"summary\", base[:max(0, 1024 - len(suffix))] + suffix)",
+    "object.__setattr__(self, \"summary\", base)",
+    "tests/unit/test_scoped_pass.py::test_scope_is_in_public_artifact_and_summary"
+  ],
+  [
+    "refuted-code-required",
+    "plugins/plugin_utils/preservation.py",
+    "if bool(counts[\"refuted\"]) != (\"PRESERVATION_REFUTED\" in codes):",
+    "if False:",
+    "tests/unit/test_preservation.py::test_refuted_result_cannot_open_gate_or_lose_failure_code"
+  ],
+  [
+    "pass-no-refutation",
+    "plugins/plugin_utils/preservation.py",
+    "if status not in {\"PASS\", \"FAIL\"} or (status == \"PASS\" and codes):",
+    "if False:",
+    "tests/unit/test_preservation.py::test_refuted_result_cannot_open_gate_or_lose_failure_code"
+  ],
+  [
+    "enforce-policy-evidence",
+    "plugins/action/enforce.py",
+    "            if report is None and status == \"PASS\":",
+    "            if False:",
+    "tests/unit/test_scoped_pass.py::test_enforce_requires_explicit_policy_even_with_matching_scope"
+  ],
+  [
+    "seal-switch",
+    "plugins/action/seal.py",
+    "                preservation_enabled=enabled,",
+    "                preservation_enabled=True,",
+    "tests/unit/test_preservation.py::test_single_switch_is_default_on_and_sealed"
+  ],
+  [
+    "default-on",
+    "roles/run/defaults/main.yml",
+    "converg_preservation: true",
+    "converg_preservation: false",
+    "tests/unit/test_preservation.py::test_single_switch_is_default_on_and_sealed"
+  ],
+  [
+    "plan-switch-type",
+    "plugins/plugin_utils/planning.py",
+    "    if type(preservation_enabled) is not bool:",
+    "    if False:",
+    "tests/unit/test_preservation.py::test_switch_rejects_nonbooleans"
+  ],
+  [
+    "seal-switch-type",
+    "plugins/action/seal.py",
+    "        if type(enabled) is not bool:",
+    "        if False:",
+    "tests/unit/test_preservation.py::test_switch_rejects_nonbooleans"
+  ],
+  [
+    "plan-binds-context",
+    "plugins/plugin_utils/planning.py",
+    "            \"preservation\": self.preservation,",
+    "            \"preservation\": {\"enabled\": True, \"started_monotonic\": None, \"excluded\": {}},",
+    "tests/unit/test_preservation.py::test_policy_and_transcript_are_digest_bound"
+  ],
+  [
+    "canonical-exclusion",
+    "plugins/plugin_utils/preservation.py",
+    "if is_canonical_ipv4(peer):",
+    "if isinstance(peer, str):",
+    "tests/unit/test_preservation.py::test_malformed_transcript_peer_is_not_published"
+  ],
+  [
+    "failed-read-cell",
+    "plugins/plugin_utils/preservation.py",
+    "        if not obs.error:",
+    "        if True:",
+    "tests/unit/test_preservation.py::test_failed_read_is_not_listed_as_covered_cell"
+  ],
+  [
+    "finite-window-start",
+    "plugins/plugin_utils/preservation.py",
+    "if not finite_nonnegative(start) or start > obs.read_timing",
+    "if False or start > obs.read_timing",
+    "tests/unit/test_preservation.py::test_missing_or_late_start_cannot_prove"
+  ],
+  [
+    "event-earliest-read",
+    "plugins/plugin_utils/preservation.py",
+    "shortest = timing[\"read_started_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    item[\"evidence\"]",
+    "shortest = timing[\"read_ended_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    item[\"evidence\"]",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "healthy-short-witness",
+    "plugins/plugin_utils/preservation.py",
+    "elif neighbor[\"state\"] == \"Established\":",
+    "elif False:",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "vacuous-prior-state",
+    "plugins/plugin_utils/preservation.py",
+    "item[\"healthy_at_start\"] = \"REFUTED\"",
+    "item[\"healthy_at_start\"] = \"PROVEN\"",
+    "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
+  ],
+  [
+    "every-touched-device",
+    "plugins/plugin_utils/preservation.py",
+    "for device in sorted(devices):",
+    "for device in sorted(devices)[:1]:",
+    "tests/unit/test_preservation.py::test_every_touched_device_has_its_own_population"
+  ],
+  [
+    "excluded-key-schema",
+    "plugins/plugin_utils/artifact.py",
+    "                    _ipv4(peer, \"preservation.excluded.peer\")",
+    "                    pass",
+    "tests/unit/test_preservation.py::test_artifact_validates_excluded_keys"
+  ],
+  [
+    "artifact-cell-fields",
+    "plugins/plugin_utils/artifact.py",
+    "                _mapping(cell, \"preservation.cell\", frozenset({\n                    \"device\", \"vrf\", \"afi\", \"safi\", \"population\",\n                }))\n",
+    "                dict(cell)\n",
+    "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
+  ],
+  [
+    "artifact-hole-fields",
+    "plugins/plugin_utils/artifact.py",
+    "                _mapping(hole, \"preservation.open\", frozenset({\n                    \"reason\", \"detail\", \"closing_evidence\",\n                }))\n",
+    "                dict(hole)\n",
+    "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
+  ],
+  [
+    "artifact-finding-fields",
+    "plugins/plugin_utils/artifact.py",
+    "                _mapping(finding, \"preservation.finding\", frozenset({\n                    \"claim_class\", \"device\", \"peer\", \"vrf\", \"afi\", \"safi\", \"status\",\n                    \"detail\", \"healthy_at_start\", \"claim\", \"evidence\", \"in_scope\", \"exclusion_reason\",\n                }))\n",
+    "                dict(finding)\n",
+    "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
+  ],
+  [
+    "artifact-evidence-fields",
+    "plugins/plugin_utils/artifact.py",
+    "                evidence = _mapping(finding[\"evidence\"], \"preservation.evidence\", frozenset({\n                    \"started_monotonic\", \"read_timing\", \"age\", \"state\", \"age_bounds_seconds\",\n                    \"window_bounds_seconds\", \"clock_skew_bound_seconds\",\n                }))\n",
+    "                evidence = finding[\"evidence\"]\n",
+    "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
+  ],
+  [
+    "artifact-age-fields",
+    "plugins/plugin_utils/artifact.py",
+    "                    _mapping(evidence[\"age\"], \"preservation.age\", _AGE_FIELDS)",
+    "                    dict(evidence[\"age\"])",
+    "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
+  ],
+  [
+    "artifact-cell-scope",
+    "plugins/plugin_utils/artifact.py",
+    "                if any(cell[key] != value for key, value in preservation.CELL.items()):",
+    "                if False:",
+    "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
+  ]
+]

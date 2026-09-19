@@ -20,6 +20,13 @@ class ActionModule(ActionBase):
         result = super().run(tmp, task_vars)
         result["changed"] = False
 
+        unknown = set(self._task.args) - {"preservation"}
+        if unknown:
+            raise AnsibleError("converg.verify.seal only accepts preservation")
+        enabled = self._task.args.get("preservation", True)
+        if type(enabled) is not bool:
+            raise AnsibleError("preservation must be a boolean")
+
         try:
             run = spool.current_run()
             if run is None:
@@ -27,6 +34,7 @@ class ActionModule(ActionBase):
             plan, task_count = planning.seal_capture(
                 run,
                 (task_vars or {}).get("hostvars", {}),
+                preservation_enabled=enabled,
             )
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error

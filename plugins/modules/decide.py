@@ -11,6 +11,7 @@ version_added: "0.1.0"
 description:
   - Reconciles stored device observations against the sealed plan.
   - Writes normalized evidence and publishes the result without failing the task.
+  - Keeps intent counts and preservation findings separate. PASS always carries its proven scope.
 options:
   artifact_dir:
     description: Directory in which to write the evidence file.

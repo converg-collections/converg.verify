@@ -78,6 +78,7 @@ class ActionModule(ActionBase):
             plan = spool.read_document(run, "plan")
             planning.verify_plan(plan, run_id=run.token)
             policy = observing.policy_from_plan(plan)
+            started_at = observing.start_from_plan(plan)
         except (spool.SpoolError, observing.ObservationPlanError, planning.PlanIntegrityError) as error:
             raise AnsibleError(str(error)) from error
 
@@ -106,6 +107,7 @@ class ActionModule(ActionBase):
             mine,
             reader,
             policy=policy,
+            started_at=started_at,
         )
 
         try:

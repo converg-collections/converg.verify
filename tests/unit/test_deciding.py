@@ -15,6 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import deciding, ob
 OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
 PLAN = {
     "run_id": "test",
+    "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
     "digest": "d1",
     "devices": ["ios-01"],
     "obligations": [
@@ -53,7 +54,7 @@ def fragment(
     digest: str = PLAN["digest"],
     samples: int = 3,
 ) -> dict:
-    return {
+    result = {
         "device": device,
         "plan_digest": digest,
         "samples": samples,
@@ -78,6 +79,10 @@ def fragment(
             }
         ],
     }
+
+    for item in result["observations"]:
+        item["sample_values"] = [deepcopy(item["value"]) for _ in range(samples)]
+    return result
 
 
 @pytest.fixture(autouse=True)
@@ -104,11 +109,14 @@ def stored_run(tmp_path, public_verdict=None):
 
 
 def failed_public_verdict() -> dict:
+    from ansible_collections.converg.verify.plugins.plugin_utils import verdict
+    decision = verdict.decide([], [], [("CONVERGENCE_TIMEOUT", "the session did not converge")])
     return {
         "schema_version": "converg.v1",
         "run_id": "0123456789abcdef0123456789abcdef",
         "status": "FAIL",
-        "summary": "CONVERGENCE_TIMEOUT: the session did not converge",
+        "summary": decision.summary,
+        "scope": decision.scope,
         "failure_codes": ["CONVERGENCE_TIMEOUT"],
         "counts": {"tasks": 1, "obligations": 1, "observations": 1},
         "affected_devices": ["ios-01"],

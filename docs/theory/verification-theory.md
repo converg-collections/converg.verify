@@ -1,9 +1,18 @@
 # A theory of after-the-fact verification for network automation
 
-Working paper, revision 2. Revision 1 contained three defective theorems, one unsupported
-premise presented as verified standard text, one sentence that violated our own secret rule,
-and novelty claims that a literature survey refuted. All are corrected here and the
-corrections are noted where they matter.
+Working paper, revision 3.
+
+Revision 1 contained three defective theorems, one unsupported premise presented as verified
+standard text, one sentence that violated our own secret rule, and novelty claims that a
+literature survey refuted.
+
+Revision 3 changes two things on evidence rather than on argument. Rule 6 (what PASS means)
+was implemented as written, produced a status that could never vary, and was replaced on
+product grounds; the old rule and the reason it failed are both recorded. And Theorem 5's
+table is restructured, because implementing it exposed that it was conflating two distinct
+claims.
+
+All corrections are noted where they matter rather than quietly applied.
 
 Every normative claim is labelled VERIFIED (text fetched and quoted), CITED (asserted by a
 reviewer or source, not personally checked), or ASSUMED (a property we intend to establish by
@@ -115,8 +124,30 @@ catches policy smuggled in as theorem will discard the rest.
 5. **No tolerance by count or percentage.** Policy may decide whether UNKNOWN blocks a gate,
    and must name the tolerated set by reason. Rationale: a count-based budget is a Goodhart
    path toward an unearned pass.
-6. **PASS is reserved for all claims proven.** A gate opened by policy over unknown claims
-   reports a different status carrying the policy identity and the unknown list.
+6. **PASS is scoped.** PASS means every claim in the STATED SCOPE is proven, and the scope
+   is printed beside it. Revision 2 of this paper said instead that PASS is reserved for all
+   claims proven, and that a gate opened over unknown claims must use a different status
+   word. That rule was implemented and then rejected on product grounds, and the reason is
+   worth recording because the logic was sound and the consequence was not.
+
+   Preservation always carries open coverage (deletions, unread cells, untouched devices are
+   permanently open by Theorems 1 and 2). So under the old rule PASS became unreachable and
+   every healthy run reported the same alternative status forever. A status that never varies
+   carries no information, and a reader stops reading it. The honesty budget was spent
+   without buying anything.
+
+   Under the scoped rule the scope line is what carries the information, and it grows as
+   coverage grows. The word PASS stays meaningful because the sentence beside it changes.
+
+7. **Scope exclusions are justified by evidence availability, never by outcome.** This is the
+   invariant that makes rule 6 safe. A fact may leave the proven scope only for a reason
+   about what could be observed: no certified age witness, an uncertified clock basis, a cell
+   that was not read, a device that was not touched, a fact not present at the read. A fact
+   may never leave the scope because of how it turned out. Exclusion reasons are drawn from a
+   closed enumeration and validated; a refuted finding can never be excluded.
+
+   Without this, scope degenerates into "the things that passed" and PASS means nothing. It
+   is enforced in code rather than by convention, with a test that breaks the guard.
 
 ### An open recommendation: a fourth evidence value
 
@@ -319,19 +350,42 @@ the interval, from evidence already present in the reads we issue.
 
 ### Theorem 5 (single-read preservation)
 
+Revision 3 separates two claims the earlier table conflated. For a fact `f`:
+
+    P (preservation)  :  healthy(t_0) implies healthy(T)
+    C (continuity)    :  healthy throughout [t_0, T]
+
+`P` is the claim that the change did no harm to a fact that was already healthy. `C` is the
+claim an operator usually has in mind, and it is strictly stronger. Separating them is what
+lets a single read say something useful in every row.
+
 Let `t_0` be the start of the first captured mutating task, `T` the read,
-`Delta = T - t_0`, and write `A* = A - g - 2*beta`. For a fact `f` **present at** `T` with an
-age witness:
+`Delta = T - t_0`, and write `A* = A - g - 2*beta`. For a fact `f` **present at** `T` with a
+certified age witness:
 
-    Established,      A* >= Delta  =>  PRESERVED, and no flap in the window
-    Established,      A* <  Delta  =>  UNKNOWN (entered Established in-window; may have bounced)
-    not Established,  A* >= Delta  =>  PRESERVED vacuously (not Established before the change)
-    not Established,  A* <  Delta  =>  REFUTED for "no in-window transition to unhealthy and
-                                       no in-window rebirth"; UNKNOWN for "healthy at t_0"
+    row 1  Established,      A* >= Delta  =>  P proven,    C proven
+    row 2  Established,      A* <  Delta  =>  P proven,    C REFUTED
+    row 3  not Established,  A* >= Delta  =>  P proven,    C refuted (vacuous: never healthy)
+    row 4  not Established,  A* <  Delta  =>  P UNKNOWN,   C REFUTED
 
-Row 4 is corrected. Revision 1 concluded the fact "was Established after `t_0`", which the
-timer does not license: a peer configured out of band during the run, or a device that
-rebooted, satisfies the antecedent without ever having been Established in the window.
+Row 2 deserves attention because revision 2 called it UNKNOWN and that was wrong in a way
+that mattered. An Established session whose certified age is shorter than the window is not
+absence of evidence. It is positive evidence that the session ENTERED Established inside the
+window, hence was not Established at some instant within it. So `C` is definitely refuted.
+`P` holds because the consequent is true. Reporting it as merely unknown hides the worst
+case: a change that bounces every session on a device leaves all of them Established with a
+short age, and a run would otherwise report success with quiet fine print. It gets its own
+status and its own count, and a non-zero count is surfaced in the summary line.
+
+Row 4 is the harm case and its wording is deliberate. The timer does not license "was
+Established at `t_0`": a peer configured out of band during the run, or a device that
+rebooted, reaches row 4 without ever having been Established in the window. `P` is unknown
+and `C` is refuted.
+
+Reporting derives from both claims. `P` refuted is harm and blocks the gate. `P` proven with
+`C` proven is preserved. `P` proven with `C` refuted is either a re-establishment inside the
+window (row 2) or a fact that was already down before the change (row 3), and those are
+different messages. `P` unknown is unknown.
 
 **Degradation.** A device rebooting mid-run zeroes its counters. Rows 1 and 3 become
 unavailable and the facts land in rows 2 or 4, so the outcome is UNKNOWN or an honest REFUTED
@@ -444,7 +498,9 @@ FAILs or lost precision, not false PASSes. Ex falso is a frame requirement rathe
 defect, because today each obligation carries exactly one observation. Survivor selection is a
 constraint on unshipped preservation work.
 
-Confirmed false-PASS paths, reproduced with probes, now the active fix list:
+Confirmed false-PASS paths, reproduced with probes. **All seven are now fixed and each
+fix was verified by an independent probe**; they are retained here as the record of what the
+theory found in code that had already passed a live hardware proof:
 
 1. The healthy streak evaluates session state alone, not the full obligation, and the verdict
    trusts a count it cannot recompute.

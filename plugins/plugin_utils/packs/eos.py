@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
+from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import PackError, Read
 
 BGP_SUMMARY = "bgp_summary"
@@ -143,6 +144,7 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
         "state": normalized_state,
         "remote_as": remote_as,
         "prefixes": prefixes,
+        "age": eos_age(data.get("upDownTime"), normalized_state),
     }
 
 

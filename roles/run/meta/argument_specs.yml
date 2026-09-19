@@ -5,7 +5,7 @@ argument_specs:
     description:
       - >-
         Reads the tasks this playbook actually ran, derives their intended state,
-        reads each affected device independently, and publishes PASS or FAIL.
+        reads each affected device independently, and publishes scoped PASS or FAIL.
       - >-
         The C(converg.verify.capture) callback must be enabled before the playbook
         starts. Without it there is no trusted capture and the role fails closed.
@@ -20,9 +20,17 @@ argument_specs:
         included by any inventory limit. The role uses the C(always) tag to survive
         ordinary tag selection. Skipping the C(always) tag, skipping the final play,
         or ending the playbook before this role can still produce exit status zero
-        without a converg verdict. Treat a run as verified only when
-        C(converg_result.status) exists and equals C(PASS).
+        without a converg verdict. Do not infer verification from exit status alone.
+        Read C(converg_result.status) and C(converg_result.scope). PASS proves only
+        the stated scope, which also appears in the summary.
     options:
+      converg_preservation:
+        type: bool
+        default: true
+        description:
+          - Check scoped observed preservation of sessions outside transcript intent.
+          - UNKNOWN is visible and nonblocking. REFUTED blocks enforcement.
+          - PASS prints its scope. REESTABLISHED is visible and nonblocking. False disables preservation.
       converg_mode:
         type: str
         default: enforce
@@ -31,7 +39,7 @@ argument_specs:
           - audit
         description:
           - >-
-            C(enforce) fails the play when the stored verdict is not PASS. C(audit)
+            C(enforce) accepts scoped PASS with valid policy evidence. C(audit)
             reports the verdict without failing for a completed verification. Both
             modes write evidence, and a hard verification failure fails either mode.
           - >-

@@ -43,11 +43,12 @@ def test_shutdown_requires_observed_administrative_state(state, tmp_path):
     assert result.status == ("PASS" if state == "Idle (Admin)" else "FAIL")
     assert samples == (3 if state == "Idle (Admin)" else 0)
     if state != "Idle (Admin)":
+        assert "administrative shutdown evidence" in result.summary
         # A forged count must not turn an ambiguous final state into shutdown proof.
         forged = Observation(**{**observed[0].to_dict(), "samples": 3, "error": None})
         result = verdict.decide([session], [forged], [])
         assert result.status == "FAIL"
-        assert "administrative shutdown evidence" in result.findings[0].detail
+        assert "STATE_MISMATCH" in result.codes
     artifact.write(tmp_path, "shutdown", result, {
         "intent": [], "obligations": [session.to_dict()],
         "observations": [item.to_dict() for item in observed],
@@ -78,4 +79,4 @@ def test_eos_active_cannot_prove_administrative_shutdown():
                            value, 3)
     result = verdict.decide([session], [observed], [])
     assert result.status == "FAIL"
-    assert "administrative shutdown evidence" in result.findings[0].detail
+    assert "STATE_MISMATCH" in result.codes

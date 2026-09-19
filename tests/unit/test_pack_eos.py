@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import packs
+from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -45,6 +46,7 @@ def test_an_established_session_normalizes_string_as_numbers_to_integers():
                 "state": "Established",
                 "remote_as": 65001,
                 "prefixes": 0,
+                "age": eos_age(1789589180.540305, "Established"),
             }
         },
     }
@@ -61,6 +63,7 @@ def test_eos_active_normalizes_to_the_shared_idle_state():
         "state": "Idle",
         "remote_as": 65001,
         "prefixes": None,
+        "age": eos_age(1789589339.329144, "Idle"),
     }
 
 
@@ -74,7 +77,7 @@ def test_zero_neighbors_preserves_the_local_as_from_the_envelope():
     assert value == {"local_as": 65002, "neighbors": {}}
 
 
-def test_vendor_specific_uptime_is_not_part_of_the_normalized_shape():
+def test_vendor_epoch_is_retained_without_claiming_an_age():
     pack = packs.for_platform("arista.eos.eos")
 
     value = pack.normalize(
@@ -82,7 +85,7 @@ def test_vendor_specific_uptime_is_not_part_of_the_normalized_shape():
     )
 
     neighbor = value["neighbors"]["10.100.0.1"]
-    assert set(neighbor) == {"state", "remote_as", "prefixes"}
+    assert set(neighbor) == {"state", "remote_as", "prefixes", "age"}
 
 
 def test_non_json_output_raises_rather_than_returning_empty():
@@ -127,6 +130,7 @@ def test_both_packs_normalize_to_the_same_structure_and_types():
         "state",
         "remote_as",
         "prefixes",
+        "age",
     }
     assert type(ios_neighbor["state"]) is type(eos_neighbor["state"]) is str
     assert type(ios_neighbor["remote_as"]) is type(eos_neighbor["remote_as"]) is int
@@ -158,7 +162,7 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     items = obligations.derive(intents)
     observations = [Observation(obligation_id=item.obligation_id, device="eos-01",
                                 pack=pack.name, pack_version=pack.version, value=value,
-                                samples=3) for item in items]
+                                samples=3, sample_values=[value] * 3) for item in items]
     decision = verdict.decide(items, observations, [])
     assert decision.status == "PASS"
     written = artifact.write(tmp_path, "test", decision, {

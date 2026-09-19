@@ -1,3 +1,4 @@
 ---
 converg_mode: enforce
+converg_preservation: true
 converg_artifact_dir: ./converg-artifacts

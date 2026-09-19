@@ -15,7 +15,11 @@ class ActionModule(ActionBase):
     _requires_connection = False
 
     def run(self, tmp=None, task_vars=None):
-        from ansible_collections.converg.verify.plugins.plugin_utils import spool
+        from ansible_collections.converg.verify.plugins.plugin_utils import (
+            preservation,
+            spool,
+            verdict,
+        )
 
         result = super().run(tmp, task_vars)
         result["changed"] = False
@@ -49,6 +53,17 @@ class ActionModule(ActionBase):
             raise AnsibleError("the stored converg verdict is malformed")
         if status == "PASS" and codes:
             raise AnsibleError("the stored converg verdict contradicts itself")
+
+        report = verdict_record.get("preservation")
+        try:
+            if report is not None:
+                preservation.validate_result(report, status, codes)
+            verdict.validate_scope(verdict_record.get("scope"), verdict_record.get("summary"),
+                                   report, status)
+            if report is None and status == "PASS":
+                raise ValueError("passing verdict needs explicit preservation policy evidence")
+        except (KeyError, TypeError, ValueError) as error:
+            raise AnsibleError(f"invalid stored scope or preservation result: {error}") from error
 
         result["converg_status"] = status
         if mode == "enforce" and status != "PASS":

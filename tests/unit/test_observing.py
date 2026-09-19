@@ -40,7 +40,8 @@ def policy(
 
 
 def ios_text(name: str) -> str:
-    return (FIXTURES / name).read_text(encoding="utf-8")
+    # Exercise the sampling fallback. Age certification has separate fixture tests.
+    return (FIXTURES / name).read_text(encoding="utf-8").replace("00:01:57", "unknown")
 
 
 def ios_reader(name: str):
@@ -48,7 +49,7 @@ def ios_reader(name: str):
 
     def read(command: str, timeout: float) -> str:
         assert command == IOS_COMMAND
-        assert timeout == 30.0
+        assert 0 < timeout <= 30.0
         return text
 
     return read
@@ -99,7 +100,7 @@ def test_a_healthy_device_is_observed_once_when_one_sample_is_required():
 def test_a_down_session_is_sampled_until_the_deadline_then_reported_honestly():
     observations, samples = observe(
         ios_reader("ios_bgp_summary_idle.txt"),
-        sample_policy=policy(deadline=2.0, required_samples=3),
+        sample_policy=policy(deadline=3.0, required_samples=3),
     )
 
     assert observations[0].value["neighbors"]["10.100.0.2"]["state"] == "Idle"
@@ -132,18 +133,18 @@ def test_a_read_error_is_recorded_once_without_a_sample_count():
 def test_an_empty_read_is_successful_and_cannot_be_mistaken_for_a_read_error():
     observations, samples = observe(
         ios_reader("ios_bgp_summary_no_neighbors.txt"),
-        sample_policy=policy(deadline=0.0, required_samples=3),
+        sample_policy=policy(deadline=1.0, required_samples=1),
     )
 
     assert samples == 0
     assert observations[0].value == {"local_as": None, "neighbors": {}}
-    assert observations[0].error is None
+    assert observations[0].error == "observation deadline expired"
 
 
 def test_unparsable_device_output_becomes_an_observation_error():
     observations, samples = observe(
         lambda command, timeout: "% Invalid input",
-        sample_policy=policy(deadline=0.0),
+        sample_policy=policy(deadline=1.0),
     )
 
     assert samples == 0
@@ -163,7 +164,7 @@ def test_only_the_packs_one_summary_command_is_run():
 
     observe(recorder, sample_policy=policy(required_samples=1))
 
-    assert seen == [(IOS_COMMAND, 30.0)]
+    assert seen == [(IOS_COMMAND, 1.0)]
 
 
 def test_every_planned_obligation_gets_an_observation():
@@ -205,7 +206,7 @@ def test_healthy_unhealthy_healthy_does_not_count_as_consecutive():
 
     observations, samples = observe(
         flapping,
-        sample_policy=policy(deadline=2.0, required_samples=3),
+        sample_policy=policy(deadline=3.0, required_samples=3),
     )
 
     assert calls == 3
@@ -241,7 +242,7 @@ def test_the_sealed_read_timeout_is_given_to_every_read():
 
     observe(
         reader,
-        sample_policy=policy(required_samples=1, read_timeout=7.5),
+        sample_policy=policy(deadline=10, required_samples=1, read_timeout=7.5),
     )
 
     assert seen_timeouts == [7.5]
@@ -343,3 +344,184 @@ def test_unexpected_pack_exception_is_a_named_observation_failure(method):
     assert observations[0].error == "pack failed: TypeError: unexpected data"
     result = verdict.decide([Obligation(**PLAN_OBLIGATIONS[0])], observations, [])
     assert result.codes == ["OBSERVATION_FAILED"]
+
+
+def test_wrong_as_samples_do_not_count_toward_healthy_streak():
+    from ansible_collections.converg.verify.plugins.plugin_utils import verdict
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+    correct = ios_text("ios_bgp_summary_established.txt")
+    replies = iter([correct.replace("65002", "65999"), correct.replace("65002", "65999"), correct])
+    observed, count = observe(lambda command, timeout: next(replies),
+                              sample_policy=policy(deadline=3, required_samples=3))
+    assert count == 1
+    assert [sample["neighbors"]["10.100.0.2"]["remote_as"]
+            for sample in observed[0].sample_values] == [65999, 65999, 65002]
+    decision = verdict.decide([Obligation(**PLAN_OBLIGATIONS[0])], observed, [])
+    assert decision.status == "FAIL"
+    assert decision.codes == ["CONVERGENCE_TIMEOUT"]
+
+
+def test_late_third_healthy_sample_fails_closed():
+    from ansible_collections.converg.verify.plugins.plugin_utils import verdict
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+    clock = Clock()
+    calls = []
+
+    def slow_reader(command, timeout):
+        calls.append(timeout)
+        clock.sleep(50)
+        return ios_text("ios_bgp_summary_established.txt")
+
+    observed, samples = observing.observe_device(
+        "ios-01", packs.for_platform("cisco.ios.ios"), PLAN_OBLIGATIONS, slow_reader,
+        policy=planning.SamplingPolicy(initial_delay=0, interval=0, deadline=120,
+                                       read_timeout=60), now=clock.now, sleep=clock.sleep,
+    )
+    assert clock.seconds == 150
+    assert calls == [60, 60, 20]
+    assert samples < 3
+    assert len(observed[0].sample_values) == 2
+    result = verdict.decide([Obligation(**PLAN_OBLIGATIONS[0])], observed, [])
+    assert result.status == "FAIL"
+    assert result.codes == ["CONVERGENCE_TIMEOUT"]
+    assert "deadline expired" in result.summary
+
+
+@pytest.mark.parametrize("queued", [115, 120, 150])
+def test_queue_time_consumes_the_deadline(queued):
+    from types import SimpleNamespace
+
+    real = packs.for_platform("cisco.ios.ios")
+    plans = []
+    pack = SimpleNamespace(name=real.name, version=real.version, normalize=real.normalize,
+                           plan_reads=lambda items: plans.append(True) or real.plan_reads(items))
+    clock = Clock()
+    clock.sleep(queued)
+    timeouts = []
+    observed, _ = observing.observe_device(
+        "ios-01", pack, PLAN_OBLIGATIONS,
+        lambda command, timeout: timeouts.append(timeout) or ios_text("ios_bgp_summary_established.txt"),
+        policy=planning.SamplingPolicy(initial_delay=0, interval=5), started_at=0,
+        now=clock.now, sleep=clock.sleep,
+    )
+    assert len(plans) == (1 if queued == 115 else 0)
+    assert timeouts == ([5] if queued == 115 else [])
+    assert observed[0].error == "observation deadline expired"
+
+
+def test_each_read_gets_only_the_remaining_budget():
+    from types import SimpleNamespace
+
+    from ansible_collections.converg.verify.plugins.plugin_utils.packs import Read
+
+    clock = Clock()
+    real = packs.for_platform("cisco.ios.ios")
+    pack = SimpleNamespace(name=real.name, version=real.version, normalize=real.normalize,
+                           plan_reads=lambda items: [Read("bgp_summary", "one"),
+                                                     Read("bgp_summary", "two")])
+    timeouts = []
+
+    def reader(command, timeout):
+        timeouts.append(timeout)
+        clock.sleep(8)
+        return ios_text("ios_bgp_summary_established.txt")
+
+    observed, count = observing.observe_device(
+        "ios-01", pack, PLAN_OBLIGATIONS, reader,
+        policy=policy(deadline=10, required_samples=1), now=clock.now, sleep=clock.sleep,
+    )
+    assert timeouts == [10, 2]
+    assert count == 0
+    assert observed[0].error == "observation deadline expired"
+
+
+@pytest.mark.parametrize("started", [None, True, "0", float("nan"), float("inf")])
+def test_plan_must_supply_a_valid_queue_start(started):
+    with pytest.raises(observing.ObservationPlanError, match="observation start time"):
+        observing.start_from_plan({"observation_started_at": started})
+
+
+@pytest.mark.parametrize("stage", ["read", "normalize"])
+def test_expired_read_or_normalization_errors_are_timeouts(stage):
+    from types import SimpleNamespace
+
+    clock = Clock()
+    real = packs.for_platform("cisco.ios.ios")
+
+    def expire(*args):
+        clock.sleep(11)
+        raise RuntimeError("late error")
+
+    pack = SimpleNamespace(name=real.name, version=real.version, plan_reads=real.plan_reads,
+                           normalize=expire if stage == "normalize" else real.normalize)
+    reader = expire if stage == "read" else lambda *args: "output"
+    observed, _ = observing.observe_device(
+        "ios-01", pack, PLAN_OBLIGATIONS, reader, policy=policy(deadline=10),
+        now=clock.now, sleep=clock.sleep,
+    )
+    assert observed[0].error == "observation deadline expired"
+
+
+def test_read_planning_time_cannot_start_a_read_after_expiry():
+    from types import SimpleNamespace
+
+    clock = Clock()
+    real = packs.for_platform("cisco.ios.ios")
+
+    def planned(items):
+        clock.sleep(11)
+        return real.plan_reads(items)
+
+    pack = SimpleNamespace(name=real.name, version=real.version, normalize=real.normalize,
+                           plan_reads=planned)
+    calls = []
+    observed, _ = observing.observe_device(
+        "ios-01", pack, PLAN_OBLIGATIONS, lambda *args: calls.append(args),
+        policy=policy(deadline=10), now=clock.now, sleep=clock.sleep,
+    )
+    assert calls == []
+    assert observed[0].error == "observation deadline expired"
+
+
+def test_observe_action_passes_the_sealed_queue_start(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from ansible.plugins.action import ActionBase
+    from ansible_collections.converg.verify.plugins.plugin_utils import spool
+
+    spool.close_run()
+    run = spool.open_run(base_dir=tmp_path)
+    plan = planning.Plan(run_id=run.token, observation_started_at=17,
+                         devices=["ios-01"], packs={"ios-01": "cisco.ios.ios"})
+    spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})
+    monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
+    seen = []
+
+    def observe(*args, **kwargs):
+        seen.append(kwargs.get("started_at"))
+        return [], 0
+
+    monkeypatch.setattr(observing, "observe_device", observe)
+    plugin = object.__new__(observe_action.ActionModule)
+    plugin._task = SimpleNamespace(args={}, delegate_to="ios-01")
+    plugin._connection = SimpleNamespace(socket_path="unused")
+    try:
+        plugin.run(task_vars={})
+        assert seen == [17]
+    finally:
+        spool.close_run()
+
+
+@pytest.mark.parametrize("initial_delay,interval", [(20, 0), (0, 20)])
+def test_waits_are_capped_by_the_remaining_budget(initial_delay, interval):
+    clock = Clock()
+    observed, _ = observing.observe_device(
+        "ios-01", packs.for_platform("cisco.ios.ios"), PLAN_OBLIGATIONS,
+        lambda *args: ios_text("ios_bgp_summary_established.txt"),
+        policy=planning.SamplingPolicy(initial_delay=initial_delay, interval=interval, deadline=10),
+        now=clock.now, sleep=clock.sleep,
+    )
+    assert clock.seconds == 10
+    assert observed[0].error == "observation deadline expired"

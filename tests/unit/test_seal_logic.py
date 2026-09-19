@@ -302,6 +302,7 @@ def test_seal_closes_the_capture_and_writes_the_digested_plan_once(tmp_path):
     stored = spool.read_document(run, "plan")
 
     assert task_count == 1
+    assert stored["observation_started_at"] is not None
     assert stored["run_id"] == run.token
     assert stored == {**plan.to_dict(), "digest": plan.digest()}
     assert spool.read_tasks(run, require_sealed=True)

@@ -103,7 +103,8 @@ def test_finding_and_summary_bound_diagnostics():
                               {}, 0, "failure " * 200)
     decision = verdict.decide([item], [observation], [])
     assert len(decision.findings[0].detail) == evidence_text.MAX_MESSAGE
-    assert len(decision.summary) == evidence_text.MAX_MESSAGE
+    assert len(decision.summary.split("; scope: ", 1)[0]) == evidence_text.MAX_MESSAGE
+    assert len(decision.summary) <= 1024
     assert decision.summary.startswith("OBSERVATION_FAILED:")
 
 
@@ -114,5 +115,6 @@ def test_empty_diagnostic_is_explicit():
 def test_long_problem_summary_is_bounded():
     result = verdict.decide([], [], [("TASK_UNSUPPORTED", "task " * 200)])
     assert len(result.problems[0][1]) == evidence_text.MAX_MESSAGE
-    assert len(result.summary) == evidence_text.MAX_MESSAGE
+    assert len(result.summary.split("; scope: ", 1)[0]) == evidence_text.MAX_MESSAGE
+    assert len(result.summary) <= 1024
     assert result.summary.startswith("TASK_UNSUPPORTED:")

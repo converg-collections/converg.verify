@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import PackError, Read
 
 BGP_SUMMARY = "bgp_summary"
@@ -74,6 +75,7 @@ class IosPack:
                 "state": state,
                 "remote_as": int(remote_as),
                 "prefixes": prefixes,
+                "age": ios_age(fields[8], state),
             }
 
         return {

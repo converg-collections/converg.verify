@@ -19,6 +19,7 @@
   block:
     - name: Seal the capture and plan the observation
       converg.verify.seal:
+        preservation: "{{ converg_preservation }}"
       register: converg_plan
 
     - name: Observe each affected device over its own connection

@@ -14,7 +14,10 @@ from dataclasses import fields as dataclass_fields
 from types import MappingProxyType
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
+
 SCHEMA_VERSION = "converg.v1"
+DEADLINE_EXPIRED = "observation deadline expired"
 
 
 def _freeze(value: Any) -> Any:
@@ -60,7 +63,12 @@ class CapturedTask:
     task_name: str = ""
     task_uuid: str = ""
     source: str = ""
-    timestamp: str = ""
+    timestamp: str = ""  # Legacy alias for callback receipt, never a mutation start.
+    started_at: str | None = None
+    ended_at: str | None = None
+    started_monotonic: float | None = None
+    ended_monotonic: float | None = None
+    start_status: str = "missing"
     delegated_to: str | None = None
     inventory_host: str = ""
     arg_keys: tuple[str, ...] = ()
@@ -135,9 +143,19 @@ class Observation:
     value: Mapping[str, Any] = field(default_factory=dict)
     samples: int = 0
     error: str | None = None
+    sample_values: tuple[Mapping[str, Any], ...] = ()
+    read_timing: Mapping[str, Any] = field(default_factory=dict)
+    sample_timings: tuple[Mapping[str, Any], ...] = ()
+    evidence_basis: str = "samples"
+    interval_seconds: float | None = None
+    stability_target_seconds: float | None = None
+    clock_skew_bound_seconds: float = CLOCK_SKEW_BOUND_SECONDS
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "read_timing", _freeze_mapping(self.read_timing))
+        object.__setattr__(self, "sample_timings", _freeze(_plain(self.sample_timings)))
         object.__setattr__(self, "value", _freeze_mapping(self.value))
+        object.__setattr__(self, "sample_values", _freeze(_plain(self.sample_values)))
 
     def to_dict(self) -> dict[str, Any]:
         return _record_dict(self)
@@ -152,6 +170,8 @@ class Finding:
     status: str
     code: str | None = None
     detail: str = ""
+    evidence_basis: str = "none"
+    evidence_scope: str = "none"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

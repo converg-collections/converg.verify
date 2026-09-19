@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import obligations, packs
+from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
 from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -61,6 +62,7 @@ def test_an_established_session_uses_the_numeric_prefix_column():
                 "state": "Established",
                 "remote_as": 65002,
                 "prefixes": 0,
+                "age": ios_age("00:01:57", "Established"),
             }
         },
     }
@@ -75,6 +77,7 @@ def test_an_idle_session_normalizes_as_idle_despite_shifted_spacing():
         "state": "Idle",
         "remote_as": 65002,
         "prefixes": None,
+        "age": ios_age("never", "Idle"),
     }
 
 
@@ -121,6 +124,7 @@ def test_real_session_vocabulary_requires_numeric_prefix_counts(state):
         "state": "Established" if state.isdigit() else ("Idle (Admin)" if state == "Idle (Admin)" else "Idle"),
         "remote_as": 65002,
         "prefixes": int(state) if state.isdigit() else None,
+        "age": ios_age("never", "Established" if state.isdigit() else "Idle"),
     }
 
 

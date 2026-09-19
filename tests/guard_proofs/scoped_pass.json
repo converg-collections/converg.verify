@@ -1,0 +1,149 @@
+[
+  [
+    "closed-exclusion-reasons",
+    "plugins/plugin_utils/preservation.py",
+    "if not finding[\"in_scope\"] and reason not in AVAILABILITY_REASONS:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_exclusion_reason_is_closed"
+  ],
+  [
+    "refuted-cannot-leave-scope",
+    "plugins/plugin_utils/preservation.py",
+    "if finding[\"status\"] == \"REFUTED\" and not finding[\"in_scope\"]:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_refuted_finding_cannot_be_excluded"
+  ],
+  [
+    "witness-cannot-be-relabeled",
+    "plugins/plugin_utils/preservation.py",
+    "if finding[\"status\"] != expected:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_refuted_witness_cannot_be_relabeled_unknown"
+  ],
+  [
+    "reestablished-upper-bound",
+    "plugins/plugin_utils/preservation.py",
+    "elif neighbor[\"state\"] == \"Established\" and high < shortest:",
+    "elif neighbor[\"state\"] == \"Established\" and low < longest:",
+    "tests/unit/test_scoped_pass.py::test_reestablishment_requires_strict_upper_bound"
+  ],
+  [
+    "reestablished-status",
+    "plugins/plugin_utils/preservation.py",
+    "item[\"status\"] = \"REESTABLISHED\"",
+    "item[\"status\"] = \"UNKNOWN\"",
+    "tests/unit/test_scoped_pass.py::test_reestablished_fleet_is_visible_and_not_excluded"
+  ],
+  [
+    "reestablished-warning",
+    "plugins/plugin_utils/preservation.py",
+    "if counts[\"reestablished\"]:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_reestablished_fleet_is_visible_and_not_excluded"
+  ],
+  [
+    "enforce-revalidates-policy",
+    "plugins/action/enforce.py",
+    "                preservation.validate_result(report, status, codes)",
+    "                pass",
+    "tests/unit/test_scoped_pass.py::test_enforce_independently_rejects_tampered_policy"
+  ],
+  [
+    "artifact-requires-scope",
+    "plugins/plugin_utils/artifact.py",
+    "        verdict.validate_scope(getattr(decision, \"scope\", None), summary, report, status)",
+    "        pass",
+    "tests/unit/test_scoped_pass.py::test_artifact_rejects_scope_removal"
+  ],
+  [
+    "summary-must-show-scope",
+    "plugins/plugin_utils/verdict.py",
+    "if not isinstance(summary, str) or not summary.endswith(\"; scope: \" + scope_text(scope)):",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_enforce_rejects_scope_or_warning_removal"
+  ],
+  [
+    "all-intent-remains-mandatory",
+    "plugins/plugin_utils/verdict.py",
+    "if status == \"PASS\" and (not intent[\"obligations\"]\n                             or intent[\"proven\"] != intent[\"obligations\"]):",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_failed_intent_is_never_removed_from_scope"
+  ],
+  [
+    "explicit-membership",
+    "plugins/plugin_utils/preservation.py",
+    "if type(finding.get(\"in_scope\")) is not bool:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_and_witness_guards"
+  ],
+  [
+    "in-scope-no-exclusion",
+    "plugins/plugin_utils/preservation.py",
+    "if finding[\"in_scope\"] and reason is not None:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_and_witness_guards"
+  ],
+  [
+    "unknown-cannot-claim-proof",
+    "plugins/plugin_utils/preservation.py",
+    "if finding[\"status\"] == \"UNKNOWN\" and finding[\"in_scope\"]:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_and_witness_guards"
+  ],
+  [
+    "observed-cannot-be-excluded",
+    "plugins/plugin_utils/preservation.py",
+    "if finding[\"status\"] in {\"PRESERVED\", \"REESTABLISHED\"} and not finding[\"in_scope\"]:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_and_witness_guards"
+  ],
+  [
+    "proof-needs-witness",
+    "plugins/plugin_utils/preservation.py",
+    "if finding[\"status\"] != \"UNKNOWN\":",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_and_witness_guards"
+  ],
+  [
+    "witness-bounds-unchanged",
+    "plugins/plugin_utils/preservation.py",
+    "if (evidence[\"age_bounds_seconds\"] != list(bounds)\n            or evidence[\"window_bounds_seconds\"] != [shortest, longest]):",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_and_witness_guards"
+  ],
+  [
+    "scope-domain-bound",
+    "plugins/plugin_utils/verdict.py",
+    "if scope[\"preservation\"] != preservation.summary_scope(report):",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_cannot_change_domain"
+  ],
+  [
+    "reestablished-strict-boundary",
+    "plugins/plugin_utils/preservation.py",
+    "elif neighbor[\"state\"] == \"Established\" and high < shortest:",
+    "elif neighbor[\"state\"] == \"Established\" and high <= shortest:",
+    "tests/unit/test_scoped_pass.py::test_reestablishment_requires_strict_upper_bound"
+  ],
+  [
+    "summary-preserves-scope-budget",
+    "plugins/plugin_utils/verdict.py",
+    "base[:max(0, 1024 - len(suffix))] + suffix",
+    "base + suffix",
+    "tests/unit/test_scoped_pass.py::test_long_failure_keeps_full_scope_and_reestablished_warning"
+  ],
+  [
+    "vacuous-scope-visible",
+    "plugins/plugin_utils/preservation.py",
+    "if vacuous:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_vacuous_preservation_does_not_claim_health"
+  ],
+  [
+    "unknown-scope-visible",
+    "plugins/plugin_utils/preservation.py",
+    "if counts[\"unknown\"]:",
+    "if False:",
+    "tests/unit/test_preservation.py::test_all_unknown_fleet_is_scoped_with_reasons"
+  ]
+]

@@ -46,6 +46,7 @@ def observations_for(items, *, value=None, samples=3):
             pack_version="0.1.0",
             value=observed,
             samples=samples,
+            sample_values=[observed] * (samples if isinstance(samples, int) else 0),
         )
         for item in items
     ]
@@ -141,7 +142,7 @@ def test_check_mode_precedes_a_session_timeout():
     )
 
     assert result.codes == ["CHECK_MODE_ONLY", "CONVERGENCE_TIMEOUT"]
-    assert result.summary == "CHECK_MODE_ONLY: the configuration was only previewed"
+    assert result.summary.split("; scope: ", 1)[0] == "CHECK_MODE_ONLY: the configuration was only previewed"
 
 
 def test_an_established_session_with_the_wrong_remote_as_is_a_state_mismatch():
@@ -159,7 +160,7 @@ def test_an_established_session_with_the_wrong_remote_as_is_a_state_mismatch():
 
     result = verdict.decide([item], observations_for([item], value=wrong), problems=[])
 
-    assert result.codes == ["STATE_MISMATCH"]
+    assert result.codes == ["STATE_MISMATCH", "CONVERGENCE_TIMEOUT"]
 
 
 def test_an_idle_session_with_the_wrong_remote_as_has_both_failures():
@@ -321,7 +322,7 @@ def test_an_unrecognized_problem_code_becomes_an_integrity_failure():
             "unrecognized failure code 'TOTALLY_MADE_UP': x",
         )
     ]
-    assert result.summary == (
+    assert result.summary.split("; scope: ", 1)[0] == (
         "INTEGRITY_FAILED: unrecognized failure code 'TOTALLY_MADE_UP': x"
     )
 
@@ -408,3 +409,35 @@ def test_missing_pack_identity_is_an_explicit_integrity_failure(field, missing):
     assert result.codes[0] == "INTEGRITY_FAILED"
     assert any(item.obligation_id in detail and "no pack identity or version" in detail
                for code, detail in result.problems if code == "INTEGRITY_FAILED")
+
+
+def test_forged_streak_is_recomputed_from_full_sample_predicates():
+    item = session_obligation()
+    good = normalized_value()
+    from copy import deepcopy
+    wrong = deepcopy(good)
+    wrong["neighbors"][item.peer]["remote_as"] = 65999
+    observation = Observation(**{**observations_for([item])[0].to_dict(),
+        "sample_values": [wrong, wrong, good], "samples": 3})
+    result = verdict.decide([item], [observation], [])
+    assert result.status == "FAIL"
+    assert result.codes == ["CONVERGENCE_TIMEOUT"]
+    assert "prove 1" in result.summary
+
+
+@pytest.mark.parametrize("history", [[], None])
+def test_count_without_sample_values_cannot_pass(history):
+    item = session_obligation()
+    observation = Observation(**{**observations_for([item])[0].to_dict(), "sample_values": history})
+    result = verdict.decide([item], [observation], [])
+    assert result.status == "FAIL"
+    assert ("valid sample values sequence" if history is None else "prove 0") in result.summary
+
+
+def test_final_value_must_match_retained_history():
+    item = session_obligation()
+    value = normalized_value("ios_bgp_summary_idle.txt")
+    observation = Observation(**{**observations_for([item])[0].to_dict(), "value": value})
+    result = verdict.decide([item], [observation], [])
+    assert result.codes[0] == "INTEGRITY_FAILED"
+    assert "last sample value" in result.summary

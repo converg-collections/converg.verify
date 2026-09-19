@@ -30,6 +30,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from ansible.module_utils.connection import Connection
+from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age, ios_age
 
 REPO = Path(__file__).resolve().parents[2]
 ANSIBLE_PLAYBOOK = REPO / ".venv-dev/bin/ansible-playbook"
@@ -99,7 +100,8 @@ def replay(tmp_path):
                     Connection(str(path)).close()
 
 
-def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False, split=False):
+def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False,
+                 split=False, preservation=True, extra_peer=None):
     settings = PLATFORMS[vendor]
     root = replay.root / f"{vendor}-{scenario}-{mode}"
     root.mkdir()
@@ -157,6 +159,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
             "tags": ["verification"],
             "vars": {
                 "converg_mode": mode,
+                "converg_preservation": preservation,
                 "converg_artifact_dir": str(root / "evidence"),
             },
             "tasks": [{
@@ -181,6 +184,25 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
         "CONVERG_CAPTURE_DIR": str(root / "spool"),
         "CONVERG_TEST_RPC_LOG": str(root / "rpc.jsonl"),
     })
+    fixture_dir = CAPTURES
+    if extra_peer is not None:
+        # Synthetic extra rows exercise population and wiring, not certification.
+        fixture_dir = root / "synthetic-captures"
+        fixture_dir.mkdir()
+        raw = (CAPTURES / settings["fixture"]).read_text()
+        if vendor == "ios":
+            row = next(line for line in raw.splitlines() if line.startswith(settings["peer"]))
+            row = row.replace(settings["peer"], "10.100.0.3")
+            if extra_peer == "young":
+                row = row.replace("00:01:57", "00:00:00")
+            raw += row + "\n"
+        else:
+            data = json.loads(raw)
+            peers = data["vrfs"]["default"]["peers"]
+            peers["10.100.0.3"] = dict(peers[settings["peer"]])
+            raw = json.dumps(data)
+        (fixture_dir / settings["fixture"]).write_text(raw)
+        environment["CONVERG_TEST_FIXTURE_DIR"] = str(fixture_dir)
     files = [root / "playbook.yml"]
     if split:
         files = [root / "change.yml", root / "verify.yml"]
@@ -202,7 +224,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     tasks = [json.loads(line) for line in (runs[0] / "tasks.jsonl").read_text().splitlines()]
     return SimpleNamespace(
         root=root, run=runs[0], process=process, tasks=tasks, settings=settings, host=host,
-        mode=mode,
+        mode=mode, preservation=preservation, fixture_dir=fixture_dir, extra_peer=extra_peer,
         output=process.stdout + process.stderr,
     )
 
@@ -215,12 +237,13 @@ def read_result(run):
     assert not (run.run / "missing_verdict.json").exists()
     assert not (run.run / "capture_failure.json").exists()
     assert set(published) == {
-        "schema_version", "run_id", "status", "summary", "failure_codes", "counts",
-        "affected_devices", "vendors", "artifact",
+        "schema_version", "run_id", "status", "summary", "failure_codes", "counts", "scope",
+        "affected_devices", "vendors", "artifact", "preservation",
     }
     assert published["schema_version"] == "converg.v1"
     assert published["run_id"] == run.run.name
     assert published["summary"]
+    assert f"converg {published['status']}: {published['summary']}" in run.output
     assert set(published["counts"]) == {"tasks", "obligations", "observations"}
     assert set(published["artifact"]) == {"filename", "body_sha256"}
     evidence_files = list((run.root / "evidence").glob("*.json"))
@@ -233,26 +256,48 @@ def read_result(run):
     evidence = json.loads(raw)
     assert set(evidence) == {
         "schema_version", "run_id", "runtime", "result", "findings", "problems",
-        "intent", "obligations", "observations",
+        "intent", "obligations", "observations", "preservation",
     }
+    assert evidence["preservation"] == published["preservation"]
+    assert published["preservation"]["enabled"] is run.preservation
+    assert len(published["preservation"]["open"]) == (3 if run.preservation else 0)
     assert evidence["run_id"] == published["run_id"]
     assert evidence["result"] == {
-        field: published[field] for field in ("status", "summary", "failure_codes")
+        field: published[field] for field in ("status", "summary", "failure_codes", "scope")
     }
     assert published["counts"]["obligations"] == len(evidence["obligations"])
     assert published["counts"]["observations"] == len(evidence["observations"])
+    obligations_by_id = {item["obligation_id"]: item for item in evidence["obligations"]}
+    findings_by_id = {item["obligation_id"]: item for item in evidence["findings"]}
     for observation in evidence["observations"]:
         assert set(observation) == {
-            "obligation_id", "device", "pack", "pack_version", "value", "samples", "error",
+            "obligation_id", "device", "pack", "pack_version", "value", "samples", "sample_values",
+            "error", "read_timing", "sample_timings", "evidence_basis", "interval_seconds",
+            "clock_skew_bound_seconds", "stability_target_seconds",
         }
+        expected_neighbors = {run.settings["peer"]: {
+            "state": "Established", "remote_as": run.settings["remote_as"], "prefixes": 0,
+            "age": (ios_age("00:01:57", "Established") if run.host == "ios-01"
+                    else eos_age(1789589180.540305, "Established")),
+        }}
+        if run.extra_peer is not None:
+            expected_neighbors["10.100.0.3"] = dict(expected_neighbors[run.settings["peer"]])
+            if run.host == "ios-01" and run.extra_peer == "young":
+                expected_neighbors["10.100.0.3"]["age"] = ios_age("00:00:00", "Established")
         assert observation["value"] == {
-            "local_as": run.settings["local_as"],
-            "neighbors": {run.settings["peer"]: {
-                "state": "Established", "remote_as": run.settings["remote_as"], "prefixes": 0,
-            }},
+            "local_as": run.settings["local_as"], "neighbors": expected_neighbors,
         }
         assert observation["error"] is None
-        assert observation["samples"] == 3
+        assert observation["samples"] == (1 if run.host == "ios-01" else 3)
+        temporal = obligations_by_id[observation["obligation_id"]]["required_samples"] is not None
+        basis = "age_witness" if temporal and run.host == "ios-01" else "samples"
+        assert observation["evidence_basis"] == basis
+        finding = findings_by_id[observation["obligation_id"]]
+        assert finding["evidence_basis"] == (basis if temporal else "point")
+        assert finding["evidence_scope"] == (
+            ("interval" if basis == "age_witness" else "points") if temporal else "point"
+        )
+        assert len(observation["sample_timings"]) == observation["samples"]
     # Check parsed strings too, so JSON escaping cannot hide raw capture text.
     def strings(value):
         if isinstance(value, str):
@@ -286,7 +331,7 @@ def read_result(run):
 
 def assert_rpc_replay(run):
     calls = [json.loads(line) for line in (run.root / "rpc.jsonl").read_text().splitlines()]
-    assert len(calls) == 3
+    assert len(calls) == (1 if run.host == "ios-01" else 3)
     assert len({call["pid"] for call in calls}) == 1
     assert calls[0]["pid"] != os.getpid()
     assert len({call["socket_path"] for call in calls}) == 1
@@ -295,7 +340,7 @@ def assert_rpc_replay(run):
         assert call["command"] == run.settings["command"]
         assert call["fixture"] == run.settings["fixture"]
         assert call["sha256"] == hashlib.sha256(
-            (CAPTURES / run.settings["fixture"]).read_bytes()
+            (run.fixture_dir / run.settings["fixture"]).read_bytes()
         ).hexdigest()
         assert stat.S_ISSOCK(Path(call["socket_path"]).stat().st_mode)
     fragments = list(run.run.glob("observations_*.json"))
@@ -304,7 +349,7 @@ def assert_rpc_replay(run):
     plan = json.loads((run.run / "plan.json").read_text())
     assert fragment["plan_digest"] == plan["digest"]
     assert fragment["device"] == run.host
-    assert fragment["samples"] == 3
+    assert fragment["samples"] == len(calls)
     assert plan["sampling_policy"] == {
         "initial_delay": 5.0, "interval": 5.0, "deadline": 120.0,
         "required_samples": 3, "read_timeout": 30.0,
@@ -395,3 +440,38 @@ def test_two_file_verification_has_no_premature_missing_verdict_warning(replay):
     assert result["status"] == "PASS"
     assert "never reached a verdict" not in run.output
     assert not (run.run / "missing_verdict.json").exists()
+
+
+@pytest.mark.parametrize("vendor,age,status", [
+    ("ios", "old", "PRESERVED"), ("ios", "young", "REESTABLISHED"), ("eos", "old", "UNKNOWN"),
+])
+def test_preservation_through_role_and_persistent_transport(replay, vendor, age, status):
+    run = run_playbook(replay, vendor=vendor, extra_peer=age)
+    assert run.process.returncode == 0, run.output
+    result, evidence = read_result(run)
+    assert result["status"] == "PASS"
+    report = result["preservation"]
+    assert len(report["findings"]) == 1
+    finding = report["findings"][0]
+    assert finding["peer"] == "10.100.0.3"
+    assert finding["status"] == status
+    assert report["counts"][status.lower()] == 1
+    if status == "REESTABLISHED":
+        assert "1 re-established during the change window" in result["summary"]
+        assert "does not distinguish a flap from recovery" in result["summary"]
+        assert finding["in_scope"] is True
+    assert result["counts"]["obligations"] == 4
+    assert all(item["status"] == "met" for item in evidence["findings"])
+    assert_rpc_replay(run)
+
+
+def test_role_switch_disables_preservation_in_sealed_plan(replay):
+    run = run_playbook(replay, preservation=False, extra_peer="young")
+    assert run.process.returncode == 0, run.output
+    result, _ = read_result(run)
+    assert result["status"] == "PASS"
+    assert result["preservation"]["findings"] == []
+    assert "preservation disabled" in result["summary"]
+    plan = json.loads((run.run / "plan.json").read_text())
+    assert plan["preservation"]["enabled"] is False
+    assert_rpc_replay(run)

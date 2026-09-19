@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     classify,
     packs,
+    preservation,
     spool,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils import (
@@ -56,22 +58,28 @@ class SamplingPolicy:
 @dataclass
 class Plan:
     run_id: str = ""
+    observation_started_at: float | None = None
     devices: list[str] = field(default_factory=list)
     obligations: list[Obligation] = field(default_factory=list)
     intents: list[NeighborIntent] = field(default_factory=list)
     problems: list[tuple[str, str]] = field(default_factory=list)
     packs: dict[str, str] = field(default_factory=dict)
     sampling_policy: SamplingPolicy = field(default_factory=SamplingPolicy)
+    preservation: dict = field(default_factory=lambda: {
+        "enabled": True, "started_monotonic": None, "excluded": {},
+    })
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "run_id": self.run_id,
+            "observation_started_at": self.observation_started_at,
             "devices": list(self.devices),
             "obligations": [item.to_dict() for item in self.obligations],
             "intents": [item.to_dict() for item in self.intents],
             "problems": [{"code": code, "detail": sanitize_message(detail)} for code, detail in self.problems],
             "packs": dict(self.packs),
             "sampling_policy": self.sampling_policy.to_dict(),
+            "preservation": self.preservation,
         }
 
     def digest(self) -> str:
@@ -123,9 +131,13 @@ def build_plan(
     hostvars: dict,
     *,
     capture_failure: str | None = None,
+    preservation_enabled: bool = True,
 ) -> Plan:
     """Classify a complete capture and derive everything later actions may use."""
-    plan = Plan()
+    if type(preservation_enabled) is not bool:
+        raise ValueError("preservation must be a boolean")
+    plan = Plan(preservation={"enabled": preservation_enabled,
+                              "started_monotonic": None, "excluded": {}})
     if capture_failure:
         plan.problems.append(("INTEGRITY_FAILED", _capture_failure_detail(capture_failure)))
         return plan
@@ -143,6 +155,7 @@ def build_plan(
 
     hosts = network_hosts(hostvars)
     tasks = [captured_task(record) for record in task_records]
+    plan.preservation = preservation.transcript_context(tasks, hosts, preservation_enabled)
     applied: list[CapturedTask] = []
     unsupported_hosts: set[str] = set()
 
@@ -219,7 +232,8 @@ def build_plan(
     return plan
 
 
-def seal_capture(run: spool.Run, hostvars: dict) -> tuple[Plan, int]:
+def seal_capture(run: spool.Run, hostvars: dict, *,
+                 preservation_enabled: bool = True) -> tuple[Plan, int]:
     """Close one capture and write its observation plan exactly once."""
     capture_failure = spool.capture_failure_reason(run)
     if capture_failure is None:
@@ -228,7 +242,9 @@ def seal_capture(run: spool.Run, hostvars: dict) -> tuple[Plan, int]:
     else:
         records = spool.read_tasks(run)
 
-    plan = build_plan(records, hostvars, capture_failure=capture_failure)
+    plan = build_plan(records, hostvars, capture_failure=capture_failure,
+                      preservation_enabled=preservation_enabled)
+    plan.observation_started_at = time.monotonic()
     plan.run_id = run.token
     spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})
     return plan, len(records)

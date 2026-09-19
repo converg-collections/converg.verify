@@ -9,15 +9,24 @@ fails closed.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import obligations as obl
+from ansible_collections.converg.verify.plugins.plugin_utils.age import (
+    CLOCK_SKEW_BOUND_SECONDS,
+    licensed_seconds,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+    DEADLINE_EXPIRED,
     Finding,
     Obligation,
     Observation,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
+    finite_nonnegative,
+    valid_read_timing,
 )
 
 PASS = "PASS"
@@ -35,6 +44,7 @@ CODE_PRECEDENCE = (
     "OBSERVATION_FAILED",
     "STATE_MISMATCH",
     "CONVERGENCE_TIMEOUT",
+    "PRESERVATION_REFUTED",
 )
 KNOWN_CODES = frozenset(CODE_PRECEDENCE)
 
@@ -46,6 +56,66 @@ class Verdict:
     codes: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     problems: list[tuple[str, str]] = field(default_factory=list)
+    preservation: dict | None = None
+
+    scope: dict = field(init=False)
+
+    def __post_init__(self):
+        from ansible_collections.converg.verify.plugins.plugin_utils import preservation
+
+        scope = {
+            "intent": {
+                "domain": "transcript intent in ipv4 unicast (default vrf)",
+                "devices": sorted({f.device for f in self.findings}),
+                "obligations": [f.obligation_id for f in self.findings],
+                "proven": [f.obligation_id for f in self.findings if f.status == "met"],
+                "evidence_scopes": sorted({f.evidence_scope for f in self.findings
+                                           if f.status == "met"}),
+            },
+            "preservation": preservation.summary_scope(self.preservation),
+        }
+        object.__setattr__(self, "scope", scope)
+        text = scope_text(scope)
+        base = self.summary.split("; scope: ", 1)[0]
+        suffix = "; scope: " + text
+        # Keep the full scope and warning when a diagnostic needs truncation.
+        object.__setattr__(self, "summary", base[:max(0, 1024 - len(suffix))] + suffix)
+
+
+def scope_text(scope: dict) -> str:
+    intent = scope["intent"]
+    labels = {"point": "read", "points": "sampled reads",
+              "interval": "certified interval", "none": "none"}
+    evidence = ", ".join(labels[item] for item in intent["evidence_scopes"]) or "none"
+    return (f"{len(intent['proven'])}/{len(intent['obligations'])} obligations proven for "
+            f"{intent['domain']} on {len(intent['devices'])} "
+            f"device{'s' if len(intent['devices']) != 1 else ''} "
+            f"(evidence: {evidence}); "
+            + scope["preservation"])
+
+
+def validate_scope(scope: object, summary: object, report: dict | None, status: str) -> None:
+    """Require an explicit, summary-visible scope even without preservation."""
+    from ansible_collections.converg.verify.plugins.plugin_utils import preservation
+
+    if not isinstance(scope, dict) or set(scope) != {"intent", "preservation"}:
+        raise ValueError("missing or invalid verdict scope")
+    intent = scope["intent"]
+    if (not isinstance(intent, dict) or set(intent) != {
+            "domain", "devices", "obligations", "proven", "evidence_scopes"}
+            or intent["domain"] != "transcript intent in ipv4 unicast (default vrf)"
+            or any(not isinstance(intent[key], list) for key in
+                   ("devices", "obligations", "proven", "evidence_scopes"))
+            or not set(intent["proven"]) <= set(intent["obligations"])
+            or not set(intent["evidence_scopes"]) <= {"none", "point", "points", "interval"}):
+        raise ValueError("invalid intent scope")
+    if status == "PASS" and (not intent["obligations"]
+                             or intent["proven"] != intent["obligations"]):
+        raise ValueError("every intent obligation must be proven")
+    if scope["preservation"] != preservation.summary_scope(report):
+        raise ValueError("scope differs from preservation evidence")
+    if not isinstance(summary, str) or not summary.endswith("; scope: " + scope_text(scope)):
+        raise ValueError("summary must display the verdict scope")
 
 
 def decide(
@@ -158,7 +228,9 @@ def _decide(
     return Verdict(
         status=PASS,
         summary=(
-            f"{len(findings)} obligations met on {len({item.device for item in items})} devices"
+            f"{len(findings)} obligation{'s' if len(findings) != 1 else ''} met on "
+            f"{len({item.device for item in items})} "
+            f"device{'s' if len({item.device for item in items}) != 1 else ''}"
         ),
         codes=[],
         findings=findings,
@@ -169,15 +241,36 @@ def _decide(
 def _evaluate(obligation: Obligation, observation: Observation | None) -> tuple[Finding, set[str]]:
     if observation is None or observation.error:
         detail = observation.error if observation else "no observation was returned"
+        missing = {obl.SESSION_ADMIN_DOWN: (
+            "administrative shutdown evidence is missing; cannot distinguish shutdown "
+            "from connection failure"
+        )}.get(obligation.kind, obligation.kind)
         return _failed(
             obligation,
-            {"OBSERVATION_FAILED": f"{obligation.kind} was not observed: {detail}"},
+            {("CONVERGENCE_TIMEOUT" if detail == DEADLINE_EXPIRED else "OBSERVATION_FAILED"):
+             f"{missing} was not observed: {detail}"},
         )
 
     failures: dict[str, str] = {}
     _check_sampling(obligation, observation, failures)
 
-    value = observation.value
+    finding, codes = _evaluate_value(obligation, observation.value, failures)
+    if finding.status == "met":
+        basis = observation.evidence_basis if obligation.required_samples is not None else "point"
+        scope = {"age_witness": "interval", "samples": "points", "point": "point"}[basis]
+        finding = replace(finding, evidence_basis=basis, evidence_scope=scope)
+    return finding, codes
+
+
+def sample_satisfies(obligation: Obligation, value: Mapping[str, Any]) -> bool:
+    """Apply the same complete state predicate used by the final decision."""
+    finding, _codes = _evaluate_value(obligation, value, {})
+    return finding.status == "met"
+
+
+def _evaluate_value(
+    obligation: Obligation, value: Mapping[str, Any], failures: dict[str, str],
+) -> tuple[Finding, set[str]]:
     if not isinstance(value, Mapping):
         failures["INTEGRITY_FAILED"] = "the normalized observation is not a mapping"
         return _failed(obligation, failures)
@@ -279,6 +372,26 @@ def _evaluate(obligation: Obligation, observation: Observation | None) -> tuple[
     return _failed(obligation, failures)
 
 
+def age_satisfies(
+    obligation: Obligation, value: Mapping[str, Any], interval: float | None,
+    skew_bound: float = CLOCK_SKEW_BOUND_SECONDS,
+    target_seconds: float = 0,
+) -> bool:
+    """An Established timer licenses only that session's Established partition."""
+    required = obligation.required_samples
+    if obligation.kind != obl.SESSION_ESTABLISHED:
+        return False
+    if isinstance(required, bool) or not isinstance(required, int) or required < 1:
+        return False
+    if not finite_nonnegative(interval) or not finite_nonnegative(target_seconds):
+        return False
+    if not sample_satisfies(obligation, value):
+        return False
+    neighbor = value["neighbors"][obligation.peer]
+    licensed = licensed_seconds(neighbor, skew_bound)
+    return licensed is not None and licensed >= max(required * interval, target_seconds)
+
+
 def _check_sampling(
     obligation: Obligation,
     observation: Observation,
@@ -292,11 +405,35 @@ def _check_sampling(
             f"obligation {obligation.obligation_id} has invalid required_samples {required!r}"
         )
         return
-    actual = observation.samples
-    if isinstance(actual, bool) or not isinstance(actual, int) or actual < required:
+    history = observation.sample_values
+    if not isinstance(history, (tuple, list)):
+        failures["INTEGRITY_FAILED"] = "the observation has no valid sample values sequence"
+        return
+    if history and history[-1] != observation.value:
+        failures["INTEGRITY_FAILED"] = "the final observation differs from its last sample value"
+        return
+    if observation.evidence_basis == "age_witness":
+        if (
+            not history or not valid_read_timing(observation.read_timing)
+            or not finite_nonnegative(observation.stability_target_seconds)
+            or not observation.sample_timings
+            or len(observation.sample_timings) != len(history)
+            or observation.sample_timings[-1] != observation.read_timing
+            or not age_satisfies(obligation, observation.value, observation.interval_seconds,
+                                 observation.clock_skew_bound_seconds, observation.stability_target_seconds)
+        ):
+            failures["INTEGRITY_FAILED"] = "the claimed age witness does not license the interval"
+        return
+    if observation.evidence_basis != "samples":
+        failures["INTEGRITY_FAILED"] = "the stability evidence basis is invalid"
+        return
+    actual = 0
+    for value in history:
+        actual = actual + 1 if sample_satisfies(obligation, value) else 0
+    if actual < required:
         failures["CONVERGENCE_TIMEOUT"] = (
             f"{obligation.kind} required {required} consecutive healthy samples, "
-            f"but the observation records {actual!r}"
+            f"but the retained sample values prove {actual}"
         )
 
 

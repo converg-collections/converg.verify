@@ -18,10 +18,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import preservation, verdict
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     UNSAFE_MESSAGE as _UNSAFE_MESSAGE,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.records import SCHEMA_VERSION
+from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
+    finite_nonnegative,
+    valid_read_timing,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.verdict import CODE_PRECEDENCE
 
 _BODY_FIELDS = frozenset({"intent", "obligations", "observations"})
@@ -55,9 +60,17 @@ _OBSERVATION_FIELDS = frozenset(
         "pack_version",
         "value",
         "samples",
+        "sample_values",
         "error",
     }
 )
+_TIMING_FIELDS = frozenset({
+    "read_timing", "sample_timings", "evidence_basis", "interval_seconds", "clock_skew_bound_seconds",
+    "stability_target_seconds",
+})
+_AGE_FIELDS = frozenset({
+    "seconds", "semantics", "granularity_seconds", "certified", "basis", "transition_epoch",
+})
 _SUMMARY_FIELDS = frozenset({"local_as", "neighbors"})
 _NEIGHBOR_FIELDS = frozenset({"state", "remote_as", "prefixes"})
 _RUNTIME_FIELDS = frozenset({"ansible_core", "collection"})
@@ -211,7 +224,20 @@ def _validate_obligation(value: Any, index: int) -> None:
 
 
 def _validate_neighbor(value: Any, label: str) -> None:
-    neighbor = _mapping(value, label, _NEIGHBOR_FIELDS)
+    neighbor = _mapping(value, label, _NEIGHBOR_FIELDS | {"age"}, allow_subset=True)
+    if not _NEIGHBOR_FIELDS <= set(neighbor):
+        raise ArtifactError(f"{label} is missing neighbor fields")
+    if "age" in neighbor:
+        age = _mapping(neighbor["age"], f"{label}.age", _AGE_FIELDS)
+        if age["semantics"] not in {
+            "established_duration", "since_last_established", "never_established", "unknown",
+        } or age["basis"] not in {"ios_duration", "eos_epoch_without_clock"}:
+            raise ArtifactError(f"{label}.age has invalid semantics or basis")
+        if not isinstance(age["certified"], bool):
+            raise ArtifactError(f"{label}.age.certified must be boolean")
+        for name in ("seconds", "granularity_seconds", "transition_epoch"):
+            if age[name] is not None and not finite_nonnegative(age[name]):
+                raise ArtifactError(f"{label}.age.{name} must be finite and nonnegative")
     if neighbor["state"] not in {"Established", "Idle", "Idle (Admin)"}:
         raise ArtifactError(f"{label}.state is not normalized")
     _as_number(neighbor["remote_as"], f"{label}.remote_as")
@@ -235,7 +261,24 @@ def _validate_summary(value: Any, label: str) -> None:
 
 def _validate_observation(value: Any, index: int) -> str:
     label = f"body.observations[{index}]"
-    item = _mapping(value, label, _OBSERVATION_FIELDS)
+    item = _mapping(value, label, _OBSERVATION_FIELDS | _TIMING_FIELDS, allow_subset=True)
+    if not _OBSERVATION_FIELDS <= set(item):
+        raise ArtifactError(f"{label} is missing observation fields")
+    if item.get("evidence_basis", "samples") not in {"age_witness", "samples"}:
+        raise ArtifactError(f"{label}.evidence_basis is invalid")
+    for name in ("interval_seconds", "clock_skew_bound_seconds", "stability_target_seconds"):
+        number = item.get(name)
+        if number is not None and not finite_nonnegative(number):
+            raise ArtifactError(f"{label}.{name} must be finite and nonnegative")
+    timing = item.get("read_timing", {})
+    if timing != {} and not valid_read_timing(timing):
+        raise ArtifactError(f"{label}.read_timing is invalid")
+    timings = _list(item.get("sample_timings", []), f"{label}.sample_timings")
+    if (timing or timings) and len(timings) != len(item["sample_values"]):
+        raise ArtifactError(f"{label}.sample_timings does not match sample values")
+    for sample_timing in timings:
+        if not valid_read_timing(sample_timing):
+            raise ArtifactError(f"{label}.sample_timings is invalid")
     _safe_text(item["obligation_id"], f"{label}.obligation_id", pattern=_OBLIGATION_ID)
     _safe_text(item["device"], f"{label}.device")
     pack = item["pack"]
@@ -243,6 +286,8 @@ def _validate_observation(value: Any, index: int) -> str:
         raise ArtifactError(f"{label}.pack is not a supported normalized pack")
     _safe_text(item["pack_version"], f"{label}.pack_version", pattern=_VERSION)
     _integer(item["samples"], f"{label}.samples")
+    for sample_index, sample in enumerate(_list(item["sample_values"], f"{label}.sample_values")):
+        _validate_summary(sample, f"{label}.sample_values[{sample_index}]")
     error = item["error"]
     if error is not None:
         _safe_message(error, f"{label}.error")
@@ -285,6 +330,48 @@ def _validate_decision(decision: Any) -> None:
         raise ArtifactError("a passing decision cannot carry failure codes")
     if status == "FAIL" and not codes:
         raise ArtifactError("a failing decision must carry a failure code")
+    report = getattr(decision, "preservation", None)
+    if report is not None:
+        try:
+            preservation.validate_result(report, status, codes)
+            for device, peers in report["context"]["excluded"].items():
+                _safe_text(device, "preservation.excluded.device")
+                for peer in peers:
+                    _ipv4(peer, "preservation.excluded.peer")
+            for cell in report["cells"]:
+                _mapping(cell, "preservation.cell", frozenset({
+                    "device", "vrf", "afi", "safi", "population",
+                }))
+                _safe_text(cell["device"], "preservation.cell.device")
+                if any(cell[key] != value for key, value in preservation.CELL.items()):
+                    raise ArtifactError("preservation cell is outside the supported read scope")
+            for hole in report["open"]:
+                _mapping(hole, "preservation.open", frozenset({
+                    "reason", "detail", "closing_evidence",
+                }))
+                _safe_message(hole["detail"], "preservation.open.detail")
+                _safe_message(hole["closing_evidence"], "preservation.open.closing_evidence")
+            for finding in report["findings"]:
+                _mapping(finding, "preservation.finding", frozenset({
+                    "claim_class", "device", "peer", "vrf", "afi", "safi", "status",
+                    "detail", "healthy_at_start", "claim", "evidence", "in_scope", "exclusion_reason",
+                }))
+                evidence = _mapping(finding["evidence"], "preservation.evidence", frozenset({
+                    "started_monotonic", "read_timing", "age", "state", "age_bounds_seconds",
+                    "window_bounds_seconds", "clock_skew_bound_seconds",
+                }))
+                if evidence["age"] is not None:
+                    _mapping(evidence["age"], "preservation.age", _AGE_FIELDS)
+                _safe_message(finding["detail"], "preservation.detail")
+                _safe_text(finding["device"], "preservation.device")
+                if finding["peer"] is not None:
+                    _ipv4(finding["peer"], "preservation.peer")
+        except (KeyError, TypeError, ValueError) as error:
+            raise ArtifactError(str(error)) from error
+    try:
+        verdict.validate_scope(getattr(decision, "scope", None), summary, report, status)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ArtifactError(str(error)) from error
     _safe_message(summary, "decision.summary")
     if codes and not summary.startswith(codes[0] + ":"):
         raise ArtifactError("decision summary is not a valid one line summary")
@@ -299,6 +386,10 @@ def _validate_decision(decision: Any) -> None:
             pattern=_OBLIGATION_ID,
         )
         _safe_text(getattr(finding, "device", None), f"{label}.device")
+        if (getattr(finding, "evidence_basis", None), getattr(finding, "evidence_scope", None)) not in {
+            ("none", "none"), ("point", "point"), ("samples", "points"), ("age_witness", "interval"),
+        }:
+            raise ArtifactError(f"{label} has an invalid evidence basis or scope")
         finding_status = getattr(finding, "status", None)
         finding_code = getattr(finding, "code", None)
         finding_detail = getattr(finding, "detail", None)
@@ -337,12 +428,14 @@ def _payload(
         "result": {
             "status": decision.status,
             "summary": decision.summary,
+            "scope": decision.scope,
             "failure_codes": list(decision.codes),
         },
         "findings": [finding.to_dict() for finding in decision.findings],
         "problems": [
             {"code": code, "detail": detail} for code, detail in decision.problems
         ],
+        **({"preservation": decision.preservation} if decision.preservation is not None else {}),
         **dict(body),
     }
 
@@ -461,8 +554,10 @@ def public_result(
         "run_id": run_id,
         "status": decision.status,
         "summary": decision.summary,
+        "scope": decision.scope,
         "failure_codes": list(decision.codes),
         "counts": _validate_counts(counts),
+        **({"preservation": decision.preservation} if decision.preservation is not None else {}),
         "affected_devices": devices,
         "vendors": list(written.vendors),
         "artifact": {

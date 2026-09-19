@@ -10,7 +10,8 @@ short_description: Enforce the verdict stored by converg
 version_added: "0.1.0"
 description:
   - Reads only the verdict stored in the private run spool.
-  - In enforce mode, fails the play unless that stored verdict is PASS.
+  - In enforce mode, accepts scoped PASS with valid preservation policy evidence.
+  - REFUTED preservation and failed intent both fail enforcement.
 options:
   mode:
     description: Whether a failed verdict fails the play or is reported for audit only.

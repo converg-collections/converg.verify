@@ -1,0 +1,44 @@
+[
+  [
+    "timing-fields",
+    "plugins/plugin_utils/timing.py",
+    "if not isinstance(value, Mapping) or set(value) != {\n        \"read_started_at\", \"read_ended_at\", \"read_started_monotonic\",\n        \"read_ended_monotonic\", \"device_time\",\n    }:",
+    "if not isinstance(value, Mapping):",
+    "tests/unit/test_timing.py::test_read_brackets_reject_extra_fields"
+  ],
+  [
+    "timing-timezone",
+    "plugins/plugin_utils/timing.py",
+    "if not isinstance(text, str) or not text.endswith(\"Z\"):",
+    "if not isinstance(text, str):",
+    "tests/unit/test_timing.py::test_invalid_timing_is_rejected"
+  ],
+  [
+    "artifact-age-fields",
+    "plugins/plugin_utils/artifact.py",
+    "age = _mapping(neighbor[\"age\"], f\"{label}.age\", _AGE_FIELDS)",
+    "age = neighbor[\"age\"]",
+    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
+  ],
+  [
+    "artifact-age-semantics",
+    "plugins/plugin_utils/artifact.py",
+    "if age[\"semantics\"] not in {\n            \"established_duration\", \"since_last_established\", \"never_established\", \"unknown\",\n        } or age[\"basis\"] not in {\"ios_duration\", \"eos_epoch_without_clock\"}:",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
+  ],
+  [
+    "artifact-finding-scope",
+    "plugins/plugin_utils/artifact.py",
+    "if (getattr(finding, \"evidence_basis\", None), getattr(finding, \"evidence_scope\", None)) not in {\n            (\"none\", \"none\"), (\"point\", \"point\"), (\"samples\", \"points\"), (\"age_witness\", \"interval\"),\n        }:",
+    "if False:",
+    "tests/unit/test_age_witness.py::test_artifact_rejects_samples_labeled_as_an_interval"
+  ],
+  [
+    "artifact-observation-fields",
+    "plugins/plugin_utils/artifact.py",
+    "\"stability_target_seconds\",\n})",
+    "\"stability_target_seconds\", \"secret\",\n})",
+    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
+  ]
+]

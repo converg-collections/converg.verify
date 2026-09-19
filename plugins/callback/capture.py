@@ -12,6 +12,7 @@ is never raised into Ansible's execution path.
 from __future__ import annotations
 
 import os
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -53,6 +54,7 @@ class CallbackModule(CallbackBase):
     def __init__(self) -> None:
         super().__init__()
         spool.clear_capture_failure()
+        self._task_starts: dict[str, tuple[float, str]] = {}
         self._sequence = 0
         self._playbooks_started = 0
         self.capture_failed = False
@@ -103,6 +105,20 @@ class CallbackModule(CallbackBase):
             self._display.error(message)
         except Exception as error:  # noqa: BLE001
             self._mark_failed("could not report a capture with no verdict", error)
+
+    def v2_playbook_on_task_start(self, task, is_conditional: bool) -> None:
+        """Keep the earliest dispatch for a UUID across hosts and loop items.
+
+        This precedes execution, not each item's mutation. Keeping an earlier
+        start for repeated UUIDs is conservative. Missing hooks stay unknown.
+        """
+        try:
+            instant = (time.monotonic(), datetime.now(UTC).isoformat().replace("+00:00", "Z"))
+            key = str(task._uuid or "")
+            if key:
+                self._task_starts.setdefault(key, instant)
+        except Exception as error:  # noqa: BLE001
+            self._mark_failed("could not record an Ansible task start", error)
 
     def v2_runner_on_ok(self, result) -> None:
         self._record(result)
@@ -176,7 +192,14 @@ class CallbackModule(CallbackBase):
         ignored: bool,
         is_item: bool,
     ) -> dict[str, Any]:
+        ended_monotonic = time.monotonic()
+        ended_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         task = result.task
+        start = self._task_starts.get(str(task._uuid or ""))
+        start_status = "paired" if start is not None else "missing"
+        if start is not None and start[0] > ended_monotonic:
+            start = None
+            start_status = "invalid_order"
         action = str(task.resolved_action or task.action or "")
         args, available = self._arguments(payload, task)
         adapter = adapters.for_action(action)
@@ -192,7 +215,12 @@ class CallbackModule(CallbackBase):
             "task_name": str(task.name or ""),
             "task_uuid": str(task._uuid or ""),
             "source": self._source(task),
-            "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "timestamp": ended_at,
+            "started_at": start[1] if start is not None else None,
+            "ended_at": ended_at,
+            "started_monotonic": start[0] if start is not None else None,
+            "ended_monotonic": ended_monotonic,
+            "start_status": start_status,
             "delegated_to": delegated_to,
             "arg_keys": sorted(args) if available else [],
             "fields": fields,

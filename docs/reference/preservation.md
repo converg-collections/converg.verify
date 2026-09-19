@@ -1,0 +1,180 @@
+# Scoped observed preservation
+
+Preservation is on by default. Set `converg_preservation: false` on the final
+`converg.verify.run` play to disable it. This is the only preservation switch.
+The role supplies it to seal. Its value, the transcript exclusions and the
+first mutation start are protected by the plan digest. Later variables cannot
+change them.
+
+The role order and acquisition policy are unchanged. Preservation uses the
+complete final summary already collected for intent. It adds no device reads.
+
+## Population and window
+
+For each planned touched device, the population is every neighbour present in
+the read's default VRF, IPv4 unicast cell, except every neighbour named in a
+captured task. Exclusions include tasks reporting `changed: false`, and are
+collected before intent composition. There is no declared blast radius.
+Unsupported mutations still fail the intent gate.
+
+The window starts at the earliest paired monotonic start of any captured
+potentially mutating task across the run. A missing or invalid start makes the
+window unknown. Callback receipt and the start of observation are not substitutes.
+The callback dispatch start can precede the actual mutation, which widens the
+window conservatively.
+
+A read is a bracket, not an exact instant. To prove preservation, the corrected
+age must cover the interval through the end of the bracket. To locate an event
+inside the window, even the largest possible age must be shorter than the
+interval to the start of the bracket. Evidence retains both bounds, the start,
+the read bracket, current state, age and skew assumption.
+
+## Results and gate
+
+Intent remains in `findings`, `obligations`, and `observations` in the evidence.
+`converg_result.counts.obligations` continues to count intent obligations only.
+Preservation has its own `preservation` object in both the result and evidence:
+
+- `claim_class`: `preservation`.
+- `findings`: one result per observed neighbour outside the excluded set.
+- `counts`: separate `preserved`, `reestablished`, `unknown`, and `refuted` counts.
+- `cells`: each observed cell and its `present_at_read` population.
+- `open`: all three domain holes and their closing evidence.
+- `context`: the sealed switch, exclusions and mutation start.
+- `policy`: `preservation_unknown_nonblocking`.
+
+A failed or missing read has an UNKNOWN finding. Its peer is null when the
+population cannot be enumerated. Such a finding counts an unresolved read cell,
+not an observed session. An empty successful read never closes the deletion hole.
+
+REFUTED preservation adds `PRESERVATION_REFUTED` and blocks enforcement.
+UNKNOWN preservation is nonblocking under the named policy. Each UNKNOWN
+finding has `in_scope: false` and an `exclusion_reason` from the closed
+`AVAILABILITY_REASONS` enumeration. Outcome-based reasons are rejected.
+REFUTED findings cannot leave scope, even with a valid availability reason.
+Retained witnesses are checked independently against the reported status.
+
+PASS means every claim in the stated scope was proven. All intent obligations
+remain mandatory. `scope.intent` retains all their IDs, the proven IDs, device
+names, domain and evidence scopes. `scope.preservation` states the proven
+population and its limits. Both fields are in `converg_result.scope` and the
+evidence artifact's `result.scope`. The complete scope appears in the role's
+summary, including when preservation is disabled or evaluation fails early.
+Enforcement validates the scope, summary and policy evidence independently.
+
+REESTABLISHED is a positive observation, not an availability exclusion. Its
+claim is `established_during_window`. It stays in scope with a separate count.
+It does not assert uninterrupted preservation or prior health. Every nonzero
+count appears in the summary, with the flap-or-recovery ambiguity. It does not
+block by itself. There is no tolerance by count or percentage.
+
+A vacuous PRESERVED result is counted separately in the summary wording.
+It does not mean that the session was healthy. Deletions, other cells and other
+devices remain declared limits. Transcript-named peers define the intent domain;
+they are not outcome-selected exclusions from preservation.
+
+## Exact operator wording
+
+PRESERVED, Established:
+
+> The session remained Established from the first captured mutating task through the read. No flap occurred in that window.
+
+PRESERVED, not Established:
+
+> The session was not Established at any point in the window. Preservation holds vacuously.
+
+REESTABLISHED, certified upper age bound shorter than the window:
+
+> The session entered Established during the change window, so it was not Established at some point inside it. Whether it was healthy before the change is not established by this evidence.
+
+UNKNOWN, Established witness overlapping the window boundary:
+
+> The session is Established at the read, but its certified age does not cover the full window. An in-window flap cannot be excluded.
+
+UNKNOWN, uncertified witness:
+
+> No certified age witness covers this session; preservation is unknown.
+
+UNKNOWN, EOS:
+
+> The EOS clock basis is uncertified; preservation is unknown.
+
+UNKNOWN, uncertain event boundary:
+
+> The session is not Established at the read. Timing uncertainty does not locate the last transition or reset inside the window. Preservation is unknown.
+
+REFUTED:
+
+> The session is not Established at the read. The witness places a transition to unhealthy or a peer recreation or reboot inside the window. Whether it was healthy at the start is unknown.
+
+UNKNOWN, failed read:
+
+> The final read failed; preservation has no usable observation.
+
+UNKNOWN, unbound read:
+
+> The final read has no valid retained timing and value.
+
+UNKNOWN, missing or invalid mutation start:
+
+> The first captured mutating task has no valid start before the read.
+
+UNKNOWN, unavailable population:
+
+> No complete read cell is available; preservation is unknown.
+
+The device, peer and cell accompany each finding. A REFUTED summary also names
+the first refuted device and peer and includes its wording. No finding attributes
+an observed event to the automation.
+
+For REFUTED, the claim is explicitly
+`no_in_window_transition_to_unhealthy_and_no_in_window_rebirth`.
+`healthy_at_start` remains `UNKNOWN`. This is not a refutation of the original
+healthy-before implication. The evidence cannot establish that stronger result.
+
+## Open domain
+
+All enabled results report these holes:
+
+1. Sessions deleted during the run are invisible. Closing evidence is a baseline
+   of the neighbour key set only, no values. This round does not acquire it.
+2. Every cell outside default VRF, IPv4 unicast remains open. That includes IPv6,
+   VPNv4, EVPN and other VRFs.
+3. Effects on untouched devices in the routing domain remain open. Distance is
+   not a sound bound.
+
+## Limits and corrections to the brief and paper
+
+Theorem 5 row 4 cannot use a lower age bound to locate an event inside a window.
+For example, with a 20 second window, rendered age 20, granularity 1 and skew
+bound 1, `A* = 17 < 20`. A real age of 20.5 is consistent with truncation.
+That history has no transition or reset strictly inside the window. A younger
+history is consistent too. The answer must be UNKNOWN under the paper's axiom.
+
+The implementation requires `A + g + 2*beta < read_start - t_0` for REFUTED.
+This is conservative under S-grain and S-clock. For PRESERVED it requires
+`A - g - 2*beta >= read_end - t_0`. The unresolved gap is UNKNOWN. Row 2 also
+cannot assert that entry into Established occurred in the window merely from
+an insufficient lower bound; it remains UNKNOWN. Only an upper bound strictly inside the window licenses
+REESTABLISHED.
+
+Even away from the boundary, row 4 refutes a different claim from the initial
+healthy-before implication. A peer recreation or reboot can satisfy that
+implication vacuously. The brief acknowledges this distinction; the result
+preserves it explicitly.
+
+The current IOS reader certifies only Established `hh:mm:ss` ages. It does not
+certify non-Established durations or coarse formats. EOS has no certified clock
+basis. These remain UNKNOWN. Synthetic tests exercise hypothetical certified
+non-Established witnesses, including REFUTED. They do not certify any platform.
+Consequently this round does not yet produce a live REFUTED preservation finding
+from either current reader. Real timer and reset certification is still needed.
+
+All interval claims are conditional on the paper's Sigma, particularly S-reader,
+S-timer, S-reset, S-grain, S-clock, S-one-session, S-cell, S-snapshot and
+S-transcript. The configured skew bound is an assumption, not a measurement.
+Existing fixture recognition does not establish the reset and reboot properties
+for every platform version. No baseline, new platform or clock acquisition was
+added to conceal these limits.
+
+See the [per-guard red output and release gates](preservation-guards.md).
