@@ -15,6 +15,7 @@ NEIGHBOR_CONFIGURED = "bgp.neighbor.configured"
 NEIGHBOR_ABSENT = "bgp.neighbor.absent"
 IPV4_UNICAST_ACTIVE = "bgp.neighbor.ipv4_unicast_active"
 SESSION_ESTABLISHED = "bgp.session.established"
+SESSION_ADMIN_DOWN = "bgp.session.admin_down"
 SESSION_NOT_ESTABLISHED = "bgp.session.not_established"
 
 INITIAL_WAIT_SECONDS = 5
@@ -28,7 +29,7 @@ REQUIRED_CONSECUTIVE_SAMPLES = 3
 _SESSION_KIND_BY_ENABLED = {
     None: SESSION_ESTABLISHED,
     True: SESSION_ESTABLISHED,
-    False: SESSION_NOT_ESTABLISHED,
+    False: SESSION_ADMIN_DOWN,
 }
 
 
@@ -159,7 +160,7 @@ def derive(intents: list[NeighborIntent]) -> list[Obligation]:
         session_kind = _SESSION_KIND_BY_ENABLED[intent.enabled]
         expected = (
             {"remote_as": intent.remote_as}
-            if session_kind == SESSION_ESTABLISHED
+            if session_kind in {SESSION_ESTABLISHED, SESSION_ADMIN_DOWN}
             else {}
         )
         add(

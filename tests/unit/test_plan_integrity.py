@@ -9,7 +9,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import deciding, pl
 
 
 def document():
-    plan = planning.Plan(devices=["ios-01"])
+    plan = planning.Plan(run_id="test", devices=["ios-01"])
     return {**plan.to_dict(), "digest": plan.digest()}
 
 
@@ -142,3 +142,35 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
         print(result["summary"])
     finally:
         spool.close_run()
+
+
+def test_identical_plans_from_different_runs_reject_replayed_fragments():
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+    from test_deciding import PLAN, fragment
+
+    first = planning.Plan(run_id="first", devices=PLAN["devices"], packs=PLAN["packs"],
+                          obligations=[Obligation(**item) for item in PLAN["obligations"]])
+    from dataclasses import replace
+    second = replace(first, run_id="second")
+    evidence = fragment(digest=first.digest())
+    old = {**first.to_dict(), "digest": first.digest()}
+    current = {**second.to_dict(), "digest": second.digest()}
+    assert deciding.reconcile(old, [evidence], run_id="first").status == "PASS"
+    assert first.digest() != second.digest()
+    replayed = deciding.reconcile(current, [evidence], run_id="second")
+    assert replayed.status == "FAIL"
+    assert replayed.codes[0] == "INTEGRITY_FAILED"
+    assert "different sealed plan" in replayed.summary
+
+
+def test_copied_plan_cannot_be_used_in_another_run():
+    stored = document()
+    with pytest.raises(planning.PlanIntegrityError, match="different run identity"):
+        planning.verify_plan(stored, run_id="another")
+
+
+@pytest.mark.parametrize("identity", [None, "", " ", 123])
+def test_sealed_plan_requires_run_identity(identity):
+    plan = planning.Plan(run_id=identity)
+    with pytest.raises(planning.PlanIntegrityError, match="missing run identity"):
+        planning.verify_plan({**plan.to_dict(), "digest": plan.digest()})

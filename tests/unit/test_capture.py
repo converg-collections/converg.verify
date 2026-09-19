@@ -423,3 +423,24 @@ def test_two_files_report_missing_verdict_only_after_last_file(callback, monkeyp
         assert len(errors) == 1
         assert "never reached a verdict" in errors[0]
         assert spool.read_document(run, "missing_verdict")["task_count"] == 2
+
+
+@pytest.mark.parametrize("action", ["ansible.builtin.uri", "ansible.builtin.shell"])
+@pytest.mark.parametrize("delegate", ["localhost", "eos-01"])
+def test_delegated_unknown_mutation_stays_in_the_plan(callback, action, delegate):
+    from ansible_collections.converg.verify.plugins.plugin_utils import classify, planning
+
+    callback.v2_runner_on_ok(make_result(action, "ios-01", {}, delegate_to=delegate))
+    records = spool.read_tasks(spool.require_run())
+    assert records[0]["inventory_host"] == "ios-01"
+    assert records[0]["delegated_to"] == delegate
+    task = planning.captured_task(records[0])
+    hosts = {"ios-01": {"ansible_network_os": "ios"},
+             "eos-01": {"ansible_network_os": "eos"}}
+    classified = classify.classify(task, planning.network_hosts(hosts))
+    assert classified.klass == classify.UNSUPPORTED
+    plan = planning.build_plan(records, hosts)
+    assert plan.problems[0][0] == "TASK_UNSUPPORTED"
+    assert "inventory host 'ios-01'" in plan.problems[0][1]
+    assert repr(delegate) in plan.problems[0][1]
+    assert "cannot tell whether that task changed the device" in plan.problems[0][1]

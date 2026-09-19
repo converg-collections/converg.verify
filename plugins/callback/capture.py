@@ -187,6 +187,7 @@ class CallbackModule(CallbackBase):
             "sequence": sequence,
             "action": action,
             "host": delegated_to or self._inventory_host_name(result),
+            "inventory_host": self._inventory_host_name(result),
             "play": self._play(task),
             "task_name": str(task.name or ""),
             "task_uuid": str(task._uuid or ""),

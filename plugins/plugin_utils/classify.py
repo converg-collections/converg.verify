@@ -147,7 +147,8 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             "dynamically added hosts.",
         )
 
-    if task.host not in network_hosts:
+    inventory_host = task.inventory_host or task.host
+    if task.host not in network_hosts and inventory_host not in network_hosts:
         return Classification(
             OUT_OF_SCOPE,
             f"{_task_reference(task)} targeted {task.host!r}, which is not a declared "
@@ -172,6 +173,16 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             f"{_task_reference(task)} failed on {task.host}.{ignored}",
         )
 
+    if inventory_host in network_hosts and adapter is None and (
+        action not in READ_ONLY_ACTIONS and action not in STRUCTURAL_ACTIONS
+    ):
+        return Classification(
+            UNSUPPORTED,
+            f"{_task_reference(task)} ran for inventory host {inventory_host!r} "
+            f"with delegate {task.delegated_to!r}. converg cannot tell whether "
+            "that task changed the device.",
+        )
+
     if action in STRUCTURAL_ACTIONS:
         return Classification(
             STRUCTURAL,
@@ -179,7 +190,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             "configure the device directly.",
         )
 
-    declared_platform = str(network_hosts[task.host]).strip()
+    declared_platform = str(network_hosts.get(task.host, network_hosts.get(inventory_host))).strip()
     platform = canonical_platform(declared_platform)
     if platform is None:
         return Classification(

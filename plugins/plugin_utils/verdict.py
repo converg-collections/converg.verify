@@ -252,6 +252,20 @@ def _evaluate(obligation: Obligation, observation: Observation | None) -> tuple[
             )
         return _result(obligation, failures)
 
+    if obligation.kind == obl.SESSION_ADMIN_DOWN:
+        expected = _required_as(obligation, "remote_as", failures)
+        if neighbor is None or neighbor.get("state") != "Idle (Admin)":
+            failures["STATE_MISMATCH"] = (
+                f"neighbor {obligation.peer} lacks administrative shutdown evidence; "
+                "non-establishment alone cannot distinguish shutdown from connection failure"
+            )
+        elif expected is not None and neighbor.get("remote_as") != expected:
+            failures["STATE_MISMATCH"] = (
+                f"neighbor {obligation.peer} reports remote AS "
+                f"{neighbor.get('remote_as')}, not {expected}"
+            )
+        return _result(obligation, failures)
+
     if obligation.kind == obl.SESSION_NOT_ESTABLISHED:
         if neighbor is not None and neighbor.get("state") == "Established":
             failures["STATE_MISMATCH"] = (
@@ -312,7 +326,7 @@ def _validate_neighbor(
         failures["INTEGRITY_FAILED"] = (
             f"normalized neighbor {obligation.peer} has an invalid remote AS"
         )
-    elif state not in {"Established", "Idle"}:
+    elif state not in {"Established", "Idle", "Idle (Admin)"}:
         failures["INTEGRITY_FAILED"] = (
             f"normalized neighbor {obligation.peer} has invalid state {state!r}"
         )
@@ -320,7 +334,7 @@ def _validate_neighbor(
         failures["INTEGRITY_FAILED"] = (
             f"normalized Established neighbor {obligation.peer} has invalid prefixes"
         )
-    elif state == "Idle" and prefixes is not None:
+    elif state in {"Idle", "Idle (Admin)"} and prefixes is not None:
         failures["INTEGRITY_FAILED"] = (
             f"normalized Idle neighbor {obligation.peer} has nonempty prefixes"
         )

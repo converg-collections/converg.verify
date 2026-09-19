@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils import planning, verdict
+from ansible_collections.converg.verify.plugins.plugin_utils import packs, planning, verdict
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     Observation,
@@ -50,13 +50,13 @@ def _obligations(
     return obligations
 
 
-def reconcile(plan: dict, fragments: list[dict]) -> verdict.Verdict:
+def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -> verdict.Verdict:
     """Require one fresh fragment per device, then invoke the verdict engine."""
     if not isinstance(plan, Mapping):
         return verdict.decide([], [], [("INTEGRITY_FAILED", "the sealed plan is malformed")])
 
     try:
-        planning.verify_plan(plan)
+        planning.verify_plan(plan, run_id=run_id)
     except planning.PlanIntegrityError as error:
         return verdict.decide([], [], [("INTEGRITY_FAILED", str(error))])
 
@@ -135,6 +135,20 @@ def reconcile(plan: dict, fragments: list[dict]) -> verdict.Verdict:
                 _problem(
                     problems,
                     f"an observation in the {device} fragment alters its sample count",
+                )
+                continue
+            planned_packs = plan.get("packs")
+            expected_pack = (
+                packs.for_platform(planned_packs.get(device))
+                if isinstance(planned_packs, Mapping) else None
+            )
+            if expected_pack is None or (
+                record.get("pack"), record.get("pack_version")
+            ) != (expected_pack.name, expected_pack.version):
+                _problem(
+                    problems,
+                    f"observation {record_index} from {device} has a pack identity or "
+                    "version that does not match its planned platform",
                 )
                 continue
             try:

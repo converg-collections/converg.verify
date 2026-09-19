@@ -71,6 +71,7 @@ _OBLIGATION_KINDS = frozenset(
         "bgp.neighbor.ipv4_unicast_active",
         "bgp.session.established",
         "bgp.session.not_established",
+        "bgp.session.admin_down",
     }
 )
 _PACK_PLATFORMS = {
@@ -211,7 +212,7 @@ def _validate_obligation(value: Any, index: int) -> None:
 
 def _validate_neighbor(value: Any, label: str) -> None:
     neighbor = _mapping(value, label, _NEIGHBOR_FIELDS)
-    if neighbor["state"] not in {"Established", "Idle"}:
+    if neighbor["state"] not in {"Established", "Idle", "Idle (Admin)"}:
         raise ArtifactError(f"{label}.state is not normalized")
     _as_number(neighbor["remote_as"], f"{label}.remote_as")
     prefixes = neighbor["prefixes"]

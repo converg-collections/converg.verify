@@ -78,13 +78,13 @@ def test_an_idle_session_normalizes_as_idle_despite_shifted_spacing():
     }
 
 
-def test_an_administratively_idle_session_normalizes_as_idle():
+def test_an_administratively_idle_session_preserves_administrative_state():
     pack = packs.for_platform("cisco.ios.ios")
     raw = read("ios_bgp_summary_idle.txt").replace("never    Idle", "never    Idle (Admin)")
 
     value = pack.normalize("bgp_summary", raw)
 
-    assert value["neighbors"]["10.100.0.2"]["state"] == "Idle"
+    assert value["neighbors"]["10.100.0.2"]["state"] == "Idle (Admin)"
 
 
 def test_empty_output_is_a_valid_observation_with_an_unknown_local_as():
@@ -118,7 +118,7 @@ def test_real_session_vocabulary_requires_numeric_prefix_counts(state):
     assert f"never    {state}" in raw
     value = packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)
     assert value["neighbors"]["10.100.0.2"] == {
-        "state": "Established" if state.isdigit() else "Idle",
+        "state": "Established" if state.isdigit() else ("Idle (Admin)" if state == "Idle (Admin)" else "Idle"),
         "remote_as": 65002,
         "prefixes": int(state) if state.isdigit() else None,
     }

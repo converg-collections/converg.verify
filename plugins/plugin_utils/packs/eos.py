@@ -34,7 +34,7 @@ class EosPack:
 
     def _summary(self, raw: str) -> dict:
         try:
-            payload = json.loads(raw)
+            payload = json.loads(raw, object_pairs_hook=_unique_object)
         except (TypeError, ValueError) as error:
             raise PackError(
                 f"{self.name} could not read {BGP_SUMMARY}: "
@@ -75,6 +75,15 @@ class EosPack:
             if is_canonical_ipv4(peer)
         }
         return {"local_as": local_as, "neighbors": neighbors}
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise PackError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
 
 
 def _as_number(value: Any, field: str, pack_name: str) -> int:

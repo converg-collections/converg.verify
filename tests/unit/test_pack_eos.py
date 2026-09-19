@@ -167,3 +167,30 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
         "observations": [item.to_dict() for item in observations],
     }, {})
     assert written.path.exists()
+
+
+@pytest.mark.parametrize("raw,key", [
+    (('{"vrfs":{"default":{"asn":65002,"peers":{'
+     '"10.100.0.1":{"peerState":"Idle","asn":65001},'
+     '"10.100.0.1":{"peerState":"Established","asn":65001,"prefixAccepted":0}'
+     '}}}}'), "10.100.0.1"),
+    ('{"vrfs":{"default":{"asn":65002,"asn":65003,"peers":{}}}}', "asn"),
+])
+def test_duplicate_json_keys_fail_closed(raw, key):
+    from ansible_collections.converg.verify.plugins.plugin_utils import observing, planning, verdict
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+    pack = packs.for_platform("arista.eos.eos")
+    with pytest.raises(packs.PackError, match=key):
+        pack.normalize("bgp_summary", raw)
+    item = Obligation("a" * 16, "eos-01", "bgp.session.established", "10.100.0.1",
+                      {"remote_as": 65001}, 1)
+    observed, count = observing.observe_device(
+        "eos-01", pack, [item.to_dict()], lambda command, timeout: raw,
+        policy=planning.SamplingPolicy(initial_delay=0, required_samples=1),
+    )
+    result = verdict.decide([item], observed, [])
+    assert count == 0
+    assert result.status == "FAIL"
+    assert result.codes == ["OBSERVATION_FAILED"]
+    assert key in result.summary

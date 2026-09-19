@@ -55,6 +55,7 @@ class SamplingPolicy:
 
 @dataclass
 class Plan:
+    run_id: str = ""
     devices: list[str] = field(default_factory=list)
     obligations: list[Obligation] = field(default_factory=list)
     intents: list[NeighborIntent] = field(default_factory=list)
@@ -64,6 +65,7 @@ class Plan:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "run_id": self.run_id,
             "devices": list(self.devices),
             "obligations": [item.to_dict() for item in self.obligations],
             "intents": [item.to_dict() for item in self.intents],
@@ -81,7 +83,7 @@ class PlanIntegrityError(ValueError):
     """The stored plan does not match its sealed digest."""
 
 
-def verify_plan(plan: dict) -> None:
+def verify_plan(plan: dict, *, run_id: str | None = None) -> None:
     """Check the complete stored plan before trusting any of its fields."""
     if not isinstance(plan, dict):
         raise PlanIntegrityError("sealed plan integrity failed: malformed document")
@@ -91,6 +93,12 @@ def verify_plan(plan: dict) -> None:
     ).hexdigest()
     if digest != plan.get("digest"):
         raise PlanIntegrityError("sealed plan integrity failed: digest mismatch")
+
+    identity = plan.get("run_id")
+    if not isinstance(identity, str) or not identity.strip():
+        raise PlanIntegrityError("sealed plan integrity failed: missing run identity")
+    if run_id is not None and identity != run_id:
+        raise PlanIntegrityError("sealed plan integrity failed: different run identity")
 
 
 def network_hosts(hostvars: dict) -> dict[str, str]:
@@ -221,6 +229,7 @@ def seal_capture(run: spool.Run, hostvars: dict) -> tuple[Plan, int]:
         records = spool.read_tasks(run)
 
     plan = build_plan(records, hostvars, capture_failure=capture_failure)
+    plan.run_id = run.token
     spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})
     return plan, len(records)
 

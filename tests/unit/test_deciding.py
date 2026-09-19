@@ -14,6 +14,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import deciding, ob
 
 OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
 PLAN = {
+    "run_id": "test",
     "digest": "d1",
     "devices": ["ios-01"],
     "obligations": [
@@ -204,11 +205,12 @@ def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
 ):
     run = spool.open_run(base_dir=tmp_path / "spool")
     spool.seal_run(run)
-    spool.write_document(run, "plan", PLAN)
+    plan = seal({**deepcopy(PLAN), "run_id": run.token})
+    spool.write_document(run, "plan", plan)
     spool.write_document(
         run,
         observing.observation_document_name("ios-01"),
-        fragment(state="Idle", samples=0),
+        fragment(state="Idle", samples=0, digest=plan["digest"]),
     )
     plugin = action(
         decide_action,
@@ -286,3 +288,27 @@ def test_enforce_fails_closed_when_the_decide_step_did_not_run(tmp_path, monkeyp
 
     with pytest.raises(AnsibleError, match="decide step did not run"):
         plugin.run(task_vars={"converg_result": {"status": "PASS"}})
+
+
+@pytest.mark.parametrize("pack,version", [
+    ("converg.verify.eos", "999.0.0"),
+    ("converg.verify.eos", "0.1.0"),
+    ("converg.verify.ios", "999.0.0"),
+])
+def test_fragment_pack_must_match_planned_platform(pack, version):
+    observed = fragment()
+    observed["observations"][0].update(pack=pack, pack_version=version)
+    decision = deciding.reconcile(PLAN, [observed])
+    assert decision.status == "FAIL"
+    assert decision.codes[0] == "INTEGRITY_FAILED"
+    assert "pack identity or version" in decision.summary
+    assert "ios-01" in decision.summary
+
+
+@pytest.mark.parametrize("planned_packs", [None, {}, {"ios-01": "unknown"}])
+def test_observations_without_a_planned_pack_fail_integrity(planned_packs):
+    plan = seal({**deepcopy(PLAN), "packs": planned_packs})
+    decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
+    assert decision.status == "FAIL"
+    assert decision.codes[0] == "INTEGRITY_FAILED"
+    assert "planned platform" in decision.summary

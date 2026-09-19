@@ -40,7 +40,7 @@ class ActionModule(ActionBase):
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error
 
-        decision = deciding.reconcile(plan, fragments)
+        decision = deciding.reconcile(plan, fragments, run_id=run.token)
         observations = [
             record
             for fragment in fragments

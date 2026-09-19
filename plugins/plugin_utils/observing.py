@@ -16,6 +16,7 @@ from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.obligations import (
+    SESSION_ADMIN_DOWN,
     SESSION_ESTABLISHED,
     SESSION_NOT_ESTABLISHED,
 )
@@ -23,7 +24,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.planning import Sam
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
 
 Reader = Callable[[str, float], Any]
-_SESSION_KINDS = frozenset({SESSION_ESTABLISHED, SESSION_NOT_ESTABLISHED})
+_SESSION_KINDS = frozenset({SESSION_ESTABLISHED, SESSION_NOT_ESTABLISHED, SESSION_ADMIN_DOWN})
 
 
 class ObservationPlanError(ValueError):
@@ -155,6 +156,8 @@ def _temporally_healthy(
         neighbor = neighbors.get(peer)
         state = neighbor.get("state") if isinstance(neighbor, Mapping) else None
         if obligation.get("kind") == SESSION_ESTABLISHED and state != "Established":
+            return False
+        if obligation.get("kind") == SESSION_ADMIN_DOWN and state != "Idle (Admin)":
             return False
         if obligation.get("kind") == SESSION_NOT_ESTABLISHED and state == "Established":
             return False

@@ -62,6 +62,7 @@ class CapturedTask:
     source: str = ""
     timestamp: str = ""
     delegated_to: str | None = None
+    inventory_host: str = ""
     arg_keys: tuple[str, ...] = ()
     fields: Mapping[str, Any] = field(default_factory=dict)
     args_available: bool = True

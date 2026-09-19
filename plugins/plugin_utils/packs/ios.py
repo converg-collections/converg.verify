@@ -67,7 +67,7 @@ class IosPack:
                 state = "Established"
                 prefixes = int(session_value)
             else:
-                state = "Idle"
+                state = "Idle (Admin)" if session_value == "Idle (Admin)" else "Idle"
                 prefixes = None
 
             neighbors[peer] = {

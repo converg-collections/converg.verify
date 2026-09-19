@@ -358,3 +358,9 @@ def test_every_classification_class_has_a_nonempty_reason():
 
     assert {result.klass for result in results} == classify.ALL_CLASSES
     assert all(result.reason.strip() for result in results)
+
+
+def test_delegated_read_only_task_on_inventory_network_host_is_in_scope():
+    result = classify.classify(task("ansible.builtin.debug", host="localhost",
+                                   inventory_host="ios-01", delegated_to="localhost"), NETWORK_HOSTS)
+    assert result.klass == classify.READ_ONLY

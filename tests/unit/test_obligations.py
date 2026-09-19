@@ -38,7 +38,7 @@ def test_a_present_neighbor_requires_only_summary_answerable_obligations():
     [
         (None, obligations.SESSION_ESTABLISHED),
         (True, obligations.SESSION_ESTABLISHED),
-        (False, obligations.SESSION_NOT_ESTABLISHED),
+        (False, obligations.SESSION_ADMIN_DOWN),
     ],
 )
 def test_enabled_tri_state_collapses_only_during_derivation(enabled, session_kind):
