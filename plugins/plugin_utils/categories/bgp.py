@@ -233,10 +233,14 @@ def decode(device, value, cell=CELL):
             raise ValueError(f"normalized Established neighbor {peer} has invalid prefixes")
         if state in {"Idle", "Idle (Admin)"} and prefixes is not None:
             raise ValueError(f"normalized Idle neighbor {peer} has nonempty prefixes")
-        records.append(c.FactRecord(c.SubjectKey(device, cell, peer), FIELDS,
-            {"key": peer, "local_as": value.get("local_as"), "present": True,
-             "remote_as": neighbor.get("remote_as"), "state": state, "prefixes": prefixes,
-             "age": neighbor.get("age")}))
+        records.append(
+            c.FactRecord(
+                c.SubjectKey(device, cell, peer), FIELDS,
+                {"key": peer, "local_as": value.get("local_as"), "present": True,
+                 "remote_as": neighbor.get("remote_as"), "state": state, "prefixes": prefixes,
+                 "age": neighbor.get("age")},
+            )
+        )
     return c.FamilyFacts(tuple(records), process_fact(device, value, cell))
 
 
@@ -278,13 +282,16 @@ ATTRIBUTES = (
     c.Attribute("remote_as", c.Kind.SCALAR, _asn, "32 bit AS", reject_conflict=True),
     c.Attribute("present", c.Kind.PRESENCE, _boolean, "boolean"),
     c.Attribute("enabled", c.Kind.SCALAR, _boolean, "boolean"),
-    c.Attribute("ipv4_unicast", c.Kind.SCALAR, _boolean, "boolean", (
-        c.DefaultFill(IOS, True, "S-ios-ipv4-default: bgp default ipv4-unicast is on"),
-        c.DefaultFill(EOS, True, "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope"),
-    )),
+    c.Attribute("ipv4_unicast", c.Kind.SCALAR, _boolean, "boolean"),
 )
+# These are preconditions for interpreting the summary, never sources of intent.
+SUMMARY_PRECONDITIONS = {
+    IOS: "S-ios-ipv4-default: bgp default ipv4-unicast is on",
+    EOS: "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope",
+}
 ADMISSIONS = tuple(
-    c.Admission(attribute, field, read.platform, justification,
+    c.Admission(attribute, field, read.platform,
+                justification + "; " + SUMMARY_PRECONDITIONS[read.platform],
                 f"tests/unit/fixtures/{vendor}_bgp_summary_{negative}.{extension}",
                 f"{read.command} / {human}", witness)
     for read, vendor, extension in ((READS[0], "ios", "txt"), (READS[1], "eos", "json"))
@@ -306,24 +313,38 @@ def rows_for(obligation):
     expected = obligation.expected
     peer = subject.key
     command = "show bgp ipv4 unicast summary / show ip bgp summary vrf default | json"
+
     def row(field, value, *, code="STATE_MISMATCH", detail="obligation is false",
             temporal="point", witness=None):
         return c.Row(subject, field, "eq", value, c.Polarity.ASSERTED, temporal,
                      c.evidence_ceiling(FIELDS, field, witness=witness), f"{command} / {field}",
                      code, detail, witness=witness)
-    remote = row("remote_as", expected.get("remote_as"),
-                 detail=f"neighbor {peer} reports a different remote AS")
+    from dataclasses import replace
+
+    remote = replace(row("remote_as", expected.get("remote_as"),
+                         detail=f"neighbor {peer} reports a different remote AS"),
+                     missing_detail=f"neighbor {peer} has no row in the IPv4 unicast summary "
+                     f"on {subject.device}; it is either not configured or not activated in "
+                     "IPv4 unicast, and this read cannot tell which.")
     rules = {
         PROCESS_PRESENT: (row("local_as", expected.get("local_as"),
                               detail="the device reports a different local AS"),),
         NEIGHBOR_CONFIGURED: (remote,),
-        IPV4_UNICAST_ACTIVE: (row("present", True,
-                                 detail=f"neighbor {peer} is not present in the IPv4 unicast summary"),),
-        SESSION_ESTABLISHED: (remote, row("state", "Established", code="CONVERGENCE_TIMEOUT",
-            detail=f"the session to {peer} did not reach Established", temporal="stable", witness="age")),
-        SESSION_ADMIN_DOWN: (remote, row("state", "Idle (Admin)", temporal="samples",
-            detail=f"neighbor {peer} lacks administrative shutdown evidence; "
-            "non-establishment alone cannot distinguish shutdown from connection failure")),
+        IPV4_UNICAST_ACTIVE: (
+            row("present", True,
+                detail=f"neighbor {peer} is not present in the IPv4 unicast summary"),
+        ),
+        SESSION_ESTABLISHED: (
+            remote,
+            row("state", "Established", code="CONVERGENCE_TIMEOUT",
+                detail=f"the session to {peer} did not reach Established", temporal="stable", witness="age"),
+        ),
+        SESSION_ADMIN_DOWN: (
+            remote,
+            row("state", "Idle (Admin)", temporal="samples",
+                detail=f"neighbor {peer} lacks administrative shutdown evidence; "
+                "non-establishment alone cannot distinguish shutdown from connection failure"),
+        ),
     }
     if obligation.kind == NEIGHBOR_ABSENT:
         raise ValueError("the address family summary cannot prove that a neighbor configuration is absent")

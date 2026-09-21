@@ -59,7 +59,7 @@ def test_compiled_assertions_and_rows_are_cell_qualified_and_roles_are_typed():
 
     item = compile_intent([config_task(1, "ios-01", [ios_neighbor()])])[0]
     assert item.subject.cell == CELL
-    assert next(a for a in item.assertions if a.attribute == "ipv4_unicast").polarity == Polarity.DEFAULT
+    assert not any(a.attribute == "ipv4_unicast" for a in item.assertions)
     rows = [row for group in obligations.derive([item]) for row in group.rows]
     assert rows and all(row.subject.cell == CELL and row.human_read for row in rows)
     assert next(f for f in CATEGORY.fields if f.name == "remote_as").role == Role.CONFIG
@@ -98,7 +98,7 @@ def test_point_only_platform_cannot_borrow_an_ios_witness():
     assert verdict.decide([item], [observed], []).codes == ["INTEGRITY_FAILED"]
 
 
-def test_unclaimed_leaf_and_invalid_boolean_are_refused():
+def test_unclaimed_leaf_keeps_claims_and_invalid_boolean_is_refused():
     adapter = adapters.for_action("cisco.ios.ios_bgp_global")
     fields = adapter.extract({"config": {"as_number": "65001", "neighbors": [
         {"neighbor_address": "10.100.0.2", "remote_as": "65002", "shutdown": {"set": "false"}}]},
@@ -106,7 +106,7 @@ def test_unclaimed_leaf_and_invalid_boolean_are_refused():
     assert not adapter.supports(fields)
     fields["neighbors"][0]["shutdown"]["set"] = False
     fields["shape"] += ("config.neighbors[].unadmitted",)
-    assert not adapter.supports(fields)
+    assert adapter.supports(fields)
 
 
 @pytest.mark.parametrize("count", [0, 1, 2])
@@ -115,7 +115,7 @@ def test_surfaced_device_counts_have_one_plural_rule(count):
 
     scope = {"intent": {"devices": [str(n) for n in range(count)], "obligations": [],
                         "proven": [], "domain": "test", "evidence_scopes": []},
-             "preservation": "test"}
+             "preservation": "test", "unclaimed": []}
     assert f"on {counted(count, 'device')} " in verdict.scope_text(scope)
     assert counted(count, "device") == f"{count} {'device' if count == 1 else 'devices'}"
 
@@ -129,22 +129,20 @@ def _merged_intent(host="ios-01", action=None, as_number="65001", neighbors=None
     return compile_intent([task])[0]
 
 
-def test_silent_address_family_still_carries_the_activation_obligation():
-    """A merged task that never mentions the address family must still be checked in it.
-
-    The platform default is what turns that silence into an obligation. If a platform
-    declared the default as False, a neighbor configured but never activated for IPv4
-    unicast would stop being verified and the run would pass without looking.
-    """
+def test_silent_address_family_has_no_activation_claim():
+    """Summary preconditions cannot supply an expression missing from the task."""
     for host, action, as_number, neighbors in (
         ("ios-01", None, "65001", [ios_neighbor()]),
         ("eos-01", EOS_ACTION, "65002",
          [{"neighbor_address": "10.100.0.1", "remote_as": "65001"}]),
     ):
         item = _merged_intent(host, action, as_number, neighbors)
-        filled = next(a for a in item.assertions if a.attribute == "ipv4_unicast")
-        assert filled.polarity == Polarity.DEFAULT
-        assert IPV4_UNICAST_ACTIVE in [group.kind for group in obligations.derive([item])]
+        assert not any(a.attribute == "ipv4_unicast" for a in item.assertions)
+        assert IPV4_UNICAST_ACTIVE not in [group.kind for group in obligations.derive([item])]
+        explicit = replace(item, assertions=(*item.assertions, Assertion("ipv4_unicast", True)))
+        assert IPV4_UNICAST_ACTIVE in [group.kind for group in obligations.derive([explicit])]
+        false = replace(item, assertions=(*item.assertions, Assertion("ipv4_unicast", False)))
+        assert IPV4_UNICAST_ACTIVE not in [group.kind for group in obligations.derive([false])]
 
 
 def test_absence_polarity_is_refused_even_when_every_other_assertion_is_complete():
@@ -167,11 +165,8 @@ def test_a_default_assertion_needs_a_declared_fill_for_its_own_platform():
     Without both checks a forged document could licence any silence it liked.
     """
     item = _merged_intent()
-    forged = replace(item, assertions=tuple(
-        replace(a, value=False) if a.attribute == "ipv4_unicast" else a
-        for a in item.assertions))
-    assert next(a for a in forged.assertions
-                if a.attribute == "ipv4_unicast").polarity == Polarity.DEFAULT
+    forged = replace(item, assertions=(*item.assertions,
+                                      Assertion("ipv4_unicast", True, Polarity.DEFAULT)))
     with pytest.raises(obligations.ObligationDerivationError, match="unlicensed default assertion"):
         obligations.derive([forged])
 

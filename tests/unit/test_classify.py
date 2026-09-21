@@ -185,9 +185,11 @@ def test_a_real_nested_unsupported_change_names_only_its_path(
 
     result = classify.classify(task(action, host=host, fields=fields), NETWORK_HOSTS)
 
-    assert result.klass == classify.UNSUPPORTED
-    assert offending_path in result.reason
-    assert "PRIVATE-VALUE" not in result.reason
+    assert result.klass == classify.SUPPORTED_CONFIG
+    coverage = classify.coverage_for(task(action, host=host, fields=fields), result)
+    unclaimed = [item for item in coverage if item["disposition"] == "unclaimed"]
+    assert offending_path.replace("[]", "[0]") in [item["path"] for item in unclaimed]
+    assert "PRIVATE-VALUE" not in str(coverage)
 
 
 def test_an_unreachable_task_is_an_automation_failure_not_an_unknown_action():
@@ -322,7 +324,7 @@ def test_an_unknown_short_platform_is_an_explicit_failure():
 
 def test_a_vendor_action_must_match_the_effective_hosts_platform():
     result = classify.classify(task(EOS_ACTION, fields=config_fields(EOS_ACTION)), NETWORK_HOSTS)
-    assert result.klass == classify.UNSUPPORTED
+    assert result.klass == classify.PLATFORM_CONFLICT
     assert EOS_ACTION in result.reason
     assert "cisco.ios.ios" in result.reason
 
@@ -352,6 +354,7 @@ def test_every_classification_class_has_a_nonempty_reason():
         task(IOS_ACTION, failed=True, fields=config_fields()),
         task(IOS_ACTION, check_mode=True, fields=config_fields()),
         task("ansible.builtin.shell"),
+        task(EOS_ACTION, fields=config_fields(EOS_ACTION)),
     ]
 
     results = [classify.classify(item, NETWORK_HOSTS) for item in cases]

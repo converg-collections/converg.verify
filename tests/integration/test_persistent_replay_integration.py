@@ -132,6 +132,10 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
             "state": "merged",
         },
     }]
+    if scenario == "extra_leaves":
+        config = changes[0][settings["module"]]["config"]
+        config["router_id"] = "10.255.0.1"
+        config[settings["neighbors"]][0]["description"] = "PRIVATE-DESCRIPTION-3901"
     if scenario == "unsupported":
         changes.append({
             "name": "Unsupported shell on network host",
@@ -256,7 +260,7 @@ def read_result(run):
     evidence = json.loads(raw)
     assert set(evidence) == {
         "schema_version", "run_id", "runtime", "result", "findings", "problems",
-        "intent", "obligations", "observations", "preservation",
+        "intent", "obligations", "observations", "preservation", "coverage",
     }
     assert evidence["preservation"] == published["preservation"]
     assert published["preservation"]["enabled"] is run.preservation
@@ -371,16 +375,18 @@ def test_clean_change_passes_through_persistent_capture_replay(replay, vendor):
     assert_rpc_replay(run)
 
 
-def test_unsupported_shell_fails_and_audit_preserves_the_same_verdict(replay):
+def test_unsupported_shell_is_unclaimed_and_audit_preserves_the_same_verdict(replay):
     decisions = []
-    for mode, exit_code in (("enforce", 2), ("audit", 0)):
+    for mode, exit_code in (("enforce", 0), ("audit", 0)):
         run = run_playbook(replay, scenario="unsupported", mode=mode)
         assert run.process.returncode == exit_code, run.output
         result, evidence = read_result(run)
-        assert result["status"] == "FAIL"
-        assert result["failure_codes"] == ["TASK_UNSUPPORTED"]
-        assert "Unsupported shell on network host" in result["summary"]
-        assert "Unsupported shell on network host" in evidence["problems"][0]["detail"]
+        assert result["status"] == "PASS"
+        assert result["failure_codes"] == []
+        assert "1 unclaimed task" in result["summary"]
+        assert result["scope"]["unclaimed"] == [item for item in evidence["coverage"]
+                                                if item["disposition"] == "unclaimed"]
+        assert result["scope"]["unclaimed"][0]["action"] == "ansible.builtin.shell"
         shell = next(task for task in run.tasks if task["action"] == "ansible.builtin.shell")
         assert shell["host"] == run.host
         assert shell["failed"] is False
@@ -460,7 +466,7 @@ def test_preservation_through_role_and_persistent_transport(replay, vendor, age,
         assert "1 re-established during the change window" in result["summary"]
         assert "does not distinguish a flap from recovery" in result["summary"]
         assert finding["in_scope"] is True
-    assert result["counts"]["obligations"] == 4
+    assert result["counts"]["obligations"] == 3
     assert all(item["status"] == "met" for item in evidence["findings"])
     assert_rpc_replay(run)
 
@@ -474,4 +480,27 @@ def test_role_switch_disables_preservation_in_sealed_plan(replay):
     assert "preservation disabled" in result["summary"]
     plan = json.loads((run.run / "plan.json").read_text())
     assert plan["preservation"]["enabled"] is False
+    assert_rpc_replay(run)
+
+
+@pytest.mark.parametrize("vendor", ["ios", "eos"])
+def test_extra_bgp_leaves_pass_with_explicit_sealed_coverage(replay, vendor):
+    run = run_playbook(replay, vendor=vendor, scenario="extra_leaves")
+    assert run.process.returncode == 0, run.output
+    result, evidence = read_result(run)
+    assert result["status"] == "PASS"
+    assert result["failure_codes"] == []
+    assert all(finding["status"] == "met" for finding in evidence["findings"])
+    unclaimed = result["scope"]["unclaimed"]
+    assert {item["path"] for item in unclaimed} == {
+        "config.router_id", f"config.{run.settings['neighbors']}[0].description"}
+    assert all(item["reason"] == "no_admission_for_leaf" for item in unclaimed)
+    assert "2 unclaimed leaves" in result["summary"]
+    plan = json.loads((run.run / "plan.json").read_text())
+    from ansible_collections.converg.verify.plugins.plugin_utils import planning
+    planning.verify_plan(plan)
+    assert evidence["coverage"] == plan["coverage"]
+    assert "PRIVATE-DESCRIPTION-3901" not in json.dumps(run.tasks)
+    assert "PRIVATE-DESCRIPTION-3901" not in json.dumps(result)
+    assert "PRIVATE-DESCRIPTION-3901" not in json.dumps(evidence)
     assert_rpc_replay(run)

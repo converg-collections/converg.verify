@@ -1,0 +1,142 @@
+[
+  [
+    "gap-device-identity",
+    "plugins/plugin_utils/classify.py",
+    "\"device\": task.host",
+    "\"device\": task.inventory_host",
+    "tests/unit/test_named_gaps.py::test_unclaimed_device_reaches_published_result"
+  ],
+  [
+    "gap-device-in-scope",
+    "plugins/plugin_utils/verdict.py",
+    "| coverage_record.devices(coverage_record.unclaimed(self.coverage))",
+    "| set()",
+    "tests/unit/test_named_gaps.py::test_unclaimed_device_reaches_published_result"
+  ],
+  [
+    "gap-device-in-public",
+    "plugins/plugin_utils/artifact.py",
+    "| coverage_record.devices(coverage_record.unclaimed(decision.coverage))",
+    "| set()",
+    "tests/unit/test_named_gaps.py::test_unclaimed_device_reaches_published_result"
+  ],
+  [
+    "gap-device-count",
+    "plugins/plugin_utils/verdict.py",
+    "len(coverage_record.devices(scope[\"unclaimed\"]))",
+    "0",
+    "tests/unit/test_named_gaps.py::test_unclaimed_device_reaches_published_result"
+  ],
+  [
+    "gap-reason-host_unresolved",
+    "plugins/plugin_utils/classify.py",
+    "availability_reason=\"host_unresolved\"",
+    "availability_reason=\"no_pack_for_platform\"",
+    "tests/unit/test_named_gaps.py::test_capture_decides_exact_availability_reason[template-host_unresolved]"
+  ],
+  [
+    "gap-reason-host_not_declared",
+    "plugins/plugin_utils/classify.py",
+    "availability_reason=\"host_not_declared\"",
+    "availability_reason=\"no_pack_for_platform\"",
+    "tests/unit/test_named_gaps.py::test_capture_decides_exact_availability_reason[undeclared-host_not_declared]"
+  ],
+  [
+    "gap-reason-arguments_withheld",
+    "plugins/plugin_utils/classify.py",
+    "availability_reason=\"arguments_withheld\"",
+    "availability_reason=\"no_admission_for_leaf\"",
+    "tests/unit/test_named_gaps.py::test_capture_decides_exact_availability_reason[no_log-arguments_withheld]"
+  ],
+  [
+    "gap-reason-no_subject_in_scope",
+    "plugins/plugin_utils/classify.py",
+    "availability_reason=\"no_subject_in_scope\"",
+    "availability_reason=\"no_admission_for_leaf\"",
+    "tests/unit/test_named_gaps.py::test_capture_decides_exact_availability_reason[empty-no_subject_in_scope]"
+  ],
+  [
+    "gap-reason-owned-by-classification",
+    "plugins/plugin_utils/classify.py",
+    "reason = result.availability_reason",
+    "reason = \"no_pack_for_platform\"",
+    "tests/unit/test_named_gaps.py::test_coverage_copies_classification_reason_without_reinferring"
+  ],
+  [
+    "gap-reason-contract",
+    "plugins/plugin_utils/classify.py",
+    "        if self.klass == UNSUPPORTED:",
+    "        if False:",
+    "tests/unit/test_named_gaps.py::test_classification_owns_availability_reason"
+  ],
+  [
+    "platform-conflict-blocking",
+    "plugins/plugin_utils/classify.py",
+    "BLOCKING_CLASSES = frozenset({AUTOMATION_FAILED, CHECK_MODE_CONFIG, PLATFORM_CONFLICT})",
+    "BLOCKING_CLASSES = frozenset({AUTOMATION_FAILED, CHECK_MODE_CONFIG})",
+    "tests/unit/test_named_gaps.py::test_platform_conflict_blocks_a_run_with_other_proven_work"
+  ],
+  [
+    "platform-conflict-integrity",
+    "plugins/plugin_utils/planning.py",
+    "plan.problems.append((\"INTEGRITY_FAILED\", result.reason))",
+    "pass",
+    "tests/unit/test_named_gaps.py::test_platform_conflict_blocks_a_run_with_other_proven_work"
+  ],
+  [
+    "platform-conflict-detected",
+    "plugins/plugin_utils/classify.py",
+    "if expected_platform is not None and expected_platform != platform:",
+    "if False:",
+    "tests/unit/test_named_gaps.py::test_platform_conflict_blocks_a_run_with_other_proven_work"
+  ],
+  [
+    "coverage-before-sealing",
+    "plugins/plugin_utils/planning.py",
+    "    coverage_record.validate(plan.coverage)",
+    "    pass",
+    "tests/unit/test_named_gaps.py::test_seal_validates_coverage_before_writing"
+  ],
+  [
+    "unspellable-action-task-record",
+    "plugins/plugin_utils/classify.py",
+    "task.action if coverage.spellable_action(task.action) else None",
+    "task.action",
+    "tests/unit/test_named_gaps.py::test_unspellable_capture_seals_valid_task_coverage"
+  ],
+  [
+    "unspellable-path-task-record",
+    "plugins/plugin_utils/classify.py",
+    "if not coverage.spellable_path(path):",
+    "if False:",
+    "tests/unit/test_named_gaps.py::test_unspellable_capture_seals_valid_task_coverage"
+  ],
+  [
+    "unspellable-key-is-named",
+    "plugins/plugin_utils/classify.py",
+    "if unspellable and disposition == \"verified\":",
+    "if False:",
+    "tests/unit/test_named_gaps.py::test_unspellable_capture_seals_valid_task_coverage"
+  ],
+  [
+    "unspellable-key-is-not-stringified",
+    "plugins/plugin_utils/adapters.py",
+    "if not isinstance(key, str) or not re.fullmatch(r\"[A-Za-z_][A-Za-z0-9_]*\", key):",
+    "if False:",
+    "tests/unit/test_named_gaps.py::test_unspellable_capture_seals_valid_task_coverage"
+  ],
+  [
+    "missing-row-diagnostic",
+    "plugins/plugin_utils/verdict.py",
+    "if fact is None and row.missing_detail else row.detail",
+    "if False else row.detail",
+    "tests/unit/test_named_gaps.py::test_missing_neighbor_diagnostic_distinguishes_absence_from_wrong_as"
+  ],
+  [
+    "mixed-key-capture",
+    "plugins/callback/capture.py",
+    "\"arg_keys\": sorted(args, key=str) if available else [],",
+    "\"arg_keys\": sorted(args) if available else [],",
+    "tests/unit/test_named_gaps.py::test_non_string_top_level_key_reaches_safe_seal"
+  ]
+]

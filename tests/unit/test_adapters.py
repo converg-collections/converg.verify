@@ -216,7 +216,7 @@ def test_real_nested_secrets_are_recorded_as_paths_without_values(
     assert secret not in repr(fields)
     assert secret not in repr(recorded_shape)
     assert secret not in repr(record)
-    assert adapters.for_action(action).supports(fields) is False
+    assert adapters.for_action(action).supports(fields) is True
 
 
 @pytest.mark.parametrize(
@@ -238,13 +238,13 @@ def test_real_nested_secrets_are_recorded_as_paths_without_values(
         ),
     ],
 )
-def test_a_set_nested_unclaimed_field_forces_unsupported(action, validator, key, unsupported, path):
+def test_a_set_nested_unclaimed_field_keeps_supported_claims(action, validator, key, unsupported, path):
     neighbor = {"neighbor_address": "10.100.0.2", "remote_as": "65002"}
     neighbor.update(unsupported)
     fields = adapters.for_action(action).extract(validator(_payload(key, neighbor)))
 
     assert path in fields["shape"]
-    assert adapters.for_action(action).supports(fields) is False
+    assert adapters.for_action(action).supports(fields) is True
 
 
 @pytest.mark.parametrize(
@@ -330,6 +330,6 @@ def test_non_canonical_ipv4_intent_names_the_unsupported_task(peer, action, key)
     platform = "cisco.ios.ios" if action == IOS_ACTION else "arista.eos.eos"
     plan = planning.build_plan([task], {"router-01": {"ansible_network_os": platform}})
     assert plan.obligations == []
-    assert plan.problems[0][0] == "TASK_UNSUPPORTED"
-    assert "Configure peer" in plan.problems[0][1]
-    assert "neighbor_address" in plan.problems[0][1]
+    assert plan.problems[0][0] == "NO_VERIFIABLE_INTENT"
+    assert plan.coverage[0]["reason"] == "no_admission_for_leaf"
+    assert any("neighbor_address" in (item["path"] or "") for item in plan.coverage)

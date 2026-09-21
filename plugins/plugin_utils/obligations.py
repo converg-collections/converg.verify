@@ -17,6 +17,7 @@ def derive(intents):
         groups.setdefault(getattr(item, "category", "bgp"), []).append(item)
     return [row for name, items in groups.items() for row in get(name).omega(items)]
 
+
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     DEVICE_DEADLINE_SECONDS,
     INITIAL_WAIT_SECONDS,
@@ -36,4 +37,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp impo
     for_device,
 )
 
-__all__ = ['DEVICE_DEADLINE_SECONDS', 'INITIAL_WAIT_SECONDS', 'IPV4_UNICAST_ACTIVE', 'NEIGHBOR_ABSENT', 'NEIGHBOR_CONFIGURED', 'PROCESS_PRESENT', 'READ_TIMEOUT_SECONDS', 'REQUIRED_CONSECUTIVE_SAMPLES', 'SAMPLE_INTERVAL_SECONDS', 'SESSION_ADMIN_DOWN', 'SESSION_ESTABLISHED', 'SESSION_NOT_ESTABLISHED', 'ObligationDerivationError', 'ObligationIdCollision', '_identifier', 'derive', 'for_device']
+__all__ = [
+    'DEVICE_DEADLINE_SECONDS', 'INITIAL_WAIT_SECONDS', 'IPV4_UNICAST_ACTIVE',
+    'NEIGHBOR_ABSENT', 'NEIGHBOR_CONFIGURED', 'PROCESS_PRESENT', 'READ_TIMEOUT_SECONDS',
+    'REQUIRED_CONSECUTIVE_SAMPLES', 'SAMPLE_INTERVAL_SECONDS', 'SESSION_ADMIN_DOWN',
+    'SESSION_ESTABLISHED', 'SESSION_NOT_ESTABLISHED', 'ObligationDerivationError',
+    'ObligationIdCollision', '_identifier', 'derive', 'for_device',
+]

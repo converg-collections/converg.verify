@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# GNU General Public License v3.0+ (see LICENSE or https://www.gnu.org/licenses/gpl-3.0.txt)
 """Record the tasks Ansible ran for later converg verification.
 
 The controller opens the run spool before task execution starts. Each result is
@@ -10,15 +11,6 @@ kept as a sticky callback failure and reported through Ansible's display, but
 is never raised into Ansible's execution path.
 """
 from __future__ import annotations
-
-import os
-import time
-from datetime import UTC, datetime
-from typing import Any
-
-from ansible import context
-from ansible.plugins.callback import CallbackBase
-from ansible_collections.converg.verify.plugins.plugin_utils import adapters, spool
 
 DOCUMENTATION = r"""
 ---
@@ -43,6 +35,15 @@ options:
 requirements:
   - Enable this callback before the playbook runs.
 """
+
+import os
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+from ansible import context
+from ansible.plugins.callback import CallbackBase
+from ansible_collections.converg.verify.plugins.plugin_utils import adapters, spool
 
 
 class CallbackModule(CallbackBase):
@@ -222,7 +223,7 @@ class CallbackModule(CallbackBase):
             "ended_monotonic": ended_monotonic,
             "start_status": start_status,
             "delegated_to": delegated_to,
-            "arg_keys": sorted(args) if available else [],
+            "arg_keys": sorted(args, key=str) if available else [],
             "fields": fields,
             "args_available": available,
             "check_mode": bool(task.check_mode),

@@ -357,7 +357,7 @@ def _validate_witness_classification(finding: dict) -> None:
         return
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
-    expected, _ = engine.preservation_outcome(
+    expected, _reason = engine.preservation_outcome(
         CATEGORY, SimpleNamespace(values=neighbor, fields=CATEGORY.fields), CATEGORY.reads[0],
         evidence["clock_skew_bound_seconds"], shortest, longest)
     if finding["status"] != expected:

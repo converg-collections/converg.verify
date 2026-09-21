@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Value-free dispositions fixed before any operational observation."""
+from __future__ import annotations
+
+import re
+
+AVAILABILITY_REASONS = frozenset({
+    "no_adapter_for_action", "no_admission_for_leaf", "unsupported_state", "no_pack_for_platform",
+    "host_unresolved", "host_not_declared", "arguments_withheld", "no_subject_in_scope",
+})
+DISPOSITIONS = frozenset({"verified", "irrelevant", "unclaimed", "blocking"})
+_FIELDS = {"sequence", "device", "action", "path", "disposition", "reason"}
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
+_PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\[[0-9]*\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[[0-9]*\])?)*")
+
+
+def spellable_action(value: object) -> bool:
+    return isinstance(value, str) and _NAME.fullmatch(value) is not None
+
+
+def spellable_path(value: object) -> bool:
+    return isinstance(value, str) and _PATH.fullmatch(value) is not None
+
+
+def devices(records: list[dict]) -> set[str]:
+    return {item["device"] for item in records if item["device"]}
+
+
+def validate(records: object) -> None:
+    """Reject free-form evidence, outcome reasons, and ambiguous dispositions."""
+    if not isinstance(records, list):
+        raise TypeError("coverage must be a list")
+    for item in records:
+        if (not isinstance(item, dict) or set(item) != _FIELDS
+                or type(item["sequence"]) is not int or item["sequence"] < 0
+                or not isinstance(item["device"], str)
+                or (item["action"] is not None and not spellable_action(item["action"]))
+                or (item["action"] is None and item["path"] is not None)
+                or (item["path"] is not None and
+                    not spellable_path(item["path"]))
+                or item["disposition"] not in DISPOSITIONS):
+            raise ValueError("invalid value-free coverage record")
+        if item["disposition"] == "unclaimed":
+            if item["reason"] not in AVAILABILITY_REASONS:
+                raise ValueError("unclaimed reason must describe evidence availability")
+        elif item["reason"] is not None:
+            raise ValueError("only unclaimed coverage can carry an availability reason")
+
+
+def unclaimed(records: list[dict]) -> list[dict]:
+    return [dict(item) for item in records if item["disposition"] == "unclaimed"]
+
+
+def validate_decision(decision, obligations, sealed: list[dict]) -> None:
+    """An evaluator cannot shrink the plan or move a refutation into coverage."""
+    if ([item.obligation_id for item in decision.findings]
+            != [item.obligation_id for item in obligations]
+            or decision.coverage != sealed
+            or decision.scope["unclaimed"] != unclaimed(sealed)):
+        raise ValueError("decision changed the sealed verification scope")

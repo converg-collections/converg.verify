@@ -251,6 +251,7 @@ class Row:
     detail: str = "obligation is false"
     condition: str | None = None
     witness: str | None = None
+    missing_detail: str | None = None
 
     def to_dict(self):
         return {**self.__dict__, "subject": self.subject.to_dict(), "polarity": self.polarity.value}

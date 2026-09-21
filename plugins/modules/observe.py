@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# GNU General Public License v3.0+ (see LICENSE or https://www.gnu.org/licenses/gpl-3.0.txt)
 """Documentation shim for the controller-side observe action plugin."""
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ description:
   - Records normalized observations without deciding the verdict.
 options: {}
 author:
-  - eparenti
+  - eparenti (@eparenti)
 """
 
 EXAMPLES = r"""
@@ -35,14 +36,3 @@ converg_samples:
   returned: success
   type: int
 """
-
-
-def main():
-    raise SystemExit(
-        "converg.verify.observe runs as an action plugin on the controller and cannot "
-        "be executed as a module."
-    )
-
-
-if __name__ == "__main__":
-    main()

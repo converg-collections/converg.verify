@@ -9,9 +9,11 @@ fails closed.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.age import (
     CLOCK_SKEW_BOUND_SECONDS,
@@ -61,21 +63,25 @@ class Verdict:
     problems: list[tuple[str, str]] = field(default_factory=list)
     preservation: dict | None = None
 
+    coverage: list[dict] = field(default_factory=list)
     scope: dict = field(init=False)
 
     def __post_init__(self):
         from ansible_collections.converg.verify.plugins.plugin_utils import preservation
 
+        coverage_record.validate(self.coverage)
         scope = {
             "intent": {
                 "domain": "transcript intent in ipv4 unicast (default vrf)",
-                "devices": sorted({f.device for f in self.findings}),
+                "devices": sorted({f.device for f in self.findings}
+                                  | coverage_record.devices(coverage_record.unclaimed(self.coverage))),
                 "obligations": [f.obligation_id for f in self.findings],
                 "proven": [f.obligation_id for f in self.findings if f.status == "met"],
                 "evidence_scopes": sorted({f.evidence_scope for f in self.findings
                                            if f.status == "met"}),
             },
             "preservation": preservation.summary_scope(self.preservation),
+            "unclaimed": coverage_record.unclaimed(self.coverage),
         }
         object.__setattr__(self, "scope", scope)
         text = scope_text(scope)
@@ -93,15 +99,26 @@ def scope_text(scope: dict) -> str:
     return (f"{len(intent['proven'])}/{len(intent['obligations'])} obligations proven for "
             f"{intent['domain']} on {counted(len(intent['devices']), 'device')} "
             f"(evidence: {evidence}); "
-            + scope["preservation"])
+            + scope["preservation"]
+            + f"; {counted(sum(item['path'] is None for item in scope['unclaimed']), 'unclaimed task')}, "
+            + f"{unclaimed_leaf_text(scope['unclaimed'])} on "
+            + counted(len(coverage_record.devices(scope["unclaimed"])), "device"))
+
+
+def unclaimed_leaf_text(records: list[dict]) -> str:
+    count = sum(item["path"] is not None for item in records)
+    return f"{count} unclaimed {'leaf' if count == 1 else 'leaves'}"
 
 
 def validate_scope(scope: object, summary: object, report: dict | None, status: str) -> None:
     """Require an explicit, summary-visible scope even without preservation."""
     from ansible_collections.converg.verify.plugins.plugin_utils import preservation
 
-    if not isinstance(scope, dict) or set(scope) != {"intent", "preservation"}:
+    if not isinstance(scope, dict) or set(scope) != {"intent", "preservation", "unclaimed"}:
         raise ValueError("missing or invalid verdict scope")
+    coverage_record.validate(scope["unclaimed"])
+    if any(item["disposition"] != "unclaimed" for item in scope["unclaimed"]):
+        raise ValueError("unclaimed scope contains a claimed record")
     intent = scope["intent"]
     if (not isinstance(intent, dict) or set(intent) != {
             "domain", "devices", "obligations", "proven", "evidence_scopes"}
@@ -124,25 +141,41 @@ def decide(
     obligations: list[Obligation],
     observations: list[Observation],
     problems: list[tuple[str, str]],
+    coverage: list[dict] | None = None,
 ) -> Verdict:
     """Return a fail-closed verdict without leaking evaluator exceptions."""
+    sealed = deepcopy([] if coverage is None else coverage)
     try:
-        return _decide(obligations, observations, problems)
+        coverage_record.validate(sealed)
+        decision = _decide(list(obligations), observations, problems, deepcopy(sealed))
+        coverage_record.validate_decision(decision, obligations, sealed)
+        return decision
     except Exception as error:  # noqa: BLE001
         detail = f"internal verdict failure: {type(error).__name__}"
         return Verdict(
             status=FAIL,
             summary=f"INTEGRITY_FAILED: {detail}",
             codes=["INTEGRITY_FAILED"],
-            findings=[],
+            findings=[Finding(item.obligation_id, item.device, "failed", "INTEGRITY_FAILED", detail)
+                      for item in obligations],
             problems=[("INTEGRITY_FAILED", detail)],
+            coverage=sealed if _valid_coverage(sealed) else [],
         )
+
+
+def _valid_coverage(records):
+    try:
+        coverage_record.validate(records)
+        return True
+    except (TypeError, ValueError):
+        return False
 
 
 def _decide(
     obligations: list[Obligation],
     observations: list[Observation],
     problems: list[tuple[str, str]],
+    coverage: list[dict] | None = None,
 ) -> Verdict:
     """Evaluate a stable snapshot of all inputs."""
     items = list(obligations)
@@ -160,7 +193,7 @@ def _decide(
             )
             continue
         reported.append((normalized_code, normalized_detail))
-    codes = {code for code, _ in reported}
+    codes = {code for code, _detail in reported}
 
     obligations_by_id: dict[str, Obligation] = {}
     for item in items:
@@ -209,7 +242,7 @@ def _decide(
 
     if not items:
         codes.add("NO_VERIFIABLE_INTENT")
-        if not any(code == "NO_VERIFIABLE_INTENT" for code, _ in reported):
+        if not any(code == "NO_VERIFIABLE_INTENT" for code, _detail in reported):
             reported.append(
                 (
                     "NO_VERIFIABLE_INTENT",
@@ -225,6 +258,7 @@ def _decide(
             codes=ordered,
             findings=findings,
             problems=reported,
+            coverage=coverage or [],
         )
 
     return Verdict(
@@ -236,6 +270,7 @@ def _decide(
         codes=[],
         findings=findings,
         problems=[],
+        coverage=coverage or [],
     )
 
 
@@ -284,8 +319,11 @@ def _evaluate_value(
             raise ValueError("sealed obligation rows differ from the admitted derivation")
         family = category.decode(obligation.device, value, obligation.cell)
         for row in canonical:
-            if not engine.evaluate_row(row, family.get(row.subject)):
-                failures[row.failure_code] = row.detail
+            fact = family.get(row.subject)
+            if not engine.evaluate_row(row, fact):
+                failures[row.failure_code] = (
+                    row.missing_detail if fact is None and row.missing_detail else row.detail
+                )
     except (ValueError, KeyError, TypeError) as error:
         failures["INTEGRITY_FAILED"] = str(error)
     return _result(obligation, failures)

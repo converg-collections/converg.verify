@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# GNU General Public License v3.0+ (see LICENSE or https://www.gnu.org/licenses/gpl-3.0.txt)
 """Documentation shim for the controller-side enforce action."""
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ options:
     choices: [enforce, audit]
     default: enforce
 author:
-  - eparenti
+  - eparenti (@eparenti)
 """
 
 EXAMPLES = r"""
@@ -34,14 +35,3 @@ converg_status:
   returned: always
   type: str
 """
-
-
-def main():
-    raise SystemExit(
-        "converg.verify.enforce runs as an action plugin on the controller and cannot "
-        "be executed as a module."
-    )
-
-
-if __name__ == "__main__":
-    main()

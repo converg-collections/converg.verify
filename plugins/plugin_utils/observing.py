@@ -161,7 +161,7 @@ def observe_device(
             evidence_basis=(
                 "age_witness" if error is None
                 and age_satisfies(Obligation(**dict(item)), value, policy.interval,
-                          target_seconds=target_seconds) else "samples"
+                                  target_seconds=target_seconds) else "samples"
             ),
             interval_seconds=policy.interval,
             stability_target_seconds=target_seconds,

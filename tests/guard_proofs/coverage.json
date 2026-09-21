@@ -1,0 +1,240 @@
+[
+  [
+    "refutation-routed-to-unclaimed",
+    "plugins/plugin_utils/verdict.py",
+    "        findings.append(finding)\n        codes.update(finding_codes)",
+    "        if finding.status == 'failed':\n            coverage = list(coverage or []) + [dict(sequence=99, device='ios-01', action='cisco.ios.ios_bgp_global', path=None, disposition='unclaimed', reason='no_admission_for_leaf')]\n            continue\n        findings.append(finding)\n        codes.update(finding_codes)",
+    "tests/unit/test_coverage.py::test_refuted_obligation_never_becomes_unclaimed"
+  ],
+  [
+    "sealed-scope-membership",
+    "plugins/plugin_utils/coverage.py",
+    "    if ([item.obligation_id for item in decision.findings]\n            != [item.obligation_id for item in obligations]\n            or decision.coverage != sealed\n            or decision.scope[\"unclaimed\"] != unclaimed(sealed)):",
+    "    if False:",
+    "tests/unit/test_coverage.py::test_decision_boundary_rejects_outcome_selected_scope"
+  ],
+  [
+    "decision-checks-sealed-scope",
+    "plugins/plugin_utils/verdict.py",
+    "        coverage_record.validate_decision(decision, obligations, sealed)",
+    "        pass",
+    "tests/unit/test_coverage.py::test_decision_boundary_rejects_outcome_selected_scope"
+  ],
+  [
+    "evaluator-cannot-mutate-snapshot",
+    "plugins/plugin_utils/verdict.py",
+    "problems, deepcopy(sealed))",
+    "problems, sealed)",
+    "tests/unit/test_coverage.py::test_decision_boundary_rejects_outcome_selected_scope"
+  ],
+  [
+    "coverage-list",
+    "plugins/plugin_utils/coverage.py",
+    "if not isinstance(records, list):",
+    "if False:",
+    "tests/unit/test_coverage.py::test_coverage_requires_list"
+  ],
+  [
+    "coverage-value-free-schema",
+    "plugins/plugin_utils/coverage.py",
+    "        if (not isinstance(item, dict) or set(item) != _FIELDS\n                or type(item[\"sequence\"]) is not int or item[\"sequence\"] < 0\n                or not isinstance(item[\"device\"], str)\n                or (item[\"action\"] is not None and not spellable_action(item[\"action\"]))\n                or (item[\"action\"] is None and item[\"path\"] is not None)\n                or (item[\"path\"] is not None and\n                    not spellable_path(item[\"path\"]))\n                or item[\"disposition\"] not in DISPOSITIONS):",
+    "        if False:",
+    "tests/unit/test_coverage.py::test_coverage_schema_rejects_values_and_invalid_identity"
+  ],
+  [
+    "coverage-closed-availability",
+    "plugins/plugin_utils/coverage.py",
+    "if item[\"reason\"] not in AVAILABILITY_REASONS:",
+    "if False:",
+    "tests/unit/test_coverage.py::test_unclaimed_reason_is_closed"
+  ],
+  [
+    "coverage-reason-ownership",
+    "plugins/plugin_utils/coverage.py",
+    "elif item[\"reason\"] is not None:",
+    "elif False:",
+    "tests/unit/test_coverage.py::test_claimed_coverage_cannot_carry_exclusion"
+  ],
+  [
+    "scope-rechecks-availability",
+    "plugins/plugin_utils/verdict.py",
+    "    coverage_record.validate(scope[\"unclaimed\"])",
+    "    pass",
+    "tests/unit/test_coverage.py::test_scope_reader_revalidates_availability_reasons"
+  ],
+  [
+    "scope-only-unclaimed",
+    "plugins/plugin_utils/verdict.py",
+    "if any(item[\"disposition\"] != \"unclaimed\" for item in scope[\"unclaimed\"]):",
+    "if False:",
+    "tests/unit/test_coverage.py::test_unclaimed_scope_is_required_and_shown"
+  ],
+  [
+    "coverage-in-plan",
+    "plugins/plugin_utils/planning.py",
+    "            \"coverage\": self.coverage,",
+    "",
+    "tests/unit/test_coverage.py::test_coverage_is_part_of_plan_digest"
+  ],
+  [
+    "coverage-plan-integrity",
+    "plugins/plugin_utils/planning.py",
+    "if digest != plan.get(\"digest\"):",
+    "if False:",
+    "tests/unit/test_coverage.py::test_observe_rejects_changed_coverage_before_device_read"
+  ],
+  [
+    "coverage-required",
+    "plugins/plugin_utils/planning.py",
+    "coverage_record.validate(plan.get(\"coverage\"))",
+    "coverage_record.validate(plan.get(\"coverage\", []))",
+    "tests/unit/test_coverage.py::test_plan_requires_coverage_even_when_resigned"
+  ],
+  [
+    "coverage-reader-schema",
+    "plugins/plugin_utils/planning.py",
+    "        coverage_record.validate(plan.get(\"coverage\"))",
+    "        pass",
+    "tests/unit/test_coverage.py::test_plan_reader_rejects_invalid_coverage_even_with_matching_digest"
+  ],
+  [
+    "coverage-artifact-schema",
+    "plugins/plugin_utils/artifact.py",
+    "        coverage_record.validate(decision.coverage)",
+    "        pass",
+    "tests/unit/test_coverage.py::test_artifact_revalidates_mutated_coverage"
+  ],
+  [
+    "coverage-artifact-scope",
+    "plugins/plugin_utils/artifact.py",
+    "if decision.scope[\"unclaimed\"] != coverage_record.unclaimed(decision.coverage):",
+    "if False:",
+    "tests/unit/test_coverage.py::test_artifact_and_public_result_retain_coverage"
+  ],
+  [
+    "coverage-in-evidence",
+    "plugins/plugin_utils/artifact.py",
+    "        \"coverage\": decision.coverage,",
+    "",
+    "tests/unit/test_coverage.py::test_artifact_and_public_result_retain_coverage"
+  ],
+  [
+    "classification-covers-every-task",
+    "plugins/plugin_utils/planning.py",
+    "        plan.coverage.extend(classify.coverage_for(task, result))",
+    "        pass",
+    "tests/unit/test_coverage.py::test_unclaimed_tasks_are_visible_but_do_not_block_claims"
+  ],
+  [
+    "unclaimed-leaf-disposition",
+    "plugins/plugin_utils/classify.py",
+    "leaf.update(disposition=\"unclaimed\", reason=\"no_admission_for_leaf\")",
+    "pass",
+    "tests/unit/test_coverage.py::test_description_retains_claims_and_names_each_unclaimed_leaf"
+  ],
+  [
+    "distinct-expressed-leaves",
+    "plugins/plugin_utils/adapters.py",
+    "ignored_paths=ignored, indexed=True",
+    "ignored_paths=ignored, indexed=False",
+    "tests/unit/test_coverage.py::test_two_neighbors_have_distinct_leaf_dispositions"
+  ],
+  [
+    "partial-leaf-admission",
+    "plugins/plugin_utils/classify.py",
+    "    if not adapter.supports(fields):",
+    "    if not adapter.supports(fields) or not set(fields[\"shape\"]).issubset(adapter.claimed_fields):",
+    "tests/unit/test_coverage.py::test_description_retains_claims_and_names_each_unclaimed_leaf"
+  ],
+  [
+    "unsupported-nonblocking",
+    "plugins/plugin_utils/classify.py",
+    "BLOCKING_CLASSES = frozenset({AUTOMATION_FAILED, CHECK_MODE_CONFIG, PLATFORM_CONFLICT})",
+    "BLOCKING_CLASSES = frozenset({AUTOMATION_FAILED, CHECK_MODE_CONFIG, PLATFORM_CONFLICT, UNSUPPORTED})",
+    "tests/unit/test_coverage.py::test_unsupported_class_is_nonblocking"
+  ],
+  [
+    "failed-before-unclaimed",
+    "plugins/plugin_utils/classify.py",
+    "if task.failed or task.unreachable:",
+    "if False:",
+    "tests/unit/test_coverage.py::test_execution_failure_blocks_before_availability"
+  ],
+  [
+    "check-mode-before-unclaimed",
+    "plugins/plugin_utils/classify.py",
+    "if (task.check_mode and not task.skipped and not action.startswith(CONVERG_PREFIX)",
+    "if (False and not task.skipped and not action.startswith(CONVERG_PREFIX)",
+    "tests/unit/test_coverage.py::test_execution_failure_blocks_before_availability"
+  ],
+  [
+    "unknown-platform-debug-irrelevant",
+    "plugins/plugin_utils/classify.py",
+    "    if action in READ_ONLY_ACTIONS:\n",
+    "    if False:\n",
+    "tests/unit/test_coverage.py::test_unknown_platform_debug_is_irrelevant_and_configuration_unclaimed"
+  ],
+  [
+    "unsupported-state-unclaimed",
+    "plugins/plugin_utils/classify.py",
+    "availability_reason=\"unsupported_state\"",
+    "availability_reason=\"no_admission_for_leaf\"",
+    "tests/unit/test_coverage.py::test_unsupported_state_cannot_be_partially_admitted"
+  ],
+  [
+    "unclaimed-summary-leaves",
+    "plugins/plugin_utils/verdict.py",
+    "count = sum(item[\"path\"] is not None for item in records)",
+    "count = 0",
+    "tests/unit/test_coverage.py::test_summary_counts_unclaimed_leaves"
+  ],
+  [
+    "unclaimed-summary-tasks",
+    "plugins/plugin_utils/verdict.py",
+    "sum(item['path'] is None for item in scope['unclaimed'])",
+    "0",
+    "tests/unit/test_coverage.py::test_decision_carries_sealed_coverage_without_reclassification"
+  ],
+  [
+    "coverage-before-outcomes",
+    "plugins/plugin_utils/deciding.py",
+    "    decision = verdict.decide(obligations, observations, problems, coverage=plan.get(\"coverage\", []))",
+    "    decision = verdict.decide(obligations, observations, problems)",
+    "tests/unit/test_coverage.py::test_decision_carries_sealed_coverage_without_reclassification"
+  ],
+  [
+    "secret-leaves-not-values",
+    "plugins/plugin_utils/adapters.py",
+    "\"leaf_paths\": tuple(sorted(_set_key_paths(args, ignored_paths=ignored, indexed=True))),",
+    "\"leaf_paths\": tuple(sorted(_set_key_paths(args, ignored_paths=ignored, indexed=True))) + (str(args),),",
+    "tests/unit/test_coverage.py::test_capture_to_evidence_never_persists_unclaimed_values"
+  ],
+  [
+    "verdict-coverage-schema",
+    "plugins/plugin_utils/verdict.py",
+    "        coverage_record.validate(self.coverage)",
+    "        pass",
+    "tests/unit/test_coverage.py::test_verdict_constructor_rejects_outcome_as_availability"
+  ],
+  [
+    "coverage-before-evaluation",
+    "plugins/plugin_utils/verdict.py",
+    "        coverage_record.validate(sealed)",
+    "        pass",
+    "tests/unit/test_coverage.py::test_invalid_coverage_is_rejected_before_evaluation"
+  ],
+  [
+    "invalid-coverage-fallback",
+    "plugins/plugin_utils/verdict.py",
+    "    except (TypeError, ValueError):\n        return False",
+    "    except (TypeError, ValueError):\n        return True",
+    "tests/unit/test_coverage.py::test_invalid_coverage_failure_does_not_republish_untrusted_records"
+  ],
+  [
+    "obligation-input-isolation",
+    "plugins/plugin_utils/verdict.py",
+    "decision = _decide(list(obligations), observations, problems, deepcopy(sealed))",
+    "decision = _decide(obligations, observations, problems, deepcopy(sealed))",
+    "tests/unit/test_coverage.py::test_evaluator_cannot_shrink_its_obligation_input"
+  ]
+]

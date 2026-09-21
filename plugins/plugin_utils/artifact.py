@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
 from ansible_collections.converg.verify.plugins.plugin_utils import preservation, verdict
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     UNSAFE_MESSAGE as _UNSAFE_MESSAGE,
@@ -96,7 +97,6 @@ _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _OBLIGATION_ID = re.compile(r"[0-9a-f]{16}")
 _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
-
 
 
 class ArtifactError(Exception):
@@ -410,6 +410,9 @@ def _validate_decision(decision: Any) -> None:
             raise ArtifactError(str(error)) from error
     try:
         verdict.validate_scope(getattr(decision, "scope", None), summary, report, status)
+        coverage_record.validate(decision.coverage)
+        if decision.scope["unclaimed"] != coverage_record.unclaimed(decision.coverage):
+            raise ValueError("scope differs from sealed coverage")
     except (KeyError, TypeError, ValueError) as error:
         raise ArtifactError(str(error)) from error
     _safe_message(summary, "decision.summary")
@@ -471,6 +474,7 @@ def _payload(
             "scope": decision.scope,
             "failure_codes": list(decision.codes),
         },
+        "coverage": decision.coverage,
         "findings": [finding.to_dict() for finding in decision.findings],
         "problems": [
             {"code": code, "detail": detail} for code, detail in decision.problems
@@ -588,7 +592,8 @@ def public_result(
         or any(vendor not in _PACK_PLATFORMS.values() for vendor in written.vendors)
     ):
         raise ArtifactError("written artifact vendors are invalid")
-    devices = sorted({finding.device for finding in decision.findings})
+    devices = sorted({finding.device for finding in decision.findings}
+                     | coverage_record.devices(coverage_record.unclaimed(decision.coverage)))
     return {
         "schema_version": SCHEMA_VERSION,
         "run_id": run_id,

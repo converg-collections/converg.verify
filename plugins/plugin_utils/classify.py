@@ -3,15 +3,16 @@
 
 A task on a network host is accepted only when converg can prove what kind of
 task it was and, for a supported configuration action, can derive at least one
-piece of verifiable intent. Unknown actions and ambiguous records fail closed.
+piece of verifiable intent. Unknown actions and ambiguous records remain named
+unclaimed coverage; automation failures still block the verdict.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+from ansible_collections.converg.verify.plugins.plugin_utils import adapters, coverage
 from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
 
 SUPPORTED_CONFIG = "supported_config"
@@ -23,6 +24,7 @@ SKIPPED = "skipped"
 OUT_OF_SCOPE = "out_of_scope"
 AUTOMATION_FAILED = "automation_failed"
 UNSUPPORTED = "unsupported"
+PLATFORM_CONFLICT = "platform_conflict"
 
 ALL_CLASSES = frozenset(
     {
@@ -35,10 +37,11 @@ ALL_CLASSES = frozenset(
         OUT_OF_SCOPE,
         AUTOMATION_FAILED,
         UNSUPPORTED,
+        PLATFORM_CONFLICT,
     }
 )
 
-BLOCKING_CLASSES = frozenset({AUTOMATION_FAILED, CHECK_MODE_CONFIG, UNSUPPORTED})
+BLOCKING_CLASSES = frozenset({AUTOMATION_FAILED, CHECK_MODE_CONFIG, PLATFORM_CONFLICT})
 
 READ_ONLY_ACTIONS = frozenset(
     {
@@ -89,8 +92,14 @@ _ACTION_PLATFORMS = {
 class Classification:
     klass: str
     reason: str
+    availability_reason: str | None = None
 
     def __post_init__(self) -> None:
+        if self.klass == UNSUPPORTED:
+            if self.availability_reason not in coverage.AVAILABILITY_REASONS:
+                raise ValueError("unsupported classification needs an availability reason")
+        elif self.availability_reason is not None:
+            raise ValueError("only unsupported classifications carry availability reasons")
         if not self.reason.strip():
             raise ValueError("a classification reason cannot be empty")
 
@@ -105,25 +114,25 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
     action = task.action
     adapter = adapters.for_action(action)
 
+    # Execution failures take precedence over evidence availability.
+    if task.failed or task.unreachable:
+        outcome = "was unreachable" if task.unreachable else "failed"
+        ignored = " ignore_errors hid the failure from Ansible's summary." if task.ignored else ""
+        return Classification(AUTOMATION_FAILED,
+                              f"{_task_reference(task)} {outcome} on {task.host}.{ignored}")
+    if (task.check_mode and not task.skipped and not action.startswith(CONVERG_PREFIX)
+            and action not in READ_ONLY_ACTIONS and action not in STRUCTURAL_ACTIONS
+            and (adapter is not None or task.host in network_hosts
+                 or task.inventory_host in network_hosts)):
+        return Classification(CHECK_MODE_CONFIG,
+                              f"{_task_reference(task)} ran in check mode; configuration was not applied.")
+
     if _contains_template(task.host):
         return Classification(
             UNSUPPORTED,
             f"{_task_reference(task)} has unresolved effective host {task.host!r}. "
             "converg cannot tell which device the task targeted.",
-        )
-
-    if action.startswith(CONVERG_PREFIX) and task.unreachable:
-        return Classification(
-            AUTOMATION_FAILED,
-            f"{_task_reference(task)} was unreachable on {task.host}. converg's own "
-            "verification action did not complete.",
-        )
-
-    if action.startswith(CONVERG_PREFIX) and task.failed:
-        return Classification(
-            AUTOMATION_FAILED,
-            f"{_task_reference(task)} failed on {task.host}. converg's own verification "
-            "action did not complete.",
+            availability_reason="host_unresolved",
         )
 
     if action.startswith(CONVERG_PREFIX):
@@ -145,6 +154,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             f"effective host {task.host!r} is not in the network host map. Add that "
             "effective host and its platform to the map, including delegated or "
             "dynamically added hosts.",
+            availability_reason="host_not_declared",
         )
 
     inventory_host = task.inventory_host or task.host
@@ -155,24 +165,6 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             "network host.",
         )
 
-    if task.unreachable:
-        return Classification(
-            AUTOMATION_FAILED,
-            f"{_task_reference(task)} was unreachable on {task.host}. converg cannot know "
-            "what happened on that device.",
-        )
-
-    if task.failed:
-        ignored = (
-            " ignore_errors hid the failure from Ansible's summary."
-            if task.ignored
-            else ""
-        )
-        return Classification(
-            AUTOMATION_FAILED,
-            f"{_task_reference(task)} failed on {task.host}.{ignored}",
-        )
-
     if inventory_host in network_hosts and adapter is None and (
         action not in READ_ONLY_ACTIONS and action not in STRUCTURAL_ACTIONS
     ):
@@ -181,6 +173,9 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             f"{_task_reference(task)} ran for inventory host {inventory_host!r} "
             f"with delegate {task.delegated_to!r}. converg cannot tell whether "
             "that task changed the device.",
+            availability_reason=("no_pack_for_platform"
+                                 if canonical_platform(network_hosts[inventory_host]) is None
+                                 else "no_adapter_for_action"),
         )
 
     if action in STRUCTURAL_ACTIONS:
@@ -188,6 +183,12 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             STRUCTURAL,
             f"{_task_reference(task)} controls Ansible task structure and does not "
             "configure the device directly.",
+        )
+
+    if action in READ_ONLY_ACTIONS:
+        return Classification(
+            READ_ONLY,
+            f"{_task_reference(task)} is a known read-only action on {task.host}.",
         )
 
     declared_platform = str(network_hosts.get(task.host, network_hosts.get(inventory_host))).strip()
@@ -198,20 +199,15 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             f"{_task_reference(task)} targets network host {task.host}, which declares "
             f"unsupported platform {declared_platform!r}. converg cannot select a pack "
             "for that host.",
+            availability_reason="no_pack_for_platform",
         )
 
     expected_platform = adapter.platform if adapter is not None else _ACTION_PLATFORMS.get(action)
     if expected_platform is not None and expected_platform != platform:
         return Classification(
-            UNSUPPORTED,
+            PLATFORM_CONFLICT,
             f"{_task_reference(task)} is for {expected_platform}, but effective host "
             f"{task.host} declares {platform}.",
-        )
-
-    if action in READ_ONLY_ACTIONS:
-        return Classification(
-            READ_ONLY,
-            f"{_task_reference(task)} is a known read-only action on {task.host}.",
         )
 
     if adapter is None:
@@ -219,6 +215,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             UNSUPPORTED,
             f"converg does not understand {_task_reference(task)} on network host "
             f"{task.host}. It cannot tell whether that task changed the device.",
+            availability_reason="no_adapter_for_action",
         )
 
     if not task.args_available:
@@ -226,23 +223,17 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             UNSUPPORTED,
             f"the arguments of {_task_reference(task)} on {task.host} were hidden by "
             "no_log, so converg cannot derive what it intended.",
+            availability_reason="arguments_withheld",
         )
 
     fields = task.to_dict()["fields"]
-    unsupported_paths = _unsupported_paths(adapter, fields)
-    if unsupported_paths:
-        return Classification(
-            UNSUPPORTED,
-            f"{_task_reference(task)} on {task.host} set unsupported argument path(s): "
-            f"{', '.join(unsupported_paths)}.",
-        )
-
     invalid_fields = adapter.invalid_fields(fields)
     if invalid_fields:
         return Classification(
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} has field(s) that cannot become "
             f"verifiable intent: {', '.join(invalid_fields)}.",
+            availability_reason="no_admission_for_leaf",
         )
 
     state = fields.get("state")
@@ -252,6 +243,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             f"{_task_reference(task)} on {task.host} used state {state!r}, which converg "
             f"does not support. Supported states are "
             f"{', '.join(sorted(adapters.SUPPORTED_STATES))}.",
+            availability_reason="unsupported_state",
         )
 
     if not adapter.supports(fields):
@@ -259,6 +251,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} has an argument shape that converg "
             "cannot verify.",
+            availability_reason="no_admission_for_leaf",
         )
 
     try:
@@ -268,20 +261,14 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} could not be converted to "
             "verifiable intent.",
+            availability_reason="no_admission_for_leaf",
         )
     if not produced:
         return Classification(
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} is a supported action, but no "
             "verifiable intent was extracted.",
-        )
-
-    if task.check_mode:
-        return Classification(
-            CHECK_MODE_CONFIG,
-            f"{_task_reference(task)} on {task.host} ran in check mode. It only previewed "
-            "the configuration, so converg cannot report verification success. Rerun "
-            "without check mode.",
+            availability_reason="no_subject_in_scope",
         )
 
     return Classification(
@@ -300,9 +287,36 @@ def _task_reference(task: CapturedTask) -> str:
     return f"task {task.sequence} ({task.action})"
 
 
-def _unsupported_paths(adapter: Any, fields: Any) -> tuple[str, ...]:
-    shape = fields.get("shape")
-    if not isinstance(shape, (list, tuple, set, frozenset)):
-        return ()
-    claimed = set(adapter.claimed_fields)
-    return tuple(sorted(str(path) for path in shape if path not in claimed))
+def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
+    """Account for the task and each captured leaf without retaining argument values."""
+    adapter = adapters.for_action(task.action)
+    fields = task.to_dict()["fields"]
+    reason = None
+    if result.klass in BLOCKING_CLASSES:
+        disposition = "blocking"
+    elif result.klass == SUPPORTED_CONFIG:
+        disposition = "verified"
+    elif result.klass == UNSUPPORTED:
+        disposition = "unclaimed"
+        reason = result.availability_reason
+    else:
+        disposition = "irrelevant"
+    base = {"sequence": task.sequence, "device": task.host,
+            "action": task.action if coverage.spellable_action(task.action) else None, "path": None,
+            "disposition": disposition, "reason": reason}
+    records = [base]
+    unspellable = False
+    if base["action"] is None:
+        return records
+    for path in fields.get("leaf_paths", fields.get("shape", ())):
+        if not coverage.spellable_path(path):
+            # Retain the task identity without publishing an unspellable argument key.
+            unspellable = True
+            continue
+        leaf = {**base, "path": path}
+        if disposition == "verified" and re.sub(r"\[\d+\]", "[]", path) not in adapter.claimed_fields:
+            leaf.update(disposition="unclaimed", reason="no_admission_for_leaf")
+        records.append(leaf)
+    if unspellable and disposition == "verified":
+        base.update(disposition="unclaimed", reason="no_admission_for_leaf")
+    return records

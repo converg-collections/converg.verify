@@ -20,6 +20,8 @@ build_ignore:
   - .mypy_cache
   - .venv*
   - .build
+  - .work
+  - .converg
   - .git
   - .gitignore
   - docs
@@ -28,7 +30,12 @@ build_ignore:
   - docs/reviews
   - lab
   - pyproject.toml
-  - tests
+  - scripts
+  - tests/conftest.py
+  - tests/unit
+  - tests/integration
+  - tests/guard_proofs
+  - tests/output
   - "**/__pycache__"
   - "**/*.pyc"
   - ".pytest_cache"

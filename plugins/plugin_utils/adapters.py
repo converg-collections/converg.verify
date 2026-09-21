@@ -3,12 +3,14 @@
 
 The callback receives validated module arguments. Adapters project only the
 leaf values they understand. Every other set leaf is retained only as a key
-path in ``shape`` so unsupported changes fail closed without recording values.
+path in ``shape`` and indexed ``leaf_paths``. Admission keeps supported claims
+while coverage names unclaimed leaves without recording their values.
 """
 
 from __future__ import annotations
 
 import importlib
+import re
 from functools import cache
 from typing import Any
 
@@ -95,20 +97,25 @@ def _set_key_paths(
     value: Any,
     prefix: str = "",
     ignored_paths: frozenset[str] = frozenset(),
+    *, indexed: bool = False,
 ) -> set[str]:
     """Return paths to non-null leaves without retaining their values."""
-    if prefix in ignored_paths:
+    if re.sub(r"\[\d+\]", "[]", prefix) in ignored_paths:
         return set()
     if isinstance(value, dict):
         paths: set[str] = set()
         for key, child in value.items():
+            if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                paths.add("")  # A task-level coverage record will name this gap.
+                continue
             child_prefix = f"{prefix}.{key}" if prefix else str(key)
-            paths.update(_set_key_paths(child, child_prefix, ignored_paths))
+            paths.update(_set_key_paths(child, child_prefix, ignored_paths, indexed=indexed))
         return paths
     if isinstance(value, list):
         paths = set()
-        for child in value:
-            paths.update(_set_key_paths(child, f"{prefix}[]", ignored_paths))
+        for index, child in enumerate(value):
+            suffix = f"[{index}]" if indexed else "[]"
+            paths.update(_set_key_paths(child, prefix + suffix, ignored_paths, indexed=indexed))
         return paths
     if value is None or not prefix:
         return set()
@@ -179,6 +186,7 @@ class BgpGlobalAdapter:
             "state": args.get("state"),
             "neighbors": neighbors,
             "shape": tuple(sorted(_set_key_paths(args, ignored_paths=ignored))),
+            "leaf_paths": tuple(sorted(_set_key_paths(args, ignored_paths=ignored, indexed=True))),
         }
 
     def supports(self, fields: dict[str, Any]) -> bool:
@@ -187,7 +195,6 @@ class BgpGlobalAdapter:
             return False
         return (
             fields.get("state") in SUPPORTED_STATES
-            and set(shape).issubset(self.claimed_fields)
             and not self.invalid_fields(fields)
         )
 
@@ -248,9 +255,13 @@ class BgpGlobalAdapter:
             if "shutdown" in neighbor:
                 shutdown = neighbor["shutdown"]
                 values["enabled"] = not (shutdown["set"] if self.shutdown_is_dict else shutdown)
-            produced.append(engine.assert_named(self.category,
-                SubjectKey(device, CELL, neighbor["neighbor_address"]), self.platform,
-                values, fields["state"]))
+            produced.append(
+                engine.assert_named(
+                    self.category,
+                    SubjectKey(device, CELL, neighbor["neighbor_address"]), self.platform,
+                    values, fields["state"],
+                )
+            )
         return produced
 
     def to_intent(self, device, fields):

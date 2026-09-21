@@ -15,6 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import deciding, ob
 OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
 PLAN = {
     "run_id": "test",
+    "coverage": [],
     "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
     "digest": "d1",
     "devices": ["ios-01"],

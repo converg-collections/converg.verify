@@ -2,7 +2,7 @@
 """Turn a captured task stream into one immutable observation plan.
 
 Every captured task is accounted for. Tasks that cannot contribute safe,
-verifiable intent become named problems instead of disappearing from the plan.
+verifiable intent receive named coverage instead of disappearing from the plan.
 The sampling policy is part of the digested plan so later actions cannot weaken
 it through playbook variables.
 """
@@ -17,9 +17,11 @@ from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     classify,
-    packs,
     preservation,
     spool,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    coverage as coverage_record,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     intent as intent_module,
@@ -61,6 +63,7 @@ class Plan:
     observation_started_at: float | None = None
     devices: list[str] = field(default_factory=list)
     obligations: list[Obligation] = field(default_factory=list)
+    coverage: list[dict] = field(default_factory=list)
     intents: list[NeighborIntent] = field(default_factory=list)
     problems: list[tuple[str, str]] = field(default_factory=list)
     packs: dict[str, str] = field(default_factory=dict)
@@ -76,6 +79,7 @@ class Plan:
             "devices": list(self.devices),
             "obligations": [item.to_dict() for item in self.obligations],
             "intents": [item.to_dict() for item in self.intents],
+            "coverage": self.coverage,
             "problems": [{"code": code, "detail": sanitize_message(detail)} for code, detail in self.problems],
             "packs": dict(self.packs),
             "sampling_policy": self.sampling_policy.to_dict(),
@@ -101,6 +105,11 @@ def verify_plan(plan: dict, *, run_id: str | None = None) -> None:
     ).hexdigest()
     if digest != plan.get("digest"):
         raise PlanIntegrityError("sealed plan integrity failed: digest mismatch")
+
+    try:
+        coverage_record.validate(plan.get("coverage"))
+    except (ValueError, TypeError) as error:
+        raise PlanIntegrityError("sealed plan integrity failed: invalid coverage") from error
 
     identity = plan.get("run_id")
     if not isinstance(identity, str) or not identity.strip():
@@ -157,31 +166,10 @@ def build_plan(
     tasks = [captured_task(record) for record in task_records]
     plan.preservation = preservation.transcript_context(tasks, hosts, preservation_enabled)
     applied: list[CapturedTask] = []
-    unsupported_hosts: set[str] = set()
 
     for task in tasks:
         result = classify.classify(task, hosts)
-        platform = hosts.get(task.host)
-        if (
-            result.klass in {classify.SUPPORTED_CONFIG, classify.CHECK_MODE_CONFIG, classify.UNSUPPORTED}
-            and platform is not None
-            and packs.for_platform(platform) is None
-        ):
-            if task.host in unsupported_hosts:
-                continue
-            unsupported_hosts.add(task.host)
-            plan.problems.append(
-                (
-                    "PLATFORM_UNSUPPORTED",
-                    (
-                        f"host {task.host} declares platform {platform!r}, which converg has "
-                        "no pack for. Supported platforms are "
-                        f"{', '.join(packs.supported_platforms())}."
-                    ),
-                )
-            )
-            continue
-
+        plan.coverage.extend(classify.coverage_for(task, result))
         if result.klass == classify.SUPPORTED_CONFIG:
             applied.append(task)
         elif result.klass == classify.CHECK_MODE_CONFIG:
@@ -196,8 +184,10 @@ def build_plan(
             pass
         elif result.klass == classify.AUTOMATION_FAILED:
             plan.problems.append(("AUTOMATION_FAILED", result.reason))
+        elif result.klass == classify.PLATFORM_CONFLICT:
+            plan.problems.append(("INTEGRITY_FAILED", result.reason))
         elif result.klass == classify.UNSUPPORTED:
-            plan.problems.append(("TASK_UNSUPPORTED", result.reason))
+            pass
         else:
             raise RuntimeError(f"unhandled task classification {result.klass!r}")
 
@@ -244,6 +234,7 @@ def seal_capture(run: spool.Run, hostvars: dict, *,
 
     plan = build_plan(records, hostvars, capture_failure=capture_failure,
                       preservation_enabled=preservation_enabled)
+    coverage_record.validate(plan.coverage)
     plan.observation_started_at = time.monotonic()
     plan.run_id = run.token
     spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})

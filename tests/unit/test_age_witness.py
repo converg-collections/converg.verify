@@ -280,7 +280,7 @@ def test_witness_target_is_bound_to_the_sealed_plan(field):
 
     records, count, _, _ = run()
     plan = seal({
-        "run_id": "age-test", "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
+        "coverage": [], "run_id": "age-test", "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
         "obligations": [ITEM.to_dict()], "intents": [], "problems": [],
         "sampling_policy": POLICY.to_dict(),
         "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
@@ -402,7 +402,7 @@ def test_age_requires_a_complete_sealed_policy(policy):
 
     records, count, _, _ = run()
     plan = seal({
-        "run_id": "age-test", "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
+        "coverage": [], "run_id": "age-test", "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
         "obligations": [ITEM.to_dict()], "intents": [], "problems": [],
         "sampling_policy": policy,
     })
@@ -430,7 +430,7 @@ def test_a_sealed_nondefault_policy_is_what_the_observation_must_match():
     records, count, _, _ = run(policy=policy)
     assert records[0].interval_seconds == 7
     plan = seal({
-        "run_id": "age-test", "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
+        "coverage": [], "run_id": "age-test", "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
         "obligations": [ITEM.to_dict()], "intents": [], "problems": [],
         "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
         "sampling_policy": policy.to_dict(),

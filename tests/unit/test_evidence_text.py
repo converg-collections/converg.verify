@@ -19,14 +19,14 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import Obli
 ])
 def test_ordinary_task_names_produce_writable_failure_evidence(name, tmp_path):
     plan = planning.build_plan([
-        {"sequence": 1, "host": "ios-01", "action": "ansible.builtin.shell", "task_name": name},
+        {"sequence": 1, "host": "ios-01", "action": "ansible.builtin.shell", "task_name": name, "failed": True},
     ], {"ios-01": {"ansible_network_os": "ios"}})
     document = plan.to_dict()
     decision = verdict.decide([], [], plan.problems)
     written = artifact.write(tmp_path, "test", decision,
                              {"intent": [], "obligations": [], "observations": []}, {})
     saved = json.loads(written.path.read_text())
-    assert saved["result"]["failure_codes"][0] == "TASK_UNSUPPORTED"
+    assert saved["result"]["failure_codes"][0] == "AUTOMATION_FAILED"
     assert "task 1" in saved["problems"][0]["detail"]
     assert document["problems"][0]["detail"] == saved["problems"][0]["detail"]
     if "{" not in name:

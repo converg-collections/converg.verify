@@ -440,10 +440,10 @@ def test_delegated_unknown_mutation_stays_in_the_plan(callback, action, delegate
     classified = classify.classify(task, planning.network_hosts(hosts))
     assert classified.klass == classify.UNSUPPORTED
     plan = planning.build_plan(records, hosts)
-    assert plan.problems[0][0] == "TASK_UNSUPPORTED"
-    assert "inventory host 'ios-01'" in plan.problems[0][1]
-    assert repr(delegate) in plan.problems[0][1]
-    assert "cannot tell whether that task changed the device" in plan.problems[0][1]
+    assert plan.problems[0][0] == "NO_VERIFIABLE_INTENT"
+    assert plan.coverage == [{"sequence": records[0]["sequence"], "device": delegate, "action": action,
+                              "path": None, "disposition": "unclaimed",
+                              "reason": "no_adapter_for_action"}]
 
 
 def test_start_is_before_execution_not_receipt(callback, monkeypatch):

@@ -93,7 +93,7 @@ def test_a_clean_two_vendor_run_plans_both_devices():
 
     assert plan.problems == []
     assert plan.devices == ["eos-01", "ios-01"]
-    assert len(plan.obligations) == 8
+    assert len(plan.obligations) == 6
     assert plan.packs == {
         "eos-01": "arista.eos.eos",
         "ios-01": "cisco.ios.ios",
@@ -144,14 +144,13 @@ def test_an_unknown_platform_is_named_and_cannot_be_silently_omitted():
 
     plan = planning.build_plan(tasks, hostvars)
 
-    assert "PLATFORM_UNSUPPORTED" in codes(plan)
-    detail = next(detail for code, detail in plan.problems if code == "PLATFORM_UNSUPPORTED")
-    assert "odd-01" in detail
-    assert "acme.router.os" in detail
+    assert codes(plan) == []
+    assert any(item["sequence"] == 2 and item["reason"] == "no_pack_for_platform"
+               for item in plan.coverage)
     assert plan.devices == ["ios-01"]
 
 
-def test_an_unsupported_task_becomes_a_problem_not_a_silent_skip():
+def test_an_unsupported_task_becomes_unclaimed_not_a_silent_skip():
     tasks = [
         bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"),
         {
@@ -163,7 +162,9 @@ def test_an_unsupported_task_becomes_a_problem_not_a_silent_skip():
         },
     ]
 
-    assert "TASK_UNSUPPORTED" in codes(planning.build_plan(tasks, HOSTVARS))
+    plan = planning.build_plan(tasks, HOSTVARS)
+    assert codes(plan) == []
+    assert plan.coverage[-1]["reason"] == "no_adapter_for_action"
 
 
 @pytest.mark.parametrize("ignored", [False, True])
@@ -240,6 +241,8 @@ def test_every_classification_class_has_defined_plan_behavior():
             "host": "ios-01",
         },
     }
+    cases[classify.PLATFORM_CONFLICT] = {
+        **bgp_task(1, "eos-01", "10.100.0.2", "65002", "65001"), "host": "ios-01"}
     assert set(cases) == classify.ALL_CLASSES
     expected = {
         classify.SUPPORTED_CONFIG: (set(), True),
@@ -250,7 +253,8 @@ def test_every_classification_class_has_defined_plan_behavior():
         classify.SKIPPED: ({"NO_VERIFIABLE_INTENT"}, False),
         classify.OUT_OF_SCOPE: ({"NO_VERIFIABLE_INTENT"}, False),
         classify.AUTOMATION_FAILED: ({"AUTOMATION_FAILED"}, False),
-        classify.UNSUPPORTED: ({"TASK_UNSUPPORTED"}, False),
+        classify.UNSUPPORTED: ({"NO_VERIFIABLE_INTENT"}, False),
+        classify.PLATFORM_CONFLICT: ({"INTEGRITY_FAILED"}, False),
     }
 
     for klass, record in cases.items():
@@ -420,8 +424,10 @@ def test_platform_check_preserves_task_classification(updates, expected):
     assert plan.devices == ["ios-01"]
 
 
-def test_unsupported_platform_is_reported_once_per_host():
+def test_unsupported_platform_is_reported_for_every_task():
     tasks = [bgp_task(i, "odd-01", "10.100.0.3", "65003", "65001") for i in range(1, 21)]
     plan = planning.build_plan(tasks, {"odd-01": {"ansible_network_os": "junos"}})
-    assert codes(plan) == ["PLATFORM_UNSUPPORTED"]
-    assert "odd-01" in plan.problems[0][1]
+    assert codes(plan) == ["NO_VERIFIABLE_INTENT"]
+    tasks = [item for item in plan.coverage if item["path"] is None]
+    assert len(tasks) == 20
+    assert all(item["reason"] == "no_pack_for_platform" for item in tasks)

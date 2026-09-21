@@ -15,11 +15,11 @@ replaced, overridden, and deleted. None of those states is admitted. An absence
 claim cannot pass from a missing summary row. A missing row cannot distinguish
 an absent neighbor from a configured neighbor outside the active read cell.
 
-A platform default fills only an attribute that the complete transcript did
-not express. IOS IPv4 activation uses the declared `bgp default ipv4-unicast`
-assumption. The EOS entry preserves the pre-existing IPv4 verification scope.
-It is not evidence that EOS has the IOS command or the same device default.
-Both are explicit conditional assumptions. Neither is a fresh device read.
+BGP IPv4 activation is an obligation only when an admitted expression asserts
+it. Platform defaults do not supply activation claims. `S-ios-ipv4-default` and
+`S-eos-ipv4-scope` remain admissibility preconditions for the summary read.
+Neither is a fresh device read. A missing row still refutes neighbor and session
+obligations. It cannot remove an obligation from the sealed scope.
 
 ## Evidence roles
 
@@ -53,10 +53,10 @@ These names are local catalogue assumptions. They do not amend the paper.
   positive membership. It cannot prove configuration absence.
 * `S-reader-state`: A numeric IOS State/PfxRcd field or EOS Established peerState
   establishes the normalized healthy state. The Idle fixtures refute it.
-* `S-ios-ipv4-default`: IOS-XE has `bgp default ipv4-unicast` enabled for this
-  supported scope. Explicit address-family expressions take precedence.
-* `S-eos-ipv4-scope`: The existing merged BGP contract requires IPv4 activation
-  unless an admitted explicit expression supplies it.
+* `S-ios-ipv4-default`: The IOS summary read assumes `bgp default ipv4-unicast`
+  is enabled in this scope. This precondition does not assert activation intent.
+* `S-eos-ipv4-scope`: The EOS summary witnesses neighbors in the IPv4 unicast
+  scope. This precondition does not assert activation intent.
 
 Intervals also retain S-reader, S-timer, S-reset, S-grain, S-clock, S-one-session,
 S-cell, S-snapshot, and S-transcript from the existing witness documentation.

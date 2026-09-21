@@ -8,6 +8,10 @@ the affected devices independently, and checks intent and scoped observed
 preservation. PASS always states what was proven and over which domain.
 Refuted claims fail the gate.
 
+Unsupported actions and leaves remain visible as unclaimed coverage. They do not
+block PASS when every sealed obligation is proven. Empty verification scopes
+cannot pass. Read the [sealed coverage contract](docs/reference/scoped-pass-coverage.md).
+
 converg does not apply configuration. Users do not write a separate
 verification specification.
 
@@ -39,3 +43,28 @@ visible and nonblocking; REFUTED blocks enforcement. REESTABLISHED has its own
 count and a visible warning in the same summary line. Coverage is limited to
 sessions present in the read cell. Deletions, other cells and untouched devices
 remain open. Read the [result contract and limits](docs/reference/preservation.md).
+
+## Development checks
+
+Use `.venv-dev` with ansible-core 2.20, pytest and Ruff installed. Run:
+
+```sh
+./scripts/sanity.sh
+.venv-dev/bin/python -m ruff check .
+.venv-dev/bin/python -m pytest tests/unit tests/integration
+```
+
+The sanity script builds the tarball and installs it into a fresh real collection
+path. It runs every default sanity check on the development environment's Python
+version and removes the temporary installation on exit. The first run may download
+ansible-test dependencies. The tarball includes the reviewed sanity ignore file;
+unit tests, integration tests and local work files stay in the repository.
+
+`unidiomatic-typecheck` is deliberately ignored. Exact integer checks reject
+booleans, so replacing them with `isinstance` can admit false verification evidence.
+Every ignore must explain the validation behavior it preserves. Fix all other
+sanity violations.
+
+Run the [mutation proof sweep](docs/proof/w0c-sanity.md) separately. It owns the
+working tree until it exits. Do not run tests, edit files or copy files into the
+working tree during a sweep.

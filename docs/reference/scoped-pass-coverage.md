@@ -1,0 +1,71 @@
+# Scoped PASS and sealed coverage
+
+PASS means every obligation in the sealed verification scope was proven.
+The obligation set must be nonempty. A false state, missing observation, or
+failed read keeps its obligation in scope and fails verification. Preservation
+refutations continue to block the verdict under the existing preservation policy.
+
+Availability is decided before observation. An unsupported action, leaf, state,
+or platform is visible as unclaimed coverage. It does not fail an otherwise
+proven scope. This does not say that the unclaimed configuration is valid or that
+its operational effects were verified. converg checks expressed configuration;
+it does not judge the author's business intent.
+
+Each captured task has a coverage entry with `path: null`. Each non-null leaf
+captured by an adapter has another entry. Array indices distinguish different
+neighbors and nested entries. Coverage stores only a task sequence number, effective device, action
+name, leaf path, disposition, and availability reason. It never stores leaf
+values or task names. The task sequence identifies the corresponding captured
+execution, including loop items and delegated executions.
+
+| Disposition | Meaning |
+| --- | --- |
+| `verified` | Admitted into intent derivation and the sealed verification scope. This is a coverage label, not an observation result. |
+| `irrelevant` | Read-only, structural, internal, skipped, or outside the declared network-host scope. |
+| `unclaimed` | No claim was derived for this task or leaf. The reason names unavailable support. |
+| `blocking` | The task failed, was unreachable, previewed configuration in check mode, or used an action whose platform conflicts with the host map. |
+
+The closed availability reasons are `no_adapter_for_action`,
+`no_admission_for_leaf`, `unsupported_state`, `no_pack_for_platform`,
+`host_unresolved`, `host_not_declared`, `arguments_withheld`, and
+`no_subject_in_scope`. Classification owns this reason; coverage copies it.
+Observation errors and state mismatches are not availability reasons.
+
+For example, an IOS BGP neighbor with `remote_as` and `description` retains the
+existing BGP obligations. Its `config.neighbors[0].remote_as` leaf is admitted;
+its `config.neighbors[0].description` leaf is unclaimed with reason
+`no_admission_for_leaf`. The same rule applies to extra `router_id`, `timers`,
+and `update_source` leaves. A separate `ios_config` or `set_fact` task is unclaimed
+with `no_adapter_for_action`. Known read-only actions such as `debug` remain
+irrelevant even on a platform with no pack.
+
+The full coverage list is in the plan before any reads and participates in its
+SHA-256 digest. The sealer validates coverage before writing the plan. Keys
+that cannot be spelled as paths retain a task-level record without the key.
+An unspellable action is recorded as `action: null`; its sequence and effective
+device still identify the task. Execution failures remain blocking.
+Both observation and decision readers recompute the digest.
+Missing or malformed stored coverage fails integrity validation. Old sealed plans
+without device-bearing coverage must be regenerated. No coverage is recomputed from outcomes.
+The decision boundary checks that every sealed obligation still has a finding
+and that coverage is unchanged. An evaluator that drops a refuted obligation or
+moves it into unclaimed coverage produces an integrity failure with the original
+obligation membership retained.
+
+The evidence file contains the complete coverage list. The public verdict's
+`scope.unclaimed` contains the unclaimed entries; the summary reports their task
+and leaf counts and the number of devices carrying unclaimed work. Both
+`scope.intent.devices` and `affected_devices` include devices that have only
+unclaimed work. This does not add obligations or reads for those devices.
+Consumers can inspect the device, action, path, and reason rather than inferring
+scope from PASS alone.
+
+Current limits remain explicit. Claim derivation is still the existing IOS/EOS
+BGP subset in IPv4 unicast and the default VRF. Partial admission does not extend
+that core. Conflicting or incomplete admitted intent still fails the existing
+derivation checks. An invalid admitted value or ambiguous task can make the entire task
+unclaimed before observation. Missing argument data, including `no_log`, has no
+leaf inventory and is represented at task level. Unknown actions have task-level
+coverage only. Canonical vendor aliases share their canonical leaf paths.
+Legacy captures with only `shape` retain wildcard paths; new captures use indices.
+Unknown platform tasks are recorded individually, not collapsed by host.
