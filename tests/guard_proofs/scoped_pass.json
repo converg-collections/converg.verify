@@ -116,7 +116,7 @@
     "plugins/plugin_utils/verdict.py",
     "if scope[\"preservation\"] != preservation.summary_scope(report):",
     "if False:",
-    "tests/unit/test_scoped_pass.py::test_scope_cannot_change_domain"
+    "tests/unit/test_scoped_pass.py::test_scope_cannot_change_domain[preservation]"
   ],
   [
     "reestablished-strict-boundary",
@@ -145,5 +145,68 @@
     "if counts[\"unknown\"]:",
     "if False:",
     "tests/unit/test_preservation.py::test_all_unknown_fleet_is_scoped_with_reasons"
+  ],
+  [
+    "intent-domain-derived",
+    "plugins/plugin_utils/verdict.py",
+    "if intent[\"domain\"] != domain:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_intent_domain_must_match_its_domains"
+  ],
+  [
+    "intent-domain-counts",
+    "plugins/plugin_utils/verdict.py",
+    "if (sum(item[\"obligations\"] for item in intent[\"domains\"]) != len(intent[\"obligations\"])\n            or sum(item[\"proven\"] for item in intent[\"domains\"]) != len(intent[\"proven\"])):",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_domain_totals_must_match_the_retained_obligations"
+  ],
+  [
+    "findings-require-domain",
+    "plugins/plugin_utils/verdict.py",
+    "if self.findings and not domains:",
+    "if False:",
+    "tests/unit/test_scoped_pass.py::test_findings_without_a_domain_are_an_integrity_failure"
+  ],
+  [
+    "scope-cells-bound-to-plan",
+    "plugins/plugin_utils/verdict.py",
+    "        if declared != covered:",
+    "        if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_cannot_claim_a_cell_the_sealed_plan_never_covered"
+  ],
+  [
+    "enforce-binds-scope-to-plan",
+    "plugins/action/enforce.py",
+    "                                   report, status, plan=sealed_plan)",
+    "                                   report, status)",
+    "tests/unit/test_scoped_pass.py::test_scope_cannot_claim_a_cell_the_sealed_plan_never_covered"
+  ],
+  [
+    "enforce-verifies-plan-digest",
+    "plugins/action/enforce.py",
+    "            planning.verify_plan(sealed_plan, run_id=run.token)",
+    "            pass",
+    "tests/unit/test_scoped_pass.py::test_enforce_rejects_a_verdict_whose_plan_digest_was_broken"
+  ],
+  [
+    "scope-obligations-bound-to-plan",
+    "plugins/plugin_utils/verdict.py",
+    "        if not set(intent[\"obligations\"]) <= planned:",
+    "        if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_cannot_claim_an_obligation_the_sealed_plan_never_carried"
+  ],
+  [
+    "scope-devices-bound-to-plan",
+    "plugins/plugin_utils/verdict.py",
+    "        if not set(intent[\"devices\"]) <= plan_devices(plan):",
+    "        if False:",
+    "tests/unit/test_scoped_pass.py::test_scope_cannot_claim_a_device_the_sealed_plan_never_touched"
+  ],
+  [
+    "passing-verdict-needs-a-valid-plan",
+    "plugins/action/enforce.py",
+    "                    if status == \"PASS\":\n                        raise\n                    sealed_plan = None",
+    "                    sealed_plan = None",
+    "tests/unit/test_scoped_pass.py::test_a_passing_verdict_still_needs_a_verifiable_plan"
   ]
 ]

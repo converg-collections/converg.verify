@@ -276,8 +276,28 @@ class Category:
     decode: Callable
     creatable: bool = False
     rows: Callable | None = None
+    describe: Callable[[Cell], str] | None = None
+    preservation: Callable[[Cell, int | None], str] | None = None
+    # How far each attribute's evidence reaches, in the category's own words.
+    ceiling_notes: Mapping[str, str] = field(default_factory=dict)
     # Category-specific diagnostics are data; the preservation decision is generic.
     vocabulary: Mapping[str, str] = field(default_factory=dict)
+
+    def describe_domain(self, cell: Cell) -> str:
+        if self.describe is None:
+            raise ValueError(f"category {self.name!r} has no intent domain description")
+        description = self.describe(cell)
+        if not isinstance(description, str) or not description.strip():
+            raise ValueError(f"category {self.name!r} has an invalid intent domain description")
+        return description
+
+    def describe_preservation(self, cell: Cell, count: int | None = None) -> str:
+        if self.preservation is None:
+            raise ValueError(f"category {self.name!r} has no preservation scope description")
+        description = self.preservation(cell, count)
+        if not isinstance(description, str) or not description.strip():
+            raise ValueError(f"category {self.name!r} has an invalid preservation scope description")
+        return description
 
     def attribute(self, name):
         try:

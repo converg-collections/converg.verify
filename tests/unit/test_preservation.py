@@ -11,7 +11,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     preservation,
     verdict,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
 from test_deciding import PLAN, fragment, seal
 from test_seal_logic import HOSTVARS, bgp_task
 
@@ -36,9 +37,14 @@ def observation(state="Established", seconds=100):
                        read_timing=timing, sample_timings=[timing])
 
 
+def obligation(device="ios-01", obligation_id="aaaaaaaaaaaaaaaa"):
+    return Obligation(obligation_id, device, bgp.SESSION_ESTABLISHED, "10.100.0.2",
+                      cell=bgp.CELL, category=bgp.CATEGORY.name)
+
+
 def report(obs=None, ctx=None):
     return preservation.evaluate(context() if ctx is None else ctx, ["ios-01"],
-                                 [observation() if obs is None else obs])
+                                 [observation() if obs is None else obs], [obligation()])
 
 
 def finding(obs=None):
@@ -77,7 +83,7 @@ def test_uncertified_or_invalid_witness_is_unknown(field, value):
     obs = observation().to_dict()
     obs["value"]["neighbors"]["10.100.0.3"]["age"][field] = value
     obs["sample_values"] = [deepcopy(obs["value"])]
-    assert preservation._witness_bounds(obs["value"]["neighbors"]["10.100.0.3"], 1) is None
+    assert preservation._witness_bounds(bgp.CATEGORY, obs["value"]["neighbors"]["10.100.0.3"], 1) is None
     assert finding(Observation(**obs))["status"] == "UNKNOWN"
 
 
@@ -97,7 +103,7 @@ def test_real_reader_certification_is_not_upgraded():
 def test_missing_or_unbound_evidence_is_unknown(change):
     assert finding(Observation(**{**observation().to_dict(), **change}))["status"] == "UNKNOWN"
     if "clock_skew_bound_seconds" in change:
-        assert preservation._witness_bounds(
+        assert preservation._witness_bounds(bgp.CATEGORY,
             observation().value["neighbors"]["10.100.0.3"],
             change["clock_skew_bound_seconds"],
         ) is None
@@ -133,7 +139,7 @@ def test_population_is_all_read_peers_except_all_named_peers():
 
 
 def test_no_read_or_empty_read_cannot_hide_domain():
-    result = preservation.evaluate(context(), ["ios-01"], [])
+    result = preservation.evaluate(context(), ["ios-01"], [], [obligation()])
     assert result["counts"]["unknown"] == 1
     obs = observation().to_dict()
     obs["value"]["neighbors"] = {}
@@ -145,7 +151,8 @@ def test_no_read_or_empty_read_cannot_hide_domain():
 
 def test_inconsistent_device_views_fail_integrity():
     with pytest.raises(ValueError, match="inconsistent"):
-        preservation.evaluate(context(), ["ios-01"], [observation(), observation(seconds=5)])
+        preservation.evaluate(context(), ["ios-01"], [observation(), observation(seconds=5)],
+                              [obligation()])
 
 
 def test_transcript_uses_earliest_start_and_names_unchanged_tasks():
@@ -157,7 +164,7 @@ def test_transcript_uses_earliest_start_and_names_unchanged_tasks():
     plan = planning.build_plan(tasks, HOSTVARS)
     assert plan.preservation == {"enabled": True, "started_monotonic": 5,
                                  "excluded": {"ios-01": ["10.100.0.2", "10.100.0.3"]},
-                                 "subjects": [{"device": "ios-01", "cell": preservation.CELL,
+                                 "subjects": [{"device": "ios-01", "cell": bgp.CELL.to_dict(),
                                                "key": peer}
                                               for peer in ("10.100.0.2", "10.100.0.3")]}
     tasks[0]["start_status"] = "missing"
@@ -270,7 +277,7 @@ def test_unknown_normalized_state_is_not_unhealthy_evidence():
     # outside the certified partition reaches it carrying an otherwise valid age.
     borrowed = {"state": "Unknown", "remote_as": 65003, "prefixes": None,
                 "age": {**age.ios_age("00:01:40", "Idle"), "seconds": 100, "certified": True}}
-    assert preservation._witness_bounds(borrowed, 1) is None
+    assert preservation._witness_bounds(bgp.CATEGORY, borrowed, 1) is None
     with pytest.raises(ValueError, match="invalid state"):
         bgp.decode("ios-01", obs["value"])
 
@@ -438,15 +445,18 @@ def test_artifact_validates_excluded_keys(tmp_path):
 
 def test_every_touched_device_has_its_own_population():
     first = observation()
-    second = Observation(**{**first.to_dict(), "device": "ios-02"})
-    result = preservation.evaluate(context(), ["ios-01", "ios-02"], [first, second])
+    second = Observation(**{**first.to_dict(), "device": "ios-02",
+                            "obligation_id": "bbbbbbbbbbbbbbbb"})
+    result = preservation.evaluate(context(), ["ios-01", "ios-02"], [first, second],
+                                   [obligation(), obligation("ios-02", "bbbbbbbbbbbbbbbb")])
     assert {item["device"] for item in result["findings"]} == {"ios-01", "ios-02"}
     assert result["counts"]["preserved"] == 2
 
 
 def test_all_unknown_fleet_is_scoped_with_reasons():
     obs = observation(seconds=24)
-    result = preservation.evaluate(context(), ["ios-01", "ios-02"], [obs])
+    result = preservation.evaluate(context(), ["ios-01", "ios-02"], [obs],
+                                   [obligation(), obligation("ios-02", "bbbbbbbbbbbbbbbb")])
     assert result["counts"] == {"preserved": 0, "unknown": 2, "refuted": 0, "reestablished": 0}
     decision = preservation.apply(verdict.Verdict("PASS", "8 obligations met"), result)
     assert decision.status == "PASS"

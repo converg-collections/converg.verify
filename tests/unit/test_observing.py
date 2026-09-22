@@ -8,6 +8,7 @@ import pytest
 from ansible.module_utils.connection import ConnectionError as ModuleConnectionError
 from ansible_collections.converg.verify.plugins.action import observe as observe_action
 from ansible_collections.converg.verify.plugins.plugin_utils import observing, packs, planning
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
 FIXTURES = Path(__file__).parent / "fixtures"
 IOS_COMMAND = "show bgp ipv4 unicast summary"
@@ -60,6 +61,8 @@ PLAN_OBLIGATIONS = [
         "obligation_id": "a1",
         "device": "ios-01",
         "kind": "bgp.session.established",
+        "category": bgp.CATEGORY.name,
+        "cell": bgp.CELL.to_dict(),
         "peer": "10.100.0.2",
         "expected": {"remote_as": 65002},
         "required_samples": 3,
@@ -173,6 +176,8 @@ def test_every_planned_obligation_gets_an_observation():
             "obligation_id": "b2",
             "device": "ios-01",
             "kind": "bgp.process.present",
+            "category": bgp.CATEGORY.name,
+            "cell": bgp.CELL.to_dict(),
             "peer": "",
             "expected": {"local_as": 65001},
             "required_samples": None,

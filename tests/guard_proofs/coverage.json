@@ -134,7 +134,7 @@
   ],
   [
     "distinct-expressed-leaves",
-    "plugins/plugin_utils/adapters.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "ignored_paths=ignored, indexed=True",
     "ignored_paths=ignored, indexed=False",
     "tests/unit/test_coverage.py::test_two_neighbors_have_distinct_leaf_dispositions"
@@ -204,7 +204,7 @@
   ],
   [
     "secret-leaves-not-values",
-    "plugins/plugin_utils/adapters.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "\"leaf_paths\": tuple(sorted(_set_key_paths(args, ignored_paths=ignored, indexed=True))),",
     "\"leaf_paths\": tuple(sorted(_set_key_paths(args, ignored_paths=ignored, indexed=True))) + (str(args),),",
     "tests/unit/test_coverage.py::test_capture_to_evidence_never_persists_unclaimed_values"

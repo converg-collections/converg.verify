@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
 from test_observing import Clock
 
@@ -27,7 +28,7 @@ def shutdown_items():
 def test_shutdown_requires_observed_administrative_state(state, tmp_path):
     items = shutdown_items()
     session = next(item for item in items if item.kind.startswith("bgp.session."))
-    assert session.kind == obligations.SESSION_ADMIN_DOWN
+    assert session.kind == bgp.SESSION_ADMIN_DOWN
     raw = (Path(__file__).parent / "fixtures/ios_bgp_summary_idle.txt").read_text()
     raw = raw.replace("never    Idle", f"never    {'0' if state == 'Established' else state}")
     if state == "missing":
@@ -56,7 +57,7 @@ def test_shutdown_requires_observed_administrative_state(state, tmp_path):
 
 
 def test_shutdown_rejects_wrong_remote_as_and_nonempty_prefixes():
-    session = next(item for item in shutdown_items() if item.kind == obligations.SESSION_ADMIN_DOWN)
+    session = next(item for item in shutdown_items() if item.kind == bgp.SESSION_ADMIN_DOWN)
     for changes, code in [({"remote_as": 65999}, "STATE_MISMATCH"),
                           ({"prefixes": 0}, "INTEGRITY_FAILED")]:
         value = {"local_as": 65001, "neighbors": {session.peer: {
@@ -72,9 +73,9 @@ def test_eos_active_cannot_prove_administrative_shutdown():
     raw = (Path(__file__).parent / "fixtures/eos_bgp_summary_idle.json").read_text()
     value = pack.normalize("bgp_summary", raw)
     from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
-    items = obligations.derive([NeighborIntent("eos-01", "10.100.0.1", 65002, 65001,
-                                              present=True, enabled=False)])
-    session = next(item for item in items if item.kind == obligations.SESSION_ADMIN_DOWN)
+    items = bgp.omega([NeighborIntent("eos-01", "10.100.0.1", 65002, 65001,
+                                              present=True, enabled=False, cell=bgp.CELL)])
+    session = next(item for item in items if item.kind == bgp.SESSION_ADMIN_DOWN)
     observed = Observation(session.obligation_id, session.device, pack.name, pack.version,
                            value, 3)
     result = verdict.decide([session], [observed], [])

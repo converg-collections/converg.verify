@@ -16,6 +16,7 @@ class ActionModule(ActionBase):
 
     def run(self, tmp=None, task_vars=None):
         from ansible_collections.converg.verify.plugins.plugin_utils import (
+            planning,
             preservation,
             spool,
             verdict,
@@ -54,15 +55,33 @@ class ActionModule(ActionBase):
         if status == "PASS" and codes:
             raise AnsibleError("the stored converg verdict contradicts itself")
 
+        # A passing verdict must be backed by a verifiable sealed plan, because only the
+        # plan says which devices and cells were really covered. A failing verdict is
+        # already a failure, and decide publishes one when the plan itself is damaged, so
+        # audit mode must still be able to report that rather than raising over it.
+        try:
+            sealed_plan = spool.read_document(run, "plan")
+        except spool.SpoolError as error:
+            if status == "PASS":
+                raise AnsibleError(f"passing verdict has no sealed plan: {error}") from error
+            sealed_plan = None
+
         report = verdict_record.get("preservation")
         try:
             if report is not None:
                 preservation.validate_result(report, status, codes)
+            if sealed_plan is not None:
+                try:
+                    planning.verify_plan(sealed_plan, run_id=run.token)
+                except planning.PlanIntegrityError:
+                    if status == "PASS":
+                        raise
+                    sealed_plan = None
             verdict.validate_scope(verdict_record.get("scope"), verdict_record.get("summary"),
-                                   report, status)
+                                   report, status, plan=sealed_plan)
             if report is None and status == "PASS":
                 raise ValueError("passing verdict needs explicit preservation policy evidence")
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, planning.PlanIntegrityError) as error:
             raise AnsibleError(f"invalid stored scope or preservation result: {error}") from error
 
         result["converg_status"] = status

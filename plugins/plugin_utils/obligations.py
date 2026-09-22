@@ -1,46 +1,32 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Derive obligation groups through the intent category catalogue."""
-from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
+
+
+class ObligationIdCollision(Exception):
+    """Different obligations produced the same stable identifier."""
+
+
+class ObligationDerivationError(Exception):
+    """Intent is incomplete or contradictory and cannot become obligations."""
 
 
 def derive(intents):
     groups = {}
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
     from ansible_collections.converg.verify.plugins.plugin_utils.contract import AssertionSet
     from ansible_collections.converg.verify.plugins.plugin_utils.engine import validate_assertions
 
     for item in intents:
+        try:
+            name = item.category
+        except AttributeError as error:
+            raise ObligationDerivationError(f"intent {item!r} has no category") from error
+        if not isinstance(name, str) or not name:
+            raise ObligationDerivationError(f"intent {item!r} has no category")
         if isinstance(item, AssertionSet):
             try:
-                validate_assertions(get(item.category), item)
+                validate_assertions(get(name), item)
             except ValueError as error:
                 raise ObligationDerivationError(str(error)) from error
-        groups.setdefault(getattr(item, "category", "bgp"), []).append(item)
+        groups.setdefault(name, []).append(item)
     return [row for name, items in groups.items() for row in get(name).omega(items)]
-
-
-from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
-    DEVICE_DEADLINE_SECONDS,
-    INITIAL_WAIT_SECONDS,
-    IPV4_UNICAST_ACTIVE,
-    NEIGHBOR_ABSENT,
-    NEIGHBOR_CONFIGURED,
-    PROCESS_PRESENT,
-    READ_TIMEOUT_SECONDS,
-    REQUIRED_CONSECUTIVE_SAMPLES,
-    SAMPLE_INTERVAL_SECONDS,
-    SESSION_ADMIN_DOWN,
-    SESSION_ESTABLISHED,
-    SESSION_NOT_ESTABLISHED,
-    ObligationDerivationError,
-    ObligationIdCollision,
-    _identifier,
-    for_device,
-)
-
-__all__ = [
-    'DEVICE_DEADLINE_SECONDS', 'INITIAL_WAIT_SECONDS', 'IPV4_UNICAST_ACTIVE',
-    'NEIGHBOR_ABSENT', 'NEIGHBOR_CONFIGURED', 'PROCESS_PRESENT', 'READ_TIMEOUT_SECONDS',
-    'REQUIRED_CONSECUTIVE_SAMPLES', 'SAMPLE_INTERVAL_SECONDS', 'SESSION_ADMIN_DOWN',
-    'SESSION_ESTABLISHED', 'SESSION_NOT_ESTABLISHED', 'ObligationDerivationError',
-    'ObligationIdCollision', '_identifier', 'derive', 'for_device',
-]

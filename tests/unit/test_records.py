@@ -4,6 +4,7 @@ from types import MappingProxyType
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import spool
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
     NeighborIntent,
@@ -76,6 +77,7 @@ def test_obligation_payload_is_detached_and_serializes_to_plain_dicts():
         kind="bgp_neighbor",
         peer="10.100.0.2",
         expected=payload,
+        cell=bgp.CELL, category=bgp.CATEGORY.name,
     )
 
     payload["session"]["state"] = "idle"
@@ -115,6 +117,7 @@ def test_neighbor_intent_preserves_present_and_enabled_tri_state(value):
         peer="10.100.0.2",
         present=value,
         enabled=value,
+        cell=bgp.CELL,
     )
 
     assert intent.present is value

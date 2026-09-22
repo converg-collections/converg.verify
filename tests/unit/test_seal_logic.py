@@ -377,9 +377,9 @@ def test_incomplete_playbook_intent_seals_a_writable_failure(shape, missing, tmp
 
 
 def test_obligation_collision_becomes_a_named_integrity_problem(monkeypatch):
-    from ansible_collections.converg.verify.plugins.plugin_utils import obligations
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
-    monkeypatch.setattr(obligations, "_identifier", lambda *args: "a" * 16)
+    monkeypatch.setattr(bgp, "_identifier", lambda *args: "a" * 16)
     plan = planning.build_plan([bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")], HOSTVARS)
     assert codes(plan) == ["INTEGRITY_FAILED"]
     assert "identifies both" in plan.problems[0][1]

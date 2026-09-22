@@ -27,7 +27,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
 )
 from test_contract import declaration, subject
 from test_intent import EOS_ACTION, config_task, ios_neighbor
-from test_preservation import observation
+from test_preservation import obligation, observation
 from test_verdict import observations_for, session_obligation
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -37,7 +37,7 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
     for admission in CATEGORY.admissions:
         pack = packs.for_platform(admission.platform)
         value = pack.normalize("bgp_summary", Path(admission.negative_fixture).read_text())
-        family = pack.facts("router", value)
+        family = pack.facts("router", value, CATEGORY, CELL)
         ceiling = engine.validate_admission(CATEGORY, admission)
         assert ceiling == ("interval" if admission.attribute == "enabled" and admission.platform == IOS
                            else "points" if admission.attribute == "enabled" else "point")
@@ -49,9 +49,9 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
             # A real reader value refutes a different configured AS expectation.
             fact = family.context if admission.field == "local_as" else family.records[0]
             assert fact.values[admission.field] != 65099
-        assert admission.human_read.startswith(pack.family_read.command)
-    assert "interval (Established)" in catalogue.render()
-    assert "arista.eos.eos | enabled | points" in catalogue.render()
+        assert admission.human_read.startswith(pack.family_read(CATEGORY, CELL).command)
+    assert "interval (Established)" in catalogue.render(CATEGORY.name)
+    assert "arista.eos.eos | enabled | points" in catalogue.render(CATEGORY.name)
 
 
 def test_compiled_assertions_and_rows_are_cell_qualified_and_roles_are_typed():
@@ -86,7 +86,7 @@ def test_point_only_platform_cannot_borrow_an_ios_witness():
 
     obs = Observation(**{**observation().to_dict(), "pack": "converg.verify.eos"})
     result = preservation.evaluate({"enabled": True, "excluded": {}, "started_monotonic": 10},
-                                   ["ios-01"], [obs])
+                                   ["ios-01"], [obs], [obligation()])
     assert result["findings"][0]["status"] == "UNKNOWN"
     assert result["findings"][0]["exclusion_reason"] == "uncertified_clock_basis"
     assert CATEGORY.read(EOS, CELL).witness_carrying is False
@@ -114,7 +114,7 @@ def test_surfaced_device_counts_have_one_plural_rule(count):
     from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import counted
 
     scope = {"intent": {"devices": [str(n) for n in range(count)], "obligations": [],
-                        "proven": [], "domain": "test", "evidence_scopes": []},
+                        "proven": [], "domain": "test", "domains": [], "evidence_scopes": []},
              "preservation": "test", "unclaimed": []}
     assert f"on {counted(count, 'device')} " in verdict.scope_text(scope)
     assert counted(count, "device") == f"{count} {'device' if count == 1 else 'devices'}"

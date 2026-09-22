@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import packs
 from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -143,7 +144,6 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
 
     from ansible_collections.converg.verify.plugins.plugin_utils import (
         artifact,
-        obligations,
         verdict,
     )
     from ansible_collections.converg.verify.plugins.plugin_utils.records import (
@@ -158,8 +158,8 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     value = pack.normalize("bgp_summary", json.dumps(payload))
     assert set(value["neighbors"]) == {"10.100.0.1"}
     intents = [NeighborIntent(device="eos-01", peer="10.100.0.1", local_as=65002,
-                              remote_as=65001, present=True)]
-    items = obligations.derive(intents)
+                              remote_as=65001, present=True, cell=bgp.CELL)]
+    items = bgp.omega(intents)
     observations = [Observation(obligation_id=item.obligation_id, device="eos-01",
                                 pack=pack.name, pack_version=pack.version, value=value,
                                 samples=3, sample_values=[value] * 3) for item in items]
@@ -188,7 +188,7 @@ def test_duplicate_json_keys_fail_closed(raw, key):
     with pytest.raises(packs.PackError, match=key):
         pack.normalize("bgp_summary", raw)
     item = Obligation("a" * 16, "eos-01", "bgp.session.established", "10.100.0.1",
-                      {"remote_as": 65001}, 1)
+                      {"remote_as": 65001}, 1, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observed, count = observing.observe_device(
         "eos-01", pack, [item.to_dict()], lambda command, timeout: raw,
         policy=planning.SamplingPolicy(initial_delay=0, required_samples=1),

@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
-    obligations,
     packs,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     NeighborIntent,
     Observation,
@@ -17,7 +17,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def established_obligations():
-    return obligations.derive(
+    return bgp.omega(
         [
             NeighborIntent(
                 device="ios-01",
@@ -25,6 +25,7 @@ def established_obligations():
                 local_as=65001,
                 remote_as=65002,
                 present=True,
+                cell=bgp.CELL,
             )
         ]
     )
@@ -54,7 +55,7 @@ def observations_for(items, *, value=None, samples=3):
 
 def session_obligation():
     return next(
-        item for item in established_obligations() if item.kind == obligations.SESSION_ESTABLISHED
+        item for item in established_obligations() if item.kind == bgp.SESSION_ESTABLISHED
     )
 
 
@@ -114,7 +115,7 @@ def test_an_omitted_sample_count_cannot_pass():
 
 def test_a_point_in_time_obligation_does_not_require_multiple_samples():
     item = next(
-        item for item in established_obligations() if item.kind == obligations.PROCESS_PRESENT
+        item for item in established_obligations() if item.kind == bgp.PROCESS_PRESENT
     )
 
     result = verdict.decide([item], observations_for([item], samples=0), problems=[])
@@ -391,7 +392,7 @@ def test_unanswerable_obligation_kinds_fail_integrity(kind, detail):
 @pytest.mark.parametrize("state", ["Active", "Connect", "OpenSent", "OpenConfirm", "Admin", "NoNeg"])
 def test_non_normalized_state_is_integrity_failure(state):
     item = next(item for item in established_obligations()
-                if item.kind == obligations.NEIGHBOR_CONFIGURED)
+                if item.kind == bgp.NEIGHBOR_CONFIGURED)
     value = normalized_value()
     value["neighbors"][item.peer].update(state=state, prefixes=None)
     result = verdict.decide([item], observations_for([item], value=value), [])

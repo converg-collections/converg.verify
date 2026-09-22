@@ -1,19 +1,35 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Intent catalogue, keyed by category rather than Ansible action."""
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+
+_MODULES = (bgp,)
+REGISTRY = {module.CATEGORY.name: module.CATEGORY for module in _MODULES}
+
+
+def modules():
+    """Return the explicitly registered category modules in declaration order."""
+    return _MODULES
 
 
 def get(name):
-    from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CATEGORY
+    try:
+        return REGISTRY[name]
+    except (KeyError, TypeError) as error:
+        raise ValueError(f"unknown intent category {name!r}") from error
 
-    if name != CATEGORY.name:
-        raise ValueError(f"unknown intent category {name!r}")
-    return CATEGORY
+
+def names():
+    return tuple(sorted(REGISTRY))
 
 
-def for_pack(name):
-    from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CATEGORY
+def readable_cells():
+    """Every cell any registered category declares a certified read for."""
+    return frozenset(read.cell for category in REGISTRY.values()
+                     for read in category.reads)
 
+
+def platform_for_pack(name):
     platforms = {"converg.verify.ios": "cisco.ios.ios", "converg.verify.eos": "arista.eos.eos"}
     if name not in platforms:
         raise ValueError("unknown certified pack")
-    return CATEGORY, platforms[name]
+    return platforms[name]

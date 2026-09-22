@@ -5,6 +5,7 @@ import json
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import artifact, verdict
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Finding
 
 
@@ -19,6 +20,8 @@ def a_verdict(
         status=status,
         summary=summary or "2 obligations met on 2 devices",
         codes=failure_codes,
+        domains=[{"category": bgp.CATEGORY.name, "cell": bgp.CELL.to_dict(),
+                  "obligations": 2, "proven": 2}],
         findings=[
             Finding("aaaaaaaaaaaaaaaa", "ios-01", "met"),
             Finding("bbbbbbbbbbbbbbbb", "eos-01", "met"),
@@ -55,6 +58,8 @@ def a_body() -> dict:
                 "obligation_id": "aaaaaaaaaaaaaaaa",
                 "device": "ios-01",
                 "kind": "bgp.session.established",
+                "category": bgp.CATEGORY.name,
+                "cell": bgp.CELL.to_dict(),
                 "peer": "10.100.0.2",
                 "expected": {"remote_as": 65002},
                 "required_samples": 3,
@@ -63,6 +68,8 @@ def a_body() -> dict:
                 "obligation_id": "bbbbbbbbbbbbbbbb",
                 "device": "eos-01",
                 "kind": "bgp.session.established",
+                "category": bgp.CATEGORY.name,
+                "cell": bgp.CELL.to_dict(),
                 "peer": "10.200.0.2",
                 "expected": {"remote_as": 65102},
                 "required_samples": 3,

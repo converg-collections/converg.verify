@@ -18,7 +18,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.age import (
     CLOCK_SKEW_BOUND_SECONDS,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.categories import for_pack, get
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
+    get,
+    platform_for_pack,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     counted,
     sanitize_message,
@@ -64,15 +68,31 @@ class Verdict:
     preservation: dict | None = None
 
     coverage: list[dict] = field(default_factory=list)
+    domains: list[dict] = field(default_factory=list)
     scope: dict = field(init=False)
 
     def __post_init__(self):
         from ansible_collections.converg.verify.plugins.plugin_utils import preservation
 
         coverage_record.validate(self.coverage)
+        try:
+            domains = deepcopy(self.domains)
+            domain = render_domains(domains)
+        except Exception:  # noqa: BLE001
+            # A broken category description must not break the fallback verdict.
+            domains = []
+            domain = render_domains(domains)
+        if self.findings and not domains:
+            detail = "verdict has no intent domain"
+            object.__setattr__(self, "status", FAIL)
+            object.__setattr__(self, "codes", _ordered(set(self.codes) | {"INTEGRITY_FAILED"}))
+            object.__setattr__(self, "problems", [*self.problems, ("INTEGRITY_FAILED", detail)])
+            object.__setattr__(self, "summary", f"INTEGRITY_FAILED: {detail}")
+        object.__setattr__(self, "domains", domains)
         scope = {
             "intent": {
-                "domain": "transcript intent in ipv4 unicast (default vrf)",
+                "domain": domain,
+                "domains": deepcopy(domains),
                 "devices": sorted({f.device for f in self.findings}
                                   | coverage_record.devices(coverage_record.unclaimed(self.coverage))),
                 "obligations": [f.obligation_id for f in self.findings],
@@ -91,13 +111,95 @@ class Verdict:
         object.__setattr__(self, "summary", base[:max(0, 1024 - len(suffix))] + suffix)
 
 
+def _covered_domains(obligations: list[Obligation], findings: list[Finding]) -> list[dict]:
+    groups = {}
+    try:
+        # Pair by identifier, never by position: a domain must not inherit another
+        # domain's proof because two lists happened to be ordered differently.
+        status = {finding.obligation_id: finding.status for finding in findings}
+        identifiers = {item.obligation_id for item in obligations}
+        if (len(status) != len(findings) or len(findings) != len(obligations)
+                or len(identifiers) != len(obligations)):
+            return []
+        for item in obligations:
+            if item.obligation_id not in status:
+                return []
+            key = (item.category, item.cell.dimensions)
+            domain = groups.setdefault(key, {"category": item.category, "cell": item.cell.to_dict(),
+                                             "obligations": 0, "proven": 0})
+            domain["obligations"] += 1
+            domain["proven"] += status[item.obligation_id] == "met"
+        return [groups[key] for key in sorted(groups)]
+    except (AttributeError, TypeError, ValueError):
+        return []
+
+
+def plan_domains(plan: object) -> list[dict]:
+    """Group a sealed plan's obligations into the cells it actually covers."""
+    if not isinstance(plan, dict) or not isinstance(plan.get("obligations"), list):
+        raise TypeError("sealed plan has no obligations")
+    groups: dict = {}
+    for item in plan["obligations"]:
+        if (not isinstance(item, dict) or not isinstance(item.get("category"), str)
+                or not isinstance(item.get("cell"), dict)):
+            raise TypeError("sealed plan obligation has no category cell")
+        key = (item["category"], tuple(sorted(item["cell"].items())))
+        domain = groups.setdefault(key, {"category": item["category"],
+                                         "cell": dict(item["cell"]), "obligations": 0})
+        domain["obligations"] += 1
+    return [groups[key] for key in sorted(groups)]
+
+
+def plan_devices(plan: dict) -> set:
+    """Name every device a sealed plan touched, whether claimed or only recorded."""
+    devices = {item["device"] for item in plan["obligations"]
+               if isinstance(item.get("device"), str)}
+    devices.update(name for name in plan.get("devices", []) if isinstance(name, str))
+    coverage = plan.get("coverage")
+    if isinstance(coverage, list):
+        devices.update(coverage_record.devices(coverage))
+    return devices
+
+
+def render_domains(domains: object) -> str:
+    """Describe registered category cells with their own bounded proof counts."""
+    if not isinstance(domains, list):
+        raise TypeError("intent domains must be a list")
+    keys, descriptions = [], []
+    for domain in domains:
+        if (not isinstance(domain, dict)
+                or set(domain) != {"category", "cell", "obligations", "proven"}
+                or not isinstance(domain["category"], str)
+                or not isinstance(domain["cell"], dict)
+                or any(not isinstance(key, str) or not isinstance(value, str) or not value
+                       for key, value in domain["cell"].items())
+                or not isinstance(domain["obligations"], int)
+                or isinstance(domain["obligations"], bool) or domain["obligations"] < 1
+                or not isinstance(domain["proven"], int) or isinstance(domain["proven"], bool)
+                or not 0 <= domain["proven"] <= domain["obligations"]):
+            raise ValueError("invalid intent domain")
+        category = get(domain["category"])
+        cell = Cell.from_dict(domain["cell"])
+        if set(domain["cell"]) != set(category.cells):
+            raise ValueError("intent domain has invalid cell dimensions")
+        keys.append((category.name, cell.dimensions))
+        descriptions.append(f"{domain['proven']}/{domain['obligations']} obligations proven for "
+                            + category.describe_domain(cell))
+    if keys != sorted(set(keys)):
+        raise ValueError("intent domains must be unique and sorted")
+    return "; ".join(descriptions) or "0/0 proven, no domain"
+
+
 def scope_text(scope: dict) -> str:
     intent = scope["intent"]
     labels = {"point": "read", "points": "sampled reads",
               "interval": "certified interval", "none": "none"}
     evidence = ", ".join(labels[item] for item in intent["evidence_scopes"]) or "none"
-    return (f"{len(intent['proven'])}/{len(intent['obligations'])} obligations proven for "
-            f"{intent['domain']} on {counted(len(intent['devices']), 'device')} "
+    if len(intent["domains"]) > 1:
+        separator = "; on "
+    else:
+        separator = " on " if intent["domains"] else ", on "
+    return (f"{intent['domain']}{separator}{counted(len(intent['devices']), 'device')} "
             f"(evidence: {evidence}); "
             + scope["preservation"]
             + f"; {counted(sum(item['path'] is None for item in scope['unclaimed']), 'unclaimed task')}, "
@@ -110,7 +212,8 @@ def unclaimed_leaf_text(records: list[dict]) -> str:
     return f"{count} unclaimed {'leaf' if count == 1 else 'leaves'}"
 
 
-def validate_scope(scope: object, summary: object, report: dict | None, status: str) -> None:
+def validate_scope(scope: object, summary: object, report: dict | None, status: str,
+                   plan: dict | None = None) -> None:
     """Require an explicit, summary-visible scope even without preservation."""
     from ansible_collections.converg.verify.plugins.plugin_utils import preservation
 
@@ -121,13 +224,34 @@ def validate_scope(scope: object, summary: object, report: dict | None, status: 
         raise ValueError("unclaimed scope contains a claimed record")
     intent = scope["intent"]
     if (not isinstance(intent, dict) or set(intent) != {
-            "domain", "devices", "obligations", "proven", "evidence_scopes"}
-            or intent["domain"] != "transcript intent in ipv4 unicast (default vrf)"
+            "domain", "domains", "devices", "obligations", "proven", "evidence_scopes"}
             or any(not isinstance(intent[key], list) for key in
                    ("devices", "obligations", "proven", "evidence_scopes"))
             or not set(intent["proven"]) <= set(intent["obligations"])
             or not set(intent["evidence_scopes"]) <= {"none", "point", "points", "interval"}):
         raise ValueError("invalid intent scope")
+    domain = render_domains(intent["domains"])
+    if intent["domain"] != domain:
+        raise ValueError("intent domain differs from its covered domains")
+    if (sum(item["obligations"] for item in intent["domains"]) != len(intent["obligations"])
+            or sum(item["proven"] for item in intent["domains"]) != len(intent["proven"])):
+        raise ValueError("intent domain counts differ from its obligations")
+    if bool(intent["domains"]) != bool(intent["obligations"]):
+        raise ValueError("intent obligations must have a domain")
+    if plan is not None:
+        # Registry membership and matching totals cannot tell whether a declared cell
+        # is the cell that was actually read. Only the sealed plan can.
+        covered = plan_domains(plan)
+        declared = [{key: value for key, value in domain.items() if key != "proven"}
+                    for domain in intent["domains"]]
+        if declared != covered:
+            raise ValueError("intent domains differ from the sealed plan")
+        planned = {item["obligation_id"] for item in plan["obligations"]
+                   if isinstance(item.get("obligation_id"), str)}
+        if not set(intent["obligations"]) <= planned:
+            raise ValueError("intent names an obligation the sealed plan never carried")
+        if not set(intent["devices"]) <= plan_devices(plan):
+            raise ValueError("intent names a device the sealed plan never touched")
     if status == "PASS" and (not intent["obligations"]
                              or intent["proven"] != intent["obligations"]):
         raise ValueError("every intent obligation must be proven")
@@ -152,12 +276,14 @@ def decide(
         return decision
     except Exception as error:  # noqa: BLE001
         detail = f"internal verdict failure: {type(error).__name__}"
+        findings = [Finding(item.obligation_id, item.device, "failed", "INTEGRITY_FAILED", detail)
+                    for item in obligations]
         return Verdict(
             status=FAIL,
             summary=f"INTEGRITY_FAILED: {detail}",
             codes=["INTEGRITY_FAILED"],
-            findings=[Finding(item.obligation_id, item.device, "failed", "INTEGRITY_FAILED", detail)
-                      for item in obligations],
+            findings=findings,
+            domains=_covered_domains(obligations, findings),
             problems=[("INTEGRITY_FAILED", detail)],
             coverage=sealed if _valid_coverage(sealed) else [],
         )
@@ -257,6 +383,7 @@ def _decide(
             summary=_summarize(ordered, findings, reported),
             codes=ordered,
             findings=findings,
+            domains=_covered_domains(items, findings),
             problems=reported,
             coverage=coverage or [],
         )
@@ -269,6 +396,7 @@ def _decide(
         ),
         codes=[],
         findings=findings,
+        domains=_covered_domains(items, findings),
         problems=[],
         coverage=coverage or [],
     )
@@ -289,8 +417,8 @@ def _evaluate(obligation: Obligation, observation: Observation | None) -> tuple[
 
     finding, codes = _evaluate_value(obligation, observation.value, failures)
     if finding.status == "met":
-        category, platform = for_pack(observation.pack)
-        read = category.read(platform, obligation.cell)
+        category = get(obligation.category)
+        read = category.read(platform_for_pack(observation.pack), obligation.cell)
         if observation.evidence_basis == "age_witness" and not read.witness_carrying:
             return _failed(obligation, {"INTEGRITY_FAILED": "platform read is point-only"})
         basis = observation.evidence_basis if obligation.required_samples is not None else "point"

@@ -191,7 +191,8 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -
     obligations = _obligations(plan, problems)
     decision = verdict.decide(obligations, observations, problems, coverage=plan.get("coverage", []))
     try:
-        report = preservation.evaluate(plan.get("preservation"), sorted(expected_devices), observations)
+        report = preservation.evaluate(plan.get("preservation"), sorted(expected_devices),
+                                       observations, obligations)
         return preservation.apply(decision, report)
     except (TypeError, ValueError, KeyError, AttributeError) as error:
         _problem(problems, f"preservation integrity failed: {error}")

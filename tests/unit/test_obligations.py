@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import obligations
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
 
 
@@ -19,43 +20,44 @@ def present_intent(
         remote_as=remote_as,
         present=True,
         enabled=enabled,
+        cell=bgp.CELL,
     )
 
 
 def test_a_present_neighbor_requires_only_summary_answerable_obligations():
-    derived = obligations.derive([present_intent()])
+    derived = bgp.omega([present_intent()])
 
     assert {item.kind for item in derived} == {
-        obligations.PROCESS_PRESENT,
-        obligations.NEIGHBOR_CONFIGURED,
-        obligations.IPV4_UNICAST_ACTIVE,
-        obligations.SESSION_ESTABLISHED,
+        bgp.PROCESS_PRESENT,
+        bgp.NEIGHBOR_CONFIGURED,
+        bgp.IPV4_UNICAST_ACTIVE,
+        bgp.SESSION_ESTABLISHED,
     }
 
 
 @pytest.mark.parametrize(
     ("enabled", "session_kind"),
     [
-        (None, obligations.SESSION_ESTABLISHED),
-        (True, obligations.SESSION_ESTABLISHED),
-        (False, obligations.SESSION_ADMIN_DOWN),
+        (None, bgp.SESSION_ESTABLISHED),
+        (True, bgp.SESSION_ESTABLISHED),
+        (False, bgp.SESSION_ADMIN_DOWN),
     ],
 )
 def test_enabled_tri_state_collapses_only_during_derivation(enabled, session_kind):
-    derived = obligations.derive([present_intent(enabled=enabled)])
+    derived = bgp.omega([present_intent(enabled=enabled)])
     session = [item for item in derived if item.kind.startswith("bgp.session.")]
 
     assert [item.kind for item in session] == [session_kind]
 
 
 def test_obligation_ids_are_stable_and_unique():
-    first = obligations.derive(
+    first = bgp.omega(
         [
             present_intent(),
             present_intent(peer="10.100.0.3", remote_as=65003),
         ]
     )
-    second = obligations.derive(
+    second = bgp.omega(
         [
             present_intent(),
             present_intent(peer="10.100.0.3", remote_as=65003),
@@ -69,8 +71,8 @@ def test_obligation_ids_are_stable_and_unique():
 
 
 def test_identical_intents_derive_identical_ids_without_duplicate_obligations():
-    single = obligations.derive([present_intent()])
-    duplicate = obligations.derive([present_intent(), present_intent()])
+    single = bgp.omega([present_intent()])
+    duplicate = bgp.omega([present_intent(), present_intent()])
 
     assert [item.obligation_id for item in duplicate] == [
         item.obligation_id for item in single
@@ -78,16 +80,16 @@ def test_identical_intents_derive_identical_ids_without_duplicate_obligations():
 
 
 def test_obligation_identifier_parts_cannot_collide_through_delimiters():
-    assert obligations._identifier("a|b", "c", "d") != obligations._identifier(
+    assert bgp._identifier("a|b", "c", "d") != bgp._identifier(
         "a", "b", "c|d"
     )
 
 
 def test_different_obligations_with_the_same_identifier_raise(monkeypatch):
-    monkeypatch.setattr(obligations, "_identifier", lambda *args: "collision")
+    monkeypatch.setattr(bgp, "_identifier", lambda *args: "collision")
 
     with pytest.raises(obligations.ObligationIdCollision, match="identifies both"):
-        obligations.derive([present_intent()])
+        bgp.omega([present_intent()])
 
 
 def test_an_absent_neighbor_requires_absence_and_no_established_session():
@@ -97,13 +99,14 @@ def test_an_absent_neighbor_requires_absence_and_no_established_session():
         local_as=65001,
         remote_as=65002,
         present=False,
+        cell=bgp.CELL,
     )
 
-    kinds = {item.kind for item in obligations.derive([intent])}
+    kinds = {item.kind for item in bgp.omega([intent])}
 
     assert kinds == {
-        obligations.NEIGHBOR_ABSENT,
-        obligations.SESSION_NOT_ESTABLISHED,
+        bgp.NEIGHBOR_ABSENT,
+        bgp.SESSION_NOT_ESTABLISHED,
     }
 
 
@@ -114,10 +117,11 @@ def test_unspecified_presence_cannot_be_derived_as_absence():
         local_as=65001,
         remote_as=65002,
         present=None,
+        cell=bgp.CELL,
     )
 
     with pytest.raises(obligations.ObligationDerivationError, match="does not say"):
-        obligations.derive([unspecified])
+        bgp.omega([unspecified])
 
 
 @pytest.mark.parametrize(
@@ -131,20 +135,21 @@ def test_none_as_expectations_are_refused(local_as, remote_as, missing):
         local_as=local_as,
         remote_as=remote_as,
         present=True,
+        cell=bgp.CELL,
     )
 
     with pytest.raises(obligations.ObligationDerivationError, match=missing):
-        obligations.derive([incomplete])
+        bgp.omega([incomplete])
 
 
 def test_the_expected_as_numbers_are_carried_on_summary_obligations():
-    derived = obligations.derive([present_intent()])
-    process = next(item for item in derived if item.kind == obligations.PROCESS_PRESENT)
+    derived = bgp.omega([present_intent()])
+    process = next(item for item in derived if item.kind == bgp.PROCESS_PRESENT)
     neighbor = next(
-        item for item in derived if item.kind == obligations.NEIGHBOR_CONFIGURED
+        item for item in derived if item.kind == bgp.NEIGHBOR_CONFIGURED
     )
     session = next(
-        item for item in derived if item.kind == obligations.SESSION_ESTABLISHED
+        item for item in derived if item.kind == bgp.SESSION_ESTABLISHED
     )
 
     assert process.expected == {"local_as": 65001}
@@ -153,7 +158,7 @@ def test_the_expected_as_numbers_are_carried_on_summary_obligations():
 
 
 def test_every_obligation_uses_only_address_family_summary_fields():
-    derived = obligations.derive(
+    derived = bgp.omega(
         [present_intent(), present_intent(peer="10.100.0.3", enabled=False)]
     )
 
@@ -162,15 +167,15 @@ def test_every_obligation_uses_only_address_family_summary_fields():
 
 @pytest.mark.parametrize("enabled", [None, True, False])
 def test_every_session_obligation_requires_consecutive_healthy_samples(enabled):
-    derived = obligations.derive([present_intent(enabled=enabled)])
+    derived = bgp.omega([present_intent(enabled=enabled)])
     session = next(item for item in derived if item.kind.startswith("bgp.session."))
 
-    assert session.required_samples == obligations.REQUIRED_CONSECUTIVE_SAMPLES
+    assert session.required_samples == bgp.REQUIRED_CONSECUTIVE_SAMPLES
     assert session.required_samples > 1
 
 
 def test_point_in_time_obligations_do_not_require_multiple_samples():
-    derived = obligations.derive([present_intent()])
+    derived = bgp.omega([present_intent()])
     point_in_time = [item for item in derived if not item.kind.startswith("bgp.session.")]
 
     assert point_in_time
@@ -178,15 +183,15 @@ def test_point_in_time_obligations_do_not_require_multiple_samples():
 
 
 def test_sampling_policy_defaults_match_the_design():
-    assert obligations.INITIAL_WAIT_SECONDS == 5
-    assert obligations.SAMPLE_INTERVAL_SECONDS == 5
-    assert obligations.DEVICE_DEADLINE_SECONDS == 120
-    assert obligations.READ_TIMEOUT_SECONDS == 30
-    assert obligations.REQUIRED_CONSECUTIVE_SAMPLES == 3
+    assert bgp.INITIAL_WAIT_SECONDS == 5
+    assert bgp.SAMPLE_INTERVAL_SECONDS == 5
+    assert bgp.DEVICE_DEADLINE_SECONDS == 120
+    assert bgp.READ_TIMEOUT_SECONDS == 30
+    assert bgp.REQUIRED_CONSECUTIVE_SAMPLES == 3
 
 
 def test_two_devices_produce_obligations_for_both():
-    derived = obligations.derive(
+    derived = bgp.omega(
         [
             present_intent(),
             present_intent(
@@ -202,14 +207,14 @@ def test_two_devices_produce_obligations_for_both():
 
 
 def test_one_process_obligation_is_emitted_per_device():
-    derived = obligations.derive(
+    derived = bgp.omega(
         [
             present_intent(),
             present_intent(peer="10.100.0.3", remote_as=65003),
         ]
     )
 
-    process = [item for item in derived if item.kind == obligations.PROCESS_PRESENT]
+    process = [item for item in derived if item.kind == bgp.PROCESS_PRESENT]
     assert len(process) == 1
     assert process[0].peer == ""
     assert process[0].expected == {"local_as": 65001}
@@ -226,15 +231,15 @@ def test_conflicting_local_as_values_on_one_device_are_refused():
     ]
 
     with pytest.raises(obligations.ObligationDerivationError, match="conflicting local_as"):
-        obligations.derive(intents)
+        bgp.omega(intents)
 
 
 def test_obligations_for_a_device_can_be_selected():
-    derived = obligations.derive(
+    derived = bgp.omega(
         [present_intent(), present_intent(device="eos-01", peer="10.100.0.1")]
     )
 
-    selected = obligations.for_device(derived, "ios-01")
+    selected = bgp.for_device(derived, "ios-01")
 
     assert selected
     assert all(item.device == "ios-01" for item in selected)

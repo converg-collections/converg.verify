@@ -240,8 +240,8 @@
   [
     "missing-read",
     "plugins/plugin_utils/preservation.py",
-    "            report[\"findings\"].append(_finding(\n                device, None, obs, start,\n                (\"unread_cell\", \"No complete read cell is available; preservation is unknown.\")\n            ))",
-    "            pass",
+    "            if obs is None or not obs.value:\n                report[\"findings\"].append(_finding(\n                    device, None, obs, start,\n                    (\"unread_cell\", \"No complete read cell is available; preservation is unknown.\"),\n                    obligation=obligation,\n                ))\n                continue",
+    "            if obs is None or not obs.value:\n                continue",
     "tests/unit/test_preservation.py::test_no_read_or_empty_read_cannot_hide_domain"
   ],
   [
@@ -386,7 +386,7 @@
   ],
   [
     "canonical-exclusion",
-    "plugins/plugin_utils/adapters.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "and is_canonical_ipv4(neighbor.get(\"neighbor_address\"))",
     "and isinstance(neighbor.get(\"neighbor_address\"), str)",
     "tests/unit/test_preservation.py::test_malformed_transcript_peer_is_not_published"
@@ -478,8 +478,85 @@
   [
     "artifact-cell-scope",
     "plugins/plugin_utils/artifact.py",
-    "                if any(cell[key] != value for key, value in preservation.CELL.items()):",
+    "                if Cell.from_dict(dimensions) not in readable_cells():",
     "                if False:",
     "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
+  ],
+  [
+    "unresolved-cell-not-dropped",
+    "plugins/plugin_utils/preservation.py",
+    "                report[\"findings\"].append(_finding(\n                    device, None, obs, start,\n                    (\"unread_cell\", (\"The observation has no matching obligation cell; \"\n                                     \"preservation is unknown.\"))\n                ))",
+    "                pass",
+    "tests/unit/test_preservation_categories.py::test_unresolved_observation_is_unknown_and_is_never_dropped"
+  ],
+  [
+    "exclusions-keep-subject-cells",
+    "plugins/plugin_utils/preservation.py",
+    "{SubjectKey.from_dict(item) for item in context[\"subjects\"]}",
+    "{SubjectKey(device, obligation.cell, SubjectKey.from_dict(item).key) for item in context[\"subjects\"]}",
+    "tests/unit/test_preservation_categories.py::test_two_categories_and_cells_keep_populations_separate"
+  ],
+  [
+    "all-category-names-projected",
+    "plugins/plugin_utils/preservation.py",
+    "                projection.setdefault(subject.device, set()).add(subject.key)",
+    "                if \"afi\" in subject.cell.to_dict():\n                    projection.setdefault(subject.device, set()).add(subject.key)",
+    "tests/unit/test_preservation_categories.py::test_transcript_projects_names_from_every_cell"
+  ],
+  [
+    "category-witness-replay-cannot-downgrade",
+    "plugins/plugin_utils/preservation.py",
+    "if read.cell == cell and read.certified and read.witness_carrying",
+    "if read.cell == cell",
+    "tests/unit/test_preservation_categories.py::test_other_category_refutation_cannot_be_relabelled_unknown"
+  ],
+  [
+    "preservation-description-required",
+    "plugins/plugin_utils/contract.py",
+    "            raise ValueError(f\"category {self.name!r} has no preservation scope description\")",
+    "            return \"unnamed preservation scope\"",
+    "tests/unit/test_preservation_categories.py::test_category_must_name_its_preservation_scope"
+  ],
+  [
+    "preservation-description-valid",
+    "plugins/plugin_utils/contract.py",
+    "            raise ValueError(f\"category {self.name!r} has an invalid preservation scope description\")",
+    "            return description",
+    "tests/unit/test_preservation_categories.py::test_category_must_name_its_preservation_scope"
+  ],
+  [
+    "obligation-cell-declared-by-own-category",
+    "plugins/plugin_utils/artifact.py",
+    "if not any(obligation.cell == read.cell for read in category.reads):",
+    "if False:",
+    "tests/unit/test_preservation_categories.py::test_obligation_publisher_accepts_only_its_own_category_cells"
+  ],
+  [
+    "ios-pack-keeps-requested-cell",
+    "plugins/plugin_utils/packs/ios.py",
+    "return category.read(self.platform, cell)",
+    "return next(read for read in category.reads if read.platform == self.platform)",
+    "tests/unit/test_preservation_categories.py::test_platform_pack_uses_the_supplied_category_and_cell"
+  ],
+  [
+    "eos-pack-keeps-requested-cell",
+    "plugins/plugin_utils/packs/eos.py",
+    "return category.read(self.platform, cell)",
+    "return next(read for read in category.reads if read.platform == self.platform)",
+    "tests/unit/test_preservation_categories.py::test_platform_pack_uses_the_supplied_category_and_cell"
+  ],
+  [
+    "complete-preservation-cell-identity",
+    "plugins/plugin_utils/preservation.py",
+    "if cell.to_dict() == dimensions]",
+    "if all(finding.get(key) == value for key, value in cell.dimensions)]",
+    "tests/unit/test_preservation_categories.py::test_cell_dimensions_must_match_completely_when_categories_overlap"
+  ],
+  [
+    "preservation-counts-use-complete-cells",
+    "plugins/plugin_utils/preservation.py",
+    "item[\"status\"] == \"PRESERVED\" and _finding_domain(item, domains) == (category, cell)",
+    "item[\"status\"] == \"PRESERVED\" and all(item.get(key) == value for key, value in cell.dimensions)",
+    "tests/unit/test_preservation_categories.py::test_cell_dimensions_must_match_completely_when_categories_overlap"
   ]
 ]

@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     spool,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
 
@@ -56,7 +57,7 @@ def test_external_error_is_sanitized_before_spool_and_evidence(raw, forbidden, s
     pack = SimpleNamespace(name=real.name, version=real.version, plan_reads=real.plan_reads,
                            normalize=broken if source == "pack" else real.normalize)
     item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
-                      {"remote_as": 65002}, 3)
+                      {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observations, samples = observing.observe_device(
         "ios-01", pack, [item.to_dict()], broken if source == "reader" else lambda *args: "",
         policy=planning.SamplingPolicy(initial_delay=0, deadline=0),
@@ -98,7 +99,7 @@ def test_finding_and_summary_bound_diagnostics():
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
 
     item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
-                      {"remote_as": 65002}, 3)
+                      {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observation = Observation(item.obligation_id, item.device, "converg.verify.ios", "0.1.0",
                               {}, 0, "failure " * 200)
     decision = verdict.decide([item], [observation], [])

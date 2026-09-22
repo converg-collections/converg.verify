@@ -1,4 +1,5 @@
 """A passing scope cannot be selected by outcome."""
+import json
 from copy import deepcopy
 from dataclasses import replace
 
@@ -88,7 +89,7 @@ def test_scope_is_in_public_artifact_and_summary(tmp_path, enabled):
 def test_early_failure_still_has_scope():
     decision = verdict.decide([], [], [("INTEGRITY_FAILED", "no trusted plan")])
     assert decision.status == "FAIL"
-    assert "0/0 obligations proven" in decision.summary
+    assert "0/0 proven, no domain" in decision.summary
     assert "preservation not evaluated" in decision.summary
     verdict.validate_scope(decision.scope, decision.summary, None, "FAIL")
 
@@ -144,7 +145,8 @@ def test_artifact_rejects_scope_removal(tmp_path):
 def test_failed_intent_is_never_removed_from_scope():
     decision, _, _ = integrated()
     failed = replace(decision.findings[0], status="failed", code="STATE_MISMATCH", detail="bad")
-    decision = replace(decision, status="FAIL", codes=["STATE_MISMATCH"], findings=[failed])
+    decision = replace(decision, status="FAIL", codes=["STATE_MISMATCH"], findings=[failed],
+                       domains=[{**decision.domains[0], "proven": 0}])
     assert decision.scope["intent"]["obligations"] == [failed.obligation_id]
     assert decision.scope["intent"]["proven"] == []
     with pytest.raises(ValueError, match="every intent obligation"):
@@ -215,3 +217,358 @@ def test_vacuous_preservation_does_not_claim_health():
     assert decision.status == "PASS"
     assert "1 vacuous: not Established throughout the window" in decision.summary
     assert decision.preservation["findings"][0]["healthy_at_start"] == "REFUTED"
+
+
+def test_single_bgp_scope_text_is_unchanged():
+    from test_verdict import established_obligations, observations_for
+
+    items = established_obligations()
+    decision = verdict.decide(items, observations_for(items), [])
+    assert decision.scope['intent']['domains'] == [
+        {'category': 'bgp', 'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'},
+         'obligations': 4, 'proven': 4}]
+    assert verdict.scope_text(decision.scope) == (
+        '4/4 obligations proven for transcript intent in ipv4 unicast (default vrf) '
+        'on 1 device (evidence: read, sampled reads); preservation not evaluated; '
+        'not covered: deletions, other cells, other devices; '
+        '0 unclaimed tasks, 0 unclaimed leaves on 0 devices')
+    verdict.validate_scope(decision.scope, decision.summary, None, 'PASS')
+
+
+@pytest.fixture
+def hsrp_category(monkeypatch):
+    from ansible_collections.converg.verify.plugins.plugin_utils import categories
+    from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+    cells = (c.Cell.from_dict({'vlan': '10'}), c.Cell.from_dict({'vlan': '20'}))
+    boolean = lambda value: type(value) is bool
+    fields = (c.FactField('active', c.Role.CONFIG, boolean),)
+
+    def rows(item):
+        return (c.Row(item.subject, 'active', 'eq', item.expected['active'], c.Polarity.ASSERTED,
+                      'point', 'point', 'show hsrp / active'),)
+
+    def omega(intents):
+        return [Obligation(f'hsrp-{item.cell.to_dict()["vlan"]}-{item.peer}', item.device,
+                           'hsrp.active', item.peer, {'active': item.enabled},
+                           cell=item.cell, category=item.category) for item in intents]
+
+    def decode(device, value, cell):
+        return c.FamilyFacts(tuple(
+            c.FactRecord(c.SubjectKey(device, cell, key), fields, {'active': active})
+            for key, active in value['groups'].items()))
+
+    category = c.Category(
+        'hsrp', ('vlan',), (c.Attribute('enabled', c.Kind.SCALAR, boolean, 'boolean'),), fields,
+        tuple(c.FamilyRead(bgp.IOS, 'hsrp', cell, 'show hsrp', True, False) for cell in cells),
+        c.Health('active', True), c.Witness('unused', lambda fact, skew: None),
+        (c.Admission('enabled', 'active', bgp.IOS, 'test declaration', 'negative fixture',
+                     'show hsrp / active'),), omega, decode, rows=rows,
+        describe=lambda cell: f'hsrp groups on vlan {cell.to_dict()["vlan"]}')
+    monkeypatch.setitem(categories.REGISTRY, category.name, category)
+    return category
+
+
+def hsrp_inputs(category, vlan='10', count=5):
+    from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+    from ansible_collections.converg.verify.plugins.plugin_utils import obligations
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
+
+    intents = [c.AssertionSet(category.name, c.SubjectKey(
+        'ios-02', c.Cell.from_dict({'vlan': vlan}), str(index)), bgp.IOS,
+        (c.Assertion('enabled', True),)) for index in range(count)]
+    items = obligations.derive(intents)
+    value = {'groups': {str(index): True for index in range(count)}}
+    observations = [Observation(item.obligation_id, item.device, 'converg.verify.ios', '0.1.0',
+                                value) for item in items]
+    return items, observations
+
+
+def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp_path, monkeypatch):
+    from test_verdict import established_obligations, observations_for
+
+    bgp = established_obligations()
+    hsrp, observed = hsrp_inputs(hsrp_category)
+    decision = verdict.decide(hsrp + bgp, observed + observations_for(bgp), [])
+    assert decision.status == 'PASS'
+    assert decision.scope['intent']['domains'] == [
+        {'category': 'bgp', 'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'},
+         'obligations': 4, 'proven': 4},
+        {'category': 'hsrp', 'cell': {'vlan': '10'}, 'obligations': 5, 'proven': 5}]
+    assert decision.scope['intent']['domain'] == (
+        '4/4 obligations proven for transcript intent in ipv4 unicast (default vrf); '
+        '5/5 obligations proven for hsrp groups on vlan 10')
+    assert 'vlan 10; on 2 devices' in verdict.scope_text(decision.scope)
+    verdict.validate_scope(decision.scope, decision.summary, None, 'PASS')
+    # Enforce receives only the stored verdict and its explicit preservation policy.
+    decision = replace(decision, preservation=report())
+    stored_run(tmp_path, {'status': decision.status, 'summary': decision.summary,
+                         'scope': decision.scope, 'failure_codes': [],
+                         'preservation': decision.preservation})
+    assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
+
+
+def test_domain_counts_keep_refuted_obligations_and_sort_cells(hsrp_category):
+    from test_verdict import established_obligations, observations_for
+
+    bgp = established_obligations()
+    first, observed_first = hsrp_inputs(hsrp_category)
+    second, observed_second = hsrp_inputs(hsrp_category, vlan='20', count=1)
+    observed_first[0] = replace(observed_first[0], value={'groups': {'0': False}})
+    decision = verdict.decide(second + first + bgp,
+                              observed_second + observed_first + observations_for(bgp), [])
+    assert decision.codes == ['STATE_MISMATCH']
+    assert [(d['category'], d['cell'], d['obligations'], d['proven'])
+            for d in decision.domains] == [
+        ('bgp', {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'}, 4, 4),
+        ('hsrp', {'vlan': '10'}, 5, 4), ('hsrp', {'vlan': '20'}, 1, 1)]
+    assert decision.scope['unclaimed'] == []
+    verdict.validate_scope(decision.scope, decision.summary, None, 'FAIL')
+
+
+def test_intent_domain_must_match_its_domains():
+    decision, _, _ = integrated()
+    scope = deepcopy(decision.scope)
+    scope['intent']['domain'] = 'all routing state'
+    summary = 'all good; scope: ' + verdict.scope_text(scope)
+    with pytest.raises(ValueError, match='intent domain differs from its covered domains'):
+        verdict.validate_scope(scope, summary, decision.preservation, 'PASS')
+
+
+@pytest.mark.parametrize('counts', [(5, 4), (4, 3), (3, 3)])
+def test_domain_totals_must_match_the_retained_obligations(counts):
+    from test_verdict import established_obligations, observations_for
+
+    items = established_obligations()
+    decision = verdict.decide(items, observations_for(items), [])
+    scope = deepcopy(decision.scope)
+    scope['intent']['domains'][0].update(obligations=counts[0], proven=counts[1])
+    scope['intent']['domain'] = verdict.render_domains(scope['intent']['domains'])
+    summary = 'all good; scope: ' + verdict.scope_text(scope)
+    with pytest.raises(ValueError, match='domain counts differ'):
+        verdict.validate_scope(scope, summary, None, 'PASS')
+
+
+def test_adding_a_registered_domain_cannot_widen_scope(hsrp_category):
+    decision, _, _ = integrated()
+    scope = deepcopy(decision.scope)
+    scope['intent']['domains'].append(
+        {'category': 'hsrp', 'cell': {'vlan': '10'}, 'obligations': 1, 'proven': 1})
+    scope['intent']['domain'] = verdict.render_domains(scope['intent']['domains'])
+    summary = 'all good; scope: ' + verdict.scope_text(scope)
+    with pytest.raises(ValueError, match='domain counts differ'):
+        verdict.validate_scope(scope, summary, decision.preservation, 'PASS')
+
+
+@pytest.mark.parametrize('change', [
+    {'category': 'unregistered'}, {'category': None}, {'cell': {}},
+    {'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default', 'extra': 'all'}},
+    {'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 1}},
+    {'obligations': 0}, {'obligations': -1}, {'obligations': True}, {'obligations': 1.0},
+    {'proven': 2}, {'proven': -1}, {'proven': True}, {'proven': 1.0}, {'extra': 1},
+])
+def test_invalid_domain_entries_are_rejected(change):
+    decision, _, _ = integrated()
+    scope = deepcopy(decision.scope)
+    scope['intent']['domains'][0].update(change)
+    with pytest.raises(ValueError):
+        verdict.validate_scope(scope, decision.summary, decision.preservation, 'PASS')
+
+
+@pytest.mark.parametrize('domains', [None, {}, (), [None], [{}]])
+def test_invalid_domain_lists_are_rejected(domains):
+    decision, _, _ = integrated()
+    scope = deepcopy(decision.scope)
+    scope['intent']['domains'] = domains
+    with pytest.raises((TypeError, ValueError)):
+        verdict.validate_scope(scope, decision.summary, decision.preservation, 'PASS')
+
+
+def test_duplicate_or_unsorted_domains_are_rejected(hsrp_category):
+    items, observed = hsrp_inputs(hsrp_category)
+    more, more_observed = hsrp_inputs(hsrp_category, vlan='20')
+    decision = verdict.decide(items + more, observed + more_observed, [])
+    for domains in ([decision.domains[0]] * 2, list(reversed(decision.domains))):
+        scope = deepcopy(decision.scope)
+        scope['intent']['domains'] = domains
+        with pytest.raises(ValueError, match='unique and sorted'):
+            verdict.validate_scope(scope, decision.summary, None, 'PASS')
+
+
+def test_empty_intent_keeps_its_honest_failure_and_empty_domain():
+    decision = verdict.decide([], [], [])
+    assert decision.codes == ['NO_VERIFIABLE_INTENT']
+    assert decision.domains == decision.scope['intent']['domains'] == []
+    assert decision.scope['intent']['domain'] == '0/0 proven, no domain'
+    verdict.validate_scope(decision.scope, decision.summary, None, 'FAIL')
+    for domain in ('all routing state', 'transcript intent in ipv4 unicast (default vrf)', ''):
+        scope = deepcopy(decision.scope)
+        scope['intent']['domain'] = domain
+        with pytest.raises(ValueError, match='domain differs'):
+            verdict.validate_scope(scope, 'failed; scope: ' + verdict.scope_text(scope), None, 'FAIL')
+
+
+@pytest.mark.parametrize('empty', [True, False])
+def test_domains_are_empty_exactly_when_obligations_are(empty):
+    decision = verdict.decide([], [], []) if empty else integrated()[0]
+    scope = deepcopy(decision.scope)
+    scope['intent']['domains'] = ([{'category': 'bgp',
+        'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'},
+        'obligations': 1, 'proven': 0}] if empty else [])
+    scope['intent']['domain'] = verdict.render_domains(scope['intent']['domains'])
+    with pytest.raises(ValueError):
+        verdict.validate_scope(scope, 'failed; scope: ' + verdict.scope_text(scope),
+                               decision.preservation, 'FAIL')
+
+
+def test_findings_without_a_domain_are_an_integrity_failure():
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Finding
+
+    decision = verdict.Verdict('PASS', 'one obligation met',
+                               findings=[Finding('id', 'device', 'met')])
+    assert decision.status == 'FAIL'
+    assert decision.codes == ['INTEGRITY_FAILED']
+    assert decision.problems == [('INTEGRITY_FAILED', 'verdict has no intent domain')]
+    assert decision.summary.startswith('INTEGRITY_FAILED: verdict has no intent domain; scope: ')
+    with pytest.raises(ValueError):
+        verdict.validate_scope(decision.scope, decision.summary, None, 'FAIL')
+
+
+@pytest.mark.parametrize('broken', ['missing', 'raises'])
+def test_a_broken_category_description_fails_closed(monkeypatch, broken):
+    from ansible_collections.converg.verify.plugins.plugin_utils import categories
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+    from test_verdict import established_obligations, observations_for
+
+    def raises(cell):
+        raise RuntimeError('broken category')
+
+    monkeypatch.setitem(categories.REGISTRY, 'bgp',
+                        replace(bgp.CATEGORY, describe=None if broken == 'missing' else raises))
+    items = established_obligations()
+    decision = verdict.decide(items, observations_for(items), [])
+    assert decision.status == 'FAIL'
+    assert decision.codes == ['INTEGRITY_FAILED']
+    assert ('INTEGRITY_FAILED', 'verdict has no intent domain') in decision.problems
+    assert len(decision.findings) == len(items)
+
+
+@pytest.mark.parametrize('empty', [True, False])
+def test_internal_error_fallback_carries_the_obligation_domains(monkeypatch, empty):
+    from test_verdict import established_obligations
+
+    def raises(*args):
+        raise RuntimeError('broken evaluator')
+
+    monkeypatch.setattr(verdict, '_decide', raises)
+    decision = verdict.decide([] if empty else established_obligations(), [], [])
+    assert decision.codes == ['INTEGRITY_FAILED']
+    assert decision.domains == ([] if empty else [
+        {'category': 'bgp', 'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'},
+         'obligations': 4, 'proven': 0}])
+    verdict.validate_scope(decision.scope, decision.summary, None, 'FAIL')
+
+
+def widened(decision, dimension="vrf", value="all"):
+    """Restate a truthful verdict as though it had covered a wider cell."""
+    record = {"status": decision.status, "summary": decision.summary,
+              "scope": deepcopy(decision.scope), "failure_codes": decision.codes,
+              "preservation": decision.preservation}
+    record["scope"]["intent"]["domains"][0]["cell"][dimension] = value
+    record["scope"]["intent"]["domain"] = verdict.render_domains(
+        record["scope"]["intent"]["domains"])
+    base = decision.summary.split("; scope: ", 1)[0]
+    record["summary"] = base + "; scope: " + verdict.scope_text(record["scope"])
+    return record
+
+
+def test_a_widened_cell_is_internally_consistent():
+    """The widened claim is self-consistent, so only the sealed plan can refute it."""
+    decision, _, _ = integrated()
+    record = widened(decision)
+    assert "all vrf" in record["scope"]["intent"]["domain"]
+    verdict.validate_scope(record["scope"], record["summary"],
+                           record["preservation"], record["status"])
+
+
+def test_scope_cannot_claim_a_cell_the_sealed_plan_never_covered(tmp_path, monkeypatch):
+    decision, _, _ = integrated()
+    truthful = {"status": decision.status, "summary": decision.summary,
+                "scope": decision.scope, "failure_codes": decision.codes,
+                "preservation": decision.preservation}
+    stored_run(tmp_path, widened(decision), plan_from=truthful)
+    with pytest.raises(AnsibleError):
+        action(enforce_action, monkeypatch).run()
+
+
+def test_enforce_rejects_a_verdict_whose_plan_digest_was_broken(tmp_path, monkeypatch):
+    decision, _, _ = integrated()
+    record = {"status": decision.status, "summary": decision.summary,
+              "scope": decision.scope, "failure_codes": decision.codes,
+              "preservation": decision.preservation}
+    run = stored_run(tmp_path, record)
+    plan = json.loads((run.path / "plan.json").read_text())
+    plan["digest"] = "0" * 64
+    (run.path / "plan.json").write_text(json.dumps(plan))
+    with pytest.raises(AnsibleError):
+        action(enforce_action, monkeypatch).run()
+
+
+def restated(decision, **changes):
+    """Restate a truthful verdict with a tampered intent scope."""
+    record = {"status": decision.status, "summary": decision.summary,
+              "scope": deepcopy(decision.scope), "failure_codes": decision.codes,
+              "preservation": decision.preservation}
+    record["scope"]["intent"].update(changes)
+    base = decision.summary.split("; scope: ", 1)[0]
+    record["summary"] = base + "; scope: " + verdict.scope_text(record["scope"])
+    return record
+
+
+def truthful(decision):
+    return {"status": decision.status, "summary": decision.summary, "scope": decision.scope,
+            "failure_codes": decision.codes, "preservation": decision.preservation}
+
+
+def test_scope_cannot_claim_a_device_the_sealed_plan_never_touched(tmp_path, monkeypatch):
+    decision, _, _ = integrated()
+    devices = [*decision.scope["intent"]["devices"], "ios-99"]
+    stored_run(tmp_path, restated(decision, devices=devices), plan_from=truthful(decision))
+    with pytest.raises(AnsibleError, match="never touched"):
+        action(enforce_action, monkeypatch).run()
+
+
+def test_scope_cannot_claim_an_obligation_the_sealed_plan_never_carried(tmp_path, monkeypatch):
+    decision, _, _ = integrated()
+    forged = [f"{index:016x}" for index in range(len(decision.scope["intent"]["obligations"]))]
+    record = restated(decision, obligations=forged, proven=forged)
+    stored_run(tmp_path, record, plan_from=truthful(decision))
+    with pytest.raises(AnsibleError, match="never carried"):
+        action(enforce_action, monkeypatch).run()
+
+
+def test_audit_reports_an_integrity_failure_whose_plan_is_damaged(tmp_path, monkeypatch):
+    """decide publishes FAIL when a plan is damaged; audit must report it, not raise."""
+    decision, _, _ = integrated()
+    failed = replace(decision, status="FAIL", codes=["INTEGRITY_FAILED"],
+                     summary="INTEGRITY_FAILED: sealed plan integrity failed")
+    run = stored_run(tmp_path, truthful(failed))
+    plan = json.loads((run.path / "plan.json").read_text())
+    plan["digest"] = "0" * 64
+    (run.path / "plan.json").write_text(json.dumps(plan))
+
+    result = action(enforce_action, monkeypatch, args={"mode": "audit"}).run()
+    assert result["converg_status"] == "FAIL"
+
+
+def test_a_passing_verdict_still_needs_a_verifiable_plan(tmp_path, monkeypatch):
+    decision, _, _ = integrated()
+    run = stored_run(tmp_path, truthful(decision))
+    plan = json.loads((run.path / "plan.json").read_text())
+    plan["digest"] = "0" * 64
+    (run.path / "plan.json").write_text(json.dumps(plan))
+    with pytest.raises(AnsibleError):
+        action(enforce_action, monkeypatch, args={"mode": "audit"}).run()

@@ -20,6 +20,8 @@ from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
 from ansible_collections.converg.verify.plugins.plugin_utils import preservation, verdict
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import readable_cells
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     UNSAFE_MESSAGE as _UNSAFE_MESSAGE,
 )
@@ -215,7 +217,7 @@ def _validate_intent(value: Any, index: int) -> None:
             _integer(source, label + ".source", minimum=1)
         return
     item = _mapping(value, label, _INTENT_FIELDS | ({"cell"} if "cell" in value else set()))
-    if "cell" in item and item["cell"] != preservation.CELL:
+    if "cell" in item and Cell.from_dict(item["cell"]) not in readable_cells():
         raise ArtifactError("unsupported intent cell")
     _safe_text(item["device"], f"{label}.device")
     _ipv4(item["peer"], f"{label}.peer")
@@ -246,7 +248,7 @@ def _validate_obligation(value: Any, index: int) -> None:
         try:
             obligation = Obligation(**dict(item))
             category = get(obligation.category)
-            if obligation.cell.to_dict() != preservation.CELL:
+            if not any(obligation.cell == read.cell for read in category.reads):
                 raise ValueError("unsupported obligation cell")
             if obligation.rows and obligation.rows != category.rows(obligation):
                 raise ValueError("altered obligation rows")
@@ -383,7 +385,13 @@ def _validate_decision(decision: Any) -> None:
                     "device", "vrf", "afi", "safi", "population",
                 }))
                 _safe_text(cell["device"], "preservation.cell.device")
-                if any(cell[key] != value for key, value in preservation.CELL.items()):
+                # Look only at declared dimension names. Reading "everything else"
+                # would make this check reject junk keys too, which is the field
+                # check's job and would leave that property unproven.
+                names = {key for declared in readable_cells()
+                         for key, _value in declared.dimensions}
+                dimensions = {key: value for key, value in cell.items() if key in names}
+                if Cell.from_dict(dimensions) not in readable_cells():
                     raise ArtifactError("preservation cell is outside the supported read scope")
             for hole in report["open"]:
                 _mapping(hole, "preservation.open", frozenset({

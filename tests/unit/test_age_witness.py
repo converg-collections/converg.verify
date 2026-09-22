@@ -8,6 +8,7 @@ import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     age,
     artifact,
+    categories,
     observing,
     planning,
     verdict,
@@ -20,7 +21,7 @@ from test_observing import Clock
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ITEM = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
-                  {"remote_as": 65002}, 3)
+                  {"remote_as": 65002}, 3, cell=bgp_category.CELL, category=bgp_category.CATEGORY.name)
 POLICY = planning.SamplingPolicy(initial_delay=0, interval=5, deadline=120)
 
 
@@ -459,5 +460,5 @@ def test_a_temporal_row_without_an_interval_ceiling_cannot_use_an_age_witness(mo
             for row in bgp_category.rows_for(obligation)
         )
 
-    monkeypatch.setattr(bgp_category, "CATEGORY", replace(bgp_category.CATEGORY, rows=weakened))
+    monkeypatch.setitem(categories.REGISTRY, "bgp", replace(bgp_category.CATEGORY, rows=weakened))
     assert not verdict.age_satisfies(ITEM, value(), 5)

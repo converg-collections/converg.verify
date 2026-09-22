@@ -6,12 +6,15 @@ from collections.abc import Mapping
 from types import SimpleNamespace
 
 from ansible_collections.converg.verify.plugins.plugin_utils import adapters, classify, engine
-from ansible_collections.converg.verify.plugins.plugin_utils.categories import for_pack
-from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CATEGORY
-from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CELL as BGP_CELL
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
+    get,
+    names,
+    platform_for_pack,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, SubjectKey
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
+    Obligation,
     Observation,
     _plain,
 )
@@ -34,8 +37,6 @@ REASON_TEXT = {
     "missing_change_start": "change start unavailable",
     "timing_uncertainty": "timing uncertainty",
 }
-SCOPE = "sessions present at read outside transcript intent in ipv4 unicast (default vrf)"
-CELL = BGP_CELL.to_dict()
 
 
 def transcript_context(tasks: list[CapturedTask], hosts: dict, enabled: bool) -> dict:
@@ -51,8 +52,7 @@ def transcript_context(tasks: list[CapturedTask], hosts: dict, enabled: bool) ->
         if adapter is not None:
             for subject in adapter.subject_keys(task.host, task.to_dict()["fields"]):
                 subjects.add(subject)
-                if subject.cell == BGP_CELL:
-                    excluded.setdefault(subject.device, set()).add(subject.key)
+                excluded.setdefault(subject.device, set()).add(subject.key)
         klass = classify.classify(task, hosts).klass
         if klass not in {classify.SUPPORTED_CONFIG, classify.UNSUPPORTED, classify.AUTOMATION_FAILED}:
             continue
@@ -69,8 +69,8 @@ def transcript_context(tasks: list[CapturedTask], hosts: dict, enabled: bool) ->
             "subjects": [subject.to_dict() for subject in sorted(subjects)]}
 
 
-def _witness_bounds(neighbor: Mapping, skew: float) -> tuple[float, float] | None:
-    return CATEGORY.witness.bounds(SimpleNamespace(values=neighbor), skew)
+def _witness_bounds(category, values: Mapping, skew: float) -> tuple[float, float] | None:
+    return category.witness.bounds(SimpleNamespace(values=values), skew)
 
 
 def _context_valid(context: object) -> bool:
@@ -79,8 +79,7 @@ def _context_valid(context: object) -> bool:
             projection = {}
             for value in context["subjects"]:
                 subject = SubjectKey.from_dict(value)
-                if subject.cell == BGP_CELL:
-                    projection.setdefault(subject.device, set()).add(subject.key)
+                projection.setdefault(subject.device, set()).add(subject.key)
             if {device: sorted(keys) for device, keys in projection.items()} != context["excluded"]:
                 return False
         except (ValueError, TypeError, KeyError, AttributeError):
@@ -93,6 +92,45 @@ def _context_valid(context: object) -> bool:
             and all(isinstance(device, str) and isinstance(peers, list)
                     and all(isinstance(peer, str) for peer in peers)
                     for device, peers in context["excluded"].items()))
+
+
+def _declared_domains():
+    return [(get(name), cell) for name in names()
+            for cell in sorted({read.cell for read in get(name).reads})]
+
+
+def _scope(domains):
+    return "; ".join(category.describe_preservation(cell) for category, cell in domains)
+
+
+def _scope_domains(report):
+    """Resolve the printed scope back to declared cells without a category default."""
+    remaining = report["scope"]
+    selected = []
+    for category, cell in _declared_domains():
+        if category.preservation is None:
+            continue
+        phrase = category.describe_preservation(cell)
+        if remaining == phrase:
+            selected.append((category, cell))
+            remaining = ""
+            break
+        if remaining.startswith(phrase + "; "):
+            selected.append((category, cell))
+            remaining = remaining[len(phrase) + 2:]
+    if remaining or not selected:
+        raise ValueError("invalid preservation scope description")
+    return selected
+
+
+def _finding_domain(finding, domains):
+    declared = _declared_domains()
+    dimension_names = {key for _category, cell in declared for key, _value in cell.dimensions}
+    dimensions = {key: finding[key] for key in dimension_names if key in finding}
+    matches = [(category, cell) for category, cell in declared if cell.to_dict() == dimensions]
+    if len(matches) != 1 or matches[0] not in domains:
+        raise ValueError("missing or ambiguous preservation cell")
+    return matches[0]
 
 
 def _read_problem(obs: Observation, start: object) -> tuple[str, str] | None:
@@ -108,8 +146,11 @@ def _read_problem(obs: Observation, start: object) -> tuple[str, str] | None:
 
 
 def _finding(device: str, peer: str | None, obs: Observation | None, start: object,
-             problem: tuple[str, str] | None = None) -> dict:
-    item = {"claim_class": "preservation", "device": device, "peer": peer, **CELL,
+             problem: tuple[str, str] | None = None, *,
+             obligation: Obligation | None = None) -> dict:
+    cell = (obligation.cell.to_dict()
+            if obligation is not None and isinstance(obligation.cell, Cell) else {})
+    item = {"claim_class": "preservation", "device": device, "peer": peer, **cell,
             "status": "UNKNOWN", "in_scope": False,
             "exclusion_reason": "timing_uncertainty", "detail": "", "healthy_at_start": "UNKNOWN",
             "claim": "healthy_before_implies_healthy_after",
@@ -122,15 +163,15 @@ def _finding(device: str, peer: str | None, obs: Observation | None, start: obje
     if problem:
         item["exclusion_reason"], item["detail"] = problem
         return item
-    category, platform = for_pack(obs.pack)
-    read = category.read(platform, BGP_CELL)
+    category = get(obligation.category)
+    read = category.read(platform_for_pack(obs.pack), obligation.cell)
     try:
         fact = category.decode(device, obs.value, read.cell).get(SubjectKey(device, read.cell, peer))
     except ValueError:
         fact = None
     neighbor = fact.values if fact is not None else {}
-    item["evidence"].update(state=neighbor.get("state"),
-                            age=_plain(neighbor.get("age")))
+    item["evidence"].update(state=neighbor.get(category.health.field),
+                            age=_plain(neighbor.get(category.witness.field)))
     timing = obs.read_timing
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
@@ -192,16 +233,25 @@ def _finding(device: str, peer: str | None, obs: Observation | None, start: obje
     return item
 
 
-def evaluate(context: dict, devices: list[str], observations: list[Observation]) -> dict:
-    """Derive the population from the complete read cell, never a selected peer list."""
+def evaluate(context: dict, devices: list[str], observations: list[Observation],
+             obligations: list[Obligation]) -> dict:
+    """Derive each population from its obligation's complete read cell."""
     if not _context_valid(context):
         raise ValueError("missing or invalid sealed preservation context")
+    indexed = {item.obligation_id: item for item in obligations}
+    if len(indexed) != len(obligations):
+        raise ValueError("duplicate preservation obligation identity")
+    domain_keys = sorted({(item.category, item.cell) for item in obligations
+                          if isinstance(item.cell, Cell)})
+    domains = [(get(name), cell) for name, cell in domain_keys] or _declared_domains()
     report = {"enabled": context["enabled"], "claim_class": "preservation", "policy": POLICY,
-              "scope": SCOPE, "cells": [], "open": [],
+              "scope": _scope(domains), "cells": [], "open": [],
               "findings": [], "counts": {"preserved": 0, "reestablished": 0, "unknown": 0, "refuted": 0},
               "context": context}
     if not context["enabled"]:
         return report
+    if "subjects" not in context and len(domains) > 1 and context["excluded"]:
+        raise ValueError("legacy preservation exclusions do not identify their cells")
     report["open"] = [
         {"reason": "deleted_out_of_band",
          "detail": "The domain is open. Sessions deleted during the run are invisible to the read.",
@@ -215,38 +265,78 @@ def evaluate(context: dict, devices: list[str], observations: list[Observation])
          "closing_evidence": "Routing-domain evidence; no finite distance bounds the domain."},
     ]
     for device in sorted(devices):
-        candidates = [obs for obs in observations if obs.device == device]
-        obs = candidates[0] if candidates else None
-        if any((other.value, other.read_timing, other.error, other.sample_values,
-                other.sample_timings, other.clock_skew_bound_seconds) !=
-               (obs.value, obs.read_timing, obs.error, obs.sample_values,
-                obs.sample_timings, obs.clock_skew_bound_seconds) for other in candidates):
-            raise ValueError(f"inconsistent preservation reads for {device}")
+        groups = {(item.category, item.cell): (item, [])
+                  for item in obligations if item.device == device and isinstance(item.cell, Cell)}
         start = context["started_monotonic"]
-        if obs is None or not isinstance(obs.value.get("neighbors"), Mapping):
+        for obs in observations:
+            if obs.device != device:
+                continue
+            obligation = indexed.get(obs.obligation_id)
+            if (obligation is None or obligation.device != device
+                    or not isinstance(obligation.cell, Cell)):
+                report["findings"].append(_finding(
+                    device, None, obs, start,
+                    ("unread_cell", ("The observation has no matching obligation cell; "
+                                     "preservation is unknown."))
+                ))
+                continue
+            groups[(obligation.category, obligation.cell)][1].append(obs)
+        if not groups and not any(item["device"] == device for item in report["findings"]):
             report["findings"].append(_finding(
-                device, None, obs, start,
-                ("unread_cell", "No complete read cell is available; preservation is unknown.")
+                device, None, None, start,
+                ("unread_cell", "No obligation cell is available; preservation is unknown.")
             ))
-            continue
-        problem = _read_problem(obs, start)
-        if not obs.error:
-            report["cells"].append({"device": device, **CELL, "population": "present_at_read"})
-        category, platform = for_pack(obs.pack)
-        read = category.read(platform, BGP_CELL)
-        named = {SubjectKey.from_dict(item) for item in context["subjects"]} if "subjects" in context else {
-            SubjectKey(device, read.cell, peer) for peer in context["excluded"].get(device, [])}
-        try:
-            family = category.decode(device, obs.value, read.cell)
-            peers = sorted(fact.subject.key for fact in
-                           engine.preservation_population(family.records, named))
-        except ValueError:
-            peers = []
-            problem = ("no_certified_age_witness", "No certified fact record covers this read.")
-        if problem and not peers:
-            report["findings"].append(_finding(device, None, obs, start, problem))
-        for peer in peers:
-            report["findings"].append(_finding(device, peer, obs, start, problem))
+        for key in sorted(groups):
+            obligation, candidates = groups[key]
+            obs = candidates[0] if candidates else None
+            if any((other.value, other.read_timing, other.error, other.sample_values,
+                    other.sample_timings, other.clock_skew_bound_seconds, other.pack) !=
+                   (obs.value, obs.read_timing, obs.error, obs.sample_values,
+                    obs.sample_timings, obs.clock_skew_bound_seconds, obs.pack) for other in candidates):
+                raise ValueError(f"inconsistent preservation reads for {device}")
+            if obs is None or not obs.value:
+                report["findings"].append(_finding(
+                    device, None, obs, start,
+                    ("unread_cell", "No complete read cell is available; preservation is unknown."),
+                    obligation=obligation,
+                ))
+                continue
+            category = get(obligation.category)
+            try:
+                read = category.read(platform_for_pack(obs.pack), obligation.cell)
+            except ValueError:
+                report["findings"].append(_finding(
+                    device, None, obs, start,
+                    ("unread_cell", "No declared read covers the obligation cell; preservation is unknown."),
+                    obligation=obligation,
+                ))
+                continue
+            problem = _read_problem(obs, start)
+            named = {SubjectKey.from_dict(item) for item in context["subjects"]} if "subjects" in context else {
+                SubjectKey(device, obligation.cell, peer) for peer in context["excluded"].get(device, [])}
+            try:
+                family = category.decode(device, obs.value, read.cell)
+                peers = sorted(fact.subject.key for fact in
+                               engine.preservation_population(family.records, named))
+            except TypeError:
+                report["findings"].append(_finding(
+                    device, None, obs, start,
+                    ("unread_cell", "No complete read cell is available; preservation is unknown."),
+                    obligation=obligation,
+                ))
+                continue
+            except ValueError:
+                peers = []
+                problem = ("no_certified_age_witness", "No certified fact record covers this read.")
+            if not obs.error:
+                report["cells"].append({"device": device, **obligation.cell.to_dict(),
+                                        "population": "present_at_read"})
+            if problem and not peers:
+                report["findings"].append(_finding(device, None, obs, start, problem,
+                                                   obligation=obligation))
+            for peer in peers:
+                report["findings"].append(_finding(device, peer, obs, start, problem,
+                                                   obligation=obligation))
     for item in report["findings"]:
         report["counts"][item["status"].lower()] += 1
     return report
@@ -259,9 +349,11 @@ def summary_scope(report: dict | None) -> str:
     if not report["enabled"]:
         return "preservation disabled; not covered: deletions, other cells, other devices"
     counts = report["counts"]
-    detail = (f"preservation proven for {counts['preserved']} "
-              f"session{'s' if counts['preserved'] != 1 else ''} present at read "
-              "outside transcript intent in ipv4 unicast (default vrf) over the change window")
+    domains = _scope_domains(report)
+    phrases = [category.describe_preservation(cell, sum(
+        item["status"] == "PRESERVED" and _finding_domain(item, domains) == (category, cell)
+        for item in report["findings"])) for category, cell in domains]
+    detail = f"preservation proven for {'; '.join(phrases)} over the change window"
     vacuous = sum(f["status"] == "PRESERVED" and f["healthy_at_start"] == "REFUTED"
                   for f in report["findings"])
     if vacuous:
@@ -306,9 +398,9 @@ def validate_result(report: object, status: str, codes: list) -> None:
             "enabled", "claim_class", "policy", "scope", "cells", "open", "findings", "counts",
             "context"} or not _context_valid(report["context"])
             or report["enabled"] is not report["context"]["enabled"]
-            or report["policy"] != POLICY or report["claim_class"] != "preservation"
-            or report["scope"] != SCOPE):
+            or report["policy"] != POLICY or report["claim_class"] != "preservation"):
         raise ValueError("invalid preservation policy evidence")
+    domains = _scope_domains(report)
     counts = {"preserved": 0, "reestablished": 0, "unknown": 0, "refuted": 0}
     for finding in report["findings"]:
         if (finding.get("claim_class") != "preservation"
@@ -328,7 +420,7 @@ def validate_result(report: object, status: str, codes: list) -> None:
             raise ValueError("unknown findings cannot claim proof")
         if finding["status"] in {"PRESERVED", "REESTABLISHED"} and not finding["in_scope"]:
             raise ValueError("observed outcomes cannot be excluded")
-        _validate_witness_classification(finding)
+        _validate_witness_classification(finding, domains)
         counts[finding["status"].lower()] += 1
     if report["counts"] != counts:
         raise ValueError("preservation counts do not match findings")
@@ -344,11 +436,21 @@ def validate_result(report: object, status: str, codes: list) -> None:
         raise ValueError("passing policy cannot tolerate refuted claims")
 
 
-def _validate_witness_classification(finding: dict) -> None:
+def _validate_witness_classification(finding: dict, domains) -> None:
     """A retained witness cannot be relabeled as unavailable evidence."""
     evidence = finding["evidence"]
-    neighbor = {"state": evidence["state"], "age": evidence["age"]}
-    bounds = _witness_bounds(neighbor, evidence["clock_skew_bound_seconds"])
+    try:
+        category, cell = _finding_domain(finding, domains)
+    except ValueError:
+        if (finding["status"] != "UNKNOWN" or evidence["state"] is not None
+                or evidence["age"] is not None):
+            raise
+        return
+    neighbor = {category.health.field: evidence["state"], category.witness.field: evidence["age"]}
+    read = next((read for read in category.reads
+                 if read.cell == cell and read.certified and read.witness_carrying), None)
+    bounds = (_witness_bounds(category, neighbor, evidence["clock_skew_bound_seconds"])
+              if read is not None else None)
     timing, start = evidence["read_timing"], evidence["started_monotonic"]
     if (bounds is None or not valid_read_timing(timing) or not finite_nonnegative(start)
             or start > timing["read_started_monotonic"]):
@@ -358,7 +460,7 @@ def _validate_witness_classification(finding: dict) -> None:
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
     expected, _reason = engine.preservation_outcome(
-        CATEGORY, SimpleNamespace(values=neighbor, fields=CATEGORY.fields), CATEGORY.reads[0],
+        category, SimpleNamespace(values=neighbor, fields=category.fields), read,
         evidence["clock_skew_bound_seconds"], shortest, longest)
     if finding["status"] != expected:
         raise ValueError("finding contradicts its retained witness")

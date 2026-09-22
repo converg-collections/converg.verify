@@ -96,12 +96,6 @@ class CapturedTask:
         return cls(**payload)
 
 
-def _default_cell():
-    from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import CELL
-
-    return CELL
-
-
 @dataclass(frozen=True)
 class NeighborIntent:
     """What the automation expressed about one BGP neighbor on one device."""
@@ -114,7 +108,7 @@ class NeighborIntent:
     enabled: bool | None = None
     ipv4_unicast: bool = True
     sources: tuple[int, ...] = ()
-    cell: Cell = field(default_factory=_default_cell)
+    cell: Cell = field(kw_only=True)
 
     @property
     def subject(self):
@@ -137,8 +131,8 @@ class Obligation:
     peer: str
     expected: Mapping[str, Any] = field(default_factory=dict)
     required_samples: int | None = None
-    cell: Cell = field(default_factory=_default_cell)
-    category: str = "bgp"
+    cell: Cell = field(kw_only=True)
+    category: str = field(kw_only=True)
     rows: tuple[Row, ...] = ()
 
     @property

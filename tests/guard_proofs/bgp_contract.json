@@ -29,14 +29,14 @@
   ],
   [
     "unclaimed-leaf",
-    "plugins/plugin_utils/adapters.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "fields.get(\"state\") in SUPPORTED_STATES\n            and not self.invalid_fields(fields)",
     "fields.get(\"state\") in SUPPORTED_STATES\n            and set(shape).issubset(self.claimed_fields)\n            and not self.invalid_fields(fields)",
     "tests/unit/test_bgp_contract.py::test_unclaimed_leaf_keeps_claims_and_invalid_boolean_is_refused"
   ],
   [
     "shutdown-boolean",
-    "plugins/plugin_utils/adapters.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "if type(shutdown) is not bool:",
     "if False:",
     "tests/unit/test_bgp_contract.py::test_unclaimed_leaf_keeps_claims_and_invalid_boolean_is_refused"

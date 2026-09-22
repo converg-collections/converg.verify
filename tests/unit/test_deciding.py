@@ -11,6 +11,7 @@ from ansible.plugins.action import ActionBase
 from ansible_collections.converg.verify.plugins.action import decide as decide_action
 from ansible_collections.converg.verify.plugins.action import enforce as enforce_action
 from ansible_collections.converg.verify.plugins.plugin_utils import deciding, observing, spool
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
 OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
 PLAN = {
@@ -24,6 +25,8 @@ PLAN = {
             "obligation_id": OBLIGATION_ID,
             "device": "ios-01",
             "kind": "bgp.session.established",
+            "category": bgp.CATEGORY.name,
+            "cell": bgp.CELL.to_dict(),
             "peer": "10.100.0.2",
             "expected": {"remote_as": 65002},
             "required_samples": 3,
@@ -102,10 +105,39 @@ def action(module, monkeypatch, *, args=None):
     return instance
 
 
-def stored_run(tmp_path, public_verdict=None):
+def sealed_plan(run, public_verdict):
+    """Seal a plan whose obligations cover exactly the verdict's declared domains."""
+    intent = ((public_verdict or {}).get("scope") or {}).get("intent", {})
+    domains = intent.get("domains", [])
+    # Carry the verdict's own identifiers, so the plan is the truthful one the verdict
+    # came from rather than a differently named plan that happens to have the same shape.
+    identifiers = list(intent.get("obligations", []))
+    obligations, taken = [], 0
+    for domain in domains:
+        for _ in range(domain["obligations"]):
+            identifier = (identifiers[taken] if taken < len(identifiers)
+                          else f"{taken:016x}")
+            taken += 1
+            obligations.append({"obligation_id": identifier, "device": "ios-01", "kind": "k",
+                                "peer": "10.0.0.1", "cell": domain["cell"],
+                                "category": domain["category"]})
+    devices = sorted({"ios-01", *intent.get("devices", [])})
+    plan = {"run_id": run.token, "obligations": obligations, "coverage": [],
+            "intents": [], "devices": devices, "problems": [], "packs": {}}
+    payload = json.dumps(plan, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return {**plan, "digest": hashlib.sha256(payload).hexdigest()}
+
+
+def stored_run(tmp_path, public_verdict=None, plan_from=None):
+    """Store a verdict beside a sealed plan.
+
+    `plan_from` seals the plan from a different verdict than the one stored, so a
+    test can tamper with the stored verdict and leave the sealed plan truthful.
+    """
     run = spool.open_run(base_dir=tmp_path / "spool")
     if public_verdict is not None:
         spool.write_document(run, "verdict", {**public_verdict, "run_id": run.token})
+        spool.write_document(run, "plan", sealed_plan(run, plan_from or public_verdict))
     return run
 
 

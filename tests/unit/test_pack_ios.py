@@ -3,8 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import obligations, packs
+from ansible_collections.converg.verify.plugins.plugin_utils import packs
 from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -21,8 +22,9 @@ def ios_obligations():
         local_as=65001,
         remote_as=65002,
         present=True,
+        cell=bgp.CELL,
     )
-    return obligations.derive([intent])
+    return bgp.omega([intent])
 
 
 def test_the_registry_selects_the_ios_pack_by_platform():
