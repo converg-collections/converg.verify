@@ -127,9 +127,11 @@ def _finding_domain(finding, domains):
     declared = _declared_domains()
     dimension_names = {key for _category, cell in declared for key, _value in cell.dimensions}
     dimensions = {key: finding[key] for key in dimension_names if key in finding}
-    matches = [(category, cell) for category, cell in declared if cell.to_dict() == dimensions]
+    category = get(finding["category"])
+    matches = [(category, cell) for cell in sorted({read.cell for read in category.reads})
+               if cell.to_dict() == dimensions]
     if len(matches) != 1 or matches[0] not in domains:
-        raise ValueError("missing or ambiguous preservation cell")
+        raise ValueError("preservation cell is not declared by its category or scope")
     return matches[0]
 
 
@@ -151,6 +153,7 @@ def _finding(device: str, peer: str | None, obs: Observation | None, start: obje
     cell = (obligation.cell.to_dict()
             if obligation is not None and isinstance(obligation.cell, Cell) else {})
     item = {"claim_class": "preservation", "device": device, "peer": peer, **cell,
+            "category": obligation.category if obligation is not None else None,
             "status": "UNKNOWN", "in_scope": False,
             "exclusion_reason": "timing_uncertainty", "detail": "", "healthy_at_start": "UNKNOWN",
             "claim": "healthy_before_implies_healthy_after",
@@ -439,13 +442,14 @@ def validate_result(report: object, status: str, codes: list) -> None:
 def _validate_witness_classification(finding: dict, domains) -> None:
     """A retained witness cannot be relabeled as unavailable evidence."""
     evidence = finding["evidence"]
-    try:
-        category, cell = _finding_domain(finding, domains)
-    except ValueError:
+    if finding["category"] is None:
+        # Scope membership is checked separately, including UNKNOWN in scope.
+        # Only an explicit unresolved category can bypass witness replay.
         if (finding["status"] != "UNKNOWN" or evidence["state"] is not None
                 or evidence["age"] is not None):
-            raise
+            raise ValueError("unresolved preservation category cannot carry proof or observations")
         return
+    category, cell = _finding_domain(finding, domains)
     neighbor = {category.health.field: evidence["state"], category.witness.field: evidence["age"]}
     read = next((read for read in category.reads
                  if read.cell == cell and read.certified and read.witness_carrying), None)

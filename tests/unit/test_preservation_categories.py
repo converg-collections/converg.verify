@@ -4,6 +4,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
+from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     adapters,
     artifact,
@@ -22,7 +23,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Observation,
 )
 from test_contract import declaration
-from test_preservation import context, obligation, observation, report
+from test_deciding import action, enforce_action, stored_run
+from test_preservation import context, integrated, obligation, observation, report
 from test_seal_logic import bgp_task
 
 
@@ -94,6 +96,7 @@ def test_preservation_without_bgp_uses_declared_health_and_witness(probe, monkey
     result = preservation.evaluate(context(), ['ios-01'], [obs], [item])
     finding = result['findings'][0]
     assert finding['partition'] == 'one' and 'afi' not in finding
+    assert finding['category'] == probe.name
     assert finding['status'] == status
     assert finding['evidence']['state'] is healthy
     assert finding['evidence']['age'] == elapsed
@@ -126,6 +129,8 @@ def test_unresolved_observation_is_unknown_and_is_never_dropped(change):
     assert result['findings']
     assert all(finding['status'] == 'UNKNOWN' for finding in result['findings'])
     assert any('no matching obligation cell' in finding['detail'] for finding in result['findings'])
+    assert all(finding['category'] is None for finding in result['findings']
+               if 'no matching obligation cell' in finding['detail'])
     assert all(finding['exclusion_reason'] == 'unread_cell' for finding in result['findings'])
     assert result['counts']['unknown'] == len(result['findings'])
     assert result['cells'] == []
@@ -148,6 +153,7 @@ def test_each_missing_cell_read_remains_unknown(probe):
     assert [(f['partition'], f['status']) for f in result['findings']] == [
         ('one', 'REFUTED'), ('two', 'UNKNOWN')]
     assert result['findings'][1]['exclusion_reason'] == 'unread_cell'
+    assert all(finding['category'] == probe.name for finding in result['findings'])
 
 
 def test_legacy_exclusions_cannot_cross_multiple_cells(probe):
@@ -271,3 +277,131 @@ def test_cell_dimensions_must_match_completely_when_categories_overlap(probe, mo
     assert '1 session present at read' in summary
     assert '1 probe subjects present at read' in summary
     assert '2 probe subjects' not in summary
+    # A category with fewer dimensions must not accept a larger cell as its own.
+    corrupted = deepcopy(result)
+    corrupted['findings'][0].update(category=category.name, status='UNKNOWN', in_scope=False,
+                                     exclusion_reason='no_certified_age_witness')
+    corrupted['counts'].update(preserved=1, unknown=1)
+    with pytest.raises(ValueError, match='preservation cell'):
+        preservation.validate_result(corrupted, 'PASS', [])
+
+
+@pytest.fixture
+def redirected_refutation(probe, monkeypatch):
+    # Use BGP's flattened field names to reach publication without a schema failure.
+    cell = c.Cell.from_dict({**bgp.CELL.to_dict(), 'vrf': 'probe'})
+    category = replace(
+        probe, cells=bgp.CATEGORY.cells,
+        reads=tuple(replace(read, cell=cell, witness_carrying=False) for read in probe.reads),
+        preservation=lambda cell, count: (
+            f"{'subjects' if count is None else str(count) + ' subjects'} present at read "
+            f"outside transcript intent in vrf {cell.to_dict()['vrf']}"))
+    monkeypatch.setitem(categories.REGISTRY, category.name, category)
+    decision, plan, frag = integrated('Idle', 5)
+    result = decision.preservation
+    finding = result['findings'][0]
+    assert finding['status'] == 'REFUTED'
+    retained = deepcopy(finding['evidence'])
+    finding.update(**cell.to_dict(), status='UNKNOWN', in_scope=False,
+                   exclusion_reason='no_certified_age_witness')
+    result['counts'].update(refuted=0, unknown=1)
+    result['scope'] += '; ' + category.describe_preservation(cell)
+    forged = replace(decision, status='PASS', codes=[], summary='intent met')
+    assert finding['evidence'] == retained
+    return forged, plan, frag
+
+
+@pytest.mark.parametrize('consumer', ['validator', 'artifact', 'enforce'])
+def test_refutation_cannot_switch_category_by_rewriting_cell(redirected_refutation, consumer,
+                                                           tmp_path, monkeypatch):
+    decision, plan, frag = redirected_refutation
+    if consumer == 'validator':
+        with pytest.raises(ValueError, match='preservation cell'):
+            preservation.validate_result(decision.preservation, 'PASS', [])
+    elif consumer == 'artifact':
+        with pytest.raises(artifact.ArtifactError, match='preservation cell'):
+            artifact.write(tmp_path, 'redirected', decision,
+                           {'intent': [], 'obligations': plan['obligations'],
+                            'observations': frag['observations']}, {})
+    else:
+        stored_run(tmp_path, {'status': 'PASS', 'failure_codes': [], 'summary': decision.summary,
+                             'scope': decision.scope, 'preservation': decision.preservation})
+        with pytest.raises(AnsibleError, match='preservation cell'):
+            action(enforce_action, monkeypatch).run()
+
+
+@pytest.mark.parametrize('selected', ['bgp', 'probe', 'both'])
+def test_carried_categories_disambiguate_identical_cells(probe, monkeypatch, selected):
+    category = replace(
+        probe, cells=bgp.CATEGORY.cells,
+        reads=tuple(replace(read, cell=bgp.CELL) for read in probe.reads),
+        preservation=lambda cell, count: (
+            f"{'probe subjects' if count is None else str(count) + ' probe subjects'} "
+            'present at read outside transcript intent in default vrf'))
+    monkeypatch.setitem(categories.REGISTRY, category.name, category)
+    item, obs = probe_input(category, healthy=True, elapsed=100)
+    item = replace(item, cell=bgp.CELL)
+    pairs = {'bgp': (obligation(), observation()), 'probe': (item, obs)}
+    chosen = list(pairs) if selected == 'both' else [selected]
+    result = preservation.evaluate(
+        {**context(), 'subjects': [], 'excluded': {}}, ['ios-01'],
+        [pairs[name][1] for name in chosen], [pairs[name][0] for name in chosen])
+    preservation.validate_result(result, 'PASS', [])
+    assert [finding['category'] for finding in result['findings']] == chosen
+    assert result['counts']['preserved'] == len(chosen)
+    summary = preservation.summary_scope(result)
+    if 'bgp' in chosen:
+        assert '1 session present at read' in summary
+    if 'probe' in chosen:
+        assert '1 probe subjects present at read' in summary
+
+
+@pytest.mark.parametrize('change', ['unknown_category', 'wrong_cell', 'missing_category'])
+def test_named_category_cannot_use_the_unresolved_bypass(change):
+    result = report()
+    finding = result['findings'][0]
+    finding.update(status='UNKNOWN', in_scope=False, exclusion_reason='unread_cell')
+    finding['evidence'].update(state=None, age=None, age_bounds_seconds=None,
+                               window_bounds_seconds=None)
+    result['counts'].update(preserved=0, unknown=1)
+    if change == 'unknown_category':
+        finding['category'] = 'unregistered'
+    elif change == 'wrong_cell':
+        finding['vrf'] = 'undeclared'
+    else:
+        finding.pop('category', None)
+    with pytest.raises((KeyError, ValueError)):
+        preservation.validate_result(result, 'PASS', [])
+
+
+@pytest.mark.parametrize('status', ['PRESERVED', 'REESTABLISHED', 'REFUTED', 'UNKNOWN'])
+def test_unresolved_category_cannot_claim_proof(status):
+    result = report()
+    finding = result['findings'][0]
+    finding.update(category=None, status=status, in_scope=True, exclusion_reason=None)
+    result['counts'] = {key: int(key == status.lower()) for key in result['counts']}
+    # Keep a valid witness so the existing missing-witness guard cannot mask this check.
+    with pytest.raises(ValueError):
+        preservation.validate_result(result, 'FAIL' if status == 'REFUTED' else 'PASS',
+                                     ['PRESERVATION_REFUTED'] if status == 'REFUTED' else [])
+
+
+@pytest.mark.parametrize('retained', ['state', 'age'])
+def test_unresolved_category_cannot_keep_an_observation(retained):
+    result = report()
+    finding = result['findings'][0]
+    finding.update(category=None, status='UNKNOWN', in_scope=False, exclusion_reason='unread_cell')
+    finding['evidence']['age' if retained == 'state' else 'state'] = None
+    result['counts'].update(preserved=0, unknown=1)
+    with pytest.raises(ValueError, match='unresolved preservation category'):
+        preservation.validate_result(result, 'PASS', [])
+
+
+def test_missing_obligation_emits_an_explicit_unresolved_category():
+    result = preservation.evaluate(context(), ['ios-01'], [], [])
+    finding = result['findings'][0]
+    assert finding['category'] is None
+    assert finding['status'] == 'UNKNOWN' and finding['in_scope'] is False
+    assert finding['evidence']['state'] is finding['evidence']['age'] is None
+    preservation.validate_result(result, 'PASS', [])
+    assert '1 not proven (cell not read)' in preservation.summary_scope(result)

@@ -1,0 +1,2 @@
+Neighbor ID     Pri   State           Dead Time   Address         Interface
+10.100.255.2      1   FULL/BDR        00:00:36    10.100.0.2      GigabitEthernet2

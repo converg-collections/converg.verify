@@ -457,7 +457,7 @@
   [
     "artifact-finding-fields",
     "plugins/plugin_utils/artifact.py",
-    "                _mapping(finding, \"preservation.finding\", frozenset({\n                    \"claim_class\", \"device\", \"peer\", \"vrf\", \"afi\", \"safi\", \"status\",\n                    \"detail\", \"healthy_at_start\", \"claim\", \"evidence\", \"in_scope\", \"exclusion_reason\",\n                }))\n",
+    "                _mapping(finding, \"preservation.finding\", frozenset({\n                    \"claim_class\", \"category\", \"device\", \"peer\", \"vrf\", \"afi\", \"safi\", \"status\",\n                    \"detail\", \"healthy_at_start\", \"claim\", \"evidence\", \"in_scope\", \"exclusion_reason\",\n                }))\n",
     "                dict(finding)\n",
     "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
   ],
@@ -558,5 +558,19 @@
     "item[\"status\"] == \"PRESERVED\" and _finding_domain(item, domains) == (category, cell)",
     "item[\"status\"] == \"PRESERVED\" and all(item.get(key) == value for key, value in cell.dimensions)",
     "tests/unit/test_preservation_categories.py::test_cell_dimensions_must_match_completely_when_categories_overlap"
+  ],
+  [
+    "finding-uses-carried-category",
+    "plugins/plugin_utils/preservation.py",
+    "    category = get(finding[\"category\"])\n    matches = [(category, cell) for cell in sorted({read.cell for read in category.reads})\n               if cell.to_dict() == dimensions]",
+    "    matches = [(category, cell) for category, cell in declared if cell.to_dict() == dimensions]",
+    "tests/unit/test_preservation_categories.py::test_refutation_cannot_switch_category_by_rewriting_cell[enforce]"
+  ],
+  [
+    "unresolved-category-cannot-prove",
+    "plugins/plugin_utils/preservation.py",
+    "        if (finding[\"status\"] != \"UNKNOWN\" or evidence[\"state\"] is not None\n                or evidence[\"age\"] is not None):",
+    "        if False:",
+    "tests/unit/test_preservation_categories.py::test_unresolved_category_cannot_claim_proof[PRESERVED]"
   ]
 ]

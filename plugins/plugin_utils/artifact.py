@@ -401,7 +401,7 @@ def _validate_decision(decision: Any) -> None:
                 _safe_message(hole["closing_evidence"], "preservation.open.closing_evidence")
             for finding in report["findings"]:
                 _mapping(finding, "preservation.finding", frozenset({
-                    "claim_class", "device", "peer", "vrf", "afi", "safi", "status",
+                    "claim_class", "category", "device", "peer", "vrf", "afi", "safi", "status",
                     "detail", "healthy_at_start", "claim", "evidence", "in_scope", "exclusion_reason",
                 }))
                 evidence = _mapping(finding["evidence"], "preservation.evidence", frozenset({
