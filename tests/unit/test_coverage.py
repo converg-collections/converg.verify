@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
+from read_fixtures import bgp_read, decide_observations
 from test_deciding import PLAN, fragment
 from test_seal_logic import HOSTVARS, bgp_task
 
@@ -27,16 +28,17 @@ def reset_capture():
 @pytest.mark.parametrize("failure", ["missing", "Idle", "read_error"])
 def test_refuted_obligation_never_becomes_unclaimed(failure):
     good = Obligation(**PLAN["obligations"][0])
-    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb")
+    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
+                  reads=(bgp_read("ios-02").read,))
     observed = Observation(**fragment()["observations"][0])
     observations = [observed]
     if failure != "missing":
         record = fragment(state="Idle")["observations"][0]
-        record["obligation_id"] = bad.obligation_id
+        record.update(read=bgp_read("ios-02").read, device="ios-02")
         if failure == "read_error":
             record["error"] = "read failed"
         observations.append(Observation(**record))
-    decision = verdict.decide([good, bad], observations, [])
+    decision = decide_observations([good, bad], observations, [])
     assert decision.status == "FAIL"
     assert decision.codes == (["CONVERGENCE_TIMEOUT"] if failure == "Idle"
                               else ["OBSERVATION_FAILED"])
@@ -85,6 +87,7 @@ def test_unknown_platform_debug_is_irrelevant_and_configuration_unclaimed():
     assert [r["disposition"] for r in plan.coverage] == ["irrelevant", "unclaimed"]
     assert plan.coverage[1]["reason"] == "no_pack_for_platform"
     plan.run_id = "test"
+    plan.observation_started_at = 0
     decision = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [])
     assert decision.status == "FAIL"
     assert decision.codes == ["NO_VERIFIABLE_INTENT"]
@@ -150,10 +153,10 @@ def test_claimed_coverage_cannot_carry_exclusion():
 def test_decision_boundary_rejects_outcome_selected_scope(monkeypatch, change):
     original = verdict._decide
 
-    def forget(*args):
+    def forget(*args, **kwargs):
         if change == "mutate_input":
             args[3].append(unclaimed_record())
-        decision = original(*args)
+        decision = original(*args, **kwargs)
         if change == "mutate_input":
             return decision
         if change == "drop":
@@ -165,8 +168,9 @@ def test_decision_boundary_rejects_outcome_selected_scope(monkeypatch, change):
 
     monkeypatch.setattr(verdict, "_decide", forget)
     good = Obligation(**PLAN["obligations"][0])
-    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb")
-    decision = verdict.decide([good, bad], [Observation(**fragment()["observations"][0])], [])
+    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
+                  reads=(bgp_read("ios-02").read,))
+    decision = decide_observations([good, bad], [Observation(**fragment()["observations"][0])], [])
     assert decision.status == "FAIL"
     assert decision.codes == ["INTEGRITY_FAILED"]
     assert decision.scope["intent"]["obligations"] == [good.obligation_id, bad.obligation_id]
@@ -174,7 +178,7 @@ def test_decision_boundary_rejects_outcome_selected_scope(monkeypatch, change):
 
 
 def test_empty_scope_cannot_pass_even_with_unclaimed_tasks():
-    decision = verdict.decide([], [], [], coverage=[unclaimed_record()])
+    decision = decide_observations([], [], [], coverage=[unclaimed_record()])
     assert decision.status == "FAIL"
     assert decision.codes == ["NO_VERIFIABLE_INTENT"]
     assert decision.scope["unclaimed"] == [unclaimed_record()]
@@ -213,7 +217,7 @@ def test_two_neighbors_have_distinct_leaf_dispositions():
 
 
 def test_unclaimed_scope_is_required_and_shown():
-    decision = verdict.decide([], [], [], coverage=[unclaimed_record()])
+    decision = decide_observations([], [], [], coverage=[unclaimed_record()])
     scope = deepcopy(decision.scope)
     scope.pop("unclaimed")
     with pytest.raises(ValueError, match="scope"):
@@ -234,7 +238,7 @@ def test_artifact_and_public_result_retain_coverage(tmp_path):
     seal(plan)
     frag = fragment(digest=plan["digest"])
     decision = deciding.reconcile(plan, [frag])
-    body = {"intent": [], "obligations": plan["obligations"], "observations": frag["observations"]}
+    body = {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"], "observations": frag["observations"]}
     written = artifact.write(tmp_path, "coverage", decision, body, {})
     public = artifact.public_result("coverage", decision, written,
                                     {"tasks": 2, "obligations": 1, "observations": 1})
@@ -327,7 +331,8 @@ def test_capture_to_evidence_never_persists_unclaimed_values(tmp_path, monkeypat
         assert decision.status == "FAIL"
         assert decision.coverage == stored["coverage"]
         written = artifact.write(tmp_path / "evidence", run.token, decision,
-                                 {"intent": stored["intents"], "obligations": stored["obligations"],
+                                 {"reads": stored["reads"], "intent": stored["intents"],
+                                  "obligations": stored["obligations"],
                                   "observations": []}, {})
         public = artifact.public_result(run.token, decision, written,
                                         {"tasks": 1, "obligations": 4, "observations": 0})
@@ -349,15 +354,15 @@ def test_capture_to_evidence_never_persists_unclaimed_values(tmp_path, monkeypat
 
 def test_artifact_revalidates_mutated_coverage(tmp_path):
     from ansible_collections.converg.verify.plugins.plugin_utils import artifact
-    decision = verdict.decide([], [], [], coverage=[unclaimed_record()])
+    decision = decide_observations([], [], [], coverage=[unclaimed_record()])
     decision.coverage.append(unclaimed_record(disposition="irrelevant", reason=None, value="SECRET"))
     with pytest.raises(artifact.ArtifactError, match="value-free"):
         artifact.write(tmp_path, "invalid", decision,
-                       {"intent": [], "obligations": [], "observations": []}, {})
+                       {"intent": [], "obligations": [], "observations": [], "reads": []}, {})
 
 
 def test_scope_reader_revalidates_availability_reasons():
-    decision = verdict.decide([], [], [], coverage=[unclaimed_record()])
+    decision = decide_observations([], [], [], coverage=[unclaimed_record()])
     decision.scope["unclaimed"][0]["reason"] = "refuted"
     with pytest.raises(ValueError, match="evidence availability"):
         verdict.validate_scope(decision.scope, decision.summary, None, "FAIL")
@@ -370,7 +375,7 @@ def test_unsupported_class_is_nonblocking():
 
 
 def test_summary_counts_unclaimed_leaves():
-    decision = verdict.decide([], [], [], coverage=[
+    decision = decide_observations([], [], [], coverage=[
         unclaimed_record(path="config.router_id", reason="no_admission_for_leaf")])
     assert "0 unclaimed tasks, 1 unclaimed leaf" in decision.summary
 
@@ -385,13 +390,13 @@ def test_invalid_coverage_is_rejected_before_evaluation(monkeypatch):
     calls = []
     original = verdict._decide
 
-    def evaluate(*args):
+    def evaluate(*args, **kwargs):
         calls.append(True)
-        return original(*args)
+        return original(*args, **kwargs)
 
     monkeypatch.setattr(verdict, "_decide", evaluate)
     item = Obligation(**PLAN["obligations"][0])
-    decision = verdict.decide([item], [], [], coverage=[unclaimed_record(reason="refuted")])
+    decision = decide_observations([item], [], [], coverage=[unclaimed_record(reason="refuted")])
     assert calls == []
     assert decision.status == "FAIL"
     assert decision.codes == ["INTEGRITY_FAILED"]
@@ -401,7 +406,7 @@ def test_invalid_coverage_is_rejected_before_evaluation(monkeypatch):
 
 def test_invalid_coverage_failure_does_not_republish_untrusted_records():
     item = Obligation(**PLAN["obligations"][0])
-    decision = verdict.decide([item], [], [], coverage=[unclaimed_record(reason="refuted")])
+    decision = decide_observations([item], [], [], coverage=[unclaimed_record(reason="refuted")])
     assert decision.status == "FAIL"
     assert decision.coverage == []
     assert decision.scope["intent"]["obligations"] == [item.obligation_id]
@@ -411,21 +416,21 @@ def test_invalid_coverage_failure_does_not_republish_untrusted_records():
 def test_evaluator_cannot_shrink_its_obligation_input(monkeypatch, failure):
     original = verdict._decide
 
-    def forget_last(obligations, observations, *args):
-        removed = obligations.pop()
-        retained = [item for item in observations if item.obligation_id != removed.obligation_id]
-        return original(obligations, retained, *args)
+    def forget_last(obligations, index, *args, **kwargs):
+        obligations.pop()
+        return original(obligations, index, *args, **kwargs)
 
     monkeypatch.setattr(verdict, "_decide", forget_last)
     good = Obligation(**PLAN["obligations"][0])
-    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb")
+    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
+                  reads=(bgp_read("ios-02").read,))
     items = [good, bad]
     observations = [Observation(**fragment()["observations"][0])]
     if failure == "Idle":
         bad_record = fragment(state="Idle")["observations"][0]
-        bad_record["obligation_id"] = bad.obligation_id
+        bad_record.update(read=bgp_read("ios-02").read, device="ios-02")
         observations.append(Observation(**bad_record))
-    decision = verdict.decide(items, observations, [])
+    decision = decide_observations(items, observations, [])
     assert decision.status == "FAIL"
     assert decision.codes == ["INTEGRITY_FAILED"]
     assert decision.scope["intent"]["obligations"] == [good.obligation_id, bad.obligation_id]

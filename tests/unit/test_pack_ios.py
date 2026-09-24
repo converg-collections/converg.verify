@@ -6,25 +6,12 @@ import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import packs
 from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
-from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def read(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
-
-
-def ios_obligations():
-    intent = NeighborIntent(
-        device="ios-01",
-        peer="10.100.0.2",
-        local_as=65001,
-        remote_as=65002,
-        present=True,
-        cell=bgp.CELL,
-    )
-    return bgp.omega([intent])
 
 
 def test_the_registry_selects_the_ios_pack_by_platform():
@@ -40,14 +27,13 @@ def test_an_unknown_platform_has_no_pack():
     assert packs.for_platform("acme.router.os") is None
 
 
-def test_the_pack_declares_only_the_summary_read():
+def test_the_category_declares_the_summary_command():
     pack = packs.for_platform("cisco.ios.ios")
 
     assert pack is not None
     assert pack.read_module == "cisco.ios.ios_command"
-    assert [
-        (item.read_id, item.command) for item in pack.plan_reads(ios_obligations())
-    ] == [("bgp_summary", "show bgp ipv4 unicast summary")]
+    declared = bgp.CATEGORY.read(pack.platform, bgp.CELL)
+    assert (declared.read_id, declared.command) == ("bgp_summary", "show bgp ipv4 unicast summary")
 
 
 def test_an_established_session_uses_the_numeric_prefix_column():

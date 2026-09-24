@@ -8,8 +8,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     classify,
     planning,
     spool,
-    verdict,
 )
+from read_fixtures import decide_observations
 
 IOS_ACTION = "cisco.ios.ios_bgp_global"
 EOS_ACTION = "arista.eos.eos_bgp_global"
@@ -285,6 +285,7 @@ def test_sampling_policy_is_stored_in_the_digested_plan():
         "deadline": 120.0,
         "required_samples": 3,
         "read_timeout": 30.0,
+        "clock_skew_bound_seconds": 1.0,
     }
     changed_policy = replace(plan, sampling_policy=replace(plan.sampling_policy, interval=6.0))
     assert changed_policy.digest() != plan.digest()
@@ -322,7 +323,7 @@ def test_capture_failure_is_a_digested_integrity_problem_with_recovery_advice(tm
     spool.mark_capture_failed(run, "could not record task Configure BGP")
 
     plan, task_count = planning.seal_capture(run, HOSTVARS)
-    decision = verdict.decide(plan.obligations, [], plan.problems)
+    decision = decide_observations(plan.obligations, [], plan.problems)
 
     assert task_count == 1
     assert plan.obligations == []

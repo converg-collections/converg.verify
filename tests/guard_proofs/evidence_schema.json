@@ -2,7 +2,7 @@
   [
     "timing-fields",
     "plugins/plugin_utils/timing.py",
-    "if not isinstance(value, Mapping) or set(value) != {\n        \"read_started_at\", \"read_ended_at\", \"read_started_monotonic\",\n        \"read_ended_monotonic\", \"device_time\",\n    }:",
+    "if not isinstance(value, Mapping) or set(value) != {\n        \"read_started_at\", \"read_ended_at\", \"read_started_monotonic\",\n        \"read_ended_monotonic\",\n    }:",
     "if not isinstance(value, Mapping):",
     "tests/unit/test_timing.py::test_read_brackets_reject_extra_fields"
   ],
@@ -37,8 +37,15 @@
   [
     "artifact-observation-fields",
     "plugins/plugin_utils/artifact.py",
-    "\"stability_target_seconds\",\n})",
-    "\"stability_target_seconds\", \"secret\",\n})",
+    "item = _mapping(value, label, _OBSERVATION_FIELDS)",
+    "item = _mapping(value, label, _OBSERVATION_FIELDS | {\"secret\"}, allow_subset=True)",
     "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
+  ],
+  [
+    "artifact-observation-read-listed",
+    "plugins/plugin_utils/artifact.py",
+    "if (item[\"device\"], item[\"read\"]) not in reads:",
+    "if False:",
+    "tests/unit/test_fact_index.py::test_artifact_observation_read_must_be_listed_for_its_device"
   ]
 ]

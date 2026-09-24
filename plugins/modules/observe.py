@@ -31,8 +31,8 @@ converg_observed:
   description: The delegated device that was read.
   returned: success
   type: str
-converg_samples:
-  description: Consecutive healthy samples actually obtained.
+converg_rounds:
+  description: Complete device read rounds retained.
   returned: success
   type: int
 """

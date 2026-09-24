@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import packs
 from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from read_fixtures import decide_observations, record
 
 FIXTURES = Path(__file__).parent / "fixtures"
+from read_fixtures import bgp_read
 
 
 def read(name: str) -> str:
@@ -23,14 +26,14 @@ def test_the_registry_selects_the_eos_pack_by_platform():
     assert pack.version == "0.1.0"
 
 
-def test_the_pack_declares_only_the_json_summary_read():
+def test_the_category_declares_the_json_summary_command():
     pack = packs.for_platform("arista.eos.eos")
 
     assert pack is not None
     assert pack.read_module == "arista.eos.eos_command"
-    assert [(item.read_id, item.command) for item in pack.plan_reads([])] == [
-        ("bgp_summary", "show ip bgp summary vrf default | json")
-    ]
+    declared = bgp.CATEGORY.read(pack.platform, bgp.CELL)
+    assert (declared.read_id, declared.command) == (
+        "bgp_summary", "show ip bgp summary vrf default | json")
 
 
 def test_an_established_session_normalizes_string_as_numbers_to_integers():
@@ -144,11 +147,9 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
 
     from ansible_collections.converg.verify.plugins.plugin_utils import (
         artifact,
-        verdict,
     )
     from ansible_collections.converg.verify.plugins.plugin_utils.records import (
         NeighborIntent,
-        Observation,
     )
 
     payload = json.loads(read("eos_bgp_summary_established.json"))
@@ -159,14 +160,13 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     assert set(value["neighbors"]) == {"10.100.0.1"}
     intents = [NeighborIntent(device="eos-01", peer="10.100.0.1", local_as=65002,
                               remote_as=65001, present=True, cell=bgp.CELL)]
-    items = bgp.omega(intents)
-    observations = [Observation(obligation_id=item.obligation_id, device="eos-01",
-                                pack=pack.name, pack_version=pack.version, value=value,
-                                samples=3, sample_values=[value] * 3) for item in items]
-    decision = verdict.decide(items, observations, [])
+    items = [replace(item, required_samples=(3 if item.kind in bgp.CATEGORY.temporal_kinds else None))
+             for item in bgp.omega(intents)]
+    observations = [record(value, device="eos-01", platform=bgp.EOS)]
+    decision = decide_observations(items, observations, [])
     assert decision.status == "PASS"
     written = artifact.write(tmp_path, "test", decision, {
-        "intent": [item.to_dict() for item in intents],
+        "reads": [bgp_read("eos-01", bgp.EOS).to_dict()], "intent": [item.to_dict() for item in intents],
         "obligations": [item.to_dict() for item in items],
         "observations": [item.to_dict() for item in observations],
     }, {})
@@ -181,7 +181,7 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     ('{"vrfs":{"default":{"asn":65002,"asn":65003,"peers":{}}}}', "asn"),
 ])
 def test_duplicate_json_keys_fail_closed(raw, key):
-    from ansible_collections.converg.verify.plugins.plugin_utils import observing, planning, verdict
+    from ansible_collections.converg.verify.plugins.plugin_utils import observing, planning
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
     pack = packs.for_platform("arista.eos.eos")
@@ -191,9 +191,9 @@ def test_duplicate_json_keys_fail_closed(raw, key):
                       {"remote_as": 65001}, 1, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observed, count = observing.observe_device(
         "eos-01", pack, [item.to_dict()], lambda command, timeout: raw,
-        policy=planning.SamplingPolicy(initial_delay=0, required_samples=1),
+        reads=[bgp_read("eos-01", bgp.EOS)], policy=planning.SamplingPolicy(initial_delay=0, required_samples=1),
     )
-    result = verdict.decide([item], observed, [])
+    result = decide_observations([item], observed, [])
     assert count == 0
     assert result.status == "FAIL"
     assert result.codes == ["OBSERVATION_FAILED"]

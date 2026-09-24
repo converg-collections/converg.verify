@@ -12,10 +12,11 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    categories,
     classify,
     preservation,
     spool,
@@ -29,11 +30,14 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     obligations as obligations_module,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import ReadUnavailableError
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
     NeighborIntent,
     Obligation,
+    ReadInstance,
 )
 
 
@@ -46,6 +50,7 @@ class SamplingPolicy:
     deadline: float = 120.0
     required_samples: int = 3
     read_timeout: float = 30.0
+    clock_skew_bound_seconds: float = CLOCK_SKEW_BOUND_SECONDS
 
     def to_dict(self) -> dict[str, float | int]:
         return {
@@ -54,6 +59,7 @@ class SamplingPolicy:
             "deadline": self.deadline,
             "required_samples": self.required_samples,
             "read_timeout": self.read_timeout,
+            "clock_skew_bound_seconds": self.clock_skew_bound_seconds,
         }
 
 
@@ -63,6 +69,7 @@ class Plan:
     observation_started_at: float | None = None
     devices: list[str] = field(default_factory=list)
     obligations: list[Obligation] = field(default_factory=list)
+    reads: list[ReadInstance] = field(default_factory=list)
     coverage: list[dict] = field(default_factory=list)
     intents: list[NeighborIntent] = field(default_factory=list)
     problems: list[tuple[str, str]] = field(default_factory=list)
@@ -78,6 +85,7 @@ class Plan:
             "observation_started_at": self.observation_started_at,
             "devices": list(self.devices),
             "obligations": [item.to_dict() for item in self.obligations],
+            "reads": [item.to_dict() for item in self.reads],
             "intents": [item.to_dict() for item in self.intents],
             "coverage": self.coverage,
             "problems": [{"code": code, "detail": sanitize_message(detail)} for code, detail in self.problems],
@@ -141,12 +149,13 @@ def build_plan(
     *,
     capture_failure: str | None = None,
     preservation_enabled: bool = True,
+    sampling_policy: SamplingPolicy | None = None,
 ) -> Plan:
     """Classify a complete capture and derive everything later actions may use."""
     if type(preservation_enabled) is not bool:
         raise ValueError("preservation must be a boolean")
-    plan = Plan(preservation={"enabled": preservation_enabled,
-                              "started_monotonic": None, "excluded": {}})
+    plan = Plan(sampling_policy=sampling_policy or SamplingPolicy(),
+                preservation={"enabled": preservation_enabled, "started_monotonic": None, "excluded": {}})
     if capture_failure:
         plan.problems.append(("INTEGRITY_FAILED", _capture_failure_detail(capture_failure)))
         return plan
@@ -211,13 +220,36 @@ def build_plan(
         plan.problems.append(("INTENT_CONFLICT", str(error)))
         return plan
     except obligations_module.ObligationDerivationError as error:
-        plan.problems.append(("NO_VERIFIABLE_INTENT", str(error)))
+        code = ("INTEGRITY_FAILED" if isinstance(error.__cause__, ReadUnavailableError)
+                else "NO_VERIFIABLE_INTENT")
+        plan.problems.append((code, str(error)))
         return plan
     except obligations_module.ObligationIdCollision as error:
         plan.problems.append(("INTEGRITY_FAILED", str(error)))
         return plan
 
-    plan.devices = intent_module.affected_devices(plan.intents)
+    reads: dict[str, ReadInstance] = {}
+    for index, obligation in enumerate(plan.obligations):
+        category = categories.get(obligation.category)
+        obligation = replace(obligation, required_samples=(
+            plan.sampling_policy.required_samples if obligation.kind in category.temporal_kinds else None))
+        plan.obligations[index] = obligation
+        platform = hosts[obligation.device]
+        try:
+            declared = categories.get(obligation.category).read(platform, obligation.cell)
+        except ReadUnavailableError:
+            plan.problems.append((
+                "INTEGRITY_FAILED",
+                (f"no declared read for {obligation.device} on {platform} "
+                 f"in cell {obligation.cell.dimensions!r}"),
+            ))
+            continue
+        instance = ReadInstance.create(obligation.device, platform, declared.read_id,
+                                       obligation.cell, {}, declared.command)
+        reads[instance.read] = instance
+        plan.obligations[index] = replace(obligation, reads=(instance.read,))
+    plan.reads = sorted(reads.values(), key=lambda item: (item.device, item.read))
+    plan.devices = sorted({item.device for item in plan.reads})
     plan.packs = {device: hosts[device] for device in plan.devices}
     return plan
 

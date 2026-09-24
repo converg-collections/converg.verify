@@ -23,8 +23,8 @@
   [
     "evaluator-cannot-mutate-snapshot",
     "plugins/plugin_utils/verdict.py",
-    "problems, deepcopy(sealed))",
-    "problems, sealed)",
+    "problems, deepcopy(sealed), policy=policy)",
+    "problems, sealed, policy=policy)",
     "tests/unit/test_coverage.py::test_decision_boundary_rejects_outcome_selected_scope"
   ],
   [
@@ -198,8 +198,8 @@
   [
     "coverage-before-outcomes",
     "plugins/plugin_utils/deciding.py",
-    "    decision = verdict.decide(obligations, observations, problems, coverage=plan.get(\"coverage\", []))",
-    "    decision = verdict.decide(obligations, observations, problems)",
+    "    decision = verdict.decide(obligations, index, problems, coverage=plan.get(\"coverage\", []), policy=policy)",
+    "    decision = verdict.decide(obligations, index, problems, policy=policy)",
     "tests/unit/test_coverage.py::test_decision_carries_sealed_coverage_without_reclassification"
   ],
   [
@@ -233,8 +233,50 @@
   [
     "obligation-input-isolation",
     "plugins/plugin_utils/verdict.py",
-    "decision = _decide(list(obligations), observations, problems, deepcopy(sealed))",
-    "decision = _decide(obligations, observations, problems, deepcopy(sealed))",
+    "decision = _decide(list(obligations), index, problems, deepcopy(sealed), policy=policy)",
+    "decision = _decide(obligations, index, problems, deepcopy(sealed), policy=policy)",
     "tests/unit/test_coverage.py::test_evaluator_cannot_shrink_its_obligation_input"
+  ],
+  [
+    "plan-reads-sealed",
+    "plugins/plugin_utils/planning.py",
+    "plan.reads = sorted(reads.values(), key=lambda item: (item.device, item.read))",
+    "plan.reads = []",
+    "tests/unit/test_sealed_reads.py::test_observe_sends_exactly_sealed_commands_in_sealed_order"
+  ],
+  [
+    "observe-sends-sealed-command",
+    "plugins/plugin_utils/observing.py",
+    "raw = reader(planned_read.command, min(read_timeout, remaining))",
+    "raw = reader(\"show bgp ipv4 unicast summary\", min(read_timeout, remaining))",
+    "tests/unit/test_sealed_reads.py::test_observe_sends_exactly_sealed_commands_in_sealed_order"
+  ],
+  [
+    "missing-read-keeps-integrity-code",
+    "plugins/plugin_utils/planning.py",
+    "isinstance(error.__cause__, ReadUnavailableError)",
+    "False",
+    "tests/unit/test_sealed_reads.py::test_uninstantiable_read_seals_an_integrity_problem[derivation]"
+  ],
+  [
+    "observe-refuses-undeclared-command",
+    "plugins/plugin_utils/observing.py",
+    "if planned_read.command != declared.command:",
+    "if False:",
+    "tests/unit/test_read_authority.py::test_observe_refuses_undeclared_command"
+  ],
+  [
+    "registry-rejects-conflicting-read",
+    "plugins/plugin_utils/categories/__init__.py",
+    "if key in reads and reads[key].command != read.command:",
+    "if False:",
+    "tests/unit/test_read_authority.py::test_registry_rejects_conflicting_read"
+  ],
+  [
+    "read-id-recomputed",
+    "plugins/plugin_utils/records.py",
+    "        expected = _read_identity(instance.device, instance.platform, instance.read_id,\n                                  instance.cell, instance.parameters)",
+    "        expected = instance.read",
+    "tests/unit/test_read_authority.py::test_read_id_is_recomputed"
   ]
 ]

@@ -10,7 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
     categories,
     classify,
-    packs,
+    planning,
     preservation,
     verdict,
 )
@@ -22,6 +22,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
     Observation,
 )
+from read_fixtures import preservation_evaluate, record
 from test_contract import declaration
 from test_deciding import action, enforce_action, stored_run
 from test_preservation import context, integrated, obligation, observation, report
@@ -37,7 +38,7 @@ def probe(monkeypatch):
 
     def decode(device, value, cell):
         return c.FamilyFacts(tuple(c.FactRecord(c.SubjectKey(device, cell, key), fields, values)
-                                  for key, values in value['subjects'].items()))
+                                  for key, values in value['probe']['subjects'].items()))
 
     def bounds(fact, skew):
         elapsed = fact.values.get('elapsed')
@@ -55,12 +56,15 @@ def probe(monkeypatch):
 
 
 def probe_input(probe, partition='one', *, healthy=False, elapsed=5):
-    item = replace(obligation(), category=probe.name,
-                   cell=c.Cell.from_dict({'partition': partition}),
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
+    cell = (c.Cell.from_dict({'partition': partition}) if probe.cells == ('partition',)
+            else probe.reads[0].cell)
+    declared = probe.read(bgp.IOS, cell)
+    read = ReadInstance.create('ios-01', bgp.IOS, declared.read_id, cell, {}, declared.command)
+    item = replace(obligation(), category=probe.name, cell=cell, reads=(read.read,),
                    obligation_id='bbbbbbbbbbbbbbbb' if partition == 'one' else 'cccccccccccccccc')
     values = {'subjects': {'10.100.0.3': {'healthy': healthy, 'elapsed': elapsed}}}
-    obs = replace(observation(), obligation_id=item.obligation_id,
-                  value=values, sample_values=[values])
+    obs = record(values, count=1, bracket=observation().rounds[-1].timing, read=read)
     return item, obs
 
 
@@ -71,7 +75,7 @@ def test_two_categories_and_cells_keep_populations_separate(probe):
     named = [bgp_item.subject, c.SubjectKey(first.device, first.cell, '10.100.0.3')]
     ctx = {**context(), 'subjects': [subject.to_dict() for subject in named],
            'excluded': {'ios-01': ['10.100.0.2', '10.100.0.3']}}
-    result = preservation.evaluate(ctx, ['ios-01'], [read_two, observation(), read_one],
+    result = preservation_evaluate(ctx, ['ios-01'], [read_two, observation(), read_one],
                                    [first, bgp_item, second])
     assert [(item.get('partition'), item['status']) for item in result['findings']] == [
         (None, 'PRESERVED'), ('two', 'REFUTED')]
@@ -93,7 +97,7 @@ def test_preservation_without_bgp_uses_declared_health_and_witness(probe, monkey
                                                                healthy, elapsed, status):
     monkeypatch.delitem(categories.REGISTRY, 'bgp')
     item, obs = probe_input(probe, healthy=healthy, elapsed=elapsed)
-    result = preservation.evaluate(context(), ['ios-01'], [obs], [item])
+    result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
     finding = result['findings'][0]
     assert finding['partition'] == 'one' and 'afi' not in finding
     assert finding['category'] == probe.name
@@ -107,7 +111,7 @@ def test_preservation_without_bgp_uses_declared_health_and_witness(probe, monkey
 @pytest.mark.parametrize('reason', sorted(preservation.REASON_TEXT))
 def test_other_category_refutation_cannot_be_relabelled_unknown(probe, reason):
     item, obs = probe_input(probe)
-    result = preservation.evaluate(context(), ['ios-01'], [obs], [item])
+    result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
     assert result['findings'][0]['status'] == 'REFUTED'
     result['findings'][0].update(status='UNKNOWN', in_scope=False, exclusion_reason=reason)
     result['counts'].update(refuted=0, unknown=1)
@@ -120,12 +124,12 @@ def test_unresolved_observation_is_unknown_and_is_never_dropped(change):
     obs = observation()
     item = obligation()
     if change == 'missing_id':
-        obs = Observation(**{**obs.to_dict(), 'obligation_id': 'bbbbbbbbbbbbbbbb'})
+        obs = Observation(**{**obs.to_dict(), 'read': 'bbbbbbbbbbbbbbbb'})
     elif change == 'wrong_device':
         item = replace(item, device='ios-02')
     else:
         item = replace(item, cell=None)
-    result = preservation.evaluate(context(), ['ios-01'], [obs], [item])
+    result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
     assert result['findings']
     assert all(finding['status'] == 'UNKNOWN' for finding in result['findings'])
     assert any('no matching obligation cell' in finding['detail'] for finding in result['findings'])
@@ -139,8 +143,8 @@ def test_unresolved_observation_is_unknown_and_is_never_dropped(change):
 
 def test_unresolved_read_cannot_hide_a_refuted_read_on_the_same_device(probe):
     item, obs = probe_input(probe)
-    unresolved = Observation(**{**observation().to_dict(), 'obligation_id': 'dddddddddddddddd'})
-    result = preservation.evaluate(context(), ['ios-01'], [unresolved, obs], [item])
+    unresolved = Observation(**{**observation().to_dict(), 'read': 'dddddddddddddddd'})
+    result = preservation_evaluate(context(), ['ios-01'], [unresolved, obs], [item])
     assert result['counts']['refuted'] == result['counts']['unknown'] == 1
     assert preservation.apply(verdict.Verdict('PASS', 'intent met'), result).status == 'FAIL'
 
@@ -148,7 +152,7 @@ def test_unresolved_read_cannot_hide_a_refuted_read_on_the_same_device(probe):
 def test_each_missing_cell_read_remains_unknown(probe):
     first, obs = probe_input(probe)
     second, _ = probe_input(probe, 'two')
-    result = preservation.evaluate({**context(), 'excluded': {}, 'subjects': []}, ['ios-01'],
+    result = preservation_evaluate({**context(), 'excluded': {}, 'subjects': []}, ['ios-01'],
                                    [obs], [first, second])
     assert [(f['partition'], f['status']) for f in result['findings']] == [
         ('one', 'REFUTED'), ('two', 'UNKNOWN')]
@@ -159,21 +163,20 @@ def test_each_missing_cell_read_remains_unknown(probe):
 def test_legacy_exclusions_cannot_cross_multiple_cells(probe):
     item, obs = probe_input(probe)
     with pytest.raises(ValueError, match='exclusions do not identify their cells'):
-        preservation.evaluate(context(), ['ios-01'], [observation(), obs], [obligation(), item])
+        preservation_evaluate(context(), ['ios-01'], [observation(), obs], [obligation(), item])
 
 
 def test_duplicate_obligation_identity_cannot_choose_a_cell(probe):
     first, obs = probe_input(probe)
     second = replace(first, cell=c.Cell.from_dict({'partition': 'two'}))
     with pytest.raises(ValueError, match='duplicate preservation obligation identity'):
-        preservation.evaluate(context(), ['ios-01'], [obs], [first, second])
+        preservation_evaluate(context(), ['ios-01'], [obs], [first, second])
 
 
 def test_repeated_obligations_for_one_cell_count_the_population_once(probe):
     first, obs = probe_input(probe)
     second = replace(first, obligation_id='cccccccccccccccc')
-    duplicate = Observation(**{**obs.to_dict(), 'obligation_id': second.obligation_id})
-    result = preservation.evaluate(context(), ['ios-01'], [obs, duplicate], [first, second])
+    result = preservation_evaluate(context(), ['ios-01'], [obs], [first, second])
     assert result['counts']['refuted'] == 1
     assert len(result['cells']) == 1
 
@@ -196,17 +199,26 @@ def test_transcript_projects_names_from_every_cell(probe, monkeypatch):
 
 
 @pytest.mark.parametrize('platform', [bgp.IOS, bgp.EOS])
-def test_platform_pack_uses_the_supplied_category_and_cell(probe, platform):
-    pack = packs.for_platform(platform)
+def test_seal_uses_the_supplied_category_and_cell(probe, platform, monkeypatch):
     cell = c.Cell.from_dict({'partition': 'two'})
-    _, obs = probe_input(probe, 'two')
-    read = pack.family_read(probe, cell)
+    item, obs = probe_input(probe, 'two')
+    device = 'ios-01' if platform == bgp.IOS else 'eos-01'
+    item = replace(item, device=device)
+    monkeypatch.setattr(planning.obligations_module, 'derive', lambda intents: [item])
+    task = bgp_task(1, device, '10.100.0.2', '65002', '65001')
+    hosts = {device: {'ansible_network_os': platform}}
+    plan = planning.build_plan([task], hosts)
+    assert len(plan.reads) == 1
+    read = plan.reads[0]
     assert read.platform == platform and read.cell == cell and read.command == 'show probe'
-    facts = pack.facts('router', obs.value, probe, cell)
+    facts = probe.decode('router', {'probe': obs.rounds[-1].value}, cell)
     assert facts.records[0].subject == c.SubjectKey('router', cell, '10.100.0.3')
     assert facts.records[0].values == {'healthy': False, 'elapsed': 5}
-    with pytest.raises(ValueError, match='uncertified read cell or platform'):
-        pack.family_read(probe, bgp.CELL)
+    monkeypatch.setattr(planning.obligations_module, 'derive',
+                        lambda intents: [replace(item, cell=bgp.CELL)])
+    failed = planning.build_plan([task], hosts)
+    assert failed.reads == []
+    assert failed.problems[0][0] == 'INTEGRITY_FAILED'
 
 
 def test_bgp_scope_and_counted_summary_are_byte_identical():
@@ -233,12 +245,12 @@ def test_category_must_name_its_preservation_scope(probe, monkeypatch, renderer)
     with pytest.raises(ValueError, match='preservation scope description'):
         category.describe_preservation(item.cell)
     with pytest.raises(ValueError, match='preservation scope description'):
-        preservation.evaluate(context(), ['ios-01'], [obs], [item])
+        preservation_evaluate(context(), ['ios-01'], [obs], [item])
 
 
 def test_scope_cannot_switch_the_category_of_a_retained_refutation(probe):
     item, obs = probe_input(probe)
-    result = preservation.evaluate(context(), ['ios-01'], [obs], [item])
+    result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
     result['scope'] = bgp.CATEGORY.describe_preservation(bgp.CELL)
     result['findings'][0].update(status='UNKNOWN', in_scope=False,
                                  exclusion_reason='no_certified_age_witness')
@@ -250,13 +262,13 @@ def test_scope_cannot_switch_the_category_of_a_retained_refutation(probe):
 def test_obligation_publisher_accepts_only_its_own_category_cells(probe):
     # Keep the existing kind and IPv4 key to isolate the one schema check in this pass.
     item, _ = probe_input(probe)
-    artifact._validate_obligation(item.to_dict(), 0)
+    artifact._validate_obligation(item.to_dict(), 0, {(item.device, item.reads[0])})
     for cell in (bgp.CELL, c.Cell.from_dict({'partition': 'undeclared'}),
                  c.Cell.from_dict({'partition': ['one']}), c.Cell()):
         with pytest.raises(artifact.ArtifactError, match='unsupported obligation cell'):
-            artifact._validate_obligation(replace(item, cell=cell).to_dict(), 0)
+            artifact._validate_obligation(replace(item, cell=cell).to_dict(), 0, set())
     with pytest.raises(artifact.ArtifactError, match='unsupported obligation cell'):
-        artifact._validate_obligation(replace(obligation(), cell=item.cell).to_dict(), 0)
+        artifact._validate_obligation(replace(obligation(), cell=item.cell).to_dict(), 0, set())
 
 
 def test_cell_dimensions_must_match_completely_when_categories_overlap(probe, monkeypatch):
@@ -269,7 +281,7 @@ def test_cell_dimensions_must_match_completely_when_categories_overlap(probe, mo
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     item, obs = probe_input(category, healthy=True, elapsed=100)
     item = replace(item, cell=cell)
-    result = preservation.evaluate({**context(), 'subjects': [], 'excluded': {}}, ['ios-01'],
+    result = preservation_evaluate({**context(), 'subjects': [], 'excluded': {}}, ['ios-01'],
                                    [observation(), obs], [obligation(), item])
     assert result['counts']['preserved'] == 2
     preservation.validate_result(result, 'PASS', [])
@@ -321,7 +333,7 @@ def test_refutation_cannot_switch_category_by_rewriting_cell(redirected_refutati
     elif consumer == 'artifact':
         with pytest.raises(artifact.ArtifactError, match='preservation cell'):
             artifact.write(tmp_path, 'redirected', decision,
-                           {'intent': [], 'obligations': plan['obligations'],
+                           {'reads': plan['reads'], 'intent': [], 'obligations': plan['obligations'],
                             'observations': frag['observations']}, {})
     else:
         stored_run(tmp_path, {'status': 'PASS', 'failure_codes': [], 'summary': decision.summary,
@@ -343,7 +355,7 @@ def test_carried_categories_disambiguate_identical_cells(probe, monkeypatch, sel
     item = replace(item, cell=bgp.CELL)
     pairs = {'bgp': (obligation(), observation()), 'probe': (item, obs)}
     chosen = list(pairs) if selected == 'both' else [selected]
-    result = preservation.evaluate(
+    result = preservation_evaluate(
         {**context(), 'subjects': [], 'excluded': {}}, ['ios-01'],
         [pairs[name][1] for name in chosen], [pairs[name][0] for name in chosen])
     preservation.validate_result(result, 'PASS', [])
@@ -398,7 +410,7 @@ def test_unresolved_category_cannot_keep_an_observation(retained):
 
 
 def test_missing_obligation_emits_an_explicit_unresolved_category():
-    result = preservation.evaluate(context(), ['ios-01'], [], [])
+    result = preservation_evaluate(context(), ['ios-01'], [], [])
     finding = result['findings'][0]
     assert finding['category'] is None
     assert finding['status'] == 'UNKNOWN' and finding['in_scope'] is False

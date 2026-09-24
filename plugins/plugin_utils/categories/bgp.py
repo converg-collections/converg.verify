@@ -31,7 +31,6 @@ INITIAL_WAIT_SECONDS = 5
 SAMPLE_INTERVAL_SECONDS = 5
 DEVICE_DEADLINE_SECONDS = 120
 READ_TIMEOUT_SECONDS = 30
-REQUIRED_CONSECUTIVE_SAMPLES = 3
 
 # For a merged neighbor, silence about shutdown means the neighbor must come up.
 # Derivation is the boundary where preserved tri-state intent becomes a concrete claim.
@@ -56,8 +55,6 @@ def _make(
     kind: str,
     peer: str,
     expected: dict,
-    *,
-    required_samples: int | None = None,
 ):
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
@@ -75,7 +72,6 @@ def _make(
         kind=kind,
         peer=peer,
         expected=expected,
-        required_samples=required_samples,
         cell=CELL,
         category=CATEGORY.name,
     )
@@ -141,7 +137,6 @@ def omega(intents, identifier=None):
                     SESSION_NOT_ESTABLISHED,
                     intent.peer,
                     {},
-                    required_samples=REQUIRED_CONSECUTIVE_SAMPLES,
                 )
             )
             continue
@@ -179,7 +174,6 @@ def omega(intents, identifier=None):
                 session_kind,
                 intent.peer,
                 expected,
-                required_samples=REQUIRED_CONSECUTIVE_SAMPLES,
             )
         )
 
@@ -222,7 +216,8 @@ FIELDS = (
 )
 
 
-def decode(device, value, cell=CELL):
+def decode(device, values, cell=CELL):
+    value = values["bgp_summary"]
     if not isinstance(value, Mapping) or not isinstance(value.get("neighbors"), Mapping):
         raise TypeError("the normalized observation has no neighbors mapping")
     if cell != CELL:
@@ -377,6 +372,7 @@ def describe_preservation(cell, count=None):
 CATEGORY = c.Category("bgp", ("vrf", "afi", "safi"), ATTRIBUTES, FIELDS, READS,
                       c.Health("state", "Established"), c.Witness("age", witness_bounds),
                       ADMISSIONS, omega, decode, creatable=True, rows=rows_for,
+                      temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN, SESSION_NOT_ESTABLISHED}),
                       ceiling_notes={"enabled": " (Established); points "
                                      "(administrative shutdown)"}, describe=describe,
                       preservation=describe_preservation,

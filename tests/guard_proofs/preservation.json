@@ -130,14 +130,14 @@
     "plugins/plugin_utils/categories/bgp.py",
     "not finite_nonnegative(skew) or ",
     "",
-    "tests/unit/test_preservation.py::test_missing_or_unbound_evidence_is_unknown"
+    "tests/unit/test_preservation.py::test_invalid_sealed_skew_cannot_license_preservation"
   ],
   [
     "skew-minimum",
     "plugins/plugin_utils/categories/bgp.py",
     "or skew < CLOCK_SKEW_BOUND_SECONDS",
     "or False",
-    "tests/unit/test_preservation.py::test_missing_or_unbound_evidence_is_unknown"
+    "tests/unit/test_preservation.py::test_invalid_sealed_skew_cannot_license_preservation"
   ],
   [
     "grain-margin",
@@ -163,37 +163,9 @@
   [
     "valid-read-bracket",
     "plugins/plugin_utils/preservation.py",
-    "not valid_read_timing(obs.read_timing) or ",
-    "",
+    "if not valid_read_timing(timing):",
+    "if False:",
     "tests/unit/test_preservation.py::test_equal_but_invalid_brackets_cannot_prove"
-  ],
-  [
-    "retained-count",
-    "plugins/plugin_utils/preservation.py",
-    "or len(obs.sample_timings) != len(obs.sample_values)",
-    "or False",
-    "tests/unit/test_preservation.py::test_retained_sample_count_is_checked_independently"
-  ],
-  [
-    "retained-timing",
-    "plugins/plugin_utils/preservation.py",
-    "or obs.sample_timings[-1] != obs.read_timing",
-    "or False",
-    "tests/unit/test_preservation.py::test_retained_value_and_timing_must_match"
-  ],
-  [
-    "retained-value",
-    "plugins/plugin_utils/preservation.py",
-    "or obs.sample_values[-1] != obs.value",
-    "or False",
-    "tests/unit/test_preservation.py::test_retained_value_and_timing_must_match"
-  ],
-  [
-    "start-before-read",
-    "plugins/plugin_utils/preservation.py",
-    "or start > obs.read_timing[\"read_started_monotonic\"]",
-    "or False",
-    "tests/unit/test_preservation.py::test_missing_or_late_start_cannot_prove"
   ],
   [
     "whole-read-bracket",
@@ -240,16 +212,9 @@
   [
     "missing-read",
     "plugins/plugin_utils/preservation.py",
-    "            if obs is None or not obs.value:\n                report[\"findings\"].append(_finding(\n                    device, None, obs, start,\n                    (\"unread_cell\", \"No complete read cell is available; preservation is unknown.\"),\n                    obligation=obligation,\n                ))\n                continue",
-    "            if obs is None or not obs.value:\n                continue",
+    "            if reference is None:\n                report[\"findings\"].append(_finding(\n                    device, None, reference, index, policy, start,\n                    (\"unread_cell\", \"No complete read cell is available; preservation is unknown.\"),\n                    obligation=obligation,\n                ))\n                continue",
+    "            if reference is None:\n                continue",
     "tests/unit/test_preservation.py::test_no_read_or_empty_read_cannot_hide_domain"
-  ],
-  [
-    "inconsistent-reads",
-    "plugins/plugin_utils/preservation.py",
-    "            raise ValueError(f\"inconsistent preservation reads for {device}\")",
-    "            pass",
-    "tests/unit/test_preservation.py::test_inconsistent_device_views_fail_integrity"
   ],
   [
     "sealed-context",
@@ -394,16 +359,16 @@
   [
     "failed-read-cell",
     "plugins/plugin_utils/preservation.py",
-    "        if not obs.error:",
-    "        if True:",
+    "if entry is not None and not index.observations[reference].error:",
+    "if entry is not None:",
     "tests/unit/test_preservation.py::test_failed_read_is_not_listed_as_covered_cell"
   ],
   [
     "finite-window-start",
     "plugins/plugin_utils/preservation.py",
-    "if not finite_nonnegative(start) or start > obs.read_timing",
-    "if False or start > obs.read_timing",
-    "tests/unit/test_preservation.py::test_missing_or_late_start_cannot_prove"
+    "if not finite_nonnegative(start):",
+    "if False:",
+    "tests/unit/test_preservation.py::test_missing_or_late_start_cannot_prove[None]"
   ],
   [
     "event-earliest-read",
@@ -469,7 +434,7 @@
     "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
   ],
   [
-    "artifact-age-fields",
+    "artifact-preservation-age-fields",
     "plugins/plugin_utils/artifact.py",
     "                    _mapping(evidence[\"age\"], \"preservation.age\", _AGE_FIELDS)",
     "                    dict(evidence[\"age\"])",
@@ -485,7 +450,7 @@
   [
     "unresolved-cell-not-dropped",
     "plugins/plugin_utils/preservation.py",
-    "                report[\"findings\"].append(_finding(\n                    device, None, obs, start,\n                    (\"unread_cell\", (\"The observation has no matching obligation cell; \"\n                                     \"preservation is unknown.\"))\n                ))",
+    "                report[\"findings\"].append(_finding(\n                    device, None, reference, index, policy, start,\n                    (\"unread_cell\", (\"The observation has no matching obligation cell; \"\n                                     \"preservation is unknown.\"))\n                ))",
     "                pass",
     "tests/unit/test_preservation_categories.py::test_unresolved_observation_is_unknown_and_is_never_dropped"
   ],
@@ -532,18 +497,18 @@
     "tests/unit/test_preservation_categories.py::test_obligation_publisher_accepts_only_its_own_category_cells"
   ],
   [
-    "ios-pack-keeps-requested-cell",
-    "plugins/plugin_utils/packs/ios.py",
-    "return category.read(self.platform, cell)",
-    "return next(read for read in category.reads if read.platform == self.platform)",
-    "tests/unit/test_preservation_categories.py::test_platform_pack_uses_the_supplied_category_and_cell"
+    "ios-seal-keeps-requested-cell",
+    "plugins/plugin_utils/planning.py",
+    "declared = categories.get(obligation.category).read(platform, obligation.cell)",
+    "declared = next(read for read in categories.get(obligation.category).reads if read.platform == platform)",
+    "tests/unit/test_preservation_categories.py::test_seal_uses_the_supplied_category_and_cell[cisco.ios.ios]"
   ],
   [
-    "eos-pack-keeps-requested-cell",
-    "plugins/plugin_utils/packs/eos.py",
-    "return category.read(self.platform, cell)",
-    "return next(read for read in category.reads if read.platform == self.platform)",
-    "tests/unit/test_preservation_categories.py::test_platform_pack_uses_the_supplied_category_and_cell"
+    "eos-seal-keeps-requested-cell",
+    "plugins/plugin_utils/planning.py",
+    "declared = categories.get(obligation.category).read(platform, obligation.cell)",
+    "declared = next(read for read in categories.get(obligation.category).reads if read.platform == platform)",
+    "tests/unit/test_preservation_categories.py::test_seal_uses_the_supplied_category_and_cell[arista.eos.eos]"
   ],
   [
     "complete-preservation-cell-identity",
@@ -572,5 +537,19 @@
     "        if (finding[\"status\"] != \"UNKNOWN\" or evidence[\"state\"] is not None\n                or evidence[\"age\"] is not None):",
     "        if False:",
     "tests/unit/test_preservation_categories.py::test_unresolved_category_cannot_claim_proof[PRESERVED]"
+  ],
+  [
+    "preservation-start-after-read-integrity",
+    "plugins/plugin_utils/preservation.py",
+    "if start > timing[\"read_started_monotonic\"]:",
+    "if False:",
+    "tests/unit/test_fragment_schedule.py::test_preservation_start_after_read_is_integrity_error"
+  ],
+  [
+    "preservation-read-order",
+    "plugins/plugin_utils/preservation.py",
+    "for read in obligation.reads\n                              if read in index.observations",
+    "for read in index.observations\n                              if read in obligation.reads",
+    "tests/unit/test_evidence_hardening.py::test_preservation_read_order_follows_obligation"
   ]
 ]

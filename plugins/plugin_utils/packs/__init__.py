@@ -3,20 +3,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Protocol
 
 
 class PackError(Exception):
     """A pack could not normalize the device output it was given."""
-
-
-@dataclass(frozen=True)
-class Read:
-    """One read-only command and the identifier used to normalize its result."""
-
-    read_id: str
-    command: str
 
 
 class Pack(Protocol):
@@ -26,8 +17,6 @@ class Pack(Protocol):
     name: str
     version: str
     read_module: str
-
-    def plan_reads(self, obligations: object) -> list[Read]: ...
 
     def normalize(self, read_id: str, raw: str) -> dict: ...
 

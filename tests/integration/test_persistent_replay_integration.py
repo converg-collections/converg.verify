@@ -260,8 +260,13 @@ def read_result(run):
     evidence = json.loads(raw)
     assert set(evidence) == {
         "schema_version", "run_id", "runtime", "result", "findings", "problems",
-        "intent", "obligations", "observations", "preservation", "coverage",
+        "intent", "obligations", "observations", "preservation", "coverage", "reads",
     }
+    plan = json.loads((run.run / "plan.json").read_text())
+    assert evidence["reads"] == plan["reads"]
+    assert plan["devices"] == sorted({read["device"] for read in plan["reads"]})
+    assert plan["devices"] == sorted({item["subject"]["device"] for item in plan["intents"]})
+    assert all(item["reads"] == [plan["reads"][0]["read"]] for item in evidence["obligations"])
     assert evidence["preservation"] == published["preservation"]
     assert published["preservation"]["enabled"] is run.preservation
     assert len(published["preservation"]["open"]) == (3 if run.preservation else 0)
@@ -274,11 +279,8 @@ def read_result(run):
     obligations_by_id = {item["obligation_id"]: item for item in evidence["obligations"]}
     findings_by_id = {item["obligation_id"]: item for item in evidence["findings"]}
     for observation in evidence["observations"]:
-        assert set(observation) == {
-            "obligation_id", "device", "pack", "pack_version", "value", "samples", "sample_values",
-            "error", "read_timing", "sample_timings", "evidence_basis", "interval_seconds",
-            "clock_skew_bound_seconds", "stability_target_seconds",
-        }
+        assert set(observation) == {"read", "device", "pack", "pack_version", "rounds", "error"}
+        assert observation["read"] == plan["reads"][0]["read"]
         expected_neighbors = {run.settings["peer"]: {
             "state": "Established", "remote_as": run.settings["remote_as"], "prefixes": 0,
             "age": (ios_age("00:01:57", "Established") if run.host == "ios-01"
@@ -288,20 +290,28 @@ def read_result(run):
             expected_neighbors["10.100.0.3"] = dict(expected_neighbors[run.settings["peer"]])
             if run.host == "ios-01" and run.extra_peer == "young":
                 expected_neighbors["10.100.0.3"]["age"] = ios_age("00:00:00", "Established")
-        assert observation["value"] == {
+        assert observation["rounds"][-1]["value"] == {
             "local_as": run.settings["local_as"], "neighbors": expected_neighbors,
         }
         assert observation["error"] is None
-        assert observation["samples"] == (1 if run.host == "ios-01" else 3)
-        temporal = obligations_by_id[observation["obligation_id"]]["required_samples"] is not None
+        assert len(observation["rounds"]) == (1 if run.host == "ios-01" else 3)
+        for number, acquisition in enumerate(observation["rounds"]):
+            assert set(acquisition) == {"round", "value", "timing"}
+            assert acquisition["round"] == number
+            assert acquisition["value"] == observation["rounds"][-1]["value"]
+            from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
+                valid_read_timing,
+            )
+            assert valid_read_timing(acquisition["timing"])
+    assert len(evidence["observations"]) == len(plan["reads"])
+    for obligation_id, obligation in obligations_by_id.items():
+        temporal = obligation["required_samples"] is not None
         basis = "age_witness" if temporal and run.host == "ios-01" else "samples"
-        assert observation["evidence_basis"] == basis
-        finding = findings_by_id[observation["obligation_id"]]
+        finding = findings_by_id[obligation_id]
         assert finding["evidence_basis"] == (basis if temporal else "point")
         assert finding["evidence_scope"] == (
             ("interval" if basis == "age_witness" else "points") if temporal else "point"
         )
-        assert len(observation["sample_timings"]) == observation["samples"]
     # Check parsed strings too, so JSON escaping cannot hide raw capture text.
     def strings(value):
         if isinstance(value, str):
@@ -353,10 +363,11 @@ def assert_rpc_replay(run):
     plan = json.loads((run.run / "plan.json").read_text())
     assert fragment["plan_digest"] == plan["digest"]
     assert fragment["device"] == run.host
-    assert fragment["samples"] == len(calls)
+    assert set(fragment) == {"device", "plan_digest", "observations"}
+    assert len(fragment["observations"][0]["rounds"]) == len(calls)
     assert plan["sampling_policy"] == {
         "initial_delay": 5.0, "interval": 5.0, "deadline": 120.0,
-        "required_samples": 3, "read_timeout": 30.0,
+        "required_samples": 3, "read_timeout": 30.0, "clock_skew_bound_seconds": 1.0,
     }
 
 

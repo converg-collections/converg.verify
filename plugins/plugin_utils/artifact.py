@@ -32,7 +32,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.verdict import CODE_PRECEDENCE
 
-_BODY_FIELDS = frozenset({"intent", "obligations", "observations"})
+_BODY_FIELDS = frozenset({"intent", "obligations", "observations", "reads"})
+_READ_FIELDS = frozenset({"read", "device", "platform", "read_id", "cell", "parameters", "command"})
 _INTENT_FIELDS = frozenset(
     {
         "device",
@@ -53,24 +54,13 @@ _OBLIGATION_FIELDS = frozenset(
         "peer",
         "expected",
         "required_samples",
+        "reads",
     }
 )
-_OBSERVATION_FIELDS = frozenset(
-    {
-        "obligation_id",
-        "device",
-        "pack",
-        "pack_version",
-        "value",
-        "samples",
-        "sample_values",
-        "error",
-    }
-)
-_TIMING_FIELDS = frozenset({
-    "read_timing", "sample_timings", "evidence_basis", "interval_seconds", "clock_skew_bound_seconds",
-    "stability_target_seconds",
+_OBSERVATION_FIELDS = frozenset({
+    "read", "device", "pack", "pack_version", "rounds", "error",
 })
+_ACQUISITION_FIELDS = frozenset({"round", "value", "timing"})
 _AGE_FIELDS = frozenset({
     "seconds", "semantics", "granularity_seconds", "certified", "basis", "transition_epoch",
 })
@@ -237,7 +227,28 @@ def _validate_expected(value: Any, label: str) -> None:
         _as_number(field_value, f"{label}.{field_name}")
 
 
-def _validate_obligation(value: Any, index: int) -> None:
+def _validate_read(value: Any, index: int) -> tuple[str, str]:
+    label = f"body.reads[{index}]"
+    item = _mapping(value, label, _READ_FIELDS)
+    identity = _safe_text(item["read"], f"{label}.read", pattern=_OBLIGATION_ID)
+    device = _safe_text(item["device"], f"{label}.device")
+    if item["platform"] not in _PACK_PLATFORMS.values():
+        raise ArtifactError(f"{label}.platform is not supported")
+    _safe_text(item["read_id"], f"{label}.read_id")
+    cell = item["cell"]
+    if not isinstance(cell, Mapping) or Cell.from_dict(cell) not in readable_cells():
+        raise ArtifactError(f"{label}.cell is not readable")
+    parameters = item["parameters"]
+    if not isinstance(parameters, Mapping):
+        raise ArtifactError(f"{label}.parameters must be an object")
+    for key, parameter in parameters.items():
+        _safe_text(key, f"{label}.parameters key")
+        _safe_message(parameter, f"{label}.parameters value")
+    _safe_message(item["command"], f"{label}.command")
+    return device, identity
+
+
+def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) -> None:
     label = f"body.obligations[{index}]"
     extra = {"cell", "category", "rows"} & set(value)
     item = _mapping(value, label, _OBLIGATION_FIELDS | extra)
@@ -258,6 +269,10 @@ def _validate_obligation(value: Any, index: int) -> None:
     _safe_text(item["device"], f"{label}.device")
     if item["kind"] not in _OBLIGATION_KINDS:
         raise ArtifactError(f"{label}.kind is not a supported obligation")
+    for read in _list(item["reads"], f"{label}.reads"):
+        _safe_text(read, f"{label}.reads id", pattern=_OBLIGATION_ID)
+        if (item["device"], read) not in reads:
+            raise ArtifactError(f"{label} read is not listed for its device")
     _ipv4(item["peer"], f"{label}.peer", allow_empty=True)
     _validate_expected(item["expected"], f"{label}.expected")
     required = item["required_samples"]
@@ -301,42 +316,26 @@ def _validate_summary(value: Any, label: str) -> None:
         _validate_neighbor(neighbor, f"{label}.neighbors[{peer!r}]")
 
 
-def _validate_observation(value: Any, index: int) -> str:
+def _validate_observation(value: Any, index: int, reads: set[tuple[str, str]]) -> str:
     label = f"body.observations[{index}]"
-    item = _mapping(value, label, _OBSERVATION_FIELDS | _TIMING_FIELDS, allow_subset=True)
-    if not _OBSERVATION_FIELDS <= set(item):
-        raise ArtifactError(f"{label} is missing observation fields")
-    if item.get("evidence_basis", "samples") not in {"age_witness", "samples"}:
-        raise ArtifactError(f"{label}.evidence_basis is invalid")
-    for name in ("interval_seconds", "clock_skew_bound_seconds", "stability_target_seconds"):
-        number = item.get(name)
-        if number is not None and not finite_nonnegative(number):
-            raise ArtifactError(f"{label}.{name} must be finite and nonnegative")
-    timing = item.get("read_timing", {})
-    if timing != {} and not valid_read_timing(timing):
-        raise ArtifactError(f"{label}.read_timing is invalid")
-    timings = _list(item.get("sample_timings", []), f"{label}.sample_timings")
-    if (timing or timings) and len(timings) != len(item["sample_values"]):
-        raise ArtifactError(f"{label}.sample_timings does not match sample values")
-    for sample_timing in timings:
-        if not valid_read_timing(sample_timing):
-            raise ArtifactError(f"{label}.sample_timings is invalid")
-    _safe_text(item["obligation_id"], f"{label}.obligation_id", pattern=_OBLIGATION_ID)
+    item = _mapping(value, label, _OBSERVATION_FIELDS)
+    _safe_text(item["read"], f"{label}.read", pattern=_OBLIGATION_ID)
     _safe_text(item["device"], f"{label}.device")
+    if (item["device"], item["read"]) not in reads:
+        raise ArtifactError(f"{label} read is not listed for its device")
     pack = item["pack"]
     if pack not in _PACK_PLATFORMS:
         raise ArtifactError(f"{label}.pack is not a supported normalized pack")
     _safe_text(item["pack_version"], f"{label}.pack_version", pattern=_VERSION)
-    _integer(item["samples"], f"{label}.samples")
-    for sample_index, sample in enumerate(_list(item["sample_values"], f"{label}.sample_values")):
-        _validate_summary(sample, f"{label}.sample_values[{sample_index}]")
-    error = item["error"]
-    if error is not None:
-        _safe_message(error, f"{label}.error")
-    observation = item["value"]
-    if error is not None and observation == {}:
-        return _PACK_PLATFORMS[pack]
-    _validate_summary(observation, f"{label}.value")
+    for number, captured in enumerate(_list(item["rounds"], f"{label}.rounds")):
+        location = f"{label}.rounds[{number}]"
+        acquisition = _mapping(captured, location, _ACQUISITION_FIELDS)
+        _integer(acquisition["round"], f"{location}.round")
+        if not valid_read_timing(acquisition["timing"]):
+            raise ArtifactError(f"{location}.timing is invalid")
+        _validate_summary(acquisition["value"], f"{location}.value")
+    if item["error"] is not None:
+        _safe_message(item["error"], f"{label}.error")
     return _PACK_PLATFORMS[pack]
 
 
@@ -344,10 +343,12 @@ def _validate_body(body: Any) -> tuple[str, ...]:
     document = _mapping(body, "body", _BODY_FIELDS)
     for index, item in enumerate(_list(document["intent"], "body.intent")):
         _validate_intent(item, index)
+    reads = {_validate_read(item, index)
+             for index, item in enumerate(_list(document["reads"], "body.reads"))}
     for index, item in enumerate(_list(document["obligations"], "body.obligations")):
-        _validate_obligation(item, index)
+        _validate_obligation(item, index, reads)
     vendors = {
-        _validate_observation(item, index)
+        _validate_observation(item, index, reads)
         for index, item in enumerate(_list(document["observations"], "body.observations"))
     }
     return tuple(sorted(vendors))
@@ -583,6 +584,28 @@ def _validate_counts(counts: Any) -> dict[str, int]:
     }
 
 
+def _public_fields(decision: Any, vendors: tuple[str, ...]) -> dict[str, Any]:
+    """Project a decision and the vendors derived from its validated body."""
+    devices = sorted({finding.device for finding in decision.findings}
+                     | coverage_record.devices(coverage_record.unclaimed(decision.coverage)))
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "status": decision.status,
+        "summary": decision.summary,
+        "scope": decision.scope,
+        "failure_codes": list(decision.codes),
+        **({"preservation": decision.preservation} if decision.preservation is not None else {}),
+        "affected_devices": devices,
+        "vendors": list(vendors),
+    }
+
+
+def recomputed_result(decision: Any, body: dict[str, Any]) -> dict[str, Any]:
+    """Validate replay inputs and project the same public fields without writing evidence."""
+    _validate_decision(decision)
+    return _public_fields(decision, _validate_body(body))
+
+
 def public_result(
     run_id: str,
     decision: Any,
@@ -600,19 +623,16 @@ def public_result(
         or any(vendor not in _PACK_PLATFORMS.values() for vendor in written.vendors)
     ):
         raise ArtifactError("written artifact vendors are invalid")
-    devices = sorted({finding.device for finding in decision.findings}
-                     | coverage_record.devices(coverage_record.unclaimed(decision.coverage)))
+    projected = _public_fields(decision, written.vendors)
     return {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": projected.pop("schema_version"),
         "run_id": run_id,
-        "status": decision.status,
-        "summary": decision.summary,
-        "scope": decision.scope,
-        "failure_codes": list(decision.codes),
+        "status": projected.pop("status"),
+        "summary": projected.pop("summary"),
+        "scope": projected.pop("scope"),
+        "failure_codes": projected.pop("failure_codes"),
         "counts": _validate_counts(counts),
-        **({"preservation": decision.preservation} if decision.preservation is not None else {}),
-        "affected_devices": devices,
-        "vendors": list(written.vendors),
+        **projected,
         "artifact": {
             "filename": written.path.name,
             "body_sha256": written.digest,

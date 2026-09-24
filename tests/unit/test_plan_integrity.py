@@ -6,6 +6,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.action import ActionBase
 from ansible_collections.converg.verify.plugins.action import observe
 from ansible_collections.converg.verify.plugins.plugin_utils import deciding, planning, spool
+from read_fixtures import decide_observations, record
 
 
 def document():
@@ -80,7 +81,7 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
     from pathlib import Path
 
     from ansible_collections.converg.verify.plugins.action import decide
-    from ansible_collections.converg.verify.plugins.plugin_utils import adapters, packs, verdict
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters, packs
     from ansible_collections.converg.verify.plugins.plugin_utils.records import (
         Obligation,
         Observation,
@@ -103,9 +104,10 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
         value = pack.normalize("bgp_summary", (
             Path(__file__).parent / "fixtures" / "ios_bgp_summary_idle.txt"
         ).read_text())
-        observations = [Observation(item.obligation_id, item.device, pack.name, pack.version,
-                                    value, 0).to_dict() for item in plan.obligations]
-        fragment = {"device": "ios-01", "plan_digest": plan.digest(), "samples": 0,
+        from read_fixtures import timing
+        started = plan.observation_started_at + plan.sampling_policy.initial_delay
+        observations = [record(value, count=1, bracket=timing(started, started)).to_dict()]
+        fragment = {"device": "ios-01", "plan_digest": plan.digest(),
                     "observations": observations}
         stored = spool.read_document(run, "plan")
         original = deciding.reconcile(stored, [fragment])
@@ -116,10 +118,9 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
             "bgp.session.established", "bgp.neighbor.configured",
         }]
         stored["sampling_policy"].update(required_samples=1, deadline=0)
-        remaining = {item["obligation_id"] for item in stored["obligations"]}
-        fragment["observations"] = [item for item in observations if item["obligation_id"] in remaining]
+        fragment["observations"] = observations
         # These weakened obligations alone accept Idle, so integrity must stop the decision.
-        weakened = verdict.decide([Obligation(**item) for item in stored["obligations"]],
+        weakened = decide_observations([Obligation(**item) for item in stored["obligations"]],
                                   [Observation(**item) for item in fragment["observations"]], [])
         assert weakened.status == "PASS"
         (run.path / "plan.json").write_text(json.dumps(stored))
@@ -145,10 +146,13 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
 
 
 def test_identical_plans_from_different_runs_reject_replayed_fragments():
-    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+        Obligation,
+        ReadInstance,
+    )
     from test_deciding import PLAN, fragment
 
-    first = planning.Plan(run_id="first", devices=PLAN["devices"], packs=PLAN["packs"],
+    first = planning.Plan(reads=[ReadInstance.from_dict(r) for r in PLAN["reads"]], run_id="first", observation_started_at=0, devices=PLAN["devices"], packs=PLAN["packs"],
                           obligations=[Obligation(**item) for item in PLAN["obligations"]])
     from dataclasses import replace
     second = replace(first, run_id="second")

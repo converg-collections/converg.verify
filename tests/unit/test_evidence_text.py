@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+from read_fixtures import bgp_read, decide_observations, record
 
 
 @pytest.mark.parametrize("name", [
@@ -23,9 +24,9 @@ def test_ordinary_task_names_produce_writable_failure_evidence(name, tmp_path):
         {"sequence": 1, "host": "ios-01", "action": "ansible.builtin.shell", "task_name": name, "failed": True},
     ], {"ios-01": {"ansible_network_os": "ios"}})
     document = plan.to_dict()
-    decision = verdict.decide([], [], plan.problems)
+    decision = decide_observations([], [], plan.problems)
     written = artifact.write(tmp_path, "test", decision,
-                             {"intent": [], "obligations": [], "observations": []}, {})
+                             {"intent": [], "obligations": [], "observations": [], "reads": []}, {})
     saved = json.loads(written.path.read_text())
     assert saved["result"]["failure_codes"][0] == "AUTOMATION_FAILED"
     assert "task 1" in saved["problems"][0]["detail"]
@@ -54,13 +55,13 @@ def test_external_error_is_sanitized_before_spool_and_evidence(raw, forbidden, s
         raise RuntimeError(raw)
 
     real = packs.for_platform("cisco.ios.ios")
-    pack = SimpleNamespace(name=real.name, version=real.version, plan_reads=real.plan_reads,
+    pack = SimpleNamespace(name=real.name, version=real.version,
                            normalize=broken if source == "pack" else real.normalize)
     item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
                       {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observations, samples = observing.observe_device(
         "ios-01", pack, [item.to_dict()], broken if source == "reader" else lambda *args: "",
-        policy=planning.SamplingPolicy(initial_delay=0, deadline=0),
+        reads=[bgp_read()], policy=planning.SamplingPolicy(initial_delay=0, deadline=0),
     )
     error = observations[0].error
     assert forbidden not in error
@@ -74,9 +75,9 @@ def test_external_error_is_sanitized_before_spool_and_evidence(raw, forbidden, s
         spool.write_document(run, "observations", {"observations": [o.to_dict() for o in observations]})
         stored_error = spool.read_document(run, "observations")["observations"][0]["error"]
         assert stored_error == error
-        decision = verdict.decide([item], observations, [])
+        decision = decide_observations([item], observations, [])
         written = artifact.write(tmp_path / "artifacts", "test", decision, {
-            "intent": [], "obligations": [item.to_dict()],
+            "intent": [], "reads": [bgp_read().to_dict()], "obligations": [item.to_dict()],
             "observations": [o.to_dict() for o in observations],
         }, {})
         assert json.loads(written.path.read_text())["observations"][0]["error"] == error
@@ -91,18 +92,16 @@ def test_writer_still_refuses_unsanitized_external_text(raw, tmp_path):
                                ["OBSERVATION_FAILED"])
     with pytest.raises(artifact.ArtifactError, match="safe evidence text"):
         artifact.write(tmp_path, "test", decision,
-                       {"intent": [], "obligations": [], "observations": []}, {})
+                       {"intent": [], "obligations": [], "observations": [], "reads": []}, {})
     assert not list(tmp_path.iterdir())
 
 
 def test_finding_and_summary_bound_diagnostics():
-    from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
 
     item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
                       {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)
-    observation = Observation(item.obligation_id, item.device, "converg.verify.ios", "0.1.0",
-                              {}, 0, "failure " * 200)
-    decision = verdict.decide([item], [observation], [])
+    observation = record({}, count=0, error="failure " * 200)
+    decision = decide_observations([item], [observation], [])
     assert len(decision.findings[0].detail) == evidence_text.MAX_MESSAGE
     assert len(decision.summary.split("; scope: ", 1)[0]) == evidence_text.MAX_MESSAGE
     assert len(decision.summary) <= 1024
@@ -114,7 +113,7 @@ def test_empty_diagnostic_is_explicit():
 
 
 def test_long_problem_summary_is_bounded():
-    result = verdict.decide([], [], [("TASK_UNSUPPORTED", "task " * 200)])
+    result = decide_observations([], [], [("TASK_UNSUPPORTED", "task " * 200)])
     assert len(result.problems[0][1]) == evidence_text.MAX_MESSAGE
     assert len(result.summary.split("; scope: ", 1)[0]) == evidence_text.MAX_MESSAGE
     assert len(result.summary) <= 1024

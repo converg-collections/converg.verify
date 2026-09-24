@@ -262,6 +262,10 @@ class Row:
                       "polarity": Polarity(value["polarity"])})
 
 
+class ReadUnavailableError(ValueError):
+    """A requested platform and cell have no declared read."""
+
+
 @dataclass(frozen=True)
 class Category:
     name: str
@@ -275,6 +279,7 @@ class Category:
     omega: Callable
     decode: Callable
     creatable: bool = False
+    temporal_kinds: frozenset[str] = frozenset()
     rows: Callable | None = None
     describe: Callable[[Cell], str] | None = None
     preservation: Callable[[Cell, int | None], str] | None = None
@@ -309,7 +314,8 @@ class Category:
         try:
             return next(r for r in self.reads if r.platform == platform and r.cell == cell)
         except StopIteration as error:
-            raise ValueError("uncertified read cell or platform") from error
+            raise ReadUnavailableError(
+                f"uncertified read cell or platform: {platform}, {cell!r}") from error
 
     def admission(self, attribute, platform):
         try:

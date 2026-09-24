@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Cisco IOS-XE read planning and BGP summary normalization."""
+"""Cisco IOS-XE BGP summary normalization."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 
 from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
-from ansible_collections.converg.verify.plugins.plugin_utils.packs import PackError, Read
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import PackError
 
 BGP_SUMMARY = "bgp_summary"
 
@@ -17,22 +17,12 @@ _IPV4_ADDRESS = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
 
 @dataclass(frozen=True)
 class IosPack:
-    """Describe IOS-XE reads and normalize IOS-XE vocabulary."""
+    """Normalize IOS-XE vocabulary."""
 
     platform: str = "cisco.ios.ios"
     name: str = "converg.verify.ios"
     version: str = "0.1.0"
     read_module: str = "cisco.ios.ios_command"
-
-    def family_read(self, category, cell):
-        return category.read(self.platform, cell)
-
-    def facts(self, device, value, category, cell):
-        return category.decode(device, value, self.family_read(category, cell).cell)
-
-    def plan_reads(self, obligations: object) -> list[Read]:
-        """Plan the one summary read needed for every 0.1.0 obligation."""
-        return [Read(BGP_SUMMARY, "show bgp ipv4 unicast summary")]
 
     def normalize(self, read_id: str, raw: str) -> dict:
         """Normalize one declared IOS-XE read."""

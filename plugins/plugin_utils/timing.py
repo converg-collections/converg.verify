@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Controller read brackets. Device time is unknown unless read from the device."""
+"""Controller read brackets for individual acquisitions."""
 from __future__ import annotations
 
 import math
@@ -21,7 +21,7 @@ def finite_nonnegative(value: object) -> bool:
 def valid_read_timing(value: object) -> bool:
     if not isinstance(value, Mapping) or set(value) != {
         "read_started_at", "read_ended_at", "read_started_monotonic",
-        "read_ended_monotonic", "device_time",
+        "read_ended_monotonic",
     }:
         return False
     for key in ("read_started_at", "read_ended_at"):
@@ -35,5 +35,4 @@ def valid_read_timing(value: object) -> bool:
     start, end = value["read_started_monotonic"], value["read_ended_monotonic"]
     return (
         finite_nonnegative(start) and finite_nonnegative(end) and start <= end
-        and (value["device_time"] is None or finite_nonnegative(value["device_time"]))
     )

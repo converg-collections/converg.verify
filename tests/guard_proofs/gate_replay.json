@@ -1,0 +1,37 @@
+[
+  [
+    "enforce-recomputes-pass",
+    "plugins/action/enforce.py",
+    "        if status == \"PASS\":\n            mismatch =",
+    "        if False:\n            mismatch =",
+    "tests/unit/test_gate_replay.py::test_enforce_rejects_rewritten_intent_failure"
+  ],
+  [
+    "enforce-compares-preservation",
+    "plugins/action/enforce.py",
+    "            stored = {key: verdict_record[key] for key in recomputed}",
+    "            recomputed.pop(\"preservation\", None)\n            stored = {key: verdict_record[key] for key in recomputed}",
+    "tests/unit/test_gate_replay.py::test_enforce_compares_the_preservation_report_itself"
+  ],
+  [
+    "enforce-and-decide-share-loader",
+    "plugins/action/enforce.py",
+    "                sealed_plan, fragments = deciding.load_evidence(run)",
+    "                sealed_plan = spool.read_document(run, \"plan\")\n                fragments = [spool.read_document(run, path.stem)\n                             for path in sorted(run.path.glob(\"observations_*.json\"))]",
+    "tests/unit/test_gate_replay.py::test_decide_and_enforce_share_loader[enforce]"
+  ],
+  [
+    "decide-uses-shared-loader",
+    "plugins/action/decide.py",
+    "            plan, fragments = deciding.load_evidence(run)",
+    "            plan = spool.read_document(run, \"plan\")\n            fragments = [spool.read_document(run, path.stem)\n                         for path in sorted(run.path.glob(\"observations_*.json\"))]",
+    "tests/unit/test_gate_replay.py::test_decide_and_enforce_share_loader[decide]"
+  ],
+  [
+    "stored-verdict-key-set",
+    "plugins/action/enforce.py",
+    "            if set(verdict_record) != set(recomputed) | {\"run_id\", \"artifact\"}:\n                raise AnsibleError(mismatch)\n",
+    "",
+    "tests/unit/test_gate_replay.py::test_enforce_rejects_extra_verdict_key"
+  ]
+]

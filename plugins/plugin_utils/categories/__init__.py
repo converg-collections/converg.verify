@@ -6,6 +6,31 @@ _MODULES = (bgp,)
 REGISTRY = {module.CATEGORY.name: module.CATEGORY for module in _MODULES}
 
 
+def _build_read_registry(registry):
+    reads = {}
+    owners = {}
+    for category in registry.values():
+        for read in category.reads:
+            key = (read.platform, read.read_id)
+            if key in reads and reads[key].command != read.command:
+                raise ValueError(
+                    f"conflicting read {read.platform}/{read.read_id} declared by "
+                    f"{owners[key]!r} and {category.name!r}"
+                )
+            if key not in reads:
+                reads[key] = read
+                owners[key] = category.name
+    return reads
+
+
+_READ_REGISTRY = _build_read_registry(REGISTRY)
+
+
+def declared_read(platform, read_id):
+    """Return the code's declaration for a read, or None if none exists."""
+    return _READ_REGISTRY.get((platform, read_id))
+
+
 def modules():
     """Return the explicitly registered category modules in declaration order."""
     return _MODULES

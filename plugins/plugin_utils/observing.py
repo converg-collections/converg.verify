@@ -11,21 +11,22 @@ from __future__ import annotations
 import hashlib
 import math
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import categories
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
+from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     DEADLINE_EXPIRED,
+    Acquisition,
     Obligation,
     Observation,
+    ReadInstance,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import utc_now
-from ansible_collections.converg.verify.plugins.plugin_utils.verdict import (
-    age_satisfies,
-    sample_satisfies,
-)
+from ansible_collections.converg.verify.plugins.plugin_utils.verdict import licence_for
 
 Reader = Callable[[str, float], Any]
 
@@ -43,6 +44,7 @@ def policy_from_plan(plan: Mapping[str, Any]) -> SamplingPolicy:
         "deadline",
         "required_samples",
         "read_timeout",
+        "clock_skew_bound_seconds",
     }
     if not isinstance(data, Mapping) or set(data) != expected:
         raise ObservationPlanError(
@@ -54,6 +56,7 @@ def policy_from_plan(plan: Mapping[str, Any]) -> SamplingPolicy:
         deadline=data["deadline"],
         required_samples=data["required_samples"],
         read_timeout=data["read_timeout"],
+        clock_skew_bound_seconds=data["clock_skew_bound_seconds"],
     )
     _validate_policy(policy)
     return policy
@@ -79,138 +82,110 @@ def observe_device(
     plan_obligations: list[dict[str, Any]],
     reader: Reader,
     *,
+    reads: list[ReadInstance | Mapping[str, Any]],
     policy: SamplingPolicy,
     started_at: float | None = None,
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], float] = time.monotonic,
     utcnow: Callable[[], str] = utc_now,
 ) -> tuple[list[Observation], int]:
-    """Sample one device and return one observation per planned obligation."""
+    """Read complete device rounds and emit one record per sealed read."""
     _validate_policy(policy)
     started = now() if started_at is None else started_at
     expires = started + policy.deadline
     if policy.initial_delay:
         sleep(min(policy.initial_delay, max(0.0, expires - now())))
+    obligations = [Obligation(**dict(item)) for item in plan_obligations]
+    temporal = [item for item in obligations if item.required_samples is not None]
+    requests = [ReadInstance(**dict(item)) if isinstance(item, Mapping) else item for item in reads]
+    rounds: dict[str, list[Acquisition]] = {read.read: [] for read in requests}
+    error = None
+    count = 0
+    index = FactIndex(requests, [], obligations)
 
-    temporal = [
-        item for item in plan_obligations if item.get("required_samples") is not None
-    ]
-    required_samples = policy.required_samples if temporal else 1
-    target_seconds = policy.required_samples * policy.interval
-    value: dict[str, Any] = {}
-    error: str | None = None
-    healthy_streak = 0
-    sample_values: list[dict[str, Any]] = []
-    sample_timings: list[dict[str, Any]] = []
-    read_timing: dict[str, Any] = {}
+    def records():
+        return [Observation(reference, device, pack.name, pack.version, tuple(history), error)
+                for reference, history in rounds.items()]
 
     while True:
         if now() >= expires:
             error = DEADLINE_EXPIRED
             break
-        read_start = now()
-        read_start_utc = utcnow()
-        value, error = _read_once(
-            pack,
-            plan_obligations,
-            reader,
-            policy.read_timeout,
-            expires,
-            now,
-        )
-        read_timing = {
-            "read_started_at": read_start_utc,
-            "read_ended_at": utcnow(),
-            "read_started_monotonic": read_start,
-            "read_ended_monotonic": now(),
-            "device_time": None,
-        }
+        acquired, error = _read_once(pack, requests, reader, policy.read_timeout, expires, now, utcnow, count)
         if error is not None:
-            healthy_streak = 0
             break
-
-        sample_values.append(value)
-        sample_timings.append(read_timing)
-        if _temporally_healthy(value, temporal):
-            healthy_streak += 1
-        else:
-            healthy_streak = 0
-
-        if temporal and all(
-            age_satisfies(Obligation(**dict(item)), value, policy.interval,
-                          target_seconds=target_seconds) for item in temporal
-        ):
-            break
-        if healthy_streak >= required_samples:
+        for read, acquisition in acquired.items():
+            rounds[read].append(acquisition)
+        count += 1
+        index.update(records())
+        if all(licence_for(item, index, policy).settled for item in temporal):
             break
         if policy.interval:
             sleep(min(policy.interval, max(0.0, expires - now())))
-
-    observations = [
-        Observation(
-            obligation_id=str(item.get("obligation_id")),
-            device=device,
-            pack=pack.name,
-            pack_version=pack.version,
-            value=value,
-            samples=healthy_streak,
-            error=error,
-            sample_values=sample_values,
-            read_timing=read_timing,
-            sample_timings=sample_timings,
-            evidence_basis=(
-                "age_witness" if error is None
-                and age_satisfies(Obligation(**dict(item)), value, policy.interval,
-                                  target_seconds=target_seconds) else "samples"
-            ),
-            interval_seconds=policy.interval,
-            stability_target_seconds=target_seconds,
-        )
-        for item in plan_obligations
-    ]
-    return observations, healthy_streak
+    return records(), count
 
 
 def _read_once(
     pack: Any,
-    plan_obligations: list[dict[str, Any]],
+    reads: list[ReadInstance | Mapping[str, Any]],
     reader: Reader,
     read_timeout: float,
     expires: float,
     now: Callable[[], float],
-) -> tuple[dict[str, Any], str | None]:
-    merged: dict[str, Any] = {}
+    utcnow: Callable[[], str],
+    round: int,
+) -> tuple[dict[str, Acquisition], str | None]:
     try:
-        for planned_read in pack.plan_reads(plan_obligations):
+        requests = [ReadInstance.from_dict(item if isinstance(item, Mapping) else item.to_dict())
+                    for item in reads]
+        # Validate every request before sending even the first command.
+        for planned_read in requests:
+            if planned_read.platform != pack.platform:
+                raise ValueError(f"read {planned_read.read_id!r} platform differs from planned pack")
+            declared = categories.declared_read(planned_read.platform, planned_read.read_id)
+            if declared is None:
+                raise ValueError(f"read {planned_read.read_id!r} is not declared")
+            # Current declarations are literal commands and take no parameters.
+            if planned_read.parameters:
+                raise ValueError(f"read {planned_read.read_id!r} takes no parameters")
+            if planned_read.command != declared.command:
+                raise ValueError(f"read {planned_read.read_id!r} command differs from declared read")
+    except (TypeError, ValueError) as error:
+        return {}, sanitize_message(f"read failed: {type(error).__name__}: {error}")
+
+    acquired: dict[str, Acquisition] = {}
+    try:
+        for planned_read in requests:
             try:
                 remaining = expires - now()
                 if remaining <= 0:
-                    return merged, DEADLINE_EXPIRED
+                    return {}, DEADLINE_EXPIRED
+                read_start = now()
+                read_start_utc = utcnow()
                 raw = reader(planned_read.command, min(read_timeout, remaining))
             except Exception as error:  # noqa: BLE001
                 if now() >= expires:
-                    return merged, DEADLINE_EXPIRED
+                    return {}, DEADLINE_EXPIRED
                 return {}, sanitize_message(f"read failed: {type(error).__name__}: {error}")
             normalized = pack.normalize(planned_read.read_id, raw)
-            merged.update(normalized)
+            timing = {
+                "read_started_at": read_start_utc,
+                "read_ended_at": utcnow(),
+                "read_started_monotonic": read_start,
+                "read_ended_monotonic": now(),
+            }
+            acquired[planned_read.read] = Acquisition(round, normalized, timing)
             if now() >= expires:
-                return merged, DEADLINE_EXPIRED
+                return {}, DEADLINE_EXPIRED
     except Exception as error:  # noqa: BLE001
         if now() >= expires:
-            return merged, DEADLINE_EXPIRED
+            return {}, DEADLINE_EXPIRED
         return {}, sanitize_message(f"pack failed: {type(error).__name__}: {error}")
-    return merged, None
-
-
-def _temporally_healthy(
-    value: Mapping[str, Any],
-    temporal_obligations: Iterable[Mapping[str, Any]],
-) -> bool:
-    return all(sample_satisfies(Obligation(**dict(item)), value) for item in temporal_obligations)
+    return acquired, None
 
 
 def _validate_policy(policy: SamplingPolicy) -> None:
-    for field_name in ("initial_delay", "interval", "deadline"):
+    for field_name in ("initial_delay", "interval", "deadline", "clock_skew_bound_seconds"):
         value = getattr(policy, field_name)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ObservationPlanError(f"sampling policy {field_name} is not a number")

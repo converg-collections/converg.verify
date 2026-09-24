@@ -10,32 +10,24 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import dataclass, field, replace
-from typing import Any
+from dataclasses import dataclass, field
 
 from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
-from ansible_collections.converg.verify.plugins.plugin_utils.age import (
-    CLOCK_SKEW_BOUND_SECONDS,
-)
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     get,
-    platform_for_pack,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     counted,
     sanitize_message,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.facts import CellFacts, FactIndex
+from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     DEADLINE_EXPIRED,
     Finding,
     Obligation,
-    Observation,
-)
-from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
-    finite_nonnegative,
-    valid_read_timing,
 )
 
 PASS = "PASS"
@@ -263,15 +255,17 @@ def validate_scope(scope: object, summary: object, report: dict | None, status: 
 
 def decide(
     obligations: list[Obligation],
-    observations: list[Observation],
+    index: FactIndex,
     problems: list[tuple[str, str]],
     coverage: list[dict] | None = None,
+    *,
+    policy: SamplingPolicy,
 ) -> Verdict:
     """Return a fail-closed verdict without leaking evaluator exceptions."""
     sealed = deepcopy([] if coverage is None else coverage)
     try:
         coverage_record.validate(sealed)
-        decision = _decide(list(obligations), observations, problems, deepcopy(sealed))
+        decision = _decide(list(obligations), index, problems, deepcopy(sealed), policy=policy)
         coverage_record.validate_decision(decision, obligations, sealed)
         return decision
     except Exception as error:  # noqa: BLE001
@@ -299,13 +293,14 @@ def _valid_coverage(records):
 
 def _decide(
     obligations: list[Obligation],
-    observations: list[Observation],
+    index: FactIndex,
     problems: list[tuple[str, str]],
     coverage: list[dict] | None = None,
+    *,
+    policy: SamplingPolicy,
 ) -> Verdict:
     """Evaluate a stable snapshot of all inputs."""
     items = list(obligations)
-    observed = list(observations)
     reported = []
     for code, detail in problems:
         normalized_code = str(code)
@@ -331,38 +326,9 @@ def _decide(
             continue
         obligations_by_id[item.obligation_id] = item
 
-    observations_by_id: dict[str, Observation] = {}
-    for observation in observed:
-        item = obligations_by_id.get(observation.obligation_id)
-        if item is None:
-            detail = f"observation {observation.obligation_id!r} does not belong to this plan"
-            reported.append(("INTEGRITY_FAILED", detail))
-            codes.add("INTEGRITY_FAILED")
-            continue
-        if observation.obligation_id in observations_by_id:
-            detail = f"obligation {observation.obligation_id} was observed more than once"
-            reported.append(("INTEGRITY_FAILED", detail))
-            codes.add("INTEGRITY_FAILED")
-            continue
-        if observation.device != item.device:
-            detail = (
-                f"observation {observation.obligation_id} names device "
-                f"{observation.device!r}, but its obligation names {item.device!r}"
-            )
-            reported.append(("INTEGRITY_FAILED", detail))
-            codes.add("INTEGRITY_FAILED")
-            continue
-        if not observation.pack.strip() or not observation.pack_version.strip():
-            detail = f"observation {observation.obligation_id} has no pack identity or version"
-            reported.append(("INTEGRITY_FAILED", detail))
-            codes.add("INTEGRITY_FAILED")
-            continue
-        observations_by_id[observation.obligation_id] = observation
-
     findings: list[Finding] = []
     for item in items:
-        observation = observations_by_id.get(item.obligation_id)
-        finding, finding_codes = _evaluate(item, observation)
+        finding, finding_codes = _evaluate(item, index, policy)
         findings.append(finding)
         codes.update(finding_codes)
 
@@ -402,142 +368,112 @@ def _decide(
     )
 
 
-def _evaluate(obligation: Obligation, observation: Observation | None) -> tuple[Finding, set[str]]:
-    if observation is None or observation.error:
-        detail = observation.error if observation else "no observation was returned"
+@dataclass(frozen=True)
+class Licence:
+    basis: str = "none"
+    scope: str = "none"
+    failures: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def licensed(self) -> bool:
+        return not self.failures
+
+    @property
+    def settled(self) -> bool:
+        return self.licensed or "INTEGRITY_FAILED" in self.failures
+
+
+def _evaluate(obligation: Obligation, index: FactIndex, policy: SamplingPolicy) -> tuple[Finding, set[str]]:
+    licence = licence_for(obligation, index, policy)
+    if not licence.licensed:
+        return _failed(obligation, dict(licence.failures))
+    return (Finding(obligation.obligation_id, obligation.device, "met",
+                    evidence_basis=licence.basis, evidence_scope=licence.scope), set())
+
+
+def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy) -> Licence:
+    """Derive the strongest available licence from retained facts and sealed policy."""
+    records = index.records_for(obligation)
+    error = next((record.error for record in records if record.error), None)
+    history = index.history(obligation)
+    for entry in history:
+        failures = _row_failures(obligation, entry)
+        if "INTEGRITY_FAILED" in failures:
+            return Licence(failures=failures)
+    if not records or error or not history:
+        detail = error or "no observation was returned"
         missing = get(obligation.category).vocabulary.get(obligation.kind, obligation.kind)
-        return _failed(
-            obligation,
-            {("CONVERGENCE_TIMEOUT" if detail == DEADLINE_EXPIRED else "OBSERVATION_FAILED"):
-             f"{missing} was not observed: {detail}"},
+        return Licence(failures={
+            ("CONVERGENCE_TIMEOUT" if detail == DEADLINE_EXPIRED else "OBSERVATION_FAILED"):
+            f"{missing} was not observed: {detail}"})
+
+    final = history[-1]
+    failures = _row_failures(obligation, final)
+    required = obligation.required_samples
+    if required is None:
+        return Licence("point", "point", failures)
+    if isinstance(required, bool) or not isinstance(required, int) or required < 1:
+        return Licence(failures={**failures, "INTEGRITY_FAILED":
+                       f"obligation {obligation.obligation_id} has invalid required_samples {required!r}"})
+
+    if (not failures and index.witness_carrying(obligation)
+            and _age_licensed(obligation, final, policy, index)):
+        return Licence("age_witness", "interval")
+    actual = 0
+    for entry in history:
+        actual = actual + 1 if not _row_failures(obligation, entry) else 0
+    sampling = {}
+    if actual < required:
+        sampling["CONVERGENCE_TIMEOUT"] = (
+            f"{obligation.kind} required {required} consecutive healthy samples, "
+            f"but the retained sample values prove {actual}"
         )
+    return Licence("samples", "points", {**sampling, **failures})
 
+
+def _row_failures(obligation: Obligation, entry: CellFacts) -> dict[str, str]:
     failures: dict[str, str] = {}
-    _check_sampling(obligation, observation, failures)
-
-    finding, codes = _evaluate_value(obligation, observation.value, failures)
-    if finding.status == "met":
-        category = get(obligation.category)
-        read = category.read(platform_for_pack(observation.pack), obligation.cell)
-        if observation.evidence_basis == "age_witness" and not read.witness_carrying:
-            return _failed(obligation, {"INTEGRITY_FAILED": "platform read is point-only"})
-        basis = observation.evidence_basis if obligation.required_samples is not None else "point"
-        scope = {"age_witness": "interval", "samples": "points", "point": "point"}[basis]
-        finding = replace(finding, evidence_basis=basis, evidence_scope=scope)
-    return finding, codes
-
-
-def sample_satisfies(obligation: Obligation, value: Mapping[str, Any]) -> bool:
-    """Apply the same complete state predicate used by the final decision."""
-    finding, _codes = _evaluate_value(obligation, value, {})
-    return finding.status == "met"
-
-
-def _evaluate_value(
-    obligation: Obligation, value: Mapping[str, Any], failures: dict[str, str],
-) -> tuple[Finding, set[str]]:
-    if not isinstance(value, Mapping):
-        failures["INTEGRITY_FAILED"] = "the normalized observation is not a mapping"
-        return _failed(obligation, failures)
-
     try:
         category = get(obligation.category)
         canonical = category.rows(obligation)
         if obligation.rows and obligation.rows != canonical:
             raise ValueError("sealed obligation rows differ from the admitted derivation")
-        family = category.decode(obligation.device, value, obligation.cell)
+        if entry.error is not None:
+            return {"INTEGRITY_FAILED": str(entry.error)}
         for row in canonical:
-            fact = family.get(row.subject)
+            fact = entry.family.get(row.subject)
             if not engine.evaluate_row(row, fact):
                 failures[row.failure_code] = (
                     row.missing_detail if fact is None and row.missing_detail else row.detail
                 )
     except (ValueError, KeyError, TypeError) as error:
         failures["INTEGRITY_FAILED"] = str(error)
-    return _result(obligation, failures)
+    return failures
 
 
-def age_satisfies(
-    obligation: Obligation, value: Mapping[str, Any], interval: float | None,
-    skew_bound: float = CLOCK_SKEW_BOUND_SECONDS,
-    target_seconds: float = 0,
-) -> bool:
-    """Only rows with a state role and a declared witness can license an interval."""
-    required = obligation.required_samples
-    if isinstance(required, bool) or not isinstance(required, int) or required < 1:
-        return False
-    if not finite_nonnegative(interval) or not finite_nonnegative(target_seconds):
-        return False
-    if not sample_satisfies(obligation, value):
-        return False
+def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPolicy,
+                  index: FactIndex) -> bool:
     category = get(obligation.category)
-    rows = category.rows(obligation)
-    temporal = [row for row in rows if row.temporal != "point"]
+    temporal = [row for row in category.rows(obligation) if row.temporal != "point"]
     if not temporal or any(row.ceiling != "interval" or row.witness is None for row in temporal):
         return False
-    family = category.decode(obligation.device, value, obligation.cell)
     for row in temporal:
-        fact = family.get(row.subject)
+        fact = entry.family.get(row.subject)
         if fact is None or not category.health.holds(fact):
             return False
-        bounds = category.witness.bounds(fact, skew_bound)
-        if bounds is None or bounds[0] < max(required * interval, target_seconds):
+        bounds = category.witness.bounds(fact, policy.clock_skew_bound_seconds)
+        if bounds is None or bounds[0] < obligation.required_samples * policy.interval:
             return False
+        records = index.records_for(obligation)
+        final_start = min(record.rounds[-1].timing["read_started_monotonic"] for record in records)
+        lower = final_start - bounds[0]
+        for number, retained in enumerate(index.history(obligation)):
+            inside = all(lower <= record.rounds[number].timing["read_started_monotonic"]
+                         and record.rounds[number].timing["read_ended_monotonic"] <= final_start
+                         for record in records)
+            if inside and _row_failures(obligation, retained):
+                return False
     return True
-
-
-def _check_sampling(
-    obligation: Obligation,
-    observation: Observation,
-    failures: dict[str, str],
-) -> None:
-    required = obligation.required_samples
-    if required is None:
-        return
-    if isinstance(required, bool) or not isinstance(required, int) or required < 1:
-        failures["INTEGRITY_FAILED"] = (
-            f"obligation {obligation.obligation_id} has invalid required_samples {required!r}"
-        )
-        return
-    history = observation.sample_values
-    if not isinstance(history, (tuple, list)):
-        failures["INTEGRITY_FAILED"] = "the observation has no valid sample values sequence"
-        return
-    if history and history[-1] != observation.value:
-        failures["INTEGRITY_FAILED"] = "the final observation differs from its last sample value"
-        return
-    if observation.evidence_basis == "age_witness":
-        if (
-            not history or not valid_read_timing(observation.read_timing)
-            or not finite_nonnegative(observation.stability_target_seconds)
-            or not observation.sample_timings
-            or len(observation.sample_timings) != len(history)
-            or observation.sample_timings[-1] != observation.read_timing
-            or not age_satisfies(obligation, observation.value, observation.interval_seconds,
-                                 observation.clock_skew_bound_seconds, observation.stability_target_seconds)
-        ):
-            failures["INTEGRITY_FAILED"] = "the claimed age witness does not license the interval"
-        return
-    if observation.evidence_basis != "samples":
-        failures["INTEGRITY_FAILED"] = "the stability evidence basis is invalid"
-        return
-    actual = 0
-    for value in history:
-        actual = actual + 1 if sample_satisfies(obligation, value) else 0
-    if actual < required:
-        failures["CONVERGENCE_TIMEOUT"] = (
-            f"{obligation.kind} required {required} consecutive healthy samples, "
-            f"but the retained sample values prove {actual}"
-        )
-
-
-def _result(obligation: Obligation, failures: dict[str, str]) -> tuple[Finding, set[str]]:
-    if failures:
-        return _failed(obligation, failures)
-    return (
-        Finding(obligation.obligation_id, obligation.device, "met"),
-        set(),
-    )
 
 
 def _failed(obligation: Obligation, failures: dict[str, str]) -> tuple[Finding, set[str]]:

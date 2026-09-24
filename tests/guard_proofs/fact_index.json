@@ -1,0 +1,247 @@
+[
+  [
+    "policy-from-plan",
+    "plugins/plugin_utils/deciding.py",
+    "policy = policy_from_plan(plan)",
+    "policy = planning.SamplingPolicy()",
+    "tests/unit/test_fact_index.py::test_policy_from_plan_does_not_license_default_only_witness"
+  ],
+  [
+    "licence-strongest-first",
+    "plugins/plugin_utils/verdict.py",
+    "if (not failures and index.witness_carrying(obligation)",
+    "if (len(history) < required and not failures and index.witness_carrying(obligation)",
+    "tests/unit/test_fact_index.py::test_licence_prefers_age_to_a_sufficient_streak"
+  ],
+  [
+    "licence-age-needs-witness-carrying",
+    "plugins/plugin_utils/verdict.py",
+    "index.witness_carrying(obligation)",
+    "True",
+    "tests/unit/test_fact_index.py::test_licence_age_requires_a_witness_carrying_read"
+  ],
+  [
+    "licence-count-from-obligation",
+    "plugins/plugin_utils/verdict.py",
+    "required = obligation.required_samples",
+    "required = policy.required_samples",
+    "tests/unit/test_fact_index.py::test_licence_uses_obligation_count"
+  ],
+  [
+    "licence-streak-trailing",
+    "plugins/plugin_utils/verdict.py",
+    "actual = actual + 1 if not _row_failures(obligation, entry) else 0",
+    "actual = actual + 1 if not _row_failures(obligation, entry) else actual",
+    "tests/unit/test_fact_index.py::test_licence_counts_only_trailing_healthy_rounds"
+  ],
+  [
+    "required-count-from-policy",
+    "plugins/plugin_utils/planning.py",
+    "plan.sampling_policy.required_samples if obligation.kind in category.temporal_kinds else None",
+    "obligation.required_samples if obligation.kind in category.temporal_kinds else None",
+    "tests/unit/test_fact_index.py::test_required_count_is_filled_from_sealed_policy"
+  ],
+  [
+    "fragment-read-sealed",
+    "plugins/plugin_utils/deciding.py",
+    "if not isinstance(reference, str) or reference not in sealed_reads:",
+    "if not isinstance(reference, str):",
+    "tests/unit/test_fact_index.py::test_fragment_read_and_acquisition_rules[extra-unsealed read]"
+  ],
+  [
+    "fragment-read-complete",
+    "plugins/plugin_utils/facts.py",
+    "        if not obligation.reads or any(read not in self.observations for read in obligation.reads):\n            return ()\n        return tuple(self.observations[read] for read in obligation.reads)",
+    "        return tuple(self.observations[read] for read in obligation.reads if read in self.observations)",
+    "tests/unit/test_fact_index.py::test_missing_read_fails_only_obligations_that_reference_it"
+  ],
+  [
+    "fragment-rounds-aligned",
+    "plugins/plugin_utils/deciding.py",
+    "if aligned_rounds is not None and indices != aligned_rounds:",
+    "if False:",
+    "tests/unit/test_fact_index.py::test_fragment_rounds_align_across_present_reads"
+  ],
+  [
+    "fragment-acquisition-timing",
+    "plugins/plugin_utils/deciding.py",
+    "if any(not valid_read_timing(item.timing) for item in observation.rounds):",
+    "if False:",
+    "tests/unit/test_fact_index.py::test_fragment_read_and_acquisition_rules[timing-acquisition timing]"
+  ],
+  [
+    "index-decode-per-read",
+    "plugins/plugin_utils/facts.py",
+    "self.reads[record.read].read_id: record.rounds[number].value",
+    "self.reads[record.read].read_id: {key: val for source in self.observations.values() for key, val in source.rounds[number].value.items()}",
+    "tests/unit/test_fact_index.py::test_categories_decode_their_own_read_even_when_both_normalize_neighbors"
+  ],
+  [
+    "artifact-obligation-read-listed",
+    "plugins/plugin_utils/artifact.py",
+    "if (item[\"device\"], read) not in reads:",
+    "if False:",
+    "tests/unit/test_sealed_reads.py::test_artifact_refuses_obligation_read_absent_from_device"
+  ],
+  [
+    "fragment-read-unique",
+    "plugins/plugin_utils/deciding.py",
+    "if reference in seen_reads:",
+    "if False:",
+    "tests/unit/test_fact_index.py::test_fragment_read_and_acquisition_rules[duplicate-more than once]"
+  ],
+  [
+    "fragment-round-indices",
+    "plugins/plugin_utils/deciding.py",
+    "if (any(isinstance(number, bool) or not isinstance(number, int) for number in indices)\n                        or indices != list(range(len(indices)))):",
+    "if False:",
+    "tests/unit/test_fact_index.py::test_fragment_read_and_acquisition_rules[indices-round indices]"
+  ],
+  [
+    "fragment-error-type",
+    "plugins/plugin_utils/deciding.py",
+    "if observation.error is not None and not isinstance(observation.error, str):",
+    "if False:",
+    "tests/unit/test_fact_index.py::test_fragment_read_and_acquisition_rules[error-error must]"
+  ],
+  [
+    "index-decode-once",
+    "plugins/plugin_utils/facts.py",
+    "for number in range(len(history), count):",
+    "for number in range(count):",
+    "tests/unit/test_fact_index.py::test_one_record_holds_all_peers_and_decodes_once_per_round"
+  ],
+  [
+    "preservation-skew-from-plan",
+    "plugins/plugin_utils/deciding.py",
+    "index, obligations, policy)",
+    "index, obligations, planning.SamplingPolicy())",
+    "tests/unit/test_fact_index.py::test_sealed_skew_controls_both_licence_and_preservation"
+  ],
+  [
+    "licence-skew-from-plan",
+    "plugins/plugin_utils/verdict.py",
+    "category.witness.bounds(fact, policy.clock_skew_bound_seconds)",
+    "category.witness.bounds(fact, 1)",
+    "tests/unit/test_fact_index.py::test_sealed_skew_controls_both_licence_and_preservation"
+  ],
+  [
+    "index-read-device",
+    "plugins/plugin_utils/facts.py",
+    "and self.observations[read].device == device",
+    "",
+    "tests/unit/test_fact_index.py::test_foreign_device_read_cannot_prove_a_local_obligation"
+  ],
+  [
+    "index-decode-error-local",
+    "plugins/plugin_utils/verdict.py",
+    "        if entry.error is not None:\n            return {\"INTEGRITY_FAILED\": str(entry.error)}",
+    "        if entry.error is not None:\n            raise entry.error",
+    "tests/unit/test_fact_index.py::test_decode_failure_stays_with_its_cell[RuntimeError]"
+  ],
+  [
+    "mixed-licence-stop",
+    "plugins/plugin_utils/observing.py",
+    "if all(licence_for(item, index, policy).settled for item in temporal):",
+    "if (all(licence_for(item, index, policy).settled for item in temporal)\n                and len({licence_for(item, index, policy).basis for item in temporal}) <= 1):",
+    "tests/unit/test_fact_index.py::test_observe_stops_when_temporal_obligations_have_mixed_licences"
+  ],
+  [
+    "preservation-facts-from-index",
+    "plugins/plugin_utils/preservation.py",
+    "fact = index.history(obligation)[-1].family.get(SubjectKey(device, obligation.cell, peer))",
+    "fact = category.decode(device, {read.read_id: index.observations[reference].rounds[-1].value}, obligation.cell).get(SubjectKey(device, obligation.cell, peer))",
+    "tests/unit/test_fact_index.py::test_preservation_uses_each_categorys_indexed_neighbors"
+  ],
+  [
+    "preservation-shares-index",
+    "plugins/plugin_utils/deciding.py",
+    "index, obligations, policy)",
+    "facts.FactIndex(reads, observations, obligations), obligations, policy)",
+    "tests/unit/test_fact_index.py::test_preservation_uses_each_categorys_indexed_neighbors"
+  ],
+  [
+    "preservation-decode-type-error",
+    "plugins/plugin_utils/preservation.py",
+    "if entry is not None and isinstance(entry.error, TypeError):",
+    "if False:",
+    "tests/unit/test_fact_index.py::test_preservation_maps_stored_decode_errors_without_redecoding[TypeError-unread_cell]"
+  ],
+  [
+    "preservation-decode-value-error",
+    "plugins/plugin_utils/preservation.py",
+    "if entry is not None and isinstance(entry.error, ValueError):",
+    "if False:",
+    "tests/unit/test_fact_index.py::test_preservation_maps_stored_decode_errors_without_redecoding[ValueError-no_certified_age_witness]"
+  ],
+  [
+    "preservation-decode-unexpected-error",
+    "plugins/plugin_utils/preservation.py",
+    "raise ValueError(str(entry.error)) from entry.error",
+    "peers = []\n                problem = (\"unread_cell\", \"Decoder unavailable\")",
+    "tests/unit/test_fact_index.py::test_preservation_maps_stored_decode_errors_without_redecoding[RuntimeError-None]"
+  ],
+  [
+    "preservation-read-from-index",
+    "plugins/plugin_utils/facts.py",
+    "if (read.read_id == sealed.read_id and read.platform == sealed.platform",
+    "if (read.read_id == sealed.read_id and read.platform == categories.platform_for_pack(self.observations[reference].pack)",
+    "tests/unit/test_fact_index.py::test_preservation_read_uses_sealed_platform_instead_of_record_pack"
+  ],
+  [
+    "preservation-round-count",
+    "plugins/plugin_utils/preservation.py",
+    "    if not obs.rounds:\n        return \"unread_cell\", \"No complete read cell is available; preservation is unknown.\"",
+    "    if False:\n        return \"unread_cell\", \"No complete read cell is available; preservation is unknown.\"",
+    "tests/unit/test_preservation.py::test_missing_or_unbound_evidence_is_unknown[rounds]"
+  ],
+  [
+    "decode-error-terminal",
+    "plugins/plugin_utils/observing.py",
+    "if all(licence_for(item, index, policy).settled for item in temporal):",
+    "if all(licence_for(item, index, policy).licensed for item in temporal):",
+    "tests/unit/test_evidence_hardening.py::test_decode_error_terminal_on_real_observe_and_reconcile[always-RuntimeError]"
+  ],
+  [
+    "decode-error-retained-terminal",
+    "plugins/plugin_utils/verdict.py",
+    "if \"INTEGRITY_FAILED\" in failures:",
+    "if False:",
+    "tests/unit/test_evidence_hardening.py::test_decode_error_terminal_on_real_observe_and_reconcile[first-round-only-RuntimeError]"
+  ],
+  [
+    "age-licence-respects-retained-rounds",
+    "plugins/plugin_utils/verdict.py",
+    "if inside and _row_failures(obligation, retained):",
+    "if False:",
+    "tests/unit/test_evidence_hardening.py::test_age_licence_respects_retained_rounds[1-samples-Idle]"
+  ],
+  [
+    "reconcile-read-id-recomputed",
+    "plugins/plugin_utils/deciding.py",
+    "reads = [ReadInstance.from_dict(item) for item in plan.get(\"reads\", [])]",
+    "reads = [ReadInstance(**item) for item in plan.get(\"reads\", [])]",
+    "tests/unit/test_evidence_hardening.py::test_reconcile_recomputes_sealed_read_id"
+  ],
+  [
+    "reconcile-read-platform",
+    "plugins/plugin_utils/deciding.py",
+    "if not isinstance(planned_packs, Mapping) or read.platform != planned_packs.get(read.device):",
+    "if False:",
+    "tests/unit/test_evidence_hardening.py::test_reconcile_sealed_read_platform_matches_plan"
+  ],
+  [
+    "fragment-closed-keys",
+    "plugins/plugin_utils/deciding.py",
+    "if set(fragment) != {\"device\", \"plan_digest\", \"observations\"}:",
+    "if False:",
+    "tests/unit/test_evidence_hardening.py::test_fragment_has_closed_top_level_keys[samples]"
+  ],
+  [
+    "reconcile-read-malformed",
+    "plugins/plugin_utils/deciding.py",
+    "except (ObservationPlanError, TypeError, ValueError, AttributeError) as error:",
+    "except (ObservationPlanError, TypeError, ValueError) as error:",
+    "tests/unit/test_evidence_hardening.py::test_malformed_sealed_read_is_integrity_failure[cell]"
+  ]
+]

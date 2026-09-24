@@ -97,15 +97,17 @@ class ActionModule(ActionBase):
         if not isinstance(obligations, list):
             raise AnsibleError("the sealed observation plan has no obligations list")
         mine = [item for item in obligations if item.get("device") == device]
+        reads = [item for item in plan["reads"] if item["device"] == device]
 
         def reader(command: str, timeout: float) -> str:
             return _read(socket_path, command, timeout)
 
-        observations, samples = observing.observe_device(
+        observations, rounds = observing.observe_device(
             device,
             pack,
             mine,
             reader,
+            reads=reads,
             policy=policy,
             started_at=started_at,
         )
@@ -117,7 +119,6 @@ class ActionModule(ActionBase):
                 {
                     "device": device,
                     "plan_digest": plan.get("digest"),
-                    "samples": samples,
                     "observations": [item.to_dict() for item in observations],
                 },
             )
@@ -125,5 +126,5 @@ class ActionModule(ActionBase):
             raise AnsibleError(str(error)) from error
 
         result["converg_observed"] = device
-        result["converg_samples"] = samples
+        result["converg_rounds"] = rounds
         return result

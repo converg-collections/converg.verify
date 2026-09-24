@@ -7,13 +7,6 @@
     "tests/unit/test_timing.py::test_read_brackets_use_monotonic_time_and_preserve_utc"
   ],
   [
-    "device-time",
-    "plugins/plugin_utils/observing.py",
-    "\"device_time\": None,",
-    "\"device_time\": now(),",
-    "tests/unit/test_timing.py::test_read_brackets_use_monotonic_time_and_preserve_utc"
-  ],
-  [
     "timing-order",
     "plugins/plugin_utils/timing.py",
     "and start <= end",
@@ -51,15 +44,36 @@
   [
     "artifact-timing",
     "plugins/plugin_utils/artifact.py",
-    "if timing != {} and not valid_read_timing(timing):",
+    "if not valid_read_timing(acquisition[\"timing\"]):",
     "if False:",
     "tests/unit/test_timing.py::test_invalid_timing_is_rejected"
   ],
   [
-    "sample-timings",
-    "plugins/plugin_utils/artifact.py",
-    "if (timing or timings) and len(timings) != len(item[\"sample_values\"]):",
-    "if False:",
-    "tests/unit/test_timing.py::test_timing_cannot_be_missing_from_retained_samples"
+    "fragment-timing-schedule-bound",
+    "plugins/plugin_utils/deciding.py",
+    "lower = started + policy.initial_delay",
+    "lower = started",
+    "tests/unit/test_fragment_schedule.py::test_fragment_timing_schedule_bound_after_change_start"
+  ],
+  [
+    "fragment-round-interval-bound",
+    "plugins/plugin_utils/deciding.py",
+    "lower = max(timing[\"read_ended_monotonic\"] for timing in brackets) + policy.interval",
+    "lower = max(timing[\"read_ended_monotonic\"] for timing in brackets)",
+    "tests/unit/test_fragment_schedule.py::test_each_round_respects_previous_end_and_exclusive_deadline[1-22-23]"
+  ],
+  [
+    "fragment-round-deadline-bound",
+    "plugins/plugin_utils/deciding.py",
+    "timing[\"read_started_monotonic\"] >= expires",
+    "timing[\"read_started_monotonic\"] > expires",
+    "tests/unit/test_fragment_schedule.py::test_each_round_respects_previous_end_and_exclusive_deadline[2-50-51]"
+  ],
+  [
+    "fragment-device-round-bound",
+    "plugins/plugin_utils/deciding.py",
+    "lower = max(timing[\"read_ended_monotonic\"] for timing in brackets) + policy.interval",
+    "lower = min(timing[\"read_ended_monotonic\"] for timing in brackets) + policy.interval",
+    "tests/unit/test_fragment_schedule.py::test_schedule_uses_previous_round_end_across_all_device_reads"
   ]
 ]

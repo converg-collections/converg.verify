@@ -166,12 +166,12 @@ def test_every_obligation_uses_only_address_family_summary_fields():
 
 
 @pytest.mark.parametrize("enabled", [None, True, False])
-def test_every_session_obligation_requires_consecutive_healthy_samples(enabled):
+def test_category_declares_temporal_kinds_without_choosing_a_count(enabled):
     derived = bgp.omega([present_intent(enabled=enabled)])
     session = next(item for item in derived if item.kind.startswith("bgp.session."))
 
-    assert session.required_samples == bgp.REQUIRED_CONSECUTIVE_SAMPLES
-    assert session.required_samples > 1
+    assert session.kind in bgp.CATEGORY.temporal_kinds
+    assert session.required_samples is None
 
 
 def test_point_in_time_obligations_do_not_require_multiple_samples():
@@ -187,7 +187,8 @@ def test_sampling_policy_defaults_match_the_design():
     assert bgp.SAMPLE_INTERVAL_SECONDS == 5
     assert bgp.DEVICE_DEADLINE_SECONDS == 120
     assert bgp.READ_TIMEOUT_SECONDS == 30
-    assert bgp.REQUIRED_CONSECUTIVE_SAMPLES == 3
+    from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
+    assert SamplingPolicy().required_samples == 3
 
 
 def test_two_devices_produce_obligations_for_both():

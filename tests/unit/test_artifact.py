@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import artifact, verdict
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Finding
+from read_fixtures import bgp_read, record
 
 
 def a_verdict(
@@ -31,6 +33,7 @@ def a_verdict(
 
 def a_body() -> dict:
     return {
+        "reads": [bgp_read().to_dict(), bgp_read("eos-01", bgp.EOS).to_dict()],
         "intent": [
             {
                 "device": "ios-01",
@@ -63,6 +66,7 @@ def a_body() -> dict:
                 "peer": "10.100.0.2",
                 "expected": {"remote_as": 65002},
                 "required_samples": 3,
+                "reads": [],
             },
             {
                 "obligation_id": "bbbbbbbbbbbbbbbb",
@@ -73,15 +77,11 @@ def a_body() -> dict:
                 "peer": "10.200.0.2",
                 "expected": {"remote_as": 65102},
                 "required_samples": 3,
+                "reads": [],
             },
         ],
         "observations": [
-            {
-                "obligation_id": "aaaaaaaaaaaaaaaa",
-                "device": "ios-01",
-                "pack": "converg.verify.ios",
-                "pack_version": "0.1.0",
-                "value": {
+            record({
                     "local_as": 65001,
                     "neighbors": {
                         "10.100.0.2": {
@@ -90,17 +90,8 @@ def a_body() -> dict:
                             "prefixes": 4,
                         }
                     },
-                },
-                "samples": 3,
-                "sample_values": [],
-                "error": None,
-            },
-            {
-                "obligation_id": "bbbbbbbbbbbbbbbb",
-                "device": "eos-01",
-                "pack": "converg.verify.eos",
-                "pack_version": "0.1.0",
-                "value": {
+                }, device='ios-01', platform=bgp.IOS, count=1).to_dict(),
+            record({
                     "local_as": 65101,
                     "neighbors": {
                         "10.200.0.2": {
@@ -109,11 +100,7 @@ def a_body() -> dict:
                             "prefixes": 7,
                         }
                     },
-                },
-                "samples": 3,
-                "sample_values": [],
-                "error": None,
-            },
+                }, device='eos-01', platform=bgp.EOS, count=1).to_dict()
         ],
     }
 
@@ -183,6 +170,49 @@ def test_the_public_result_carries_every_promised_field(tmp_path):
     }
 
 
+@pytest.mark.parametrize("case", ["no_preservation", "disabled", "pass", "fail"])
+@pytest.mark.parametrize("unclaimed", [False, True])
+def test_public_result_matches_bcba925_construction(tmp_path, case, unclaimed):
+    from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
+    from test_coverage import unclaimed_record
+    from test_preservation import integrated
+
+    if case == "no_preservation":
+        decision, body = a_verdict(), a_body()
+    else:
+        decision, plan, frag = integrated(
+            "Idle" if case == "fail" else "Established", 5, enabled=case != "disabled",
+        )
+        body = {"reads": plan["reads"], "intent": plan["intents"], "obligations": plan["obligations"],
+                "observations": frag["observations"]}
+    if unclaimed:
+        decision = replace(decision, coverage=[unclaimed_record(device="unclaimed-01")])
+    written = artifact.write(tmp_path, "run-1", decision, body, {})
+    count = {"tasks": 2, "obligations": len(body["obligations"]),
+             "observations": len(body["observations"])}
+
+    # Keep the bcba925 construction independent of the shared projection.
+    expected = {
+        "schema_version": "converg.v1",
+        "run_id": "run-1",
+        "status": decision.status,
+        "summary": decision.summary,
+        "scope": decision.scope,
+        "failure_codes": list(decision.codes),
+        "counts": {key: count[key] for key in sorted(count)},
+        **({"preservation": decision.preservation} if decision.preservation is not None else {}),
+        "affected_devices": sorted(
+            {finding.device for finding in decision.findings}
+            | coverage_record.devices(coverage_record.unclaimed(decision.coverage))
+        ),
+        "vendors": list(written.vendors),
+        "artifact": {"filename": written.path.name, "body_sha256": written.digest},
+    }
+    public = artifact.public_result("run-1", decision, written, count)
+    assert public == expected
+    assert json.dumps(public).encode() == json.dumps(expected).encode()
+
+
 def test_a_passing_result_has_no_failure_codes(tmp_path):
     decision = a_verdict()
     written = write_artifact(tmp_path, decision)
@@ -223,7 +253,7 @@ def test_body_outside_the_normalized_schema_is_refused_without_persisting_secret
     unsafe_body = a_body()
     unsafe_body["observations"][0] = {
         **unsafe_body["observations"][0],
-        "value": {},
+        "rounds": [],
         "error": f"router bgp 65001; neighbor 10.0.0.2 {secret}",
     }
 
@@ -268,7 +298,7 @@ def test_altering_one_byte_changes_the_computed_digest(tmp_path):
 @pytest.mark.parametrize("state", ["Active", "Connect", "Admin"])
 def test_evidence_neighbor_state_must_be_normalized(state, tmp_path):
     body = a_body()
-    body["observations"][0]["value"]["neighbors"]["10.100.0.2"].update(state=state, prefixes=None)
+    body["observations"][0]["rounds"][0]["value"]["neighbors"]["10.100.0.2"].update(state=state, prefixes=None)
     with pytest.raises(artifact.ArtifactError, match="state is not normalized"):
         artifact.write(tmp_path, "test", a_verdict(), body, {})
 
@@ -290,7 +320,7 @@ def test_pass_with_failure_codes_is_rejected(tmp_path):
 @pytest.mark.parametrize("peer", ["2001:db8::1", "Ethernet1", "010.100.0.2"])
 def test_evidence_neighbor_key_must_be_canonical_ipv4(peer, tmp_path):
     body = a_body()
-    neighbors = body["observations"][0]["value"]["neighbors"]
+    neighbors = body["observations"][0]["rounds"][0]["value"]["neighbors"]
     neighbors[peer] = neighbors.pop("10.100.0.2")
     with pytest.raises(artifact.ArtifactError, match="neighbors key must be.*IPv4"):
         artifact.write(tmp_path, "test", a_verdict(), body, {})
@@ -298,7 +328,8 @@ def test_evidence_neighbor_key_must_be_canonical_ipv4(peer, tmp_path):
 
 def test_observation_error_does_not_exempt_nonempty_value_from_schema(tmp_path):
     body = a_body()
-    body["observations"][0].update(error="read failed", value={"raw": "untrusted device text"})
+    body["observations"][0]["error"] = "read failed"
+    body["observations"][0]["rounds"][0]["value"] = {"raw": "untrusted device text"}
     with pytest.raises(artifact.ArtifactError, match="value has invalid fields"):
         artifact.write(tmp_path, "test", a_verdict(), body, {})
     assert not list(tmp_path.iterdir())
@@ -306,7 +337,7 @@ def test_observation_error_does_not_exempt_nonempty_value_from_schema(tmp_path):
 
 def test_retained_sample_values_cannot_bypass_evidence_validation(tmp_path):
     body = a_body()
-    body["observations"][0]["sample_values"] = [{"password": "must-not-be-written"}]
-    with pytest.raises(artifact.ArtifactError, match="sample_values"):
+    body["observations"][0]["rounds"][0]["value"] = {"password": "must-not-be-written"}
+    with pytest.raises(artifact.ArtifactError, match="rounds"):
         artifact.write(tmp_path, "test", a_verdict(), body, {})
     assert not list(tmp_path.glob("*.json"))

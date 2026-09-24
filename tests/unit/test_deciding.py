@@ -12,14 +12,18 @@ from ansible_collections.converg.verify.plugins.action import decide as decide_a
 from ansible_collections.converg.verify.plugins.action import enforce as enforce_action
 from ansible_collections.converg.verify.plugins.plugin_utils import deciding, observing, spool
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
+from read_fixtures import bgp_read, decide_observations, record, timing
 
 OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
 PLAN = {
     "run_id": "test",
+    "observation_started_at": 0,
     "coverage": [],
     "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
     "digest": "d1",
     "devices": ["ios-01"],
+    "reads": [bgp_read().to_dict()],
     "obligations": [
         {
             "obligation_id": OBLIGATION_ID,
@@ -30,9 +34,11 @@ PLAN = {
             "peer": "10.100.0.2",
             "expected": {"remote_as": 65002},
             "required_samples": 3,
+            "reads": [bgp_read().read],
         },
     ],
     "intents": [],
+    "sampling_policy": SamplingPolicy().to_dict(),
     "problems": [],
     "packs": {"ios-01": "cisco.ios.ios"},
 }
@@ -50,43 +56,17 @@ seal(PLAN)
 
 
 def fragment(
-    *,
-    device: str = "ios-01",
-    observation_device: str | None = None,
-    obligation_id: str = OBLIGATION_ID,
-    state: str = "Established",
-    digest: str = PLAN["digest"],
-    samples: int = 3,
-) -> dict:
-    result = {
-        "device": device,
-        "plan_digest": digest,
-        "samples": samples,
-        "observations": [
-            {
-                "obligation_id": obligation_id,
-                "device": observation_device or device,
-                "pack": "converg.verify.ios",
-                "pack_version": "0.1.0",
-                "samples": samples,
-                "error": None,
-                "value": {
-                    "local_as": 65001,
-                    "neighbors": {
-                        "10.100.0.2": {
-                            "state": state,
-                            "remote_as": 65002,
-                            "prefixes": 2 if state == "Established" else None,
-                        }
-                    },
-                },
-            }
-        ],
-    }
-
-    for item in result["observations"]:
-        item["sample_values"] = [deepcopy(item["value"]) for _ in range(samples)]
-    return result
+    *, device="ios-01", observation_device=None, read=None,
+    state="Established", digest=PLAN["digest"], samples=3,
+):
+    value = {"local_as": 65001, "neighbors": {"10.100.0.2": {
+        "state": state, "remote_as": 65002, "prefixes": 2 if state == "Established" else None}}}
+    observation = record(value, device=observation_device or device, count=max(1, samples)).to_dict()
+    for number, acquisition in enumerate(observation["rounds"]):
+        acquisition["timing"] = timing(5 + 5 * number, 5 + 5 * number)
+    if read is not None:
+        observation["read"] = read
+    return {"device": device, "plan_digest": digest, "observations": [observation]}
 
 
 @pytest.fixture(autouse=True)
@@ -141,9 +121,21 @@ def stored_run(tmp_path, public_verdict=None, plan_from=None):
     return run
 
 
+def decided_run(tmp_path, monkeypatch, plan=None, fragments=None):
+    """Store genuine evidence and publish its verdict through the decide action."""
+    run = spool.open_run(base_dir=tmp_path / "spool")
+    spool.seal_run(run)
+    plan = seal({**deepcopy(PLAN if plan is None else plan), "run_id": run.token})
+    spool.write_document(run, "plan", plan)
+    for item in deepcopy([fragment()] if fragments is None else fragments):
+        item["plan_digest"] = plan["digest"]
+        spool.write_document(run, observing.observation_document_name(item["device"]), item)
+    action(decide_action, monkeypatch).run()
+    return run
+
+
 def failed_public_verdict() -> dict:
-    from ansible_collections.converg.verify.plugins.plugin_utils import verdict
-    decision = verdict.decide([], [], [("CONVERGENCE_TIMEOUT", "the session did not converge")])
+    decision = decide_observations([], [], [("CONVERGENCE_TIMEOUT", "the session did not converge")])
     return {
         "schema_version": "converg.v1",
         "run_id": "0123456789abcdef0123456789abcdef",
@@ -159,6 +151,23 @@ def failed_public_verdict() -> dict:
             "body_sha256": "0" * 64,
         },
     }
+
+
+def test_body_builder_preserves_dict_filters_and_record_order():
+    from collections import UserDict
+
+    first, second = fragment()["observations"][0], fragment(state="Idle")["observations"][0]
+    fragments = [None, UserDict({"observations": [second]}), {},
+                 {"observations": [None, first, UserDict(second), "invalid"]},
+                 {"observations": [second, {}]}]
+    body, counts = deciding.build_body_and_counts(PLAN, fragments)
+    assert body == {"reads": PLAN["reads"], "intent": PLAN["intents"], "obligations": PLAN["obligations"],
+                    "observations": [first, second, {}]}
+    assert counts == {"obligations": 1, "observations": 3}
+    assert deciding.build_body_and_counts({}, []) == (
+        {"intent": [], "obligations": [], "observations": [], "reads": []},
+        {"obligations": 0, "observations": 0},
+    )
 
 
 def test_a_converged_run_passes():
@@ -203,10 +212,10 @@ def test_a_stray_fragment_for_a_device_outside_the_plan_is_an_integrity_failure(
     assert "INTEGRITY_FAILED" in decision.codes
 
 
-def test_an_observation_for_an_obligation_outside_the_plan_is_an_integrity_failure():
+def test_an_observation_for_a_read_outside_the_plan_is_an_integrity_failure():
     decision = deciding.reconcile(
         PLAN,
-        [fragment(obligation_id="bbbbbbbbbbbbbbbb")],
+        [fragment(read="bbbbbbbbbbbbbbbb")],
     )
 
     assert decision.status == "FAIL"

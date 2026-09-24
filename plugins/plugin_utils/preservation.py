@@ -9,13 +9,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils import adapters, cl
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     get,
     names,
-    platform_for_pack,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, SubjectKey
+from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
     Obligation,
-    Observation,
     _plain,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
@@ -135,19 +134,24 @@ def _finding_domain(finding, domains):
     return matches[0]
 
 
-def _read_problem(obs: Observation, start: object) -> tuple[str, str] | None:
+def _read_problem(index: FactIndex, device: str, reference: str, start: object) -> tuple[str, str] | None:
+    obs = index.observations[reference]
+    if not obs.rounds:
+        return "unread_cell", "No complete read cell is available; preservation is unknown."
     if obs.error:
         return "unread_cell", "The final read failed; preservation has no usable observation."
-    if (not valid_read_timing(obs.read_timing) or not obs.sample_values
-            or len(obs.sample_timings) != len(obs.sample_values)
-            or obs.sample_timings[-1] != obs.read_timing or obs.sample_values[-1] != obs.value):
+    timing = index.bracket(device, reference)
+    if not valid_read_timing(timing):
         return "missing_read_timing", "The final read has no valid retained timing and value."
-    if not finite_nonnegative(start) or start > obs.read_timing["read_started_monotonic"]:
+    if not finite_nonnegative(start):
         return "missing_change_start", "The first captured mutating task has no valid start before the read."
+    if start > timing["read_started_monotonic"]:
+        raise ValueError(f"{device} change start is after the final read start")
     return None
 
 
-def _finding(device: str, peer: str | None, obs: Observation | None, start: object,
+def _finding(device: str, peer: str | None, reference: str | None,
+             index: FactIndex, policy, start: object,
              problem: tuple[str, str] | None = None, *,
              obligation: Obligation | None = None) -> dict:
     cell = (obligation.cell.to_dict()
@@ -160,26 +164,23 @@ def _finding(device: str, peer: str | None, obs: Observation | None, start: obje
             "evidence": {"started_monotonic": start, "read_timing": {}, "age": None,
                          "state": None, "age_bounds_seconds": None,
                          "window_bounds_seconds": None, "clock_skew_bound_seconds": None}}
-    if obs is not None:
-        item["evidence"]["read_timing"] = dict(obs.read_timing)
-        item["evidence"]["clock_skew_bound_seconds"] = obs.clock_skew_bound_seconds
+    if reference is not None:
+        item["evidence"]["read_timing"] = dict(index.bracket(device, reference))
+        item["evidence"]["clock_skew_bound_seconds"] = policy.clock_skew_bound_seconds
     if problem:
         item["exclusion_reason"], item["detail"] = problem
         return item
     category = get(obligation.category)
-    read = category.read(platform_for_pack(obs.pack), obligation.cell)
-    try:
-        fact = category.decode(device, obs.value, read.cell).get(SubjectKey(device, read.cell, peer))
-    except ValueError:
-        fact = None
+    read = index.read_for(obligation, reference)
+    fact = index.history(obligation)[-1].family.get(SubjectKey(device, obligation.cell, peer))
     neighbor = fact.values if fact is not None else {}
     item["evidence"].update(state=neighbor.get(category.health.field),
                             age=_plain(neighbor.get(category.witness.field)))
-    timing = obs.read_timing
+    timing = index.bracket(device, reference)
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
     status, bounds = engine.preservation_outcome(
-        category, fact, read, obs.clock_skew_bound_seconds, shortest, longest
+        category, fact, read, policy.clock_skew_bound_seconds, shortest, longest
     ) if fact is not None else ("UNKNOWN", None)
     if bounds is None:
         item["exclusion_reason"] = "no_certified_age_witness"
@@ -236,8 +237,8 @@ def _finding(device: str, peer: str | None, obs: Observation | None, start: obje
     return item
 
 
-def evaluate(context: dict, devices: list[str], observations: list[Observation],
-             obligations: list[Obligation]) -> dict:
+def evaluate(context: dict, devices: list[str], index: FactIndex,
+             obligations: list[Obligation], policy) -> dict:
     """Derive each population from its obligation's complete read cell."""
     if not _context_valid(context):
         raise ValueError("missing or invalid sealed preservation context")
@@ -268,77 +269,75 @@ def evaluate(context: dict, devices: list[str], observations: list[Observation],
          "closing_evidence": "Routing-domain evidence; no finite distance bounds the domain."},
     ]
     for device in sorted(devices):
-        groups = {(item.category, item.cell): (item, [])
+        groups = {(item.category, item.cell): item
                   for item in obligations if item.device == device and isinstance(item.cell, Cell)}
         start = context["started_monotonic"]
-        for obs in observations:
+        for reference, obs in index.observations.items():
             if obs.device != device:
                 continue
-            obligation = indexed.get(obs.obligation_id)
-            if (obligation is None or obligation.device != device
-                    or not isinstance(obligation.cell, Cell)):
+            matching = [item for item in obligations if obs.read in item.reads
+                        and item.device == device and isinstance(item.cell, Cell)]
+            if not matching:
                 report["findings"].append(_finding(
-                    device, None, obs, start,
+                    device, None, reference, index, policy, start,
                     ("unread_cell", ("The observation has no matching obligation cell; "
                                      "preservation is unknown."))
                 ))
                 continue
-            groups[(obligation.category, obligation.cell)][1].append(obs)
         if not groups and not any(item["device"] == device for item in report["findings"]):
             report["findings"].append(_finding(
-                device, None, None, start,
+                device, None, None, index, policy, start,
                 ("unread_cell", "No obligation cell is available; preservation is unknown.")
             ))
         for key in sorted(groups):
-            obligation, candidates = groups[key]
-            obs = candidates[0] if candidates else None
-            if any((other.value, other.read_timing, other.error, other.sample_values,
-                    other.sample_timings, other.clock_skew_bound_seconds, other.pack) !=
-                   (obs.value, obs.read_timing, obs.error, obs.sample_values,
-                    obs.sample_timings, obs.clock_skew_bound_seconds, obs.pack) for other in candidates):
-                raise ValueError(f"inconsistent preservation reads for {device}")
-            if obs is None or not obs.value:
+            obligation = groups[key]
+            reference = next((read for read in obligation.reads
+                              if read in index.observations
+                              and index.observations[read].device == device), None)
+            if reference is None:
                 report["findings"].append(_finding(
-                    device, None, obs, start,
+                    device, None, reference, index, policy, start,
                     ("unread_cell", "No complete read cell is available; preservation is unknown."),
                     obligation=obligation,
                 ))
                 continue
-            category = get(obligation.category)
             try:
-                read = category.read(platform_for_pack(obs.pack), obligation.cell)
+                index.read_for(obligation, reference)
             except ValueError:
                 report["findings"].append(_finding(
-                    device, None, obs, start,
+                    device, None, reference, index, policy, start,
                     ("unread_cell", "No declared read covers the obligation cell; preservation is unknown."),
                     obligation=obligation,
                 ))
                 continue
-            problem = _read_problem(obs, start)
+            problem = _read_problem(index, device, reference, start)
             named = {SubjectKey.from_dict(item) for item in context["subjects"]} if "subjects" in context else {
                 SubjectKey(device, obligation.cell, peer) for peer in context["excluded"].get(device, [])}
-            try:
-                family = category.decode(device, obs.value, read.cell)
-                peers = sorted(fact.subject.key for fact in
-                               engine.preservation_population(family.records, named))
-            except TypeError:
+            history = index.history(obligation)
+            entry = history[-1] if history else None
+            if entry is not None and isinstance(entry.error, TypeError):
                 report["findings"].append(_finding(
-                    device, None, obs, start,
+                    device, None, reference, index, policy, start,
                     ("unread_cell", "No complete read cell is available; preservation is unknown."),
                     obligation=obligation,
                 ))
                 continue
-            except ValueError:
+            if entry is not None and isinstance(entry.error, ValueError):
                 peers = []
                 problem = ("no_certified_age_witness", "No certified fact record covers this read.")
-            if not obs.error:
+            elif entry is not None and entry.error is not None:
+                raise ValueError(str(entry.error)) from entry.error
+            else:
+                peers = sorted(fact.subject.key for fact in
+                               engine.preservation_population(entry.family.records, named)) if entry else []
+            if entry is not None and not index.observations[reference].error:
                 report["cells"].append({"device": device, **obligation.cell.to_dict(),
                                         "population": "present_at_read"})
             if problem and not peers:
-                report["findings"].append(_finding(device, None, obs, start, problem,
+                report["findings"].append(_finding(device, None, reference, index, policy, start, problem,
                                                    obligation=obligation))
             for peer in peers:
-                report["findings"].append(_finding(device, peer, obs, start, problem,
+                report["findings"].append(_finding(device, peer, reference, index, policy, start, problem,
                                                    obligation=obligation))
     for item in report["findings"]:
         report["counts"][item["status"].lower()] += 1

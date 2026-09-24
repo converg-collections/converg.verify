@@ -1,5 +1,10 @@
 # Age witness guard proof
 
+`full-streak-predicate` is retired. Its mutation forced an early stop and did not
+test the full streak predicate. `retained-predicate` checks the shared
+row predicate used by observe and decide. The table below records the original run;
+the current executable definitions are in `tests/guard_proofs/`.
+
 All 68 deliberate mutations were killed. Each source file was restored after its test.
 A killed mutation means the selected test exited with status 1 and reported a failed test.
 Collection errors and missing tests do not count as kills.

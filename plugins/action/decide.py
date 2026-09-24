@@ -31,33 +31,14 @@ class ActionModule(ActionBase):
 
         try:
             run = spool.require_run()
-            plan = spool.read_document(run, "plan")
-            fragments = [
-                spool.read_document(run, path.stem)
-                for path in sorted(run.path.glob("observations_*.json"))
-            ]
+            plan, fragments = deciding.load_evidence(run)
             task_count = len(spool.read_tasks(run))
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error
 
         decision = deciding.reconcile(plan, fragments, run_id=run.token)
-        observations = [
-            record
-            for fragment in fragments
-            if isinstance(fragment, dict)
-            for record in fragment.get("observations", [])
-            if isinstance(record, dict)
-        ]
-        body = {
-            "intent": plan.get("intents", []),
-            "obligations": plan.get("obligations", []),
-            "observations": observations,
-        }
-        counts = {
-            "tasks": task_count,
-            "obligations": len(plan.get("obligations", [])),
-            "observations": len(observations),
-        }
+        body, counts = deciding.build_body_and_counts(plan, fragments)
+        counts["tasks"] = task_count
 
         directory = self._task.args.get("artifact_dir") or str(run.path / "artifacts")
         try:

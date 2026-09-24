@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Arista EOS read planning and BGP summary normalization."""
+"""Arista EOS BGP summary normalization."""
 
 from __future__ import annotations
 
@@ -9,29 +9,19 @@ from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
-from ansible_collections.converg.verify.plugins.plugin_utils.packs import PackError, Read
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import PackError
 
 BGP_SUMMARY = "bgp_summary"
 
 
 @dataclass(frozen=True)
 class EosPack:
-    """Describe EOS reads and normalize EOS vocabulary."""
+    """Normalize EOS vocabulary."""
 
     platform: str = "arista.eos.eos"
     name: str = "converg.verify.eos"
     version: str = "0.1.0"
     read_module: str = "arista.eos.eos_command"
-
-    def family_read(self, category, cell):
-        return category.read(self.platform, cell)
-
-    def facts(self, device, value, category, cell):
-        return category.decode(device, value, self.family_read(category, cell).cell)
-
-    def plan_reads(self, obligations: object) -> list[Read]:
-        """Plan the one summary read needed for every 0.1.0 obligation."""
-        return [Read(BGP_SUMMARY, "show ip bgp summary vrf default | json")]
 
     def normalize(self, read_id: str, raw: str) -> dict:
         """Normalize one declared EOS read."""

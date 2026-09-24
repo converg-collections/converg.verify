@@ -7,13 +7,6 @@
     "tests/unit/test_bgp_contract.py::test_rows_cannot_be_weakened_or_relabelled"
   ],
   [
-    "point-only-verdict",
-    "plugins/plugin_utils/verdict.py",
-    "if observation.evidence_basis == \"age_witness\" and not read.witness_carrying:",
-    "if False:",
-    "tests/unit/test_bgp_contract.py::test_point_only_platform_cannot_borrow_an_ios_witness"
-  ],
-  [
     "platform-default-declaration",
     "plugins/plugin_utils/categories/bgp.py",
     "c.Attribute(\"ipv4_unicast\", c.Kind.SCALAR, _boolean, \"boolean\"),",
@@ -68,5 +61,12 @@
     "if old is not None and spec.reject_conflict and old.value != assertion.value:",
     "if False:",
     "tests/unit/test_intent.py::test_contradictory_remote_as_names_both_sources_and_is_not_guessed"
+  ],
+  [
+    "not-established-temporal",
+    "plugins/plugin_utils/categories/bgp.py",
+    "temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN, SESSION_NOT_ESTABLISHED}),",
+    "temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN}),",
+    "tests/unit/test_evidence_hardening.py::test_not_established_gets_sealed_temporal_requirement"
   ]
 ]

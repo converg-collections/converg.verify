@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -8,10 +9,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     observing,
     packs,
     planning,
-    verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
+from read_fixtures import bgp_read, decide_observations, record
 from test_observing import Clock
 
 
@@ -21,7 +22,9 @@ def shutdown_items():
         "as_number": "65001", "neighbors": [{"neighbor_address": "10.100.0.2",
         "remote_as": "65002", "shutdown": {"set": True}}],
     }})
-    return obligations.derive(adapter.to_intent("ios-01", fields))
+    return [replace(item, reads=(bgp_read().read,), required_samples=(
+        3 if item.kind in bgp.CATEGORY.temporal_kinds else None))
+            for item in obligations.derive(adapter.to_intent("ios-01", fields))]
 
 
 @pytest.mark.parametrize("state", ["Active", "Idle", "Established", "missing", "Idle (Admin)"])
@@ -37,21 +40,21 @@ def test_shutdown_requires_observed_administrative_state(state, tmp_path):
     observed, samples = observing.observe_device(
         "ios-01", packs.for_platform("cisco.ios.ios"), [session.to_dict()],
         lambda command, timeout: raw,
-        policy=planning.SamplingPolicy(initial_delay=0, interval=1, deadline=3),
+        reads=[bgp_read()], policy=planning.SamplingPolicy(initial_delay=0, interval=1, deadline=3),
         now=clock.now, sleep=clock.sleep,
     )
-    result = verdict.decide([session], observed, [])
+    result = decide_observations([session], observed, [])
     assert result.status == ("PASS" if state == "Idle (Admin)" else "FAIL")
-    assert samples == (3 if state == "Idle (Admin)" else 0)
+    assert samples == 3
     if state != "Idle (Admin)":
         assert "administrative shutdown evidence" in result.summary
-        # A forged count must not turn an ambiguous final state into shutdown proof.
-        forged = Observation(**{**observed[0].to_dict(), "samples": 3, "error": None})
-        result = verdict.decide([session], [forged], [])
+        # Removing the read error must not turn an ambiguous state into shutdown proof.
+        forged = Observation(**{**observed[0].to_dict(), "error": None})
+        result = decide_observations([session], [forged], [])
         assert result.status == "FAIL"
         assert "STATE_MISMATCH" in result.codes
     artifact.write(tmp_path, "shutdown", result, {
-        "intent": [], "obligations": [session.to_dict()],
+        "intent": [], "reads": [bgp_read().to_dict()], "obligations": [session.to_dict()],
         "observations": [item.to_dict() for item in observed],
     }, {})
 
@@ -63,9 +66,8 @@ def test_shutdown_rejects_wrong_remote_as_and_nonempty_prefixes():
         value = {"local_as": 65001, "neighbors": {session.peer: {
             "state": "Idle (Admin)", "remote_as": 65002, "prefixes": None, **changes,
         }}}
-        observation = Observation(session.obligation_id, session.device, "converg.verify.ios",
-                                  "0.1.0", value, 3)
-        assert code in verdict.decide([session], [observation], []).codes
+        observation = record(value)
+        assert code in decide_observations([session], [observation], []).codes
 
 
 def test_eos_active_cannot_prove_administrative_shutdown():
@@ -76,8 +78,8 @@ def test_eos_active_cannot_prove_administrative_shutdown():
     items = bgp.omega([NeighborIntent("eos-01", "10.100.0.1", 65002, 65001,
                                               present=True, enabled=False, cell=bgp.CELL)])
     session = next(item for item in items if item.kind == bgp.SESSION_ADMIN_DOWN)
-    observed = Observation(session.obligation_id, session.device, pack.name, pack.version,
-                           value, 3)
-    result = verdict.decide([session], [observed], [])
+    session = replace(session, required_samples=3)
+    observed = record(value, device=session.device, platform=pack.platform)
+    result = decide_observations([session], [observed], [])
     assert result.status == "FAIL"
     assert "STATE_MISMATCH" in result.codes

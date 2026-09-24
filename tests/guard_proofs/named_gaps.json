@@ -138,5 +138,26 @@
     "\"arg_keys\": sorted(args, key=str) if available else [],",
     "\"arg_keys\": sorted(args) if available else [],",
     "tests/unit/test_named_gaps.py::test_non_string_top_level_key_reaches_safe_seal"
+  ],
+  [
+    "observe-refuses-undeclared-parameters",
+    "plugins/plugin_utils/observing.py",
+    "if planned_read.parameters:",
+    "if False:",
+    "tests/unit/test_evidence_hardening.py::test_read_once_refuses_unauthorized_request_before_sending[parameters]"
+  ],
+  [
+    "observe-read-platform",
+    "plugins/plugin_utils/observing.py",
+    "if planned_read.platform != pack.platform:",
+    "if False:",
+    "tests/unit/test_evidence_hardening.py::test_read_once_refuses_unauthorized_request_before_sending[platform]"
+  ],
+  [
+    "observe-read-declared",
+    "plugins/plugin_utils/observing.py",
+    "if declared is None:",
+    "if False:",
+    "tests/unit/test_evidence_hardening.py::test_read_once_refuses_unauthorized_request_before_sending[undeclared]"
   ]
 ]

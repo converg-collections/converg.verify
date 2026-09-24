@@ -12,8 +12,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     coverage,
     planning,
     spool,
-    verdict,
 )
+from read_fixtures import decide_observations
 from test_capture import make_result
 from test_classify import IOS_ACTION, NETWORK_HOSTS, config_fields, task
 from test_seal_logic import HOSTVARS, bgp_task
@@ -30,9 +30,9 @@ def reset_spool():
 
 
 def publish(tmp_path, plan, observations):
-    decision = verdict.decide(plan.obligations, observations, plan.problems, coverage=plan.coverage)
+    decision = decide_observations(plan.obligations, observations, plan.problems, coverage=plan.coverage)
     written = artifact.write(tmp_path, "named", decision, {
-        "intent": [i.to_dict() for i in plan.intents],
+        "reads": [r.to_dict() for r in plan.reads], "intent": [i.to_dict() for i in plan.intents],
         "obligations": [o.to_dict() for o in plan.obligations],
         "observations": [o.to_dict() for o in observations],
     }, {})

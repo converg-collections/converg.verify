@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
 
@@ -16,6 +17,8 @@ class ActionModule(ActionBase):
 
     def run(self, tmp=None, task_vars=None):
         from ansible_collections.converg.verify.plugins.plugin_utils import (
+            artifact,
+            deciding,
             planning,
             preservation,
             spool,
@@ -84,12 +87,44 @@ class ActionModule(ActionBase):
         except (KeyError, TypeError, ValueError, planning.PlanIntegrityError) as error:
             raise AnsibleError(f"invalid stored scope or preservation result: {error}") from error
 
+        # Keep replay last so each existing check retains its own diagnostic.
+        if status == "PASS":
+            mismatch = "the stored converg verdict does not match the evidence"
+            try:
+                sealed_plan, fragments = deciding.load_evidence(run)
+            except spool.SpoolError as error:
+                raise AnsibleError(f"{mismatch}: {error}") from error
+            decision = deciding.reconcile(sealed_plan, fragments, run_id=run.token)
+            if decision.status != "PASS":
+                raise AnsibleError(mismatch)
+
+            try:
+                body, counts = deciding.build_body_and_counts(sealed_plan, fragments)
+                recomputed = artifact.recomputed_result(decision, body)
+                recomputed["counts"] = counts
+                recomputed = json.loads(json.dumps(recomputed))
+            except (artifact.ArtifactError, KeyError, TypeError, ValueError) as error:
+                raise AnsibleError(mismatch) from error
+
+            if set(verdict_record) != set(recomputed) | {"run_id", "artifact"}:
+                raise AnsibleError(mismatch)
+            stored_counts = verdict_record.get("counts")
+            if not isinstance(stored_counts, Mapping) or set(stored_counts) != {
+                "tasks", "obligations", "observations",
+            }:
+                raise AnsibleError(mismatch)
+            stored = {key: verdict_record[key] for key in recomputed}
+            # Task counts come from the capture stream, outside these replay inputs.
+            stored["counts"] = {key: stored_counts[key] for key in recomputed["counts"]}
+            if stored != recomputed:
+                raise AnsibleError(mismatch)
+
         result["converg_status"] = status
         if mode == "enforce" and status != "PASS":
             named_codes = ", ".join(str(code) for code in codes) or "unknown"
             summary = str(verdict_record.get("summary", ""))
-            artifact = verdict_record.get("artifact")
-            filename = artifact.get("filename") if isinstance(artifact, Mapping) else None
+            stored_artifact = verdict_record.get("artifact")
+            filename = stored_artifact.get("filename") if isinstance(stored_artifact, Mapping) else None
             raise AnsibleError(
                 f"converg did not pass this change ({status}: {named_codes}). "
                 f"{summary} The evidence is in {filename or 'the run spool'}."

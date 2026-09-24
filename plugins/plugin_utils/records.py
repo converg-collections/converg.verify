@@ -7,6 +7,7 @@ because the spool stores canonical JSON, not pickled objects.
 """
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
@@ -14,7 +15,6 @@ from dataclasses import fields as dataclass_fields
 from types import MappingProxyType
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, Row, SubjectKey
 
 SCHEMA_VERSION = "converg.v1"
@@ -121,6 +121,52 @@ class NeighborIntent:
         return data
 
 
+def _read_identity(device: str, platform: str, read_id: str, cell: Cell,
+                   parameters: Mapping[str, str]) -> str:
+    parts = (device, platform, read_id, repr(cell.dimensions),
+             *(part for pair in sorted(parameters.items()) for part in pair))
+    encoded = b"".join(len(part.encode()).to_bytes(8, "big") + part.encode() for part in parts)
+    return hashlib.sha256(encoded).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class ReadInstance:
+    """One exact device request sealed before observation begins."""
+
+    read: str
+    device: str
+    platform: str
+    read_id: str
+    cell: Cell
+    parameters: Mapping[str, str]
+    command: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "parameters", _freeze_mapping(self.parameters))
+        if isinstance(self.cell, Mapping):
+            object.__setattr__(self, "cell", Cell.from_dict(self.cell))
+
+    @classmethod
+    def create(cls, device: str, platform: str, read_id: str, cell: Cell,
+               parameters: Mapping[str, str], command: str) -> ReadInstance:
+        identity = _read_identity(device, platform, read_id, cell, parameters)
+        return cls(identity, device, platform, read_id, cell, parameters, command)
+
+    def to_dict(self) -> dict[str, Any]:
+        result = _record_dict(self)
+        result["cell"] = self.cell.to_dict()
+        return result
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ReadInstance:
+        instance = cls(**data)
+        expected = _read_identity(instance.device, instance.platform, instance.read_id,
+                                  instance.cell, instance.parameters)
+        if instance.read != expected:
+            raise ValueError(f"read {instance.read_id!r} identity does not match its request")
+        return instance
+
+
 @dataclass(frozen=True)
 class Obligation:
     """One thing that must be true on the network for the intent to have worked."""
@@ -134,6 +180,7 @@ class Obligation:
     cell: Cell = field(kw_only=True)
     category: str = field(kw_only=True)
     rows: tuple[Row, ...] = ()
+    reads: tuple[str, ...] = ()
 
     @property
     def subject(self):
@@ -141,6 +188,7 @@ class Obligation:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "expected", _freeze_mapping(self.expected))
+        object.__setattr__(self, "reads", tuple(self.reads))
         if isinstance(self.cell, Mapping):
             object.__setattr__(self, "cell", Cell.from_dict(self.cell))
         object.__setattr__(self, "rows", tuple(
@@ -154,32 +202,40 @@ class Obligation:
 
 
 @dataclass(frozen=True)
-class Observation:
-    """What a pack read back from one device, normalized."""
+class Acquisition:
+    """One normalized read and its controller bracket in a complete round."""
 
-    obligation_id: str
-    device: str
-    pack: str
-    pack_version: str
-    value: Mapping[str, Any] = field(default_factory=dict)
-    samples: int = 0
-    error: str | None = None
-    sample_values: tuple[Mapping[str, Any], ...] = ()
-    read_timing: Mapping[str, Any] = field(default_factory=dict)
-    sample_timings: tuple[Mapping[str, Any], ...] = ()
-    evidence_basis: str = "samples"
-    interval_seconds: float | None = None
-    stability_target_seconds: float | None = None
-    clock_skew_bound_seconds: float = CLOCK_SKEW_BOUND_SECONDS
+    round: int
+    value: Mapping[str, Any]
+    timing: Mapping[str, Any]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "read_timing", _freeze_mapping(self.read_timing))
-        object.__setattr__(self, "sample_timings", _freeze(_plain(self.sample_timings)))
         object.__setattr__(self, "value", _freeze_mapping(self.value))
-        object.__setattr__(self, "sample_values", _freeze(_plain(self.sample_values)))
+        object.__setattr__(self, "timing", _freeze_mapping(self.timing))
 
     def to_dict(self) -> dict[str, Any]:
         return _record_dict(self)
+
+
+@dataclass(frozen=True)
+class Observation:
+    """The completed acquisitions for one sealed read, without derived claims."""
+
+    read: str
+    device: str
+    pack: str
+    pack_version: str
+    rounds: tuple[Acquisition, ...]
+    error: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "rounds", tuple(
+            Acquisition(**item) if isinstance(item, Mapping) else item for item in self.rounds))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"read": self.read, "device": self.device, "pack": self.pack,
+                "pack_version": self.pack_version,
+                "rounds": [item.to_dict() for item in self.rounds], "error": self.error}
 
 
 @dataclass(frozen=True)

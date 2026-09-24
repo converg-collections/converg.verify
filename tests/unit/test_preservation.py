@@ -13,6 +13,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
+from read_fixtures import bgp_read, preservation_evaluate, record
 from test_deciding import PLAN, fragment, seal
 from test_seal_logic import HOSTVARS, bgp_task
 
@@ -25,26 +26,23 @@ def context():
 def observation(state="Established", seconds=100):
     timing = {"read_started_at": "2026-09-19T00:00:30Z",
               "read_ended_at": "2026-09-19T00:00:32Z",
-              "read_started_monotonic": 30.0, "read_ended_monotonic": 32.0,
-              "device_time": None}
+              "read_started_monotonic": 30.0, "read_ended_monotonic": 32.0}
     neighbor = {"state": state, "remote_as": 65003,
                 "prefixes": 0 if state == "Established" else None,
                 "age": {**age.ios_age("00:01:40", state), "seconds": seconds,
                         "certified": True}}
     value = {"local_as": 65001, "neighbors": {"10.100.0.3": neighbor}}
-    return Observation("aaaaaaaaaaaaaaaa", "ios-01", "converg.verify.ios", "0.1.0",
-                       value=value, samples=1, sample_values=[value],
-                       read_timing=timing, sample_timings=[timing])
+    return record(value, count=1, bracket=timing)
 
 
 def obligation(device="ios-01", obligation_id="aaaaaaaaaaaaaaaa"):
     return Obligation(obligation_id, device, bgp.SESSION_ESTABLISHED, "10.100.0.2",
-                      cell=bgp.CELL, category=bgp.CATEGORY.name)
+                      cell=bgp.CELL, category=bgp.CATEGORY.name, reads=(bgp_read(device).read,))
 
 
-def report(obs=None, ctx=None):
-    return preservation.evaluate(context() if ctx is None else ctx, ["ios-01"],
-                                 [observation() if obs is None else obs], [obligation()])
+def report(obs=None, ctx=None, *, policy=None):
+    return preservation_evaluate(context() if ctx is None else ctx, ["ios-01"],
+                                 [observation() if obs is None else obs], [obligation()], policy=policy)
 
 
 def finding(obs=None):
@@ -81,42 +79,43 @@ def test_decision_rows_and_uncertainty(state, seconds, status):
 ])
 def test_uncertified_or_invalid_witness_is_unknown(field, value):
     obs = observation().to_dict()
-    obs["value"]["neighbors"]["10.100.0.3"]["age"][field] = value
-    obs["sample_values"] = [deepcopy(obs["value"])]
-    assert preservation._witness_bounds(bgp.CATEGORY, obs["value"]["neighbors"]["10.100.0.3"], 1) is None
+    obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"]["age"][field] = value
+    assert preservation._witness_bounds(bgp.CATEGORY, obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"], 1) is None
     assert finding(Observation(**obs))["status"] == "UNKNOWN"
 
 
 def test_real_reader_certification_is_not_upgraded():
     for witness in (age.ios_age("00:00:05", "Idle"), age.eos_age(100, "Established")):
         obs = observation().to_dict()
-        obs["value"]["neighbors"]["10.100.0.3"]["age"] = witness
-        obs["sample_values"] = [deepcopy(obs["value"])]
+        obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"]["age"] = witness
         assert finding(Observation(**obs))["status"] == "UNKNOWN"
 
 
-@pytest.mark.parametrize("change", [
-    {"error": "read failed"}, {"read_timing": {}}, {"sample_timings": []},
-    {"sample_values": []}, {"clock_skew_bound_seconds": 0},
-    {"clock_skew_bound_seconds": float("inf")},
-])
+@pytest.mark.parametrize("change", ["error", "timing", "rounds"])
 def test_missing_or_unbound_evidence_is_unknown(change):
-    assert finding(Observation(**{**observation().to_dict(), **change}))["status"] == "UNKNOWN"
-    if "clock_skew_bound_seconds" in change:
-        assert preservation._witness_bounds(bgp.CATEGORY,
-            observation().value["neighbors"]["10.100.0.3"],
-            change["clock_skew_bound_seconds"],
-        ) is None
-
-
-def test_retained_value_and_timing_must_match():
     obs = observation()
-    assert finding(Observation(**{**obs.to_dict(), "sample_values": [{"neighbors": {}}]}))["status"] == "UNKNOWN"
-    timing = dict(obs.read_timing, read_ended_monotonic=31)
-    assert finding(Observation(**{**obs.to_dict(), "sample_timings": [timing]}))["status"] == "UNKNOWN"
+    if change == "error":
+        obs = replace(obs, error="read failed")
+    elif change == "timing":
+        stored = obs.to_dict()
+        stored["rounds"][0]["timing"] = {}
+        obs = Observation(**stored)
+    else:
+        obs = replace(obs, rounds=())
+    item = finding(obs)
+    assert item["status"] == "UNKNOWN"
+    assert item["exclusion_reason"] == ("missing_read_timing" if change == "timing" else "unread_cell")
 
 
-@pytest.mark.parametrize("start", [None, True, float("inf"), -1, 31])
+@pytest.mark.parametrize("skew", [0, float("inf")])
+def test_invalid_sealed_skew_cannot_license_preservation(skew):
+    policy = planning.SamplingPolicy(clock_skew_bound_seconds=skew)
+    assert report(policy=policy)["findings"][0]["status"] == "UNKNOWN"
+    assert preservation._witness_bounds(bgp.CATEGORY,
+        observation().rounds[-1].value["neighbors"]["10.100.0.3"], skew) is None
+
+
+@pytest.mark.parametrize("start", [None, True, float("inf"), -1])
 def test_missing_or_late_start_cannot_prove(start):
     ctx = {**context(), "started_monotonic": start}
     assert report(ctx=ctx)["findings"][0]["status"] == "UNKNOWN"
@@ -124,10 +123,9 @@ def test_missing_or_late_start_cannot_prove(start):
 
 def test_population_is_all_read_peers_except_all_named_peers():
     obs = observation().to_dict()
-    neighbors = obs["value"]["neighbors"]
+    neighbors = obs["rounds"][-1]["value"]["neighbors"]
     neighbors["10.100.0.2"] = deepcopy(neighbors["10.100.0.3"])
     neighbors["10.100.0.4"] = deepcopy(neighbors["10.100.0.3"])
-    obs["sample_values"] = [deepcopy(obs["value"])]
     result = report(Observation(**obs))
     assert [f["peer"] for f in result["findings"]] == ["10.100.0.3", "10.100.0.4"]
     assert result["counts"] == {"preserved": 2, "unknown": 0, "refuted": 0, "reestablished": 0}
@@ -139,20 +137,22 @@ def test_population_is_all_read_peers_except_all_named_peers():
 
 
 def test_no_read_or_empty_read_cannot_hide_domain():
-    result = preservation.evaluate(context(), ["ios-01"], [], [obligation()])
+    result = preservation_evaluate(context(), ["ios-01"], [], [obligation()])
     assert result["counts"]["unknown"] == 1
     obs = observation().to_dict()
-    obs["value"]["neighbors"] = {}
-    obs["sample_values"] = [deepcopy(obs["value"])]
+    obs["rounds"][-1]["value"]["neighbors"] = {}
     result = report(Observation(**obs))
     assert result["counts"] == {"preserved": 0, "unknown": 0, "refuted": 0, "reestablished": 0}
     assert len(result["open"]) == 3
 
 
-def test_inconsistent_device_views_fail_integrity():
-    with pytest.raises(ValueError, match="inconsistent"):
-        preservation.evaluate(context(), ["ios-01"], [observation(), observation(seconds=5)],
-                              [obligation()])
+def test_duplicate_device_reads_fail_integrity():
+    decision, plan, fragment = integrated()
+    assert decision.status == "PASS"
+    fragment["observations"].append(deepcopy(fragment["observations"][0]))
+    result = deciding.reconcile(plan, [fragment])
+    assert result.codes[0] == "INTEGRITY_FAILED"
+    assert "more than once" in result.summary
 
 
 def test_transcript_uses_earliest_start_and_names_unchanged_tasks():
@@ -176,10 +176,11 @@ def integrated(state="Established", seconds=100, enabled=True):
     frag = fragment(digest=plan["digest"])
     extra = observation(state, seconds).to_dict()
     original = frag["observations"][0]
-    extra["value"]["neighbors"].update(original["value"]["neighbors"])
-    extra["sample_values"] = [deepcopy(extra["value"]) for _ in range(3)]
-    extra["sample_timings"] *= 3
-    extra["samples"] = 3
+    extra["rounds"][0]["value"]["neighbors"].update(original["rounds"][0]["value"]["neighbors"])
+    extra["rounds"] = [{**deepcopy(extra["rounds"][0]), "round": n} for n in range(3)]
+    for number, acquisition in enumerate(extra["rounds"]):
+        acquisition["timing"].update(read_started_monotonic=16 + 7 * number,
+                                      read_ended_monotonic=18 + 7 * number)
     frag["observations"] = [extra]
     return deciding.reconcile(plan, [frag]), plan, frag
 
@@ -194,7 +195,7 @@ def test_reconciliation_gate_and_artifact(state, seconds, status, tmp_path):
     assert decision.findings[0].status == "met"
     assert ("PRESERVATION_REFUTED" in decision.codes) == (status == "FAIL")
     assert "preservation" in decision.summary.lower()
-    body = {"intent": [], "obligations": plan["obligations"],
+    body = {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
             "observations": frag["observations"]}
     written = artifact.write(tmp_path, "test", decision, body, {})
     public = artifact.public_result("test", decision, written,
@@ -224,20 +225,19 @@ def test_missing_policy_is_not_silently_disabled():
 
 
 def test_gate_accepts_scoped_pass_only_with_policy_evidence(tmp_path, monkeypatch):
+    import json
+
     from ansible.errors import AnsibleError
-    from test_deciding import action, enforce_action, stored_run
-    decision, _, _ = integrated(seconds=5)
-    record = {"status": decision.status, "summary": decision.summary,
-              "failure_codes": [], "preservation": decision.preservation, "scope": decision.scope}
-    run = stored_run(tmp_path, record)
-    assert action(enforce_action, monkeypatch).run()["converg_status"] == "PASS"
     from ansible_collections.converg.verify.plugins.plugin_utils import spool
-    # Use another fresh spool; documents are immutable.
-    spool.close_run()
+    from test_deciding import action, decided_run, enforce_action
+
+    _, plan, frag = integrated(seconds=5)
+    run = decided_run(tmp_path, monkeypatch, plan, [frag])
+    assert action(enforce_action, monkeypatch).run()["converg_status"] == "PASS"
+    record = spool.read_document(run, "verdict")
     record.pop("preservation")
-    (tmp_path / "bad").mkdir()
-    stored_run(tmp_path / "bad", record)
-    with pytest.raises(AnsibleError):
+    (run.path / "verdict.json").write_text(json.dumps(record))
+    with pytest.raises(AnsibleError, match="scope differs from preservation evidence"):
         action(enforce_action, monkeypatch).run()
     assert run.token
 
@@ -248,20 +248,13 @@ def test_artifact_rejects_disguised_unknown(tmp_path):
     object.__setattr__(disguised, "summary", "all sessions preserved")
     with pytest.raises(artifact.ArtifactError):
         artifact.write(tmp_path, "test", disguised,
-                       {"intent": [], "obligations": plan["obligations"],
+                       {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
                         "observations": frag["observations"]}, {})
-
-
-def test_retained_sample_count_is_checked_independently():
-    obs = observation().to_dict()
-    obs["sample_values"] *= 2
-    assert finding(Observation(**obs))["status"] == "UNKNOWN"
 
 
 def test_equal_but_invalid_brackets_cannot_prove():
     obs = observation().to_dict()
-    obs["read_timing"]["read_ended_at"] = "not a UTC timestamp"
-    obs["sample_timings"] = [deepcopy(obs["read_timing"])]
+    obs["rounds"][-1]["timing"]["read_ended_at"] = "not a UTC timestamp"
     assert finding(Observation(**obs))["status"] == "UNKNOWN"
 
 
@@ -269,8 +262,7 @@ def test_unknown_normalized_state_is_not_unhealthy_evidence():
     from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
     obs = observation("Idle", 5).to_dict()
-    obs["value"]["neighbors"]["10.100.0.3"]["state"] = "Unknown"
-    obs["sample_values"] = [deepcopy(obs["value"])]
+    obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"]["state"] = "Unknown"
     assert finding(Observation(**obs))["status"] == "UNKNOWN"
     # UNKNOWN alone cannot say which check refused the state: all of them fail closed
     # to it. Name them one at a time. The witness takes a raw mapping, so a state
@@ -279,7 +271,7 @@ def test_unknown_normalized_state_is_not_unhealthy_evidence():
                 "age": {**age.ios_age("00:01:40", "Idle"), "seconds": 100, "certified": True}}
     assert preservation._witness_bounds(bgp.CATEGORY, borrowed, 1) is None
     with pytest.raises(ValueError, match="invalid state"):
-        bgp.decode("ios-01", obs["value"])
+        bgp.decode("ios-01", {"bgp_summary": obs["rounds"][-1]["value"]})
 
 
 @pytest.mark.parametrize("updates", [
@@ -439,15 +431,15 @@ def test_artifact_validates_excluded_keys(tmp_path):
     decision.preservation["context"]["excluded"]["ios-01"].append("password=secret")
     with pytest.raises(artifact.ArtifactError, match="IPv4"):
         artifact.write(tmp_path, "test", decision,
-                       {"intent": [], "obligations": plan["obligations"],
+                       {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
                         "observations": frag["observations"]}, {})
 
 
 def test_every_touched_device_has_its_own_population():
     first = observation()
     second = Observation(**{**first.to_dict(), "device": "ios-02",
-                            "obligation_id": "bbbbbbbbbbbbbbbb"})
-    result = preservation.evaluate(context(), ["ios-01", "ios-02"], [first, second],
+                            "read": bgp_read("ios-02").read})
+    result = preservation_evaluate(context(), ["ios-01", "ios-02"], [first, second],
                                    [obligation(), obligation("ios-02", "bbbbbbbbbbbbbbbb")])
     assert {item["device"] for item in result["findings"]} == {"ios-01", "ios-02"}
     assert result["counts"]["preserved"] == 2
@@ -455,7 +447,7 @@ def test_every_touched_device_has_its_own_population():
 
 def test_all_unknown_fleet_is_scoped_with_reasons():
     obs = observation(seconds=24)
-    result = preservation.evaluate(context(), ["ios-01", "ios-02"], [obs],
+    result = preservation_evaluate(context(), ["ios-01", "ios-02"], [obs],
                                    [obligation(), obligation("ios-02", "bbbbbbbbbbbbbbbb")])
     assert result["counts"] == {"preserved": 0, "unknown": 2, "refuted": 0, "reestablished": 0}
     decision = preservation.apply(verdict.Verdict("PASS", "8 obligations met"), result)
@@ -478,5 +470,5 @@ def test_preservation_artifact_rejects_extra_data_and_scope(tmp_path, part):
         target["raw"] = "unclaimed data"
     with pytest.raises(artifact.ArtifactError):
         artifact.write(tmp_path, "test", decision,
-                       {"intent": [], "obligations": plan["obligations"],
+                       {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
                         "observations": frag["observations"]}, {})

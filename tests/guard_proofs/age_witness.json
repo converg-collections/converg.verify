@@ -51,128 +51,72 @@
   [
     "age-predicate",
     "plugins/plugin_utils/verdict.py",
-    "if not sample_satisfies(obligation, value):",
-    "if False:",
+    "not failures and index.witness_carrying(obligation)",
+    "index.witness_carrying(obligation)",
     "tests/unit/test_age_witness.py::test_age_acceptance_requires_full_obligation_predicate"
   ],
   [
     "age-target",
     "plugins/plugin_utils/verdict.py",
-    "bounds[0] < max(required * interval, target_seconds)",
+    "bounds[0] < obligation.required_samples * policy.interval",
     "bounds[0] < 0",
     "tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted"
   ],
   [
-    "policy-target",
-    "plugins/plugin_utils/verdict.py",
-    "max(required * interval, target_seconds)",
-    "required * interval",
-    "tests/unit/test_age_witness.py::test_policy_target_uses_all_required_intervals"
-  ],
-  [
     "age-context",
     "plugins/plugin_utils/verdict.py",
-    "or not age_satisfies(obligation, observation.value, observation.interval_seconds,\n                                 observation.clock_skew_bound_seconds, observation.stability_target_seconds)",
-    "or False",
+    "and _age_licensed(obligation, final, policy, index)",
+    "and True",
     "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
   ],
   [
     "age-read-timing",
-    "plugins/plugin_utils/verdict.py",
-    "not valid_read_timing(observation.read_timing)",
-    "False",
+    "plugins/plugin_utils/deciding.py",
+    "if any(not valid_read_timing(item.timing) for item in observation.rounds):",
+    "if False:",
     "tests/unit/test_age_witness.py::test_invalid_matching_brackets_cannot_license_age"
-  ],
-  [
-    "age-timing-count",
-    "plugins/plugin_utils/verdict.py",
-    "or len(observation.sample_timings) != len(history)",
-    "",
-    "tests/unit/test_age_witness.py::test_age_witness_must_match_retained_read"
-  ],
-  [
-    "age-final-timing",
-    "plugins/plugin_utils/verdict.py",
-    "or observation.sample_timings[-1] != observation.read_timing",
-    "",
-    "tests/unit/test_age_witness.py::test_age_witness_must_match_retained_read"
-  ],
-  [
-    "age-final-value",
-    "plugins/plugin_utils/verdict.py",
-    "if history and history[-1] != observation.value:",
-    "if False:",
-    "tests/unit/test_age_witness.py::test_age_witness_must_match_retained_read"
-  ],
-  [
-    "evidence-basis",
-    "plugins/plugin_utils/verdict.py",
-    "if observation.evidence_basis != \"samples\":",
-    "if False:",
-    "tests/unit/test_age_witness.py::test_unknown_basis_cannot_use_three_samples"
   ],
   [
     "finding-scope",
     "plugins/plugin_utils/verdict.py",
-    "\"samples\": \"points\"",
-    "\"samples\": \"interval\"",
+    "return Licence(\"samples\", \"points\", {**sampling, **failures})",
+    "return Licence(\"samples\", \"interval\", {**sampling, **failures})",
     "tests/unit/test_age_witness.py::test_unavailable_short_or_uncertified_age_uses_three_samples"
   ],
   [
     "one-read",
     "plugins/plugin_utils/observing.py",
-    "if temporal and all(",
-    "if False and all(",
+    "if all(licence_for(item, index, policy).settled for item in temporal):",
+    "if False:",
     "tests/unit/test_age_witness.py::test_one_read_replaces_three_and_records_interval_evidence"
   ],
   [
     "all-peers",
     "plugins/plugin_utils/observing.py",
-    "if temporal and all(",
-    "if temporal and any(",
+    "if all(licence_for(item, index, policy).settled for item in temporal):",
+    "if any(licence_for(item, index, policy).settled for item in temporal):",
     "tests/unit/test_age_witness.py::test_one_peer_witness_does_not_cover_another_peer"
-  ],
-  [
-    "full-streak-predicate",
-    "plugins/plugin_utils/observing.py",
-    "return all(sample_satisfies(Obligation(**dict(item)), value) for item in temporal_obligations)",
-    "return True",
-    "tests/unit/test_observing.py::test_wrong_as_samples_do_not_count_toward_healthy_streak"
   ],
   [
     "late-age-read",
     "plugins/plugin_utils/observing.py",
-    "            if now() >= expires:\n                return merged, DEADLINE_EXPIRED\n    except",
-    "            if False:\n                return merged, DEADLINE_EXPIRED\n    except",
+    "            acquired[planned_read.read] = Acquisition(round, normalized, timing)\n            if now() >= expires:\n                return {}, DEADLINE_EXPIRED",
+    "            acquired[planned_read.read] = Acquisition(round, normalized, timing)\n            if False:\n                return {}, DEADLINE_EXPIRED",
     "tests/unit/test_age_witness.py::test_age_read_completed_after_deadline_does_not_count"
   ],
   [
     "late-sample-read",
     "plugins/plugin_utils/observing.py",
-    "            if now() >= expires:\n                return merged, DEADLINE_EXPIRED\n    except",
-    "            if False:\n                return merged, DEADLINE_EXPIRED\n    except",
+    "            acquired[planned_read.read] = Acquisition(round, normalized, timing)\n            if now() >= expires:\n                return {}, DEADLINE_EXPIRED",
+    "            acquired[planned_read.read] = Acquisition(round, normalized, timing)\n            if False:\n                return {}, DEADLINE_EXPIRED",
     "tests/unit/test_observing.py::test_late_third_healthy_sample_fails_closed"
   ],
   [
     "retained-predicate",
     "plugins/plugin_utils/verdict.py",
-    "actual = actual + 1 if sample_satisfies(obligation, value) else 0",
+    "actual = actual + 1 if not _row_failures(obligation, entry) else 0",
     "actual = actual + 1",
     "tests/unit/test_verdict.py::test_forged_streak_is_recomputed_from_full_sample_predicates"
-  ],
-  [
-    "sealed-interval",
-    "plugins/plugin_utils/deciding.py",
-    "record.get(\"interval_seconds\") != policy.interval",
-    "False",
-    "tests/unit/test_age_witness.py::test_witness_target_is_bound_to_the_sealed_plan"
-  ],
-  [
-    "sealed-target",
-    "plugins/plugin_utils/deciding.py",
-    "record.get(\"stability_target_seconds\") != policy.required_samples * policy.interval",
-    "False",
-    "tests/unit/test_age_witness.py::test_witness_target_is_bound_to_the_sealed_plan"
   ],
   [
     "artifact-age-numeric",
@@ -189,38 +133,24 @@
     "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
   ],
   [
-    "artifact-evidence-basis",
-    "plugins/plugin_utils/artifact.py",
-    "if item.get(\"evidence_basis\", \"samples\") not in {\"age_witness\", \"samples\"}:",
-    "if False:",
-    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
-  ],
-  [
-    "artifact-evidence-numeric",
-    "plugins/plugin_utils/artifact.py",
-    "if number is not None and not finite_nonnegative(number):",
-    "if False:",
-    "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
-  ],
-  [
     "artifact-sample-timing",
     "plugins/plugin_utils/artifact.py",
-    "if not valid_read_timing(sample_timing):",
+    "if not valid_read_timing(acquisition[\"timing\"]):",
     "if False:",
     "tests/unit/test_timing.py::test_retained_sample_brackets_are_validated"
   ],
   [
     "age-requirement",
     "plugins/plugin_utils/verdict.py",
-    "if isinstance(required, bool) or not isinstance(required, int) or required < 1:\n        return False",
-    "if False:\n        return False",
+    "if isinstance(required, bool) or not isinstance(required, int) or required < 1:",
+    "if False:",
     "tests/unit/test_age_witness.py::test_age_requires_a_valid_sample_requirement"
   ],
   [
     "age-interval",
-    "plugins/plugin_utils/verdict.py",
-    "if not finite_nonnegative(interval) or not finite_nonnegative(target_seconds):",
-    "if False:",
+    "plugins/plugin_utils/observing.py",
+    "for field_name in (\"initial_delay\", \"interval\", \"deadline\", \"clock_skew_bound_seconds\"):",
+    "for field_name in (\"initial_delay\", \"deadline\", \"clock_skew_bound_seconds\"):",
     "tests/unit/test_age_witness.py::test_verdict_rechecks_witness_context"
   ],
   [
@@ -243,19 +173,5 @@
     "policy = policy_from_plan(plan)",
     "policy = planning.SamplingPolicy()",
     "tests/unit/test_age_witness.py::test_age_requires_a_complete_sealed_policy"
-  ],
-  [
-    "sealed-policy-interval",
-    "plugins/plugin_utils/deciding.py",
-    "record.get(\"interval_seconds\") != policy.interval",
-    "record.get(\"interval_seconds\") != 5.0",
-    "tests/unit/test_age_witness.py::test_a_sealed_nondefault_policy_is_what_the_observation_must_match"
-  ],
-  [
-    "sealed-policy-target",
-    "plugins/plugin_utils/deciding.py",
-    "record.get(\"stability_target_seconds\") != policy.required_samples * policy.interval",
-    "record.get(\"stability_target_seconds\") != 15.0",
-    "tests/unit/test_age_witness.py::test_a_sealed_nondefault_policy_is_what_the_observation_must_match"
   ]
 ]

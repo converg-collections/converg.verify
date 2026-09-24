@@ -1,5 +1,10 @@
 # Scoped PASS guard proof
 
+`start-before-read` is replaced by `preservation-start-after-read-integrity`.
+The new guard calls preservation directly, so schedule validation cannot mask it.
+`finite-window-start` now checks unavailable starts separately. The table below
+records the original run; current definitions are in `tests/guard_proofs/`.
+
 This change replaces the previous open-coverage gate status with scoped PASS.
 The mutation definitions are in `tests/guard_proofs/preservation.json` and
 `tests/guard_proofs/scoped_pass.json`. The runner changes one guard at a time

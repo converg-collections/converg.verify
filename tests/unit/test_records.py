@@ -6,6 +6,7 @@ import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import spool
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+    Acquisition,
     CapturedTask,
     NeighborIntent,
     Obligation,
@@ -93,21 +94,21 @@ def test_obligation_payload_is_detached_and_serializes_to_plain_dicts():
 def test_observation_payload_is_detached_and_serializes_to_plain_dicts():
     payload = {"session": {"state": "established"}}
     record = Observation(
-        obligation_id="obligation-1",
+        read="read-1",
         device="ios-01",
         pack="ios",
         pack_version="1",
-        value=payload,
+        rounds=(Acquisition(0, payload, {}),),
     )
 
     payload["session"]["state"] = "idle"
     serialized = record.to_dict()
 
-    assert record.value["session"]["state"] == "established"
-    assert isinstance(serialized["value"], dict)
-    assert isinstance(serialized["value"]["session"], dict)
-    serialized["value"]["session"]["state"] = "active"
-    assert record.value["session"]["state"] == "established"
+    assert record.rounds[-1].value["session"]["state"] == "established"
+    assert isinstance(serialized["rounds"][0]["value"], dict)
+    assert isinstance(serialized["rounds"][0]["value"]["session"], dict)
+    serialized["rounds"][0]["value"]["session"]["state"] = "active"
+    assert record.rounds[-1].value["session"]["state"] == "established"
 
 
 @pytest.mark.parametrize("value", [None, True, False])

@@ -7,19 +7,56 @@ from collections.abc import Mapping
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    facts,
     packs,
     planning,
     preservation,
+    spool,
     verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.observing import (
     ObservationPlanError,
     policy_from_plan,
+    start_from_plan,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     Observation,
+    ReadInstance,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.timing import valid_read_timing
+
+
+def load_evidence(run: spool.Run) -> tuple[dict, list[dict]]:
+    """Read the same sealed plan and ordered device fragments for decide and enforce."""
+    plan = spool.read_document(run, "plan")
+    fragments = [
+        spool.read_document(run, path.stem)
+        for path in sorted(run.path.glob("observations_*.json"))
+    ]
+    return plan, fragments
+
+
+def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict[str, int]]:
+    """Build the artifact body and counts determined by the retained evidence."""
+    observations = [
+        record
+        for fragment in fragments
+        if isinstance(fragment, dict)
+        for record in fragment.get("observations", [])
+        if isinstance(record, dict)
+    ]
+    body = {
+        "intent": plan.get("intents", []),
+        "obligations": plan.get("obligations", []),
+        "reads": plan.get("reads", []),
+        "observations": observations,
+    }
+    counts = {
+        "obligations": len(plan.get("obligations", [])),
+        "observations": len(observations),
+    }
+    return body, counts
 
 
 def _problem(problems: list[tuple[str, str]], detail: str) -> None:
@@ -59,17 +96,45 @@ def _obligations(
     return obligations
 
 
+def _validate_schedule(device: str, observations: list[Observation], started: float,
+                       policy: planning.SamplingPolicy) -> None:
+    """Bound each complete device round by the sealed observation schedule."""
+    lower = started + policy.initial_delay
+    expires = started + policy.deadline
+    for number in range(max((len(obs.rounds) for obs in observations), default=0)):
+        brackets = [obs.rounds[number].timing for obs in observations if number < len(obs.rounds)]
+        if any(timing["read_started_monotonic"] < lower
+               or timing["read_started_monotonic"] >= expires for timing in brackets):
+            raise ValueError(f"{device} round {number} read start violates the sealed schedule")
+        lower = max(timing["read_ended_monotonic"] for timing in brackets) + policy.interval
+
+
 def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -> verdict.Verdict:
     """Require one fresh fragment per device, then invoke the verdict engine."""
     if not isinstance(plan, Mapping):
-        return verdict.decide([], [], [("INTEGRITY_FAILED", "the sealed plan is malformed")])
+        return verdict.decide([], facts.FactIndex([], [], []),
+                              [("INTEGRITY_FAILED", "the sealed plan is malformed")],
+                              policy=planning.SamplingPolicy())
 
     try:
         planning.verify_plan(plan, run_id=run_id)
     except planning.PlanIntegrityError as error:
-        return verdict.decide([], [], [("INTEGRITY_FAILED", str(error))])
+        return verdict.decide([], facts.FactIndex([], [], []), [("INTEGRITY_FAILED", str(error))],
+                              policy=planning.SamplingPolicy())
 
     problems = _plan_problems(plan)
+    try:
+        policy = policy_from_plan(plan)
+        started = start_from_plan(plan)
+        reads = [ReadInstance.from_dict(item) for item in plan.get("reads", [])]
+        planned_packs = plan.get("packs")
+        for read in reads:
+            if not isinstance(planned_packs, Mapping) or read.platform != planned_packs.get(read.device):
+                raise ValueError(f"read {read.read_id!r} on {read.device} differs from its planned platform")
+    except (ObservationPlanError, TypeError, ValueError, AttributeError) as error:
+        return verdict.decide([], facts.FactIndex([], [], []),
+                              [("INTEGRITY_FAILED", f"no valid sealed policy or reads: {error}")],
+                              policy=planning.SamplingPolicy())
     stored_devices = plan.get("devices", [])
     if not isinstance(stored_devices, list) or any(
         not isinstance(device, str) or not device for device in stored_devices
@@ -96,6 +161,9 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -
         if not isinstance(fragment, Mapping):
             _problem(problems, f"observation fragment {index} is malformed")
             continue
+        if set(fragment) != {"device", "plan_digest", "observations"}:
+            _problem(problems, f"observation fragment {index} has invalid top-level keys")
+            continue
         device = fragment.get("device")
         if not isinstance(device, str) or not device:
             _problem(problems, f"observation fragment {index} has no device identity")
@@ -114,15 +182,10 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -
             continue
         seen.add(device)
 
-        fragment_samples = fragment.get("samples")
-        if (
-            isinstance(fragment_samples, bool)
-            or not isinstance(fragment_samples, int)
-            or fragment_samples < 0
-        ):
-            _problem(problems, f"the observation fragment for {device} has an invalid sample count")
-            continue
-
+        sealed_reads = {item.read for item in reads if item.device == device}
+        seen_reads: set[str] = set()
+        aligned_rounds = None
+        device_observations = []
         records = fragment.get("observations")
         if not isinstance(records, list):
             _problem(problems, f"the observation fragment for {device} has no observations list")
@@ -140,12 +203,14 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -
                     f"an observation in the {device} fragment names a different device",
                 )
                 continue
-            if record.get("samples") != fragment_samples:
-                _problem(
-                    problems,
-                    f"an observation in the {device} fragment alters its sample count",
-                )
+            reference = record.get("read")
+            if not isinstance(reference, str) or reference not in sealed_reads:
+                _problem(problems, f"observation {record_index} from {device} names an unsealed read")
                 continue
+            if reference in seen_reads:
+                _problem(problems, f"read {reference} from {device} was observed more than once")
+                continue
+            seen_reads.add(reference)
             planned_packs = plan.get("packs")
             expected_pack = (
                 packs.for_platform(planned_packs.get(device))
@@ -160,25 +225,28 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -
                     "version that does not match its planned platform",
                 )
                 continue
-            if record.get("evidence_basis") == "age_witness":
-                try:
-                    policy = policy_from_plan(plan)
-                except ObservationPlanError:
-                    _problem(problems, f"age witness from {device} has no valid sealed policy")
-                    continue
-                if (
-                    record.get("interval_seconds") != policy.interval
-                    or record.get("stability_target_seconds") != policy.required_samples * policy.interval
-                ):
-                    _problem(problems, f"observation {record_index} from {device} alters its interval")
-                    continue
             try:
-                observations.append(Observation(**dict(record)))
-            except (TypeError, ValueError):
-                _problem(
-                    problems,
-                    f"observation {record_index} from {device} is malformed",
-                )
+                observation = Observation(**dict(record))
+                if observation.error is not None and not isinstance(observation.error, str):
+                    raise ValueError("error must be a string or None")
+                indices = [item.round for item in observation.rounds]
+                if (any(isinstance(number, bool) or not isinstance(number, int) for number in indices)
+                        or indices != list(range(len(indices)))):
+                    raise ValueError("round indices must start at zero and increase by one")
+                if aligned_rounds is not None and indices != aligned_rounds:
+                    raise ValueError("rounds are not aligned across the device reads")
+                aligned_rounds = indices
+                if any(not valid_read_timing(item.timing) for item in observation.rounds):
+                    raise ValueError("invalid acquisition timing")
+                observations.append(observation)
+                device_observations.append(observation)
+            except (TypeError, ValueError, AttributeError) as error:
+                _problem(problems, f"observation {record_index} from {device} is malformed: {error}")
+
+        try:
+            _validate_schedule(device, device_observations, started, policy)
+        except ValueError as error:
+            _problem(problems, str(error))
 
     for device in sorted(expected_devices - seen):
         problems.append(
@@ -189,11 +257,12 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -
         )
 
     obligations = _obligations(plan, problems)
-    decision = verdict.decide(obligations, observations, problems, coverage=plan.get("coverage", []))
+    index = facts.FactIndex(reads, observations, obligations)
+    decision = verdict.decide(obligations, index, problems, coverage=plan.get("coverage", []), policy=policy)
     try:
         report = preservation.evaluate(plan.get("preservation"), sorted(expected_devices),
-                                       observations, obligations)
+                                       index, obligations, policy)
         return preservation.apply(decision, report)
     except (TypeError, ValueError, KeyError, AttributeError) as error:
         _problem(problems, f"preservation integrity failed: {error}")
-        return verdict.decide(obligations, observations, problems, coverage=plan.get("coverage", []))
+        return verdict.decide(obligations, index, problems, coverage=plan.get("coverage", []), policy=policy)
