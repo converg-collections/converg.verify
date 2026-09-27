@@ -7,9 +7,14 @@ from pathlib import Path
 import pytest
 from ansible.module_utils.connection import ConnectionError as ModuleConnectionError
 from ansible_collections.converg.verify.plugins.action import observe as observe_action
-from ansible_collections.converg.verify.plugins.plugin_utils import observing, packs, planning
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
+    observing,
+    packs,
+    planning,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
-from read_fixtures import decide_observations
+from read_fixtures import decide_observations, substitute_normalizer
 
 FIXTURES = Path(__file__).parent / "fixtures"
 IOS_COMMAND = "show bgp ipv4 unicast summary"
@@ -332,7 +337,7 @@ def test_two_healthy_reads_then_error_retains_only_completed_rounds(tmp_path):
     assert len(json.loads(written.path.read_text())["observations"][0]["rounds"]) == 2
 
 
-def test_unexpected_pack_exception_is_a_named_observation_failure():
+def test_unexpected_pack_exception_is_a_named_observation_failure(monkeypatch):
     from types import SimpleNamespace
 
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
@@ -342,8 +347,8 @@ def test_unexpected_pack_exception_is_a_named_observation_failure():
     def broken(*args):
         raise TypeError("unexpected data")
 
-    pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform,
-                           normalize=broken)
+    substitute_normalizer(monkeypatch, real.platform, broken)
+    pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     observations, samples = observing.observe_device(
         "ios-01", pack, PLAN_OBLIGATIONS, ios_reader("ios_bgp_summary_established.txt"),
         reads=[bgp_read()], policy=policy(),
@@ -396,12 +401,12 @@ def test_late_third_healthy_sample_fails_closed():
 
 
 @pytest.mark.parametrize("queued", [115, 120, 150])
-def test_queue_time_consumes_the_deadline(queued):
+def test_queue_time_consumes_the_deadline(monkeypatch, queued):
     from types import SimpleNamespace
 
     real = packs.for_platform("cisco.ios.ios")
-    pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform,
-                           normalize=real.normalize)
+    substitute_normalizer(monkeypatch, real.platform, bindings.get("bgp", real.platform).normalize)
+    pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     clock = Clock()
     clock.sleep(queued)
     timeouts = []
@@ -415,13 +420,13 @@ def test_queue_time_consumes_the_deadline(queued):
     assert observed[0].error == "observation deadline expired"
 
 
-def test_each_read_gets_only_the_remaining_budget():
+def test_each_read_gets_only_the_remaining_budget(monkeypatch):
     from types import SimpleNamespace
 
     clock = Clock()
     real = packs.for_platform("cisco.ios.ios")
-    pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform,
-                           normalize=real.normalize)
+    substitute_normalizer(monkeypatch, real.platform, bindings.get("bgp", real.platform).normalize)
+    pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     timeouts = []
 
     def reader(command, timeout):
@@ -446,7 +451,7 @@ def test_plan_must_supply_a_valid_queue_start(started):
 
 
 @pytest.mark.parametrize("stage", ["read", "normalize"])
-def test_expired_read_or_normalization_errors_are_timeouts(stage):
+def test_expired_read_or_normalization_errors_are_timeouts(monkeypatch, stage):
     from types import SimpleNamespace
 
     clock = Clock()
@@ -456,8 +461,8 @@ def test_expired_read_or_normalization_errors_are_timeouts(stage):
         clock.sleep(11)
         raise RuntimeError("late error")
 
-    pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform,
-                           normalize=expire if stage == "normalize" else real.normalize)
+    substitute_normalizer(monkeypatch, real.platform, expire if stage == "normalize" else bindings.get("bgp", real.platform).normalize)
+    pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     reader = expire if stage == "read" else lambda *args: "output"
     observed, _ = observing.observe_device(
         "ios-01", pack, PLAN_OBLIGATIONS, reader, reads=[bgp_read()], policy=policy(deadline=10),

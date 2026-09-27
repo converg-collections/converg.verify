@@ -4,9 +4,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import packs
+from ansible_collections.converg.verify.plugins.plugin_utils import bindings, packs
 from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos
 from read_fixtures import decide_observations, record
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -31,7 +32,7 @@ def test_the_category_declares_the_json_summary_command():
 
     assert pack is not None
     assert pack.read_module == "arista.eos.eos_command"
-    declared = bgp.CATEGORY.read(pack.platform, bgp.CELL)
+    declared = bindings.read(bgp.CATEGORY.name, pack.platform, bgp.CELL)
     assert (declared.read_id, declared.command) == (
         "bgp_summary", "show ip bgp summary vrf default | json")
 
@@ -39,7 +40,7 @@ def test_the_category_declares_the_json_summary_command():
 def test_an_established_session_normalizes_string_as_numbers_to_integers():
     pack = packs.for_platform("arista.eos.eos")
 
-    value = pack.normalize(
+    value = bindings.get("bgp", pack.platform).normalize(
         "bgp_summary", read("eos_bgp_summary_established.json")
     )
 
@@ -61,7 +62,7 @@ def test_an_established_session_normalizes_string_as_numbers_to_integers():
 def test_eos_active_normalizes_to_the_shared_idle_state():
     pack = packs.for_platform("arista.eos.eos")
 
-    value = pack.normalize("bgp_summary", read("eos_bgp_summary_idle.json"))
+    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", read("eos_bgp_summary_idle.json"))
 
     assert value["neighbors"]["10.100.0.1"] == {
         "state": "Idle",
@@ -74,7 +75,7 @@ def test_eos_active_normalizes_to_the_shared_idle_state():
 def test_zero_neighbors_preserves_the_local_as_from_the_envelope():
     pack = packs.for_platform("arista.eos.eos")
 
-    value = pack.normalize(
+    value = bindings.get("bgp", pack.platform).normalize(
         "bgp_summary", read("eos_bgp_summary_no_neighbors.json")
     )
 
@@ -84,7 +85,7 @@ def test_zero_neighbors_preserves_the_local_as_from_the_envelope():
 def test_vendor_epoch_is_retained_without_claiming_an_age():
     pack = packs.for_platform("arista.eos.eos")
 
-    value = pack.normalize(
+    value = bindings.get("bgp", pack.platform).normalize(
         "bgp_summary", read("eos_bgp_summary_established.json")
     )
 
@@ -96,31 +97,31 @@ def test_non_json_output_raises_rather_than_returning_empty():
     pack = packs.for_platform("arista.eos.eos")
 
     with pytest.raises(packs.PackError, match="bgp_summary"):
-        pack.normalize("bgp_summary", "not json at all")
+        bindings.get("bgp", pack.platform).normalize("bgp_summary", "not json at all")
 
 
 def test_json_without_the_default_vrf_envelope_raises():
     pack = packs.for_platform("arista.eos.eos")
 
     with pytest.raises(packs.PackError, match="default VRF"):
-        pack.normalize("bgp_summary", '{"vrfs": {}}')
+        bindings.get("bgp", pack.platform).normalize("bgp_summary", '{"vrfs": {}}')
 
 
 def test_an_unknown_read_raises():
     pack = packs.for_platform("arista.eos.eos")
 
     with pytest.raises(packs.PackError, match="unknown read"):
-        pack.normalize("running_bgp", "router bgp 65002")
+        bindings.get("bgp", pack.platform).normalize("running_bgp", "router bgp 65002")
 
 
 def test_both_packs_normalize_to_the_same_structure_and_types():
     ios_pack = packs.for_platform("cisco.ios.ios")
     eos_pack = packs.for_platform("arista.eos.eos")
 
-    ios_value = ios_pack.normalize(
+    ios_value = bindings.get("bgp", ios_pack.platform).normalize(
         "bgp_summary", read("ios_bgp_summary_established.txt")
     )
-    eos_value = eos_pack.normalize(
+    eos_value = bindings.get("bgp", eos_pack.platform).normalize(
         "bgp_summary", read("eos_bgp_summary_established.json")
     )
 
@@ -156,17 +157,17 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     payload["vrfs"]["default"]["peers"][peer] = {"peerState": "Established", "asn": 65003,
                                                    "prefixAccepted": 0}
     pack = packs.for_platform("arista.eos.eos")
-    value = pack.normalize("bgp_summary", json.dumps(payload))
+    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", json.dumps(payload))
     assert set(value["neighbors"]) == {"10.100.0.1"}
     intents = [NeighborIntent(device="eos-01", peer="10.100.0.1", local_as=65002,
                               remote_as=65001, present=True, cell=bgp.CELL)]
     items = [replace(item, required_samples=(3 if item.kind in bgp.CATEGORY.temporal_kinds else None))
              for item in bgp.omega(intents)]
-    observations = [record(value, device="eos-01", platform=bgp.EOS)]
+    observations = [record(value, device="eos-01", platform=eos.PLATFORM.platform)]
     decision = decide_observations(items, observations, [])
     assert decision.status == "PASS"
     written = artifact.write(tmp_path, "test", decision, {
-        "reads": [bgp_read("eos-01", bgp.EOS).to_dict()], "intent": [item.to_dict() for item in intents],
+        "reads": [bgp_read("eos-01", eos.PLATFORM.platform).to_dict()], "intent": [item.to_dict() for item in intents],
         "obligations": [item.to_dict() for item in items],
         "observations": [item.to_dict() for item in observations],
     }, {})
@@ -186,12 +187,12 @@ def test_duplicate_json_keys_fail_closed(raw, key):
 
     pack = packs.for_platform("arista.eos.eos")
     with pytest.raises(packs.PackError, match=key):
-        pack.normalize("bgp_summary", raw)
+        bindings.get("bgp", pack.platform).normalize("bgp_summary", raw)
     item = Obligation("a" * 16, "eos-01", "bgp.session.established", "10.100.0.1",
                       {"remote_as": 65001}, 1, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observed, count = observing.observe_device(
         "eos-01", pack, [item.to_dict()], lambda command, timeout: raw,
-        reads=[bgp_read("eos-01", bgp.EOS)], policy=planning.SamplingPolicy(initial_delay=0, required_samples=1),
+        reads=[bgp_read("eos-01", eos.PLATFORM.platform)], policy=planning.SamplingPolicy(initial_delay=0, required_samples=1),
     )
     result = decide_observations([item], observed, [])
     assert count == 0

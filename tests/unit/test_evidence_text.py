@@ -3,6 +3,7 @@ import json
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
+    bindings,
     evidence_text,
     observing,
     packs,
@@ -12,7 +13,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
-from read_fixtures import bgp_read, decide_observations, record
+from read_fixtures import bgp_read, decide_observations, record, substitute_normalizer
 
 
 @pytest.mark.parametrize("name", [
@@ -48,15 +49,15 @@ def test_ordinary_task_names_produce_writable_failure_evidence(name, tmp_path):
     ("x " * 2000, "x " * 300),
 ])
 @pytest.mark.parametrize("source", ["reader", "pack"])
-def test_external_error_is_sanitized_before_spool_and_evidence(raw, forbidden, source, tmp_path):
+def test_external_error_is_sanitized_before_spool_and_evidence(monkeypatch, raw, forbidden, source, tmp_path):
     from types import SimpleNamespace
 
     def broken(*args):
         raise RuntimeError(raw)
 
     real = packs.for_platform("cisco.ios.ios")
-    pack = SimpleNamespace(name=real.name, version=real.version,
-                           normalize=broken if source == "pack" else real.normalize)
+    substitute_normalizer(monkeypatch, real.platform, broken if source == "pack" else bindings.get("bgp", real.platform).normalize)
+    pack = SimpleNamespace(name=real.name, version=real.version)
     item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
                       {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observations, samples = observing.observe_device(

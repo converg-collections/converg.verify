@@ -7,6 +7,7 @@ import pytest
 from ansible.plugins.action import ActionBase
 from ansible_collections.converg.verify.plugins.action import observe as observe_action
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
     categories,
     deciding,
     obligations,
@@ -16,7 +17,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     spool,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import Category, Cell
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Binding, Cell
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from read_fixtures import bgp_read
 from test_sealed_reads import FIXTURES, plan_for
 
@@ -82,8 +84,8 @@ def test_observe_refuses_undeclared_command(recorded_observe, valid_first):
 def test_observe_refuses_undeclared_read_or_wrong_platform(recorded_observe, change):
     plan = plan_for()
     original = plan.reads[0]
-    platform = bgp.EOS if change == "platform" else original.platform
-    declared = bgp.CATEGORY.read(platform, bgp.CELL)
+    platform = eos.PLATFORM.platform if change == "platform" else original.platform
+    declared = bindings.read(bgp.CATEGORY.name, platform, bgp.CELL)
     rewritten = records.ReadInstance.create(
         original.device, platform, "unknown_read" if change == "read_id" else declared.read_id,
         original.cell, {}, declared.command,
@@ -118,29 +120,33 @@ def test_genuine_plan_still_observes(recorded_observe):
 
 
 def test_registry_rejects_conflicting_read():
-    declared = bgp.CATEGORY.read(bgp.IOS, bgp.CELL)
-    first = replace(bgp.CATEGORY, name="first_owner", reads=(declared,))
-    other = replace(bgp.CATEGORY, name="second_owner", reads=(replace(declared, command="reload"),))
+    declared = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
+    first = replace(bindings.get(bgp.CATEGORY.name, declared.platform),
+                    category="first_owner", reads=(declared,))
+    other = replace(first, category="second_owner", reads=(replace(declared, command="reload"),))
     with pytest.raises(ValueError) as caught:
-        categories._build_read_registry({first.name: first, other.name: other})
+        bindings._build_read_registry({(first.category, first.platform): first,
+                                       (other.category, other.platform): other})
     detail = str(caught.value)
-    assert first.name in detail and other.name in detail
+    assert first.category in detail and other.category in detail
     assert declared.platform in detail and declared.read_id in detail
 
 
 def test_registry_allows_shared_commands_and_separate_platforms():
-    other = replace(bgp.CATEGORY, name="other")
-    registry = categories._build_read_registry({"bgp": bgp.CATEGORY, "other": other})
-    for declared in bgp.CATEGORY.reads:
+    first = bindings.get(bgp.CATEGORY.name, ios.PLATFORM.platform)
+    other = replace(first, category="other")
+    registry = bindings._build_read_registry({**bindings.REGISTRY,
+                                               (other.category, other.platform): other})
+    for declared in (read for binding in bindings.declared() for read in binding.reads):
         assert registry[declared.platform, declared.read_id] == declared
-        assert categories.declared_read(declared.platform, declared.read_id) == declared
-    assert categories.declared_read(bgp.IOS, "unknown_read") is None
+        assert bindings.declared_read(declared.platform, declared.read_id) == declared
+    assert bindings.declared_read(ios.PLATFORM.platform, "unknown_read") is None
 
 
 @pytest.mark.parametrize("field,value", [
     ("read", "0" * 16),
     ("device", "ios-02"),
-    ("platform", bgp.EOS),
+    ("platform", eos.PLATFORM.platform),
     ("read_id", "unknown_read"),
     ("cell", Cell.from_dict({"vrf": "blue"}).to_dict()),
     ("parameters", {"vrf": "blue"}),
@@ -158,10 +164,10 @@ def test_planning_does_not_hide_unexpected_read_errors(monkeypatch):
     derived = plan_for().obligations
     monkeypatch.setattr(obligations, "derive", lambda items: derived)
 
-    def broken(self, platform, cell):
+    def broken(self, cell):
         raise ValueError("broken read declaration")
 
-    monkeypatch.setattr(Category, "read", broken)
+    monkeypatch.setattr(Binding, "read", broken)
     with pytest.raises(ValueError, match="broken read declaration"):
         plan_for()
 

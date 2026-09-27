@@ -18,9 +18,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
+    engine,
+    packs,
+    preservation,
+    verdict,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
-from ansible_collections.converg.verify.plugins.plugin_utils import preservation, verdict
-from ansible_collections.converg.verify.plugins.plugin_utils.categories import readable_cells
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import readable_cells
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     UNSAFE_MESSAGE as _UNSAFE_MESSAGE,
@@ -80,10 +86,6 @@ _OBLIGATION_KINDS = frozenset(
         "bgp.session.admin_down",
     }
 )
-_PACK_PLATFORMS = {
-    "converg.verify.eos": "arista.eos.eos",
-    "converg.verify.ios": "cisco.ios.ios",
-}
 _SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _OBLIGATION_ID = re.compile(r"[0-9a-f]{16}")
@@ -193,12 +195,13 @@ def _validate_intent(value: Any, index: int) -> None:
         _safe_text(subject["device"], label + ".device")
         _ipv4(subject["key"], label + ".key")
         key = SubjectKey.from_dict(subject)
-        category.read(item["platform"], key.cell)
+        bindings.read(item["category"], item["platform"], key.cell)
         seen = set()
         for assertion in _list(item["assertions"], label + ".assertions"):
             _mapping(assertion, label + ".assertion", frozenset({"attribute", "value", "polarity"}))
             spec = category.attribute(assertion["attribute"])
-            category.admission(spec.name, item["platform"])
+            engine.admission(category, bindings.get(item["category"], item["platform"]),
+                             spec.name, platform=item["platform"])
             if (spec.name in seen or assertion["polarity"] not in {"asserted", "default"}
                     or not spec.domain(assertion["value"])):
                 raise ArtifactError("invalid admitted assertion")
@@ -232,7 +235,7 @@ def _validate_read(value: Any, index: int) -> tuple[str, str]:
     item = _mapping(value, label, _READ_FIELDS)
     identity = _safe_text(item["read"], f"{label}.read", pattern=_OBLIGATION_ID)
     device = _safe_text(item["device"], f"{label}.device")
-    if item["platform"] not in _PACK_PLATFORMS.values():
+    if item["platform"] not in packs.names():
         raise ArtifactError(f"{label}.platform is not supported")
     _safe_text(item["read_id"], f"{label}.read_id")
     cell = item["cell"]
@@ -259,7 +262,8 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
         try:
             obligation = Obligation(**dict(item))
             category = get(obligation.category)
-            if not any(obligation.cell == read.cell for read in category.reads):
+            if not any(obligation.cell == read.cell
+                       for binding in bindings.for_category(category.name) for read in binding.reads):
                 raise ValueError("unsupported obligation cell")
             if obligation.rows and obligation.rows != category.rows(obligation):
                 raise ValueError("altered obligation rows")
@@ -324,8 +328,10 @@ def _validate_observation(value: Any, index: int, reads: set[tuple[str, str]]) -
     if (item["device"], item["read"]) not in reads:
         raise ArtifactError(f"{label} read is not listed for its device")
     pack = item["pack"]
-    if pack not in _PACK_PLATFORMS:
-        raise ArtifactError(f"{label}.pack is not a supported normalized pack")
+    try:
+        declaration = packs.for_pack(pack)
+    except ValueError as error:
+        raise ArtifactError(f"{label}.pack is not a supported normalized pack") from error
     _safe_text(item["pack_version"], f"{label}.pack_version", pattern=_VERSION)
     for number, captured in enumerate(_list(item["rounds"], f"{label}.rounds")):
         location = f"{label}.rounds[{number}]"
@@ -336,7 +342,7 @@ def _validate_observation(value: Any, index: int, reads: set[tuple[str, str]]) -
         _validate_summary(acquisition["value"], f"{location}.value")
     if item["error"] is not None:
         _safe_message(item["error"], f"{label}.error")
-    return _PACK_PLATFORMS[pack]
+    return declaration.platform
 
 
 def _validate_body(body: Any) -> tuple[str, ...]:
@@ -620,7 +626,7 @@ def public_result(
     _safe_text(written.digest, "written artifact digest", pattern=_SHA256)
     if (
         tuple(sorted(set(written.vendors))) != written.vendors
-        or any(vendor not in _PACK_PLATFORMS.values() for vendor in written.vendors)
+        or any(vendor not in packs.names() for vendor in written.vendors)
     ):
         raise ArtifactError("written artifact vendors are invalid")
     projected = _public_fields(decision, written.vendors)

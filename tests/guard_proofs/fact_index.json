@@ -184,8 +184,8 @@
   [
     "preservation-read-from-index",
     "plugins/plugin_utils/facts.py",
-    "if (read.read_id == sealed.read_id and read.platform == sealed.platform",
-    "if (read.read_id == sealed.read_id and read.platform == categories.platform_for_pack(self.observations[reference].pack)",
+    "            binding = bindings.get(obligation.category, sealed.platform)\n",
+    "            from ansible_collections.converg.verify.plugins.plugin_utils import packs\n            binding = bindings.get(obligation.category, packs.for_pack(self.observations[reference].pack).platform)\n",
     "tests/unit/test_fact_index.py::test_preservation_read_uses_sealed_platform_instead_of_record_pack"
   ],
   [

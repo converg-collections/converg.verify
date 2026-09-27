@@ -267,7 +267,7 @@
   ],
   [
     "registry-rejects-conflicting-read",
-    "plugins/plugin_utils/categories/__init__.py",
+    "plugins/plugin_utils/bindings/__init__.py",
     "if key in reads and reads[key].command != read.command:",
     "if False:",
     "tests/unit/test_read_authority.py::test_registry_rejects_conflicting_read"

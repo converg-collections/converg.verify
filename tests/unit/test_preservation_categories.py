@@ -8,6 +8,7 @@ from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     adapters,
     artifact,
+    bindings,
     categories,
     classify,
     planning,
@@ -18,6 +19,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     contract as c,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
     Observation,
@@ -46,21 +48,25 @@ def probe(monkeypatch):
 
     category = replace(
         base, fields=fields, health=c.Health('healthy', True), witness=c.Witness('elapsed', bounds),
-        reads=tuple(c.FamilyRead(platform, 'probe', cell, 'show probe', True, platform == bgp.IOS)
-                    for platform in (bgp.EOS, bgp.IOS) for cell in cells), decode=decode,
+        decode=decode,
         preservation=lambda cell, count: (
             f"{'subjects' if count is None else str(count) + ' subjects'} present at read "
             f"outside transcript intent in partition {cell.to_dict()['partition']}"))
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
+    for platform in (eos.PLATFORM.platform, ios.PLATFORM.platform):
+        binding = c.Binding(category.name, platform, tuple(
+            c.FamilyRead(platform, 'probe', cell, 'show probe', True, platform == ios.PLATFORM.platform)
+            for cell in cells), (), lambda read_id, raw: {}, {})
+        monkeypatch.setitem(bindings.REGISTRY, (category.name, platform), binding)
     return category
 
 
 def probe_input(probe, partition='one', *, healthy=False, elapsed=5):
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
     cell = (c.Cell.from_dict({'partition': partition}) if probe.cells == ('partition',)
-            else probe.reads[0].cell)
-    declared = probe.read(bgp.IOS, cell)
-    read = ReadInstance.create('ios-01', bgp.IOS, declared.read_id, cell, {}, declared.command)
+            else bindings.for_category(probe.name)[0].reads[0].cell)
+    declared = bindings.read(probe.name, ios.PLATFORM.platform, cell)
+    read = ReadInstance.create('ios-01', ios.PLATFORM.platform, declared.read_id, cell, {}, declared.command)
     item = replace(obligation(), category=probe.name, cell=cell, reads=(read.read,),
                    obligation_id='bbbbbbbbbbbbbbbb' if partition == 'one' else 'cccccccccccccccc')
     values = {'subjects': {'10.100.0.3': {'healthy': healthy, 'elapsed': elapsed}}}
@@ -182,7 +188,7 @@ def test_repeated_obligations_for_one_cell_count_the_population_once(probe):
 
 
 def test_transcript_projects_names_from_every_cell(probe, monkeypatch):
-    subjects = (obligation().subject, c.SubjectKey('ios-01', probe.reads[0].cell, 'probe-key'))
+    subjects = (obligation().subject, c.SubjectKey('ios-01', bindings.for_category(probe.name)[0].reads[0].cell, 'probe-key'))
     task = bgp_task(1, 'ios-01', '10.100.0.2', '65002', '65001')
     adapter = SimpleNamespace(subject_keys=lambda device, fields: subjects)
     monkeypatch.setattr(adapters, 'for_action', lambda action: adapter)
@@ -198,11 +204,11 @@ def test_transcript_projects_names_from_every_cell(probe, monkeypatch):
     assert not preservation._context_valid(corrupted)
 
 
-@pytest.mark.parametrize('platform', [bgp.IOS, bgp.EOS])
+@pytest.mark.parametrize('platform', [ios.PLATFORM.platform, eos.PLATFORM.platform])
 def test_seal_uses_the_supplied_category_and_cell(probe, platform, monkeypatch):
     cell = c.Cell.from_dict({'partition': 'two'})
     item, obs = probe_input(probe, 'two')
-    device = 'ios-01' if platform == bgp.IOS else 'eos-01'
+    device = 'ios-01' if platform == ios.PLATFORM.platform else 'eos-01'
     item = replace(item, device=device)
     monkeypatch.setattr(planning.obligations_module, 'derive', lambda intents: [item])
     task = bgp_task(1, device, '10.100.0.2', '65002', '65001')
@@ -274,10 +280,13 @@ def test_obligation_publisher_accepts_only_its_own_category_cells(probe):
 def test_cell_dimensions_must_match_completely_when_categories_overlap(probe, monkeypatch):
     cell = c.Cell.from_dict({'vrf': 'default'})
     category = replace(probe, cells=('vrf',),
-                       reads=tuple(replace(read, cell=cell) for read in probe.reads),
                        preservation=lambda cell, count: (
                            f"{'probe subjects' if count is None else str(count) + ' probe subjects'} "
                            f"present at read outside transcript intent in vrf {cell.to_dict()['vrf']}"))
+    for binding in bindings.for_category(probe.name):
+        changed = replace(binding, reads=tuple(
+            replace(read, cell=cell) for read in binding.reads))
+        monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), changed)
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     item, obs = probe_input(category, healthy=True, elapsed=100)
     item = replace(item, cell=cell)
@@ -304,10 +313,13 @@ def redirected_refutation(probe, monkeypatch):
     cell = c.Cell.from_dict({**bgp.CELL.to_dict(), 'vrf': 'probe'})
     category = replace(
         probe, cells=bgp.CATEGORY.cells,
-        reads=tuple(replace(read, cell=cell, witness_carrying=False) for read in probe.reads),
         preservation=lambda cell, count: (
             f"{'subjects' if count is None else str(count) + ' subjects'} present at read "
             f"outside transcript intent in vrf {cell.to_dict()['vrf']}"))
+    for binding in bindings.for_category(probe.name):
+        changed = replace(binding, reads=tuple(
+            replace(read, cell=cell, witness_carrying=False) for read in binding.reads))
+        monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), changed)
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     decision, plan, frag = integrated('Idle', 5)
     result = decision.preservation
@@ -346,10 +358,13 @@ def test_refutation_cannot_switch_category_by_rewriting_cell(redirected_refutati
 def test_carried_categories_disambiguate_identical_cells(probe, monkeypatch, selected):
     category = replace(
         probe, cells=bgp.CATEGORY.cells,
-        reads=tuple(replace(read, cell=bgp.CELL) for read in probe.reads),
         preservation=lambda cell, count: (
             f"{'probe subjects' if count is None else str(count) + ' probe subjects'} "
             'present at read outside transcript intent in default vrf'))
+    for binding in bindings.for_category(probe.name):
+        changed = replace(binding, reads=tuple(
+            replace(read, cell=bgp.CELL) for read in binding.reads))
+        monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), changed)
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     item, obs = probe_input(category, healthy=True, elapsed=100)
     item = replace(item, cell=bgp.CELL)
@@ -417,3 +432,16 @@ def test_missing_obligation_emits_an_explicit_unresolved_category():
     assert finding['evidence']['state'] is finding['evidence']['age'] is None
     preservation.validate_result(result, 'PASS', [])
     assert '1 not proven (cell not read)' in preservation.summary_scope(result)
+
+
+def test_obligation_cell_rejected_with_valid_read_references(probe):
+    # Keep the existing kind and IPv4 key to isolate the one schema check in this pass.
+    item, _ = probe_input(probe)
+    reads = {(item.device, ref) for item in (item, obligation()) for ref in item.reads}
+    artifact._validate_obligation(item.to_dict(), 0, {(item.device, item.reads[0])})
+    for cell in (bgp.CELL, c.Cell.from_dict({'partition': 'undeclared'}),
+                 c.Cell.from_dict({'partition': ['one']}), c.Cell()):
+        with pytest.raises(artifact.ArtifactError, match='unsupported obligation cell'):
+            artifact._validate_obligation(replace(item, cell=cell).to_dict(), 0, reads)
+    with pytest.raises(artifact.ArtifactError, match='unsupported obligation cell'):
+        artifact._validate_obligation(replace(obligation(), cell=item.cell).to_dict(), 0, reads)

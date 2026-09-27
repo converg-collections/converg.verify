@@ -1,10 +1,12 @@
 """Explicit read inputs for tests that exercise observation without sealing a capture."""
+from ansible_collections.converg.verify.plugins.plugin_utils import bindings
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
 
 
-def bgp_read(device="ios-01", platform=bgp.IOS):
-    declared = bgp.CATEGORY.read(platform, bgp.CELL)
+def bgp_read(device="ios-01", platform=ios.PLATFORM.platform):
+    declared = bindings.read(bgp.CATEGORY.name, platform, bgp.CELL)
     return ReadInstance.create(device, platform, declared.read_id, bgp.CELL, {}, declared.command)
 
 
@@ -13,7 +15,7 @@ def timing(start=0, end=0):
             "read_started_monotonic": start, "read_ended_monotonic": end}
 
 
-def record(value, *, device="ios-01", platform=bgp.IOS, count=3, bracket=None, read=None, error=None):
+def record(value, *, device="ios-01", platform=ios.PLATFORM.platform, count=3, bracket=None, read=None, error=None):
     from ansible_collections.converg.verify.plugins.plugin_utils import packs
     from ansible_collections.converg.verify.plugins.plugin_utils.records import (
         Acquisition,
@@ -28,15 +30,15 @@ def record(value, *, device="ios-01", platform=bgp.IOS, count=3, bracket=None, r
 
 
 def reads_for(items, observations=()):
-    from ansible_collections.converg.verify.plugins.plugin_utils import categories
+    from ansible_collections.converg.verify.plugins.plugin_utils import packs
 
     reads = {}
     for item in items:
         if item.cell is None:
             continue
-        platform = next((categories.platform_for_pack(obs.pack) for obs in observations
-                         if obs.device == item.device), bgp.IOS)
-        declared = categories.get(item.category).read(platform, item.cell)
+        platform = next((packs.for_pack(obs.pack).platform for obs in observations
+                         if obs.device == item.device), ios.PLATFORM.platform)
+        declared = bindings.read(item.category, platform, item.cell)
         instance = ReadInstance.create(item.device, platform, declared.read_id,
                                        item.cell, {}, declared.command)
         reads[instance.read] = instance
@@ -67,3 +69,15 @@ def preservation_evaluate(context, devices, observations, obligations, *, policy
     policy = policy or planning.SamplingPolicy()
     bound, index = index_for(obligations, observations)
     return preservation.evaluate(context, devices, index, bound, policy)
+
+
+def substitute_normalizer(monkeypatch, platform, normalize, *, category="bgp", reads=None):
+    """Install a test normalizer on its binding and rebuild read ownership."""
+    from dataclasses import replace
+
+    binding = bindings.get(category, platform)
+    changed = replace(binding, normalize=normalize,
+                      reads=binding.reads if reads is None else tuple(reads))
+    monkeypatch.setitem(bindings.REGISTRY, (category, platform), changed)
+    monkeypatch.setattr(bindings, "_READ_REGISTRY", bindings._build_read_registry(bindings.REGISTRY))
+    return changed

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+from ansible_collections.converg.verify.plugins.plugin_utils import adapters, bindings
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     NeighborIntent,
 )
@@ -41,7 +41,8 @@ def compile_intent(supported_tasks):
         if not adapter.supports(fields):
             raise IntentCompilationError(
                 f"task sequence {task.sequence} is not supported by its intent adapter")
-        produced = adapter.to_assertions(task.host, fields)
+        produced = adapter.to_assertions(
+            task.host, fields, bindings.get(adapter.category.name, adapter.platform))
         if not produced:
             raise IntentCompilationError(f"task sequence {task.sequence} produced no verifiable intent")
         for item in produced:
@@ -49,8 +50,10 @@ def compile_intent(supported_tasks):
     result = []
     for name, items in sorted(expressions.items()):
         category = get(name)
+        by_platform = {b.platform: b for b in bindings.for_category(name)}
         try:
-            result.extend(engine.fill_defaults(category, item) for item in engine.compose(category, items))
+            result.extend(engine.fill_defaults(category, by_platform[item.platform], item)
+                          for item in engine.compose(category, items, by_platform))
         except engine.CompositionConflict as error:
             raise IntentConflict(str(error)) from error
     return result

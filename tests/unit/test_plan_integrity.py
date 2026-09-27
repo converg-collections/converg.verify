@@ -5,7 +5,12 @@ import pytest
 from ansible.errors import AnsibleError
 from ansible.plugins.action import ActionBase
 from ansible_collections.converg.verify.plugins.action import observe
-from ansible_collections.converg.verify.plugins.plugin_utils import deciding, planning, spool
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
+    deciding,
+    planning,
+    spool,
+)
 from read_fixtures import decide_observations, record
 
 
@@ -101,7 +106,7 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
     try:
         plan, _ = planning.seal_capture(run, {"ios-01": {"ansible_network_os": "ios"}})
         pack = packs.for_platform("cisco.ios.ios")
-        value = pack.normalize("bgp_summary", (
+        value = bindings.get("bgp", pack.platform).normalize("bgp_summary", (
             Path(__file__).parent / "fixtures" / "ios_bgp_summary_idle.txt"
         ).read_text())
         from read_fixtures import timing

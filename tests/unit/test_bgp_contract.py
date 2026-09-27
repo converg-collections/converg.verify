@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     adapters,
+    bindings,
     catalogue,
     engine,
     obligations,
@@ -13,8 +14,6 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CATEGORY,
     CELL,
-    EOS,
-    IOS,
     IPV4_UNICAST_ACTIVE,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
@@ -24,8 +23,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Polarity,
     Role,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from read_fixtures import decide_observations, preservation_evaluate
-from test_contract import declaration, subject
+from test_contract import declaration, probe_binding, subject
 from test_intent import EOS_ACTION, config_task, ios_neighbor
 from test_preservation import obligation, observation
 from test_verdict import observations_for, session_obligation
@@ -34,12 +34,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def test_catalogue_admissions_have_refuting_reader_fixtures():
-    for admission in CATEGORY.admissions:
+    for admission in (a for b in bindings.for_category(CATEGORY.name) for a in b.admissions):
         pack = packs.for_platform(admission.platform)
-        value = pack.normalize("bgp_summary", Path(admission.negative_fixture).read_text())
+        value = bindings.get("bgp", pack.platform).normalize("bgp_summary", Path(admission.negative_fixture).read_text())
         family = CATEGORY.decode("router", {"bgp_summary": value}, CELL)
-        ceiling = engine.validate_admission(CATEGORY, admission)
-        assert ceiling == ("interval" if admission.attribute == "enabled" and admission.platform == IOS
+        ceiling = engine.validate_admission(CATEGORY, bindings.get(CATEGORY.name, admission.platform), admission)
+        assert ceiling == ("interval" if admission.attribute == "enabled" and admission.platform == ios.PLATFORM.platform
                            else "points" if admission.attribute == "enabled" else "point")
         if admission.field == "present":
             assert not family.records
@@ -49,7 +49,7 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
             # A real reader value refutes a different configured AS expectation.
             fact = family.context if admission.field == "local_as" else family.records[0]
             assert fact.values[admission.field] != 65099
-        assert admission.human_read.startswith(CATEGORY.read(pack.platform, CELL).command)
+        assert admission.human_read.startswith(bindings.read(CATEGORY.name, pack.platform, CELL).command)
     assert "interval (Established)" in catalogue.render(CATEGORY.name)
     assert "arista.eos.eos | enabled | points" in catalogue.render(CATEGORY.name)
 
@@ -85,15 +85,15 @@ def test_point_only_platform_cannot_borrow_an_ios_witness():
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
     from read_fixtures import bgp_read, record
     from test_age_witness import value
-    read = bgp_read(platform=EOS)
+    read = bgp_read(platform=eos.PLATFORM.platform)
     obs = Observation(**{**observation().to_dict(), "pack": "converg.verify.eos", "read": read.read})
     result = preservation_evaluate({"enabled": True, "excluded": {}, "started_monotonic": 10},
                                    ["ios-01"], [obs], [replace(obligation(), reads=(read.read,))])
     assert result["findings"][0]["status"] == "UNKNOWN"
     assert result["findings"][0]["exclusion_reason"] == "uncertified_clock_basis"
-    assert CATEGORY.read(EOS, CELL).witness_carrying is False
-    item = replace(session_obligation(), reads=(bgp_read(platform=EOS).read,))
-    observed = record(value(), platform=EOS, count=1)
+    assert bindings.read(CATEGORY.name, eos.PLATFORM.platform, CELL).witness_carrying is False
+    item = replace(session_obligation(), reads=(bgp_read(platform=eos.PLATFORM.platform).read,))
+    observed = record(value(), platform=eos.PLATFORM.platform, count=1)
     result = decide_observations([item], [observed], [])
     assert result.codes == ["CONVERGENCE_TIMEOUT"]
     assert result.findings[0].evidence_basis != "age_witness"
@@ -175,12 +175,12 @@ def test_a_default_assertion_needs_a_declared_fill_for_its_own_platform():
     declared = replace(category.attributes[0],
                        defaults=(DefaultFill("platform", True, "S-probe-default"),))
     licensed = replace(category, attributes=(declared, *category.attributes[1:]))
-    empty = engine.assert_named(licensed, subject(), "platform", {})
+    empty = engine.assert_named(licensed, probe_binding(), subject(), {})
     claimed = replace(empty, assertions=(Assertion("enabled", True, Polarity.DEFAULT),))
-    engine.validate_assertions(licensed, claimed)
+    engine.validate_assertions(licensed, probe_binding(), claimed)
 
     elsewhere = replace(licensed, attributes=(
         replace(declared, defaults=(DefaultFill("other", True, "S-probe-default"),)),
         *category.attributes[1:]))
     with pytest.raises(ValueError, match="unlicensed default assertion"):
-        engine.validate_assertions(elsewhere, claimed)
+        engine.validate_assertions(elsewhere, probe_binding(), claimed)

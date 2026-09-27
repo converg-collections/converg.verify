@@ -9,17 +9,18 @@ from ansible.plugins.action import ActionBase
 from ansible_collections.converg.verify.plugins.action import observe as observe_action
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
-    categories,
+    bindings,
     deciding,
     intent,
     obligations,
-    packs,
     planning,
     records,
     spool,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
+from read_fixtures import substitute_normalizer
 from test_seal_logic import HOSTVARS, bgp_task
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -36,17 +37,14 @@ def test_observe_sends_exactly_sealed_commands_in_sealed_order(monkeypatch, tmp_
     """Two cells on one device and a second device expose extra or reordered reads."""
     other_cell = Cell.from_dict({"afi": "ipv4", "safi": "unicast", "vrf": "other"})
     derive = obligations.derive
-    declared = bgp.CATEGORY.read(bgp.IOS, bgp.CELL)
-    category = replace(bgp.CATEGORY, reads=(
+    declared = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
+    binding = replace(bindings.get(bgp.CATEGORY.name, ios.PLATFORM.platform), reads=(
         replace(declared, command="show sealed default"),
         replace(declared, read_id="bgp_summary_other", cell=other_cell, command="show sealed other"),
     ))
-    monkeypatch.setitem(categories.REGISTRY, category.name, category)
-    monkeypatch.setattr(categories, "_READ_REGISTRY", categories._build_read_registry(categories.REGISTRY))
-    pack_type = type(packs.for_platform(bgp.IOS))
-    normalize = pack_type.normalize
-    monkeypatch.setattr(pack_type, "normalize", lambda self, read_id, raw:
-                        normalize(self, declared.read_id, raw))
+    normalize = binding.normalize
+    substitute_normalizer(monkeypatch, binding.platform,
+                          lambda read_id, raw: normalize(declared.read_id, raw), reads=binding.reads)
 
     def two_cells(intents):
         items = derive(intents)
@@ -100,9 +98,13 @@ def test_uninstantiable_read_seals_an_integrity_problem(monkeypatch, tmp_path, s
         return [replace(item, cell=unread_cell, rows=()) for item in derive(intents)]
 
     if stage == "derivation":
-        category = replace(bgp.CATEGORY, reads=tuple(
-            replace(read, cell=unread_cell) for read in bgp.CATEGORY.reads))
-        monkeypatch.setitem(categories.REGISTRY, category.name, category)
+        compile_intent = intent.compile_intent
+
+        def unseen_cell(tasks):
+            return [replace(item, subject=replace(item.subject, cell=unread_cell))
+                    for item in compile_intent(tasks)]
+
+        monkeypatch.setattr(intent, "compile_intent", unseen_cell)
     else:
         monkeypatch.setattr(obligations, "derive", unavailable)
     spool.close_run()
@@ -183,7 +185,7 @@ def test_fragment_device_requires_a_sealed_read():
 
 def test_read_instance_round_trip_and_frozen_parameters():
     params = {"vrf": "default"}
-    read = records.ReadInstance.create("ios-01", bgp.IOS, "bgp_summary", bgp.CELL,
+    read = records.ReadInstance.create("ios-01", ios.PLATFORM.platform, "bgp_summary", bgp.CELL,
                                        params, "show example")
     params["vrf"] = "changed"
     assert read.parameters == {"vrf": "default"}
@@ -201,7 +203,7 @@ def test_read_identity_uses_only_request_dimensions():
     from hashlib import sha256
 
     params = {"vrf": "default", "prefix": "10.0.0.0/8"}
-    args = ["ios-01", bgp.IOS, "bgp_summary", bgp.CELL, params, "show example"]
+    args = ["ios-01", ios.PLATFORM.platform, "bgp_summary", bgp.CELL, params, "show example"]
     read = records.ReadInstance.create(*args)
     parts = (args[0], args[1], args[2], repr(bgp.CELL.dimensions),
              *(part for pair in sorted(params.items()) for part in pair))
@@ -210,7 +212,7 @@ def test_read_identity_uses_only_request_dimensions():
     args[4] = dict(reversed(list(params.items())))
     args[5] = "another command"
     assert records.ReadInstance.create(*args).read == read.read
-    for index, value in enumerate(("ios-02", bgp.EOS, "other", Cell(), {"vrf": "other"})):
+    for index, value in enumerate(("ios-02", eos.PLATFORM.platform, "other", Cell(), {"vrf": "other"})):
         changed = list(args)
         changed[index] = value
         assert records.ReadInstance.create(*changed).read != read.read

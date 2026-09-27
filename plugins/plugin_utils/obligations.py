@@ -12,6 +12,7 @@ class ObligationDerivationError(Exception):
 
 def derive(intents):
     groups = {}
+    from ansible_collections.converg.verify.plugins.plugin_utils import bindings
     from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
     from ansible_collections.converg.verify.plugins.plugin_utils.contract import AssertionSet
     from ansible_collections.converg.verify.plugins.plugin_utils.engine import validate_assertions
@@ -25,7 +26,7 @@ def derive(intents):
             raise ObligationDerivationError(f"intent {item!r} has no category")
         if isinstance(item, AssertionSet):
             try:
-                validate_assertions(get(name), item)
+                validate_assertions(get(name), bindings.get(name, item.platform), item)
             except ValueError as error:
                 raise ObligationDerivationError(str(error)) from error
         groups.setdefault(name, []).append(item)

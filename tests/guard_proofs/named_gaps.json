@@ -158,6 +158,34 @@
     "plugins/plugin_utils/observing.py",
     "if declared is None:",
     "if False:",
-    "tests/unit/test_evidence_hardening.py::test_read_once_refuses_unauthorized_request_before_sending[undeclared]"
+    "tests/unit/test_evidence_hardening.py::test_undeclared_read_never_calls_reader[declared-check]"
+  ],
+  [
+    "no-reader-classified",
+    "plugins/plugin_utils/classify.py",
+    "if not any(read.cell == subject.cell for read in binding.reads):",
+    "if False:",
+    "tests/unit/test_no_reader.py::test_unread_cell_is_named_before_assertion_conversion"
+  ],
+  [
+    "no-reader-reason-accepted",
+    "plugins/plugin_utils/coverage.py",
+    "    \"no_reader_for_platform\",\n",
+    "",
+    "tests/unit/test_no_reader.py::test_evidence_accepts_no_reader_reason"
+  ],
+  [
+    "no-reader-summary-names-gap",
+    "plugins/plugin_utils/verdict.py",
+    "item[\"reason\"] == \"no_reader_for_platform\" for item in scope[\"unclaimed\"]",
+    "False for item in scope[\"unclaimed\"]",
+    "tests/unit/test_no_reader.py::test_unread_task_keeps_readable_task_verifying_through_actions"
+  ],
+  [
+    "missing-read-instantiation-keeps-integrity-code",
+    "plugins/plugin_utils/planning.py",
+    "except ReadUnavailableError:\n            plan.problems.append((\n                \"INTEGRITY_FAILED\",",
+    "except ReadUnavailableError:\n            plan.problems.append((\n                \"NO_VERIFIABLE_INTENT\",",
+    "tests/unit/test_sealed_reads.py::test_uninstantiable_read_seals_an_integrity_problem[instantiation]"
   ]
 ]

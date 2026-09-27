@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils import categories
+from ansible_collections.converg.verify.plugins.plugin_utils import bindings, categories
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import FamilyFacts, FamilyRead
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
@@ -71,19 +71,19 @@ class FactIndex:
         sealed = self.reads.get(reference)
         if (sealed is not None and sealed.device == obligation.device
                 and sealed.cell == obligation.cell):
-            for read in categories.get(obligation.category).reads:
-                if (read.read_id == sealed.read_id and read.platform == sealed.platform
-                        and read.cell == sealed.cell):
+            binding = bindings.get(obligation.category, sealed.platform)
+            for read in binding.reads if binding is not None else ():
+                if read.read_id == sealed.read_id and read.cell == sealed.cell:
                     return read
         raise ValueError("No declared read covers the obligation cell")
 
     def witness_carrying(self, obligation: Obligation) -> bool:
-        category = categories.get(obligation.category)
         for reference in obligation.reads:
             sealed = self.reads.get(reference)
-            if sealed is None or not any(
-                read.read_id == sealed.read_id and read.platform == sealed.platform
-                and read.cell == sealed.cell and read.witness_carrying for read in category.reads
+            binding = bindings.get(obligation.category, sealed.platform) if sealed else None
+            if binding is None or not any(
+                read.read_id == sealed.read_id and read.cell == sealed.cell
+                and read.witness_carrying for read in binding.reads
             ):
                 return False
         return bool(obligation.reads)

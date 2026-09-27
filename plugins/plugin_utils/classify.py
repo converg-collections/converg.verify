@@ -12,7 +12,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ansible_collections.converg.verify.plugins.plugin_utils import adapters, coverage
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    adapters,
+    bindings,
+    coverage,
+    packs,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
 
 SUPPORTED_CONFIG = "supported_config"
@@ -51,10 +56,8 @@ READ_ONLY_ACTIONS = frozenset(
         "ansible.builtin.wait_for",
         "ansible.builtin.gather_facts",
         "ansible.builtin.setup",
-        "cisco.ios.ios_facts",
-        "arista.eos.eos_facts",
     }
-)
+) | packs.read_only_actions()
 
 STRUCTURAL_ACTIONS = frozenset(
     {
@@ -73,20 +76,6 @@ STRUCTURAL_ACTIONS = frozenset(
 
 CONVERG_PREFIX = "converg.verify."
 
-_PLATFORM_ALIASES = {
-    "cisco.ios.ios": "cisco.ios.ios",
-    "ios": "cisco.ios.ios",
-    "arista.eos.eos": "arista.eos.eos",
-    "eos": "arista.eos.eos",
-}
-
-_ACTION_PLATFORMS = {
-    "cisco.ios.ios_bgp_global": "cisco.ios.ios",
-    "cisco.ios.ios_facts": "cisco.ios.ios",
-    "arista.eos.eos_bgp_global": "arista.eos.eos",
-    "arista.eos.eos_facts": "arista.eos.eos",
-}
-
 
 @dataclass(frozen=True)
 class Classification:
@@ -102,11 +91,6 @@ class Classification:
             raise ValueError("only unsupported classifications carry availability reasons")
         if not self.reason.strip():
             raise ValueError("a classification reason cannot be empty")
-
-
-def canonical_platform(platform: str) -> str | None:
-    """Return the supported full platform name for a full or short spelling."""
-    return _PLATFORM_ALIASES.get(str(platform).strip())
 
 
 def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classification:
@@ -174,7 +158,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             f"with delegate {task.delegated_to!r}. converg cannot tell whether "
             "that task changed the device.",
             availability_reason=("no_pack_for_platform"
-                                 if canonical_platform(network_hosts[inventory_host]) is None
+                                 if packs.canonical(network_hosts[inventory_host]) is None
                                  else "no_adapter_for_action"),
         )
 
@@ -192,7 +176,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         )
 
     declared_platform = str(network_hosts.get(task.host, network_hosts.get(inventory_host))).strip()
-    platform = canonical_platform(declared_platform)
+    platform = packs.canonical(declared_platform)
     if platform is None:
         return Classification(
             UNSUPPORTED,
@@ -202,7 +186,8 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             availability_reason="no_pack_for_platform",
         )
 
-    expected_platform = adapter.platform if adapter is not None else _ACTION_PLATFORMS.get(action)
+    # Unsupported actions retain their availability result, including delegated tasks.
+    expected_platform = adapter.platform if adapter is not None else None
     if expected_platform is not None and expected_platform != platform:
         return Classification(
             PLATFORM_CONFLICT,
@@ -254,8 +239,21 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             availability_reason="no_admission_for_leaf",
         )
 
+    binding = bindings.get(adapter.category.name, platform)
+    if binding is not None:
+        for subject in adapter.subject_keys(task.host, fields):
+            if not any(read.cell == subject.cell for read in binding.reads):
+                cell = ", ".join(f"{name} {value}" for name, value in subject.cell.dimensions)
+                return Classification(
+                    UNSUPPORTED,
+                    f"{_task_reference(task)} on {task.host} uses platform {platform}, "
+                    f"whose {adapter.category.name} binding has no read for cell "
+                    f"{cell or 'without dimensions'}.",
+                    availability_reason="no_reader_for_platform",
+                )
+
     try:
-        produced = adapter.to_assertions(task.host, fields)
+        produced = adapter.to_assertions(task.host, fields, binding)
     except Exception:  # noqa: BLE001
         return Classification(
             UNSUPPORTED,

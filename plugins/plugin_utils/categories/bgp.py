@@ -6,7 +6,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils import engine
+from ansible_collections.converg.verify.plugins.plugin_utils import engine, packs
 from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
     SUPPORTED_STATES,
     AdapterFieldError,
@@ -193,8 +193,6 @@ from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SK
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
 
 CELL = c.Cell((("vrf", "default"), ("afi", "ipv4"), ("safi", "unicast")))
-IOS = "cisco.ios.ios"
-EOS = "arista.eos.eos"
 
 
 def _asn(value):
@@ -260,11 +258,14 @@ def witness_bounds(fact, skew):
     semantics = "established_duration" if state == "Established" else "since_last_established"
     if age.get("semantics") != semantics:
         return None
-    if (age.get("basis") != "ios_duration" or type(age.get("granularity_seconds")) is not int
-            or age["granularity_seconds"] != 1):
+    if (age.get("basis") != "ios_duration" or type(age.get("granularity_seconds")) is not int):
         return None
     seconds = age.get("seconds")
-    if not finite_nonnegative(seconds) or not 0 <= seconds < 86400:
+    grain = age["granularity_seconds"]
+    if not finite_nonnegative(seconds) or not (
+        (grain == 1 and 0 <= seconds < 86400)
+        or (grain == 3600 and 86400 <= seconds < 604800 and seconds % 3600 == 0)
+    ):
         return None
     if not finite_nonnegative(skew) or skew < CLOCK_SKEW_BOUND_SECONDS:
         return None
@@ -272,38 +273,12 @@ def witness_bounds(fact, skew):
     return seconds - margin, seconds + margin
 
 
-READS = (
-    c.FamilyRead(IOS, "bgp_summary", CELL, "show bgp ipv4 unicast summary", True, True),
-    c.FamilyRead(EOS, "bgp_summary", CELL, "show ip bgp summary vrf default | json", True, False,
-                 "uncertified_clock_basis"),
-)
 ATTRIBUTES = (
     c.Attribute("local_as", c.Kind.SCALAR, _asn, "32 bit AS", reject_conflict=True),
     c.Attribute("remote_as", c.Kind.SCALAR, _asn, "32 bit AS", reject_conflict=True),
     c.Attribute("present", c.Kind.PRESENCE, _boolean, "boolean"),
     c.Attribute("enabled", c.Kind.SCALAR, _boolean, "boolean"),
     c.Attribute("ipv4_unicast", c.Kind.SCALAR, _boolean, "boolean"),
-)
-# These are preconditions for interpreting the summary, never sources of intent.
-SUMMARY_PRECONDITIONS = {
-    IOS: "S-ios-ipv4-default: bgp default ipv4-unicast is on",
-    EOS: "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope",
-}
-ADMISSIONS = tuple(
-    c.Admission(attribute, field, read.platform,
-                justification + "; " + SUMMARY_PRECONDITIONS[read.platform],
-                f"tests/unit/fixtures/{vendor}_bgp_summary_{negative}.{extension}",
-                f"{read.command} / {human}", witness)
-    for read, vendor, extension in ((READS[0], "ios", "txt"), (READS[1], "eos", "json"))
-    for attribute, field, justification, negative, human, witness in (
-        ("local_as", "local_as", "S-reader-local-as", "established", "local AS", None),
-        ("remote_as", "remote_as", "S-reader-remote-as", "established", "peer AS", None),
-        ("present", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
-        ("ipv4_unicast", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
-        ("enabled", "state", "S-reader-state; S-timer; S-reset; S-grain; S-clock; S-snapshot",
-         "idle", "State/PfxRcd" if vendor == "ios" else "peerState",
-         "age" if read.witness_carrying else None),
-    )
 )
 
 
@@ -369,9 +344,9 @@ def describe_preservation(cell, count=None):
     return f"{subjects} present at read outside {describe(cell)}"
 
 
-CATEGORY = c.Category("bgp", ("vrf", "afi", "safi"), ATTRIBUTES, FIELDS, READS,
+CATEGORY = c.Category("bgp", ("vrf", "afi", "safi"), ATTRIBUTES, FIELDS,
                       c.Health("state", "Established"), c.Witness("age", witness_bounds),
-                      ADMISSIONS, omega, decode, creatable=True, rows=rows_for,
+                      omega, decode, creatable=True, rows=rows_for,
                       temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN, SESSION_NOT_ESTABLISHED}),
                       ceiling_notes={"enabled": " (Established); points "
                                      "(administrative shutdown)"}, describe=describe,
@@ -419,7 +394,7 @@ class BgpGlobalAdapter:
         argspec_class: str,
     ) -> None:
         self.action = action
-        self.platform = "cisco.ios.ios" if action.startswith("cisco.ios.") else "arista.eos.eos"
+        self.platform = packs.for_action(action).platform
         self.category = CATEGORY
         self.neighbor_key = neighbor_key
         self.shutdown_is_dict = shutdown_is_dict
@@ -521,7 +496,7 @@ class BgpGlobalAdapter:
                      if isinstance(neighbor, dict)
                      and is_canonical_ipv4(neighbor.get("neighbor_address")))
 
-    def to_assertions(self, device, fields):
+    def to_assertions(self, device, fields, binding):
         invalid = self.invalid_fields(fields)
         if invalid:
             raise AdapterFieldError(invalid[0])
@@ -542,36 +517,12 @@ class BgpGlobalAdapter:
                 values["enabled"] = not (shutdown["set"] if self.shutdown_is_dict else shutdown)
             produced.append(
                 engine.assert_named(
-                    self.category,
-                    SubjectKey(device, CELL, neighbor["neighbor_address"]), self.platform,
+                    self.category, binding,
+                    SubjectKey(device, CELL, neighbor["neighbor_address"]),
                     values, fields["state"],
                 )
             )
         return produced
 
-    def to_intent(self, device, fields):
-        return self.to_assertions(device, fields)
-
-
-ADAPTERS: dict[str, BgpGlobalAdapter] = {
-    "cisco.ios.ios_bgp_global": BgpGlobalAdapter(
-        action="cisco.ios.ios_bgp_global",
-        neighbor_key="neighbors",
-        shutdown_is_dict=True,
-        argspec_module=(
-            "ansible_collections.cisco.ios.plugins.module_utils.network.ios.argspec."
-            "bgp_global.bgp_global"
-        ),
-        argspec_class="Bgp_globalArgs",
-    ),
-    "arista.eos.eos_bgp_global": BgpGlobalAdapter(
-        action="arista.eos.eos_bgp_global",
-        neighbor_key="neighbor",
-        shutdown_is_dict=False,
-        argspec_module=(
-            "ansible_collections.arista.eos.plugins.module_utils.network.eos.argspec."
-            "bgp_global.bgp_global"
-        ),
-        argspec_class="Bgp_globalArgs",
-    ),
-}
+    def to_intent(self, device, fields, binding):
+        return self.to_assertions(device, fields, binding)

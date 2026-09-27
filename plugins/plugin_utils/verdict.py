@@ -196,7 +196,9 @@ def scope_text(scope: dict) -> str:
             + scope["preservation"]
             + f"; {counted(sum(item['path'] is None for item in scope['unclaimed']), 'unclaimed task')}, "
             + f"{unclaimed_leaf_text(scope['unclaimed'])} on "
-            + counted(len(coverage_record.devices(scope["unclaimed"])), "device"))
+            + counted(len(coverage_record.devices(scope["unclaimed"])), "device")
+            + ("; no reader for platform" if any(
+                item["reason"] == "no_reader_for_platform" for item in scope["unclaimed"]) else ""))
 
 
 def unclaimed_leaf_text(records: list[dict]) -> str:

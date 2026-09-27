@@ -5,7 +5,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from types import SimpleNamespace
 
-from ansible_collections.converg.verify.plugins.plugin_utils import adapters, classify, engine
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    adapters,
+    bindings,
+    classify,
+    engine,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     get,
     names,
@@ -95,7 +100,8 @@ def _context_valid(context: object) -> bool:
 
 def _declared_domains():
     return [(get(name), cell) for name in names()
-            for cell in sorted({read.cell for read in get(name).reads})]
+            for cell in sorted({read.cell for binding in bindings.for_category(name)
+                                for read in binding.reads})]
 
 
 def _scope(domains):
@@ -127,8 +133,9 @@ def _finding_domain(finding, domains):
     dimension_names = {key for _category, cell in declared for key, _value in cell.dimensions}
     dimensions = {key: finding[key] for key in dimension_names if key in finding}
     category = get(finding["category"])
-    matches = [(category, cell) for cell in sorted({read.cell for read in category.reads})
-               if cell.to_dict() == dimensions]
+    matches = [(category, cell) for cell in sorted(
+        {read.cell for binding in bindings.for_category(category.name) for read in binding.reads})
+        if cell.to_dict() == dimensions]
     if len(matches) != 1 or matches[0] not in domains:
         raise ValueError("preservation cell is not declared by its category or scope")
     return matches[0]
@@ -450,7 +457,7 @@ def _validate_witness_classification(finding: dict, domains) -> None:
         return
     category, cell = _finding_domain(finding, domains)
     neighbor = {category.health.field: evidence["state"], category.witness.field: evidence["age"]}
-    read = next((read for read in category.reads
+    read = next((read for binding in bindings.for_category(category.name) for read in binding.reads
                  if read.cell == cell and read.certified and read.witness_carrying), None)
     bounds = (_witness_bounds(category, neighbor, evidence["clock_skew_bound_seconds"])
               if read is not None else None)

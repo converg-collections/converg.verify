@@ -6,7 +6,6 @@ from ansible_collections.converg.verify.plugins.plugin_utils import engine
 
 
 def declaration():
-    cell = c.Cell((("partition", "one"),))
     boolean = lambda value: type(value) is bool
     fields = (c.FactField("configured", c.Role.CONFIG, boolean),
               c.FactField("healthy", c.Role.STATE, boolean),
@@ -18,11 +17,17 @@ def declaration():
                   c.Attribute("present", c.Kind.PRESENCE, boolean, "boolean"))
     return c.Category(
         "probe", ("partition",), attributes, fields,
-        (c.FamilyRead("platform", "read", cell, "show probe", True, True),),
         c.Health("healthy", True), c.Witness("age", lambda fact, skew: (97, 103)),
-        tuple(c.Admission(a.name, "configured", "platform", "Sigma-probe", "negative.txt",
-                          "show probe / configured") for a in attributes),
         lambda assertions: (), lambda value: (), creatable=True,
+    )
+
+
+def probe_binding():
+    cell = c.Cell((("partition", "one"),))
+    return c.Binding(
+        "probe", "platform", (c.FamilyRead("platform", "read", cell, "show probe", True, True),),
+        tuple(c.Admission(a.name, "configured", "platform", "Sigma-probe", "negative.txt",
+                          "show probe / configured") for a in declaration().attributes), lambda read_id, raw: {}, {},
     )
 
 
@@ -47,17 +52,17 @@ def test_state_table_and_execution_boundary():
     assert c.STATE_SEMANTICS["deleted"].named == c.Polarity.ABSENT
     for state in ("replaced", "overridden", "deleted", "unknown"):
         with pytest.raises(ValueError, match="not admitted"):
-            engine.assert_named(declaration(), subject(), "platform", {"enabled": True}, state)
+            engine.assert_named(declaration(), probe_binding(), subject(), {"enabled": True}, state)
 
 
 def test_subject_cell_and_attribute_composition():
     category = declaration()
-    items = [engine.assert_named(category, key, "platform", values, sources=(index,))
+    items = [engine.assert_named(category, probe_binding(), key, values, sources=(index,))
              for index, key, values in (
                  (1, subject(), {"enabled": False, "members": frozenset({"a"})}),
                  (2, subject(), {"members": frozenset({"b"})}),
                  (3, subject("two"), {"enabled": True}))]
-    result = engine.compose(category, items)
+    result = engine.compose(category, items, {"platform": probe_binding()})
     assert len(result) == 2
     assert result[0].enabled is False
     assert result[0].members == frozenset({"a", "b"})
@@ -69,24 +74,25 @@ def test_attribute_admission_domain_and_presence_guards():
     category = declaration()
     for values in ({"unknown": True}, {"enabled": "yes"}):
         with pytest.raises(ValueError):
-            engine.assert_named(category, subject(), "platform", values)
+            engine.assert_named(category, probe_binding(), subject(), values)
     with pytest.raises(ValueError, match="cannot be created"):
-        engine.assert_named(replace(category, creatable=False), subject(), "platform", {"present": True})
+        engine.assert_named(replace(category, creatable=False), probe_binding(), subject(), {"present": True})
     with pytest.raises(ValueError, match="unadmitted"):
-        engine.assert_named(category, subject(), "other", {"enabled": True})
+        engine.assert_named(category, replace(probe_binding(), platform="other", admissions=()),
+                            subject(), {"enabled": True})
 
 
 def test_default_fill_is_platform_scoped_and_does_not_override_expression():
     category = declaration()
     attr = replace(category.attributes[0], defaults=(c.DefaultFill("platform", True, "Sigma-default"),))
     category = replace(category, attributes=(attr,))
-    empty = engine.assert_named(category, subject(), "platform", {})
-    filled = engine.fill_defaults(category, empty)
+    empty = engine.assert_named(category, probe_binding(), subject(), {})
+    filled = engine.fill_defaults(category, probe_binding(), empty)
     assert filled.enabled is True
     assert filled.assertions[0].polarity == c.Polarity.DEFAULT
-    explicit = engine.assert_named(category, subject(), "platform", {"enabled": False})
-    assert engine.fill_defaults(category, explicit).enabled is False
-    assert not engine.fill_defaults(category, replace(empty, platform="other")).assertions
+    explicit = engine.assert_named(category, probe_binding(), subject(), {"enabled": False})
+    assert engine.fill_defaults(category, probe_binding(), explicit).enabled is False
+    assert not engine.fill_defaults(category, probe_binding(), replace(empty, platform="other")).assertions
 
 
 def test_row_roles_subject_comparator_and_missing_evidence():
@@ -111,19 +117,21 @@ def test_fact_schema_and_admission_evidence():
     with pytest.raises(ValueError, match="invalid fact"):
         fact(healthy="yes")
     category = declaration()
-    admission = category.admissions[0]
-    assert engine.validate_admission(category, admission) == "point"
+    admission = probe_binding().admissions[0]
+    assert engine.validate_admission(category, probe_binding(), admission) == "point"
     for field in ("justification", "negative_fixture", "human_read"):
         with pytest.raises(ValueError):
-            engine.validate_admission(category, replace(admission, **{field: ""}))
+            engine.validate_admission(category, probe_binding(), replace(admission, **{field: ""}))
     with pytest.raises(ValueError):
-        engine.validate_admission(replace(category, reads=(replace(category.reads[0], certified=False),)),
+        engine.validate_admission(category,
+                                  replace(probe_binding(), reads=(replace(
+                                      probe_binding().reads[0], certified=False),)),
                                   admission)
 
 
 def test_preservation_uses_health_witness_and_full_subject_keys():
     category = declaration()
-    read = category.reads[0]
+    read = probe_binding().reads[0]
     record = fact()
     assert engine.preservation_population([record], {subject("two")}) == [record]
     assert engine.preservation_population([fact()], {subject()}) == []

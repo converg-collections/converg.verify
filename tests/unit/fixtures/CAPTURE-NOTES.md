@@ -1,6 +1,6 @@
 # Capture notes
 
-All ten fixtures are real device output from the `converg-lab` containerlab topology on the
+The original ten fixtures below are real device output from the `converg-lab` containerlab topology on the
 lab host `lab-host` (192.0.2.10). Captured 2026-09-16, between 19:59 and 20:12 UTC.
 Nothing here is hand written or hand edited.
 
@@ -136,3 +136,29 @@ the State A captures. All four are byte identical. The lab is back in the unpeer
     `iptables -L INPUT -n` inside `clab-converg-lab-eos-01` showed `policy ACCEPT`, so the
     post-deploy fix from `topology.clab.yml` was still in effect. The session came up on its
     own within about 75 seconds of configuring the eos-01 side. No firewall work was needed.
+
+## IOS Established day/hour age capture, 2026-09-25
+
+`ios_bgp_summary_established_1d.txt` is a byte-for-byte copy of
+`.work/bgp-loopback-age-2026-09-24/captures/h24_022.txt`. Nothing was edited when
+adding this fixture, including whitespace and trailing blank lines.
+
+It was captured on ios-01 (Cisco c8000v, IOS-XE 17.06.05) in `converg-lab` on
+`lab-host`, using `show bgp ipv4 unicast summary`. The UTC read bracket was
+2026-09-25T14:45:44.069345+00:00 to 2026-09-25T14:45:44.110245+00:00,
+recorded as row 022 of `h24_timing.tsv` beside the source capture.
+
+The method was a Paramiko interactive shell on 127.0.0.1:46011 with
+`terminal length 0`. The capture script removed the command echo and trailing
+prompt and converted CRLF to LF, as for the original fixtures. It left the
+command output unchanged. The copied capture already has that form.
+
+The temporary eBGP session joined ios-01 Loopback0 10.100.255.1 (AS 65001) to
+eos-01 Loopback0 10.100.255.2 (AS 65002). It became Established around
+2026-09-24 14:45:38 UTC; the temporary configuration was removed on 2026-09-26.
+The fixture reports `1d00h` and a numeric prefix count of zero for 10.100.255.2.
+
+The surrounding 2026-09-25 measurements cover the day rollover, `1d00h` still
+present at about 24h30m, and the step to `1d01h` one hour after the day boundary.
+They certify truncation to whole hours for Established `NdHHh`, admitted for
+1 to 6 days. Non-Established durations, `NwNd`, and `NyNNw` remain uncertified.

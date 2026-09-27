@@ -49,14 +49,18 @@ The IOS 17.06.05 fixture renders `00:01:57` while Established. That format has
 one-second granularity. `never` has undefined age. An Active or Idle duration
 is time since last Established and cannot prove an Established interval.
 
-The coarse `d/h`, `w/d`, and `y/w` forms use integer unit sums and remain
-uncertified. A year uses a 365-day floor. These are provisional lower-bound
-interpretations, not measured vendor guarantees. No coarse device fixtures
-were added. Synthetic parser tests are explicitly labeled as such.
-Certification needs real captures on both sides of each rendering boundary,
-with a device time basis that establishes truncation and the unit meanings.
-It also needs captures around peer reset, recreation, and reboot. The current
-fixture pair does not prove all those properties.
+Established `NdHHh` is also certified for 1 to 6 days with an hour field from
+0 to 23, measured on IOS-XE 17.06.05 on 2026-09-25. The BGP summary captures
+show the day rollover, truncation at about 24h30m, and the next hour step.
+The committed `ios_bgp_summary_established_1d.txt` capture contains `1d00h`.
+Its `seconds` value is the lower bound `N*86400 + H*3600`, with granularity
+3600 seconds: true age lies in `[seconds, seconds + 3600)`.
+
+Non-Established `NdHHh`, `NwNd`, and longer forms including `NyNNw` remain
+uncertified. Their integer unit sums are provisional; a year uses a 365-day
+floor. Synthetic parser tests exercise boundaries but do not certify them.
+The captures do not establish every peer reset, recreation, or reboot property;
+interval claims still depend on the stated timer assumptions.
 
 `CLOCK_SKEW_BOUND_SECONDS` defaults to 1.0 seconds. This is the explicit
 S-clock assumption, not a clock measurement. Accepted age must satisfy:
@@ -65,7 +69,8 @@ S-clock assumption, not a clock measurement. Accepted age must satisfy:
 age >= required_samples * interval + granularity + 2 * clock_skew_bound
 ```
 
-The default target is 15 seconds. The IOS threshold is 18 seconds. The verdict
+The default target is 15 seconds. The IOS `hh:mm:ss` threshold is 18 seconds;
+the `NdHHh` threshold is 3617 seconds. The verdict
 rechecks the witness, timing, full obligation predicate, and retained final
 read. Reconciliation binds its interval and target to the sealed plan.
 A higher obligation requirement also applies. An age cannot prove continuous

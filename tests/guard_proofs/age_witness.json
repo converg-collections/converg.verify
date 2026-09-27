@@ -9,22 +9,22 @@
   [
     "coarse-certification",
     "plugins/plugin_utils/age.py",
-    "seconds, grain = major * large + minor * small, small",
-    "seconds, grain = major * large + minor * small, small\n                    certified = True",
-    "tests/unit/test_age_witness.py::test_coarse_unit_arithmetic_is_never_certification"
+    "small == 3600 and 1 <= major <= 6",
+    "1 <= major <= 6",
+    "tests/unit/test_age_witness.py::test_week_and_year_unit_arithmetic_is_never_certification"
   ],
   [
     "coarse-range",
     "plugins/plugin_utils/age.py",
     "if major > 0 and minor * small < large:",
-    "if True:",
+    "if major > 0:",
     "tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age"
   ],
   [
     "timer-conditioning",
     "plugins/plugin_utils/age.py",
-    "certified = state == \"Established\"",
-    "certified = True",
+    "            certified = state == \"Established\"\n",
+    "            certified = True\n",
     "tests/unit/test_age_witness.py::test_active_duration_does_not_witness_established"
   ],
   [
@@ -173,5 +173,47 @@
     "policy = policy_from_plan(plan)",
     "policy = planning.SamplingPolicy()",
     "tests/unit/test_age_witness.py::test_age_requires_a_complete_sealed_policy"
+  ],
+  [
+    "day-minimum",
+    "plugins/plugin_utils/age.py",
+    "1 <= major <= 6",
+    "0 <= major <= 6",
+    "tests/unit/test_age_witness.py::test_day_hour_age_outside_certified_day_range"
+  ],
+  [
+    "day-maximum",
+    "plugins/plugin_utils/age.py",
+    "1 <= major <= 6",
+    "1 <= major",
+    "tests/unit/test_age_witness.py::test_day_hour_age_outside_certified_day_range"
+  ],
+  [
+    "day-established-only",
+    "plugins/plugin_utils/age.py",
+    "and state == \"Established\")",
+    "and True)",
+    "tests/unit/test_age_witness.py::test_non_established_day_hour_age_is_uncertified"
+  ],
+  [
+    "day-hour-range",
+    "plugins/plugin_utils/age.py",
+    "and minor < 24",
+    "and True",
+    "tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age"
+  ],
+  [
+    "day-certification-enabled",
+    "plugins/plugin_utils/age.py",
+    "small == 3600 and 1 <= major <= 6",
+    "False and 1 <= major <= 6",
+    "tests/unit/test_age_witness.py::test_established_day_hour_age_is_certified"
+  ],
+  [
+    "day-fixture-binding",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "\"age\": ios_age(fields[8], state)",
+    "\"age\": ios_age(\"never\", state)",
+    "tests/unit/test_age_witness.py::test_committed_ios_day_fixture_supplies_certified_age"
   ]
 ]

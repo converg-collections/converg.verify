@@ -5,6 +5,7 @@ import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     adapters,
     artifact,
+    bindings,
     obligations,
     observing,
     packs,
@@ -24,7 +25,7 @@ def shutdown_items():
     }})
     return [replace(item, reads=(bgp_read().read,), required_samples=(
         3 if item.kind in bgp.CATEGORY.temporal_kinds else None))
-            for item in obligations.derive(adapter.to_intent("ios-01", fields))]
+            for item in obligations.derive(adapter.to_intent("ios-01", fields, bindings.get(adapter.category.name, adapter.platform)))]
 
 
 @pytest.mark.parametrize("state", ["Active", "Idle", "Established", "missing", "Idle (Admin)"])
@@ -73,7 +74,7 @@ def test_shutdown_rejects_wrong_remote_as_and_nonempty_prefixes():
 def test_eos_active_cannot_prove_administrative_shutdown():
     pack = packs.for_platform("arista.eos.eos")
     raw = (Path(__file__).parent / "fixtures/eos_bgp_summary_idle.json").read_text()
-    value = pack.normalize("bgp_summary", raw)
+    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", raw)
     from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
     items = bgp.omega([NeighborIntent("eos-01", "10.100.0.1", 65002, 65001,
                                               present=True, enabled=False, cell=bgp.CELL)])

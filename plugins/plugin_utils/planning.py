@@ -16,8 +16,10 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
     categories,
     classify,
+    packs,
     preservation,
     spool,
 )
@@ -134,7 +136,7 @@ def network_hosts(hostvars: dict) -> dict[str, str]:
         if not platform:
             continue
         declared = str(platform).strip()
-        found[str(host)] = classify.canonical_platform(declared) or declared
+        found[str(host)] = packs.canonical(declared) or declared
     return found
 
 
@@ -236,7 +238,7 @@ def build_plan(
         plan.obligations[index] = obligation
         platform = hosts[obligation.device]
         try:
-            declared = categories.get(obligation.category).read(platform, obligation.cell)
+            declared = bindings.read(obligation.category, platform, obligation.cell)
         except ReadUnavailableError:
             plan.problems.append((
                 "INTEGRITY_FAILED",

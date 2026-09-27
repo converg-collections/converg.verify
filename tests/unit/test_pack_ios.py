@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import packs
+from ansible_collections.converg.verify.plugins.plugin_utils import bindings, packs
 from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
@@ -32,14 +32,14 @@ def test_the_category_declares_the_summary_command():
 
     assert pack is not None
     assert pack.read_module == "cisco.ios.ios_command"
-    declared = bgp.CATEGORY.read(pack.platform, bgp.CELL)
+    declared = bindings.read(bgp.CATEGORY.name, pack.platform, bgp.CELL)
     assert (declared.read_id, declared.command) == ("bgp_summary", "show bgp ipv4 unicast summary")
 
 
 def test_an_established_session_uses_the_numeric_prefix_column():
     pack = packs.for_platform("cisco.ios.ios")
 
-    value = pack.normalize(
+    value = bindings.get("bgp", pack.platform).normalize(
         "bgp_summary", read("ios_bgp_summary_established.txt")
     )
 
@@ -59,7 +59,7 @@ def test_an_established_session_uses_the_numeric_prefix_column():
 def test_an_idle_session_normalizes_as_idle_despite_shifted_spacing():
     pack = packs.for_platform("cisco.ios.ios")
 
-    value = pack.normalize("bgp_summary", read("ios_bgp_summary_idle.txt"))
+    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", read("ios_bgp_summary_idle.txt"))
 
     assert value["neighbors"]["10.100.0.2"] == {
         "state": "Idle",
@@ -73,7 +73,7 @@ def test_an_administratively_idle_session_preserves_administrative_state():
     pack = packs.for_platform("cisco.ios.ios")
     raw = read("ios_bgp_summary_idle.txt").replace("never    Idle", "never    Idle (Admin)")
 
-    value = pack.normalize("bgp_summary", raw)
+    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", raw)
 
     assert value["neighbors"]["10.100.0.2"]["state"] == "Idle (Admin)"
 
@@ -81,7 +81,7 @@ def test_an_administratively_idle_session_preserves_administrative_state():
 def test_empty_output_is_a_valid_observation_with_an_unknown_local_as():
     pack = packs.for_platform("cisco.ios.ios")
 
-    value = pack.normalize("bgp_summary", read("ios_bgp_summary_no_neighbors.txt"))
+    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", read("ios_bgp_summary_no_neighbors.txt"))
 
     assert value == {"local_as": None, "neighbors": {}}
 
@@ -90,14 +90,14 @@ def test_unparsable_output_raises_rather_than_returning_empty():
     pack = packs.for_platform("cisco.ios.ios")
 
     with pytest.raises(packs.PackError, match="bgp_summary"):
-        pack.normalize("bgp_summary", "% Invalid input detected")
+        bindings.get("bgp", pack.platform).normalize("bgp_summary", "% Invalid input detected")
 
 
 def test_an_unknown_read_raises():
     pack = packs.for_platform("cisco.ios.ios")
 
     with pytest.raises(packs.PackError, match="unknown read"):
-        pack.normalize("running_bgp", "router bgp 65001")
+        bindings.get("bgp", pack.platform).normalize("running_bgp", "router bgp 65001")
 
 
 @pytest.mark.parametrize("state", [
@@ -107,7 +107,7 @@ def test_an_unknown_read_raises():
 def test_real_session_vocabulary_requires_numeric_prefix_counts(state):
     raw = read("ios_bgp_summary_idle.txt").replace("never    Idle", f"never    {state}")
     assert f"never    {state}" in raw
-    value = packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)
+    value = bindings.get("bgp", packs.for_platform("cisco.ios.ios").platform).normalize("bgp_summary", raw)
     assert value["neighbors"]["10.100.0.2"] == {
         "state": "Established" if state.isdigit() else ("Idle (Admin)" if state == "Idle (Admin)" else "Idle"),
         "remote_as": 65002,
@@ -121,13 +121,13 @@ def test_short_peer_row_is_a_parse_error():
     row = next(line for line in raw.splitlines() if line.startswith("10.100.0.2"))
     raw = raw.replace(row, " ".join(row.split()[:9]))
     with pytest.raises(packs.PackError, match="10.100.0.2.*short summary row"):
-        packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)
+        bindings.get("bgp", packs.for_platform("cisco.ios.ios").platform).normalize("bgp_summary", raw)
 
 
 def test_non_numeric_remote_as_is_a_named_parse_error():
     raw = read("ios_bgp_summary_idle.txt").replace("65002", "invalid")
     with pytest.raises(packs.PackError, match="10.100.0.2.*invalid remote AS"):
-        packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)
+        bindings.get("bgp", packs.for_platform("cisco.ios.ios").platform).normalize("bgp_summary", raw)
 
 
 def test_duplicate_peer_rows_are_a_parse_error():
@@ -135,4 +135,4 @@ def test_duplicate_peer_rows_are_a_parse_error():
     row = next(line for line in raw.splitlines() if line.startswith("10.100.0.2"))
     raw += "\n" + row.replace("Idle", "0")
     with pytest.raises(packs.PackError, match="10.100.0.2.*duplicate summary row"):
-        packs.for_platform("cisco.ios.ios").normalize("bgp_summary", raw)
+        bindings.get("bgp", packs.for_platform("cisco.ios.ios").platform).normalize("bgp_summary", raw)

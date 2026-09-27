@@ -8,6 +8,7 @@ import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     age,
     artifact,
+    bindings,
     categories,
     observing,
     planning,
@@ -17,7 +18,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import b
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PACK as EOS
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PACK as IOS
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
-from read_fixtures import bgp_read, decide_observations, index_for, record
+from read_fixtures import bgp_read, decide_observations, index_for, record, substitute_normalizer
 from test_observing import Clock
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -31,7 +32,7 @@ def raw():
 
 
 def value():
-    return IOS.normalize("bgp_summary", raw())
+    return bindings.get("bgp", IOS.platform).normalize("bgp_summary", raw())
 
 
 def run(reader=None, *, policy=POLICY, pack=IOS, items=None):
@@ -57,7 +58,7 @@ def test_committed_ios_fixture_supplies_a_state_conditioned_witness():
         "seconds": 117, "semantics": "established_duration", "granularity_seconds": 1,
         "certified": True, "basis": "ios_duration", "transition_epoch": None,
     }
-    idle = IOS.normalize("bgp_summary", (FIXTURES / "ios_bgp_summary_idle.txt").read_text())
+    idle = bindings.get("bgp", IOS.platform).normalize("bgp_summary", (FIXTURES / "ios_bgp_summary_idle.txt").read_text())
     assert idle["neighbors"][ITEM.peer]["age"]["semantics"] == "never_established"
     assert idle["neighbors"][ITEM.peer]["age"]["seconds"] is None
 
@@ -86,7 +87,7 @@ def test_granularity_and_twice_skew_are_subtracted(seconds, accepted):
     assert licensed_age(ITEM, observed, 5) is accepted
 
 
-@pytest.mark.parametrize("rendering", ["00:00:01", "never", "bad", "1d02h", "1w2d", "1y3w"])
+@pytest.mark.parametrize("rendering", ["00:00:01", "never", "bad", "7d00h", "1w2d", "1y3w"])
 def test_unavailable_short_or_uncertified_age_uses_three_samples(rendering):
     # These replacements are synthetic robustness inputs, never certification fixtures.
     records, count, calls, clock = run(lambda clock: raw().replace("00:01:57", rendering))
@@ -99,9 +100,9 @@ def test_unavailable_short_or_uncertified_age_uses_three_samples(rendering):
 
 
 @pytest.mark.parametrize("rendering,seconds,grain", [
-    ("1d02h", 93600, 3600), ("1w2d", 777600, 86400), ("1y3w", 33350400, 604800),
+    ("1w2d", 777600, 86400), ("1y3w", 33350400, 604800),
 ])
-def test_coarse_unit_arithmetic_is_never_certification(rendering, seconds, grain):
+def test_week_and_year_unit_arithmetic_is_never_certification(rendering, seconds, grain):
     parsed = age.ios_age(rendering, "Established")
     assert parsed["seconds"] == seconds
     assert parsed["granularity_seconds"] == grain
@@ -122,7 +123,7 @@ def test_active_duration_does_not_witness_established():
     row = next(line for line in lines if line.startswith(ITEM.peer))
     blocked = text.replace(row, row.rsplit("0", 1)[0] + "Active")
     blocked = blocked.replace("00:01:57", "00:04:33")
-    observed = IOS.normalize("bgp_summary", blocked)
+    observed = bindings.get("bgp", IOS.platform).normalize("bgp_summary", blocked)
     peer = observed["neighbors"][ITEM.peer]
     assert peer["age"]["seconds"] == 273
     assert peer["age"]["semantics"] == "since_last_established"
@@ -136,7 +137,7 @@ def test_active_duration_does_not_witness_established():
 
 def test_eos_epoch_has_no_controller_clock_age():
     text = (FIXTURES / "eos_bgp_summary_established.json").read_text()
-    observed = EOS.normalize("bgp_summary", text)
+    observed = bindings.get("bgp", EOS.platform).normalize("bgp_summary", text)
     peer = observed["neighbors"]["10.100.0.1"]
     assert peer["age"]["transition_epoch"] == 1789589180.540305
     assert peer["age"]["seconds"] is None
@@ -286,7 +287,7 @@ def test_boolean_age_is_not_a_licensed_interval():
     assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
-def test_measured_read_counts_with_and_without_age():
+def test_measured_read_counts_with_and_without_age(monkeypatch):
     from types import SimpleNamespace
 
     results = {}
@@ -298,15 +299,18 @@ def test_measured_read_counts_with_and_without_age():
         item = {**ITEM.to_dict(), "peer": peer, "expected": {"remote_as": remote_as},
                 "reads": [bgp_read("ios-01", pack.platform).read]}
 
-        def normalize_without_age(read_id, raw_text, pack=pack):
-            normalized = pack.normalize(read_id, raw_text)
+        original_normalize = bindings.get("bgp", pack.platform).normalize
+
+        def normalize_without_age(read_id, raw_text, normalize=original_normalize):
+            normalized = normalize(read_id, raw_text)
             for neighbor in normalized["neighbors"].values():
                 neighbor.pop("age")
             return normalized
 
-        baseline = SimpleNamespace(name=pack.name, version=pack.version,
-                                   normalize=normalize_without_age, platform=pack.platform)
-        before, _, calls_before, clock_before = run(lambda clock, text=text: text, pack=baseline, items=[item])
+        with monkeypatch.context() as baseline_patch:
+            substitute_normalizer(baseline_patch, pack.platform, normalize_without_age)
+            baseline = SimpleNamespace(name=pack.name, version=pack.version, platform=pack.platform)
+            before, _, calls_before, clock_before = run(lambda clock, text=text: text, pack=baseline, items=[item])
         after, _, calls_after, clock_after = run(lambda clock, text=text: text, pack=pack, items=[item])
         assert decide_observations([Obligation(**item)], before, []).status == "PASS"
         assert decide_observations([Obligation(**item)], after, []).status == "PASS"
@@ -436,3 +440,138 @@ def test_observation_refuses_removed_fields(field, value):
         Observation(**data)
     result = deciding.reconcile(plan, [fragment])
     assert result.codes[0] == "INTEGRITY_FAILED"
+
+
+@pytest.mark.parametrize("days", range(1, 7))
+@pytest.mark.parametrize("hours", [0, 1, 2, 23])
+def test_established_day_hour_age_is_certified(days, hours):
+    # Synthetic boundary inputs exercise the rule certified by the real captures.
+    parsed = age.ios_age(f"{days}d{hours:02}h", "Established")
+    assert parsed == {
+        "seconds": days * 86400 + hours * 3600, "granularity_seconds": 3600,
+        "semantics": "established_duration", "certified": True,
+        "basis": "ios_duration", "transition_epoch": None,
+    }
+
+
+@pytest.mark.parametrize("days", [0, 7, 8, 99])
+def test_day_hour_age_outside_certified_day_range(days):
+    parsed = age.ios_age(f"{days}d00h", "Established")
+    assert parsed["certified"] is False
+    assert parsed["seconds"] == (days * 86400 if days else None)
+
+
+@pytest.mark.parametrize("state", ["Idle", "Idle (Admin)", "Active", "Connect", "unknown"])
+def test_non_established_day_hour_age_is_uncertified(state):
+    parsed = age.ios_age("1d00h", state)
+    assert parsed["seconds"] == 86400
+    assert parsed["granularity_seconds"] == 3600
+    assert parsed["semantics"] == "since_last_established"
+    assert parsed["certified"] is False
+
+
+def test_committed_ios_day_fixture_supplies_certified_age():
+    parsed = bindings.get("bgp", IOS.platform).normalize(
+        "bgp_summary", (FIXTURES / "ios_bgp_summary_established_1d.txt").read_text())
+    assert parsed["neighbors"]["10.100.255.2"] == {
+        "state": "Established", "remote_as": 65002, "prefixes": 0,
+        "age": {
+            "seconds": 86400, "granularity_seconds": 3600,
+            "semantics": "established_duration", "certified": True,
+            "basis": "ios_duration", "transition_epoch": None,
+        },
+    }
+
+
+@pytest.mark.parametrize("grain,seconds,expected", [
+    (1, 0, (-3, 3)), (1, 86399, (86396, 86402)),
+    (3600, 86400, (82798, 90002)), (3600, 90000, (86398, 93602)),
+    (3600, 601200, (597598, 604802)),
+    (3600, 0, None), (3600, 82800, None), (3600, 604800, None),
+    (3600, 608400, None), (3600, 86401, None), (3600, 90000.5, None),
+    (1, 86400, None), (1, 604800, None),
+    (0, 117, None), (2, 117, None), (86400, 86400, None),
+    (604800, 604800, None),
+])
+@pytest.mark.parametrize("skew", [1, 2.5])
+def test_witness_bounds_admits_only_certified_grain_range_pairings(grain, seconds, expected, skew):
+    from types import SimpleNamespace
+
+    # Bypass ios_age and decode: only witness_bounds can reject these forged ages.
+    fact = SimpleNamespace(values={
+        "state": "Established", "age": {
+            "certified": True, "semantics": "established_duration", "basis": "ios_duration",
+            "granularity_seconds": grain, "seconds": seconds,
+        },
+    })
+    if expected is not None:
+        expected = (expected[0] - 2 * (skew - 1), expected[1] + 2 * (skew - 1))
+    assert bgp_category.witness_bounds(fact, skew) == expected
+
+
+def test_day_capture_preservation_through_real_actions(tmp_path, monkeypatch):
+    import time
+    from types import SimpleNamespace
+
+    from ansible_collections.converg.verify.plugins.action import decide, enforce, observe
+    from ansible_collections.converg.verify.plugins.plugin_utils import spool
+    from test_deciding import action
+
+    # Supply a sealed process obligation so the captured peer is outside intent.
+    # This isolates the action chain from neighbor-only intake and its exclusions.
+    # Only the transport and ActionBase setup are substituted; all proof code runs.
+    spool.close_run()
+    spool.clear_capture_failure()
+    stored = spool.open_run(base_dir=tmp_path / "spool")
+    try:
+        spool.seal_run(stored)
+        started = time.monotonic()
+        item = Obligation(
+            "a" * 16, "ios-01", bgp_category.PROCESS_PRESENT, "", {"local_as": 65001},
+            cell=bgp_category.CELL, category=bgp_category.CATEGORY.name,
+            reads=(bgp_read().read,),
+        )
+        plan = planning.Plan(
+            run_id=stored.token, observation_started_at=started,
+            devices=["ios-01"], packs={"ios-01": IOS.platform},
+            obligations=[item], reads=[bgp_read()], sampling_policy=POLICY,
+            preservation={"enabled": True, "started_monotonic": started - 10, "excluded": {}},
+        )
+        spool.write_document(stored, "plan", {**plan.to_dict(), "digest": plan.digest()})
+        text = (FIXTURES / "ios_bgp_summary_established_1d.txt").read_text()
+        calls = []
+
+        class CapturedConnection:
+            def __init__(self, socket_path):
+                assert socket_path == "capture-replay"
+
+            def get(self, command):
+                calls.append(command)
+                return text
+
+        monkeypatch.setattr(observe, "Connection", CapturedConnection)
+        reader = action(observe, monkeypatch)
+        reader._task.delegate_to = "ios-01"
+        reader._connection = SimpleNamespace(socket_path="capture-replay")
+        assert reader.run()["converg_rounds"] == 1
+        assert calls == ["show bgp ipv4 unicast summary"]
+        result = action(decide, monkeypatch).run()["converg_result"]
+        assert result["status"] == "PASS"
+        finding, = result["preservation"]["findings"]
+        assert finding["peer"] == "10.100.255.2"
+        assert finding["status"] == "PRESERVED"
+        assert finding["healthy_at_start"] == "PROVEN"
+        assert finding["evidence"]["age_bounds_seconds"] == [82798, 90002]
+        assert result["preservation"]["counts"]["preserved"] == 1
+        assert action(enforce, monkeypatch).run()["converg_status"] == "PASS"
+        artifact_path = stored.path / "artifacts" / result["artifact"]["filename"]
+        evidence = json.loads(artifact_path.read_text())
+        assert evidence["preservation"] == result["preservation"]
+        assert evidence["observations"][0]["rounds"][0]["value"]["neighbors"]["10.100.255.2"]["age"] == {
+            "seconds": 86400, "granularity_seconds": 3600, "certified": True,
+            "semantics": "established_duration", "basis": "ios_duration", "transition_epoch": None,
+        }
+        print(f"{stored.path}: PASS through observe/decide/enforce, one captured read, "
+              "PRESERVED 10.100.255.2")
+    finally:
+        spool.close_run()

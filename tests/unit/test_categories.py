@@ -5,17 +5,20 @@ from types import SimpleNamespace
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
     catalogue,
     categories,
     obligations,
+    packs,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     NeighborIntent,
     Obligation,
 )
-from test_contract import declaration
+from test_contract import declaration, probe_binding
 
 
 def test_registry_resolves_names_without_a_pack_category_alias(monkeypatch):
@@ -24,18 +27,20 @@ def test_registry_resolves_names_without_a_pack_category_alias(monkeypatch):
     assert categories.get('probe') is probe
     assert categories.get('bgp') is bgp.CATEGORY
     assert categories.names() == ('bgp', 'probe')
-    assert categories.platform_for_pack('converg.verify.ios') == bgp.IOS
-    assert categories.platform_for_pack('converg.verify.eos') == bgp.EOS
+    assert packs.for_pack('converg.verify.ios').platform == ios.PLATFORM.platform
+    assert packs.for_pack('converg.verify.eos').platform == eos.PLATFORM.platform
     assert not hasattr(categories, 'for_pack')
     with pytest.raises(ValueError, match='unknown intent category'):
         categories.get('missing')
     with pytest.raises(ValueError, match='unknown certified pack'):
-        categories.platform_for_pack('missing')
+        packs.for_pack('missing')
 
 
 def test_catalogue_main_renders_every_registered_category(monkeypatch, capsys):
     probe = declaration()
     monkeypatch.setitem(categories.REGISTRY, probe.name, probe)
+    binding = probe_binding()
+    monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), binding)
     runpy.run_path(catalogue.__file__, run_name='__main__')
     output = capsys.readouterr().out
     assert catalogue.render('bgp') in output

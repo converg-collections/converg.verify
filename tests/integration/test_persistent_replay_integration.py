@@ -101,8 +101,11 @@ def replay(tmp_path):
 
 
 def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False,
-                 split=False, preservation=True, extra_peer=None):
-    settings = PLATFORMS[vendor]
+                 split=False, preservation=True, extra_peer=None, day_capture=False):
+    settings = dict(PLATFORMS[vendor])
+    if day_capture:
+        assert vendor == "ios" and extra_peer is None
+        settings["peer"] = "10.100.255.2"
     root = replay.root / f"{vendor}-{scenario}-{mode}"
     root.mkdir()
     host = f"{vendor}-01"
@@ -189,6 +192,13 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
         "CONVERG_TEST_RPC_LOG": str(root / "rpc.jsonl"),
     })
     fixture_dir = CAPTURES
+    if day_capture:
+        fixture_dir = root / "day-capture"
+        fixture_dir.mkdir()
+        # The transport uses its existing filename; the capture bytes are unchanged.
+        shutil.copyfile(CAPTURES / "ios_bgp_summary_established_1d.txt",
+                        fixture_dir / settings["fixture"])
+        environment["CONVERG_TEST_FIXTURE_DIR"] = str(fixture_dir)
     if extra_peer is not None:
         # Synthetic extra rows exercise population and wiring, not certification.
         fixture_dir = root / "synthetic-captures"
@@ -229,6 +239,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     return SimpleNamespace(
         root=root, run=runs[0], process=process, tasks=tasks, settings=settings, host=host,
         mode=mode, preservation=preservation, fixture_dir=fixture_dir, extra_peer=extra_peer,
+        day_capture=day_capture,
         output=process.stdout + process.stderr,
     )
 
@@ -283,7 +294,7 @@ def read_result(run):
         assert observation["read"] == plan["reads"][0]["read"]
         expected_neighbors = {run.settings["peer"]: {
             "state": "Established", "remote_as": run.settings["remote_as"], "prefixes": 0,
-            "age": (ios_age("00:01:57", "Established") if run.host == "ios-01"
+            "age": (ios_age("1d00h" if run.day_capture else "00:01:57", "Established") if run.host == "ios-01"
                     else eos_age(1789589180.540305, "Established")),
         }}
         if run.extra_peer is not None:
@@ -515,3 +526,22 @@ def test_extra_bgp_leaves_pass_with_explicit_sealed_coverage(replay, vendor):
     assert "PRIVATE-DESCRIPTION-3901" not in json.dumps(result)
     assert "PRIVATE-DESCRIPTION-3901" not in json.dumps(evidence)
     assert_rpc_replay(run)
+
+
+def test_certified_day_capture_through_real_actions(replay):
+    run = run_playbook(replay, day_capture=True)
+    assert run.process.returncode == 0, run.output
+    result, evidence = read_result(run)
+    assert result["status"] == "PASS"
+    assert_rpc_replay(run)
+    assert (run.fixture_dir / run.settings["fixture"]).read_bytes() == (
+        CAPTURES / "ios_bgp_summary_established_1d.txt").read_bytes()
+    witness = evidence["observations"][0]["rounds"][0]["value"]["neighbors"]["10.100.255.2"]["age"]
+    assert witness["certified"] is True
+    assert witness["seconds"] == 86400
+    assert witness["granularity_seconds"] == 3600
+    temporal = [item for item in evidence["findings"] if item["evidence_basis"] == "age_witness"]
+    assert len(temporal) == 1
+    assert temporal[0]["status"] == "met"
+    assert temporal[0]["evidence_scope"] == "interval"
+    print(f"{run.root}: PASS, one IOS RPC read, temporal age_witness interval")

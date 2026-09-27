@@ -163,9 +163,12 @@ healthy-before implication. A peer recreation or reboot can satisfy that
 implication vacuously. The brief acknowledges this distinction; the result
 preserves it explicitly.
 
-The current IOS reader certifies only Established `hh:mm:ss` ages. It does not
-certify non-Established durations or coarse formats. EOS has no certified clock
-basis. These remain UNKNOWN. Synthetic tests exercise hypothetical certified
+The IOS reader certifies Established `hh:mm:ss` ages and `NdHHh` from 1 to 6
+days, measured on IOS-XE 17.06.05. `NdHHh` truncates to whole hours and uses a
+3600-second grain. Its bounded witness can prove preservation when the lower
+bound covers the change window. Non-Established durations, `NwNd`, and longer
+forms including `NyNNw` remain uncertified. EOS has no certified clock basis.
+These remain UNKNOWN. Synthetic tests exercise hypothetical certified
 non-Established witnesses, including REFUTED. They do not certify any platform.
 Consequently this round does not yet produce a live REFUTED preservation finding
 from either current reader. Real timer and reset certification is still needed.

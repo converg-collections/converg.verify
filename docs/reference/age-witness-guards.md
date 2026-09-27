@@ -51,7 +51,7 @@ No guard remained unproved after those tests were strengthened.
 | grain-correction | `tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted` | `1 failed, 3 passed in 0.77s` | Yes |
 | double-skew | `tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted` | `1 failed, 3 passed in 0.81s` | Yes |
 | hms-range | `tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age` | `3 failed, 7 passed in 0.98s` | Yes |
-| coarse-certification | `tests/unit/test_age_witness.py::test_coarse_unit_arithmetic_is_never_certification` | `3 failed in 0.86s` | Yes |
+| coarse-certification | `tests/unit/test_age_witness.py::test_week_and_year_unit_arithmetic_is_never_certification` | Historical result before the 2026-09-26 repoint | Yes |
 | coarse-range | `tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age` | `3 failed, 7 passed in 0.87s` | Yes |
 | timer-conditioning | `tests/unit/test_age_witness.py::test_active_duration_does_not_witness_established` | `1 failed in 0.77s` | Yes |
 | never-undefined | `tests/unit/test_age_witness.py::test_committed_ios_fixture_supplies_a_state_conditioned_witness` | `1 failed in 0.77s` | Yes |
@@ -134,3 +134,25 @@ The collection archive SHA-256 is:
 ```
 709f5fd5fadbbfc5f801aaf9b5ebd39e9778cc2150721077a26b0edac65e3141
 ```
+
+## IOS day/hour certification, 2026-09-26
+
+Established `NdHHh` is certified from 1 to 6 days, measured on IOS-XE 17.06.05.
+`NwNd` and longer forms remain uncertified, as do non-Established `NdHHh` ages.
+The day rollover, truncation at 24h30m, and next hour step support a 3600-second
+grain. The margin remains `granularity_seconds + 2 * skew` on either side.
+
+The historical table above predates this change. `coarse-certification` now
+breaks refusal of week and year forms. `coarse-range` still breaks coarse unit
+range validation. `timer-conditioning` still targets the `hh:mm:ss` branch.
+`grain-format` and `age-range` now target the second-grain admission pairing.
+No guard was removed. Current definitions are in `age_witness.json` and
+`preservation.json` under `tests/guard_proofs/`.
+
+Added guards cover the day minimum and maximum, Established-only day/hour
+certification, its hour range, positive certification, and the committed
+fixture through the IOS binding. Further guards cover hour-grain admission,
+both age bounds, hour alignment, and positive admission of both valid pairings.
+The pairing test calls `witness_bounds` directly with hand-built certified ages
+so parser rejection cannot mask witness validation. Parser certification tests
+call `ios_age` directly so witness rejection cannot mask parser certification.

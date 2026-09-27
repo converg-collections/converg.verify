@@ -5,7 +5,13 @@ from dataclasses import replace
 
 import pytest
 from ansible.errors import AnsibleError
-from ansible_collections.converg.verify.plugins.plugin_utils import artifact, preservation, verdict
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    artifact,
+    bindings,
+    preservation,
+    verdict,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
 from read_fixtures import decide_observations, record
 from test_deciding import action, enforce_action, stored_run
 from test_preservation import integrated, observation, report
@@ -252,7 +258,6 @@ def test_single_bgp_scope_text_is_unchanged():
 def hsrp_category(monkeypatch):
     from ansible_collections.converg.verify.plugins.plugin_utils import categories
     from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
-    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
     cells = (c.Cell.from_dict({'vlan': '10'}), c.Cell.from_dict({'vlan': '20'}))
@@ -275,31 +280,33 @@ def hsrp_category(monkeypatch):
 
     category = c.Category(
         'hsrp', ('vlan',), (c.Attribute('enabled', c.Kind.SCALAR, boolean, 'boolean'),), fields,
-        tuple(c.FamilyRead(bgp.IOS, 'hsrp', cell, 'show hsrp', True, False) for cell in cells),
         c.Health('active', True), c.Witness('unused', lambda fact, skew: None),
-        (c.Admission('enabled', 'active', bgp.IOS, 'test declaration', 'negative fixture',
-                     'show hsrp / active'),), omega, decode, rows=rows,
+        omega, decode, rows=rows,
         describe=lambda cell: f'hsrp groups on vlan {cell.to_dict()["vlan"]}',
         preservation=lambda cell, count: (
             f"{'groups' if count is None else str(count) + ' groups'} present at read "
             f"outside transcript intent on vlan {cell.to_dict()['vlan']}"))
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
+    binding = c.Binding(category.name, ios.PLATFORM.platform,
+        tuple(c.FamilyRead(ios.PLATFORM.platform, 'hsrp', cell, 'show hsrp', True, False) for cell in cells),
+        (c.Admission('enabled', 'active', ios.PLATFORM.platform, 'test declaration', 'negative fixture',
+                     'show hsrp / active'),), lambda read_id, raw: {}, {})
+    monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), binding)
     return category
 
 
 def hsrp_inputs(category, vlan='10', count=5):
     from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
     from ansible_collections.converg.verify.plugins.plugin_utils import obligations
-    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
     intents = [c.AssertionSet(category.name, c.SubjectKey(
-        'ios-02', c.Cell.from_dict({'vlan': vlan}), str(index)), bgp.IOS,
+        'ios-02', c.Cell.from_dict({'vlan': vlan}), str(index)), ios.PLATFORM.platform,
         (c.Assertion('enabled', True),)) for index in range(count)]
     items = obligations.derive(intents)
     value = {'groups': {str(index): True for index in range(count)}}
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
-    declared = category.read(bgp.IOS, items[0].cell)
-    read = ReadInstance.create('ios-02', bgp.IOS, declared.read_id, declared.cell, {}, declared.command)
+    declared = bindings.read(category.name, ios.PLATFORM.platform, items[0].cell)
+    read = ReadInstance.create('ios-02', ios.PLATFORM.platform, declared.read_id, declared.cell, {}, declared.command)
     items = [replace(item, reads=(read.read,)) for item in items]
     observations = [record(value, device='ios-02', read=read, count=1)]
     return items, observations
@@ -329,7 +336,7 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
     run = spool.open_run(tmp_path / 'spool')
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
 
-    declared = hsrp_category.read('cisco.ios.ios', hsrp[0].cell)
+    declared = bindings.read(hsrp_category.name, 'cisco.ios.ios', hsrp[0].cell)
     hsrp_read = ReadInstance.create('ios-02', declared.platform, declared.read_id,
                                     declared.cell, {}, declared.command)
     plan = seal({**deepcopy(PLAN), 'run_id': run.token,

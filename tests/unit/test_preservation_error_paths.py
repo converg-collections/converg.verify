@@ -5,14 +5,14 @@ from types import SimpleNamespace
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
-    categories,
     deciding,
     observing,
     planning,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
-from read_fixtures import bgp_read, timing
+from read_fixtures import bgp_read, substitute_normalizer, timing
 from test_evidence_hardening import temporal
 from test_fact_index import value
 from test_observing import Clock
@@ -23,8 +23,7 @@ from test_preservation import observation
 @pytest.mark.parametrize("completed", [0, 1], ids=["first-round", "later-round"])
 def test_error_path_preservation_uses_last_completed_round(monkeypatch, failure, completed):
     read = bgp_read()
-    extra_declaration = replace(bgp.READS[0], read_id="extra", command="show extra")
-    monkeypatch.setitem(categories._READ_REGISTRY, (bgp.IOS, "extra"), extra_declaration)
+    extra_declaration = replace(ios_bgp.BINDING.reads[0], read_id="extra", command="show extra")
     extra = ReadInstance.create(read.device, read.platform, "extra", read.cell, {}, "show extra")
     item = replace(temporal(), reads=(read.read, extra.read))
     clock, calls = Clock(), []
@@ -51,7 +50,9 @@ def test_error_path_preservation_uses_last_completed_round(monkeypatch, failure,
         return normalized
 
     policy = planning.SamplingPolicy(initial_delay=0, interval=1, deadline=10)
-    pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=bgp.IOS, normalize=normalize)
+    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, normalize,
+                          reads=(*ios_bgp.BINDING.reads, extra_declaration))
+    pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
     observed, count = observing.observe_device("ios-01", pack, [item.to_dict()], reader,
         reads=[read, extra], policy=policy, started_at=10, now=clock.now, sleep=clock.sleep,
         utcnow=lambda: "2026-09-23T00:00:00Z")
@@ -62,7 +63,7 @@ def test_error_path_preservation_uses_last_completed_round(monkeypatch, failure,
                       "normalizer": "pack failed: ValueError: bad device output"}[failure]
     assert all(obs.error == expected_error for obs in observed)
     plan = planning.Plan(run_id="errors", observation_started_at=10, devices=["ios-01"],
-                         reads=[read, extra], obligations=[item], packs={"ios-01": bgp.IOS},
+                         reads=[read, extra], obligations=[item], packs={"ios-01": ios.PLATFORM.platform},
                          sampling_policy=policy, preservation={"enabled": True,
                          "started_monotonic": 5, "excluded": {"ios-01": ["10.100.0.2"]}})
     result = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [{

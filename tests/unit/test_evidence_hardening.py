@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
     categories,
     deciding,
     obligations,
@@ -13,14 +14,16 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     preservation,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Acquisition,
     Obligation,
     ReadInstance,
 )
-from read_fixtures import bgp_read, record, timing
+from read_fixtures import bgp_read, record, substitute_normalizer, timing
 from test_deciding import PLAN, fragment, seal
 from test_fact_index import value
 from test_observing import Clock
@@ -58,8 +61,8 @@ def test_decode_error_terminal_on_real_observe_and_reconcile(monkeypatch, error_
         normalized.append(result)
         return result
 
-    pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=bgp.IOS,
-                           normalize=normalize)
+    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, normalize)
+    pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
     clock = Clock()
     policy = planning.SamplingPolicy(initial_delay=0, interval=1, deadline=10)
     observed, count = observing.observe_device(
@@ -68,7 +71,7 @@ def test_decode_error_terminal_on_real_observe_and_reconcile(monkeypatch, error_
     assert count == 3 and clock.seconds == 2
     assert observed[0].error is None
     plan = planning.Plan(run_id="decode", observation_started_at=0, devices=["ios-01"],
-                         reads=[read], obligations=items, packs={"ios-01": bgp.IOS},
+                         reads=[read], obligations=items, packs={"ios-01": ios.PLATFORM.platform},
                          sampling_policy=policy, preservation={"enabled": False,
                          "started_monotonic": None, "excluded": {}})
     result = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [{
@@ -97,14 +100,16 @@ def test_age_licence_respects_retained_rounds(unhealthy, final_start, expected):
 
 
 def test_preservation_read_order_follows_obligation(monkeypatch):
-    first = bgp.READS[0]
+    first = ios_bgp.BINDING.reads[0]
     second = replace(first, read_id="second", command="show second")
 
     def decode(device, values, cell):
         return bgp.decode(device, {"bgp_summary": values[first.read_id]}, cell)
 
-    category = replace(bgp.CATEGORY, name="two_reads", reads=(first, second), decode=decode)
+    category = replace(bgp.CATEGORY, name="two_reads", decode=decode)
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
+    binding = replace(ios_bgp.BINDING, category=category.name, reads=(first, second))
+    monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), binding)
     reads = [ReadInstance.create("ios-01", read.platform, read.read_id, read.cell, {}, read.command)
              for read in (first, second)]
     item = replace(temporal(), category=category.name, reads=tuple(read.read for read in reads))
@@ -144,7 +149,7 @@ def test_reconcile_recomputes_sealed_read_id():
 
 def test_reconcile_sealed_read_platform_matches_plan():
     plan = deepcopy(PLAN)
-    read = bgp_read(platform=bgp.EOS)
+    read = bgp_read(platform=eos.PLATFORM.platform)
     plan["reads"] = [read.to_dict()]
     for item in plan["obligations"]:
         item["reads"] = [read.read]
@@ -166,17 +171,18 @@ def test_fragment_has_closed_top_level_keys(key):
 
 
 @pytest.mark.parametrize("change", ["platform", "undeclared", "parameters"])
-def test_read_once_refuses_unauthorized_request_before_sending(change):
+def test_read_once_refuses_unauthorized_request_before_sending(monkeypatch, change):
     read = bgp_read()
     if change == "platform":
-        bad = bgp_read(platform=bgp.EOS)
+        bad = bgp_read(platform=eos.PLATFORM.platform)
     else:
         bad = ReadInstance.create(read.device, read.platform,
                                   "unknown" if change == "undeclared" else read.read_id,
                                   read.cell, {"vrf": "blue"} if change == "parameters" else {}, read.command)
     assert ReadInstance.from_dict(bad.to_dict()) == bad
     sent = []
-    pack = SimpleNamespace(platform=bgp.IOS, normalize=lambda *args: value())
+    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, lambda *args: value())
+    pack = SimpleNamespace(platform=ios.PLATFORM.platform)
     acquired, error = observing._read_once(pack, [read, bad], lambda *args: sent.append(args),
                                           5, 10, lambda: 0, lambda: "2026-09-24T00:00:00Z", 0)
     assert sent == []
@@ -193,3 +199,32 @@ def test_malformed_sealed_read_is_integrity_failure(field):
     result = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
     assert result.codes[0] == "INTEGRITY_FAILED"
     assert "no valid sealed policy or reads" in result.summary
+
+
+@pytest.mark.parametrize("remove_check", [False, True], ids=["declared-check", "without-check"])
+def test_undeclared_read_never_calls_reader(monkeypatch, remove_check):
+    import inspect
+
+    read = bgp_read()
+    bad = ReadInstance.create(read.device, read.platform, "unknown", read.cell, {}, read.command)
+    sent = []
+    read_once = observing._read_once
+    if remove_check:
+        # The later dereference also stops sending, but loses the explicit error contract.
+        source = inspect.getsource(read_once).replace("if declared is None:", "if False:")
+        namespace = dict(vars(observing))
+        exec(compile(source, "<read-without-declaration-check>", "exec"), namespace)  # noqa: S102
+        read_once = namespace["_read_once"]
+    try:
+        if remove_check:
+            with pytest.raises(AttributeError, match="command"):
+                read_once(SimpleNamespace(platform=read.platform), [read, bad],
+                          lambda *args: sent.append(args), 5, 10, lambda: 0, lambda: "now", 0)
+        else:
+            acquired, error = read_once(
+                SimpleNamespace(platform=read.platform), [read, bad],
+                lambda *args: sent.append(args), 5, 10, lambda: 0, lambda: "now", 0)
+            assert acquired == {}
+            assert "not declared" in error
+    finally:
+        assert sent == []

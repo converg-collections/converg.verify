@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import artifact, verdict
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Finding
 from read_fixtures import bgp_read, record
 
@@ -33,7 +34,7 @@ def a_verdict(
 
 def a_body() -> dict:
     return {
-        "reads": [bgp_read().to_dict(), bgp_read("eos-01", bgp.EOS).to_dict()],
+        "reads": [bgp_read().to_dict(), bgp_read("eos-01", eos.PLATFORM.platform).to_dict()],
         "intent": [
             {
                 "device": "ios-01",
@@ -90,7 +91,7 @@ def a_body() -> dict:
                             "prefixes": 4,
                         }
                     },
-                }, device='ios-01', platform=bgp.IOS, count=1).to_dict(),
+                }, device='ios-01', platform=ios.PLATFORM.platform, count=1).to_dict(),
             record({
                     "local_as": 65101,
                     "neighbors": {
@@ -100,7 +101,7 @@ def a_body() -> dict:
                             "prefixes": 7,
                         }
                     },
-                }, device='eos-01', platform=bgp.EOS, count=1).to_dict()
+                }, device='eos-01', platform=eos.PLATFORM.platform, count=1).to_dict()
         ],
     }
 

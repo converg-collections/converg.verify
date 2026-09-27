@@ -27,6 +27,7 @@ execution, including loop items and delegated executions.
 
 The closed availability reasons are `no_adapter_for_action`,
 `no_admission_for_leaf`, `unsupported_state`, `no_pack_for_platform`,
+`no_reader_for_platform`,
 `host_unresolved`, `host_not_declared`, `arguments_withheld`, and
 `no_subject_in_scope`. Classification owns this reason; coverage copies it.
 Observation errors and state mismatches are not availability reasons.
@@ -69,3 +70,12 @@ leaf inventory and is represented at task level. Unknown actions have task-level
 coverage only. Canonical vendor aliases share their canonical leaf paths.
 Legacy captures with only `shape` retain wildcard paths; new captures use indices.
 Unknown platform tasks are recorded individually, not collapsed by host.
+
+A supported task is unclaimed with `no_reader_for_platform` when its binding has
+no read for any one of its subject cells. The whole task is unclaimed, including
+its readable leaves; other tasks still contribute obligations and can pass
+within scope. Classification names the task, host, platform and unread cell.
+The result retains the reason in `scope.unclaimed`, and the summary says
+"no reader for platform". An action with no binding has no adapter and remains
+`no_adapter_for_action`. Missing reads discovered after classification remain
+integrity failures.

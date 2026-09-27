@@ -2,7 +2,7 @@
 """Gather fresh device observations without deciding the verdict.
 
 Each sample comes from the delegated device connection. A successful sample is
-normalized by the platform pack. Read and normalization failures are recorded
+normalized by the read's binding. Read and normalization failures are recorded
 as observation errors so they cannot be confused with legitimate empty output.
 """
 
@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils import categories
+from ansible_collections.converg.verify.plugins.plugin_utils import bindings
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
@@ -142,7 +142,7 @@ def _read_once(
         for planned_read in requests:
             if planned_read.platform != pack.platform:
                 raise ValueError(f"read {planned_read.read_id!r} platform differs from planned pack")
-            declared = categories.declared_read(planned_read.platform, planned_read.read_id)
+            declared = bindings.declared_read(planned_read.platform, planned_read.read_id)
             if declared is None:
                 raise ValueError(f"read {planned_read.read_id!r} is not declared")
             # Current declarations are literal commands and take no parameters.
@@ -167,7 +167,7 @@ def _read_once(
                 if now() >= expires:
                     return {}, DEADLINE_EXPIRED
                 return {}, sanitize_message(f"read failed: {type(error).__name__}: {error}")
-            normalized = pack.normalize(planned_read.read_id, raw)
+            normalized = bindings.normalize(planned_read.platform, planned_read.read_id, raw)
             timing = {
                 "read_started_at": read_start_utc,
                 "read_ended_at": utcnow(),

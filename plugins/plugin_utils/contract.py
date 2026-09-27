@@ -10,6 +10,34 @@ from types import MappingProxyType
 from typing import Any
 
 
+@dataclass(frozen=True)
+class Platform:
+    platform: str
+    aliases: tuple[str, ...]
+    module_prefix: str
+    pack_name: str
+    version: str
+    read_module: str
+    read_only_actions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Binding:
+    category: str
+    platform: str
+    reads: tuple[FamilyRead, ...]
+    admissions: tuple[Admission, ...]
+    normalize: Callable[[str, str], Mapping]
+    adapters: Mapping[str, Any]
+
+    def read(self, cell):
+        try:
+            return next(r for r in self.reads if r.cell == cell)
+        except StopIteration as error:
+            raise ReadUnavailableError(
+                f"uncertified read cell or platform: {self.platform}, {cell!r}") from error
+
+
 class Polarity(StrEnum):
     ASSERTED = "asserted"
     ABSENT = "absent"
@@ -272,10 +300,8 @@ class Category:
     cells: tuple[str, ...]
     attributes: tuple[Attribute, ...]
     fields: tuple[FactField, ...]
-    reads: tuple[FamilyRead, ...]
     health: Health
     witness: Witness
-    admissions: tuple[Admission, ...]
     omega: Callable
     decode: Callable
     creatable: bool = False
@@ -309,26 +335,6 @@ class Category:
             return next(a for a in self.attributes if a.name == name)
         except StopIteration as error:
             raise ValueError(f"unadmitted attribute {name}") from error
-
-    def read(self, platform, cell):
-        try:
-            return next(r for r in self.reads if r.platform == platform and r.cell == cell)
-        except StopIteration as error:
-            raise ReadUnavailableError(
-                f"uncertified read cell or platform: {platform}, {cell!r}") from error
-
-    def admission(self, attribute, platform):
-        try:
-            admission = next(a for a in self.admissions
-                             if a.attribute == attribute and a.platform == platform)
-            from ansible_collections.converg.verify.plugins.plugin_utils.engine import (
-                validate_admission,
-            )
-
-            validate_admission(self, admission)
-            return admission
-        except StopIteration as error:
-            raise ValueError(f"unadmitted attribute {attribute} on {platform}") from error
 
 
 def evidence_ceiling(fields, field_name, *, witness=None, condition=None):

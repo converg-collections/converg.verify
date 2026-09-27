@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+from ansible_collections.converg.verify.plugins.plugin_utils import adapters, bindings
 from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
 from vendor_shapes import eos_args, ios_args
 
@@ -45,7 +45,9 @@ def test_each_vendor_reads_its_canonical_key_once(action, validator, spelling, p
     assert f"config.{canonical}[].neighbor_address" in fields["shape"]
     assert f"config.{alias}[].neighbor_address" not in fields["shape"]
     assert adapters.for_action(action).supports(fields) is True
-    assert [item.peer for item in adapters.for_action(action).to_intent("router-01", fields)] == [
+    assert [item.peer for item in adapters.for_action(action).to_intent(
+        "router-01", fields, bindings.get(
+            adapters.for_action(action).category.name, adapters.for_action(action).platform))] == [
         peer
     ]
 
@@ -71,7 +73,8 @@ def test_vendor_alias_spellings_produce_one_supported_peer(action, validator, pa
 
     assert adapter.supports(fields) is True
     assert len(fields["neighbors"]) == 1
-    assert len(adapter.to_intent("router-01", fields)) == 1
+    assert len(adapter.to_intent(
+        "router-01", fields, bindings.get(adapter.category.name, adapter.platform))) == 1
 
 
 def test_ios_adapter_extracts_neighbor_intent_from_validated_arguments():
@@ -84,7 +87,8 @@ def test_ios_adapter_extracts_neighbor_intent_from_validated_arguments():
     adapter = adapters.for_action(IOS_ACTION)
 
     fields = adapter.extract(args)
-    intents = adapter.to_intent("ios-01", fields)
+    intents = adapter.to_intent(
+        "ios-01", fields, bindings.get(adapter.category.name, adapter.platform))
 
     assert fields["neighbors"] == [{"neighbor_address": "10.100.0.2", "remote_as": "65002"}]
     assert adapter.supports(fields) is True
@@ -107,7 +111,8 @@ def test_eos_adapter_extracts_neighbor_intent_from_validated_arguments():
     adapter = adapters.for_action(EOS_ACTION)
 
     fields = adapter.extract(args)
-    intents = adapter.to_intent("eos-01", fields)
+    intents = adapter.to_intent(
+        "eos-01", fields, bindings.get(adapter.category.name, adapter.platform))
 
     assert fields["neighbors"] == [{"neighbor_address": "10.100.0.1", "remote_as": "65002"}]
     assert adapter.supports(fields) is True
@@ -131,7 +136,8 @@ def test_ios_shutdown_set_preserves_enabled_tri_state(shutdown, expected):
     args = ios_args(_payload("neighbors", neighbor))
     adapter = adapters.for_action(IOS_ACTION)
 
-    intent = adapter.to_intent("ios-01", adapter.extract(args))[0]
+    intent = adapter.to_intent(
+        "ios-01", adapter.extract(args), bindings.get(adapter.category.name, adapter.platform))[0]
 
     assert intent.enabled is expected
 
@@ -147,7 +153,8 @@ def test_eos_shutdown_preserves_enabled_tri_state(shutdown, expected):
     args = eos_args(_payload("neighbor", neighbor))
     adapter = adapters.for_action(EOS_ACTION)
 
-    intent = adapter.to_intent("eos-01", adapter.extract(args))[0]
+    intent = adapter.to_intent(
+        "eos-01", adapter.extract(args), bindings.get(adapter.category.name, adapter.platform))[0]
 
     assert intent.enabled is expected
 
@@ -264,7 +271,8 @@ def test_asdot_numbers_are_converted_to_32_bit_values(action, key):
     )
 
     assert adapter.supports(fields) is True
-    intent = adapter.to_intent("router-01", fields)[0]
+    intent = adapter.to_intent(
+        "router-01", fields, bindings.get(adapter.category.name, adapter.platform))[0]
     assert intent.local_as == 65537
     assert intent.remote_as == 65546
 
@@ -289,7 +297,8 @@ def test_present_but_unparseable_as_numbers_are_not_supported(as_number, remote_
     assert adapter.supports(fields) is False
     assert field in adapter.invalid_fields(fields)
     with pytest.raises(adapters.AdapterFieldError, match=field.replace("[", r"\[").replace("]", r"\]")):
-        adapter.to_intent("ios-01", fields)
+        adapter.to_intent(
+        "ios-01", fields, bindings.get(adapter.category.name, adapter.platform))
 
 
 @pytest.mark.parametrize(
@@ -314,7 +323,8 @@ def test_every_neighbor_entry_must_have_a_nonempty_address(invalid_neighbor):
     assert adapter.supports(fields) is False
     assert adapter.invalid_fields(fields) == ("config.neighbors[1].neighbor_address",)
     with pytest.raises(adapters.AdapterFieldError, match=r"neighbors\[1\]"):
-        adapter.to_intent("ios-01", fields)
+        adapter.to_intent(
+        "ios-01", fields, bindings.get(adapter.category.name, adapter.platform))
 
 
 @pytest.mark.parametrize("peer", ["2001:db8::1", "Ethernet1", "010.100.0.2", "10.0.0.256",

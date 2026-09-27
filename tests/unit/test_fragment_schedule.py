@@ -5,6 +5,7 @@ from itertools import product
 import pytest
 from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
     deciding,
     engine,
     observing,
@@ -13,7 +14,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
-from read_fixtures import bgp_read, timing
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
+from read_fixtures import bgp_read, substitute_normalizer, timing
 from test_deciding import action, decided_run, enforce_action, seal
 from test_preservation import context, integrated, obligation, observation
 
@@ -60,7 +62,7 @@ def test_schedule_uses_previous_round_end_across_all_device_reads():
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
 
     plan, fragment = scheduled()
-    extra = ReadInstance.create("ios-01", bgp.IOS, "extra", bgp.CELL, {}, "show extra")
+    extra = ReadInstance.create("ios-01", ios.PLATFORM.platform, "extra", bgp.CELL, {}, "show extra")
     plan["reads"].append(extra.to_dict())
     seal(plan)
     fragment["plan_digest"] = plan["digest"]
@@ -112,7 +114,7 @@ def test_edited_timing_is_refused_by_real_decide_and_enforce(tmp_path, monkeypat
 def test_lengthening_final_window_never_strengthens_preservation():
     seen = set()
     grid = (0, 1, 3, 5, 10, 17, 20, 25, 100)
-    read = bgp.CATEGORY.read(bgp.IOS, bgp.CELL)
+    read = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
     for state, seconds in product(("Idle", "Established"), grid):
         obs = observation(state, seconds)
         fact = bgp.decode("ios-01", {"bgp_summary": obs.rounds[0].value}, bgp.CELL).records[0]
@@ -135,7 +137,7 @@ def test_lengthening_final_window_never_strengthens_preservation():
 
 @pytest.mark.parametrize("queued,delay,interval,expected_rounds", [(0, 20, 1, 0), (9, 5, 1, 0),
                                                                   (0, 2, 9, 1), (0, 2, 1, 3)])
-def test_capped_sleeps_do_not_create_early_rounds(queued, delay, interval, expected_rounds):
+def test_capped_sleeps_do_not_create_early_rounds(monkeypatch, queued, delay, interval, expected_rounds):
     from types import SimpleNamespace
 
     from ansible_collections.converg.verify.plugins.plugin_utils.planning import (
@@ -150,8 +152,8 @@ def test_capped_sleeps_do_not_create_early_rounds(queued, delay, interval, expec
     clock.seconds = queued
     policy = SamplingPolicy(initial_delay=delay, interval=interval, deadline=10)
     read, item = bgp_read(), temporal()
-    pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=bgp.IOS,
-                           normalize=lambda *args: value())
+    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, lambda *args: value())
+    pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
 
     def reader(*args):
         clock.sleep(1)
@@ -161,7 +163,7 @@ def test_capped_sleeps_do_not_create_early_rounds(queued, delay, interval, expec
         reads=[read], policy=policy, started_at=0, now=clock.now, sleep=clock.sleep)
     assert count == expected_rounds
     plan = Plan(run_id="capped", observation_started_at=0, devices=["ios-01"], reads=[read],
-                obligations=[item], packs={"ios-01": bgp.IOS}, sampling_policy=policy,
+                obligations=[item], packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=policy,
                 preservation={"enabled": False, "started_monotonic": None, "excluded": {}})
     result = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [{
         "device": "ios-01", "plan_digest": plan.digest(), "observations": [obs.to_dict() for obs in observed]}])

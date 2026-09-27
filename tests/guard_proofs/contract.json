@@ -138,5 +138,194 @@
     "low >= longest",
     "high >= longest",
     "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
+  ],
+  [
+    "platform-duplicate-name",
+    "plugins/plugin_utils/packs/__init__.py",
+    "if name in names:",
+    "if False:",
+    "tests/unit/test_platform_registry.py::test_duplicate_platform_identity_fails_at_import"
+  ],
+  [
+    "platform-duplicate-pack",
+    "plugins/plugin_utils/packs/__init__.py",
+    "if declaration.pack_name in pack_names:",
+    "if False:",
+    "tests/unit/test_platform_registry.py::test_duplicate_platform_identity_fails_at_import[pack]"
+  ],
+  [
+    "platform-duplicate-prefix",
+    "plugins/plugin_utils/packs/__init__.py",
+    "if declaration.module_prefix in prefixes:",
+    "if False:",
+    "tests/unit/test_platform_registry.py::test_duplicate_platform_identity_fails_at_import[prefix]"
+  ],
+  [
+    "platform-longest-prefix",
+    "plugins/plugin_utils/packs/__init__.py",
+    "return max((declaration for declaration in REGISTRY.values()",
+    "return min((declaration for declaration in REGISTRY.values()",
+    "tests/unit/test_platform_registry.py::test_action_uses_longest_prefix_independent_of_declaration_order"
+  ],
+  [
+    "platform-alias-resolution",
+    "plugins/plugin_utils/packs/__init__.py",
+    "if name in (declaration.platform, *declaration.aliases)",
+    "if name == declaration.platform",
+    "tests/unit/test_platform_registry.py::test_aliases_and_canonical_names_share_the_same_declaration"
+  ],
+  [
+    "platform-read-only-actions",
+    "plugins/plugin_utils/packs/__init__.py",
+    "for action in declaration.read_only_actions)",
+    "for action in ())",
+    "tests/unit/test_platform_registry.py::test_prefix_dispatch_and_read_only_actions_come_from_the_declaration"
+  ],
+  [
+    "platform-literal-canonical",
+    "plugins/plugin_utils/contract.py",
+    "class Platform:",
+    "class Platform:  # cisco.ios.ios",
+    "tests/unit/test_platform_registry.py::test_platform_literals_stay_in_declaration_directories"
+  ],
+  [
+    "platform-literal-alias",
+    "plugins/plugin_utils/contract.py",
+    "class Platform:",
+    "class Platform:  # ios",
+    "tests/unit/test_platform_registry.py::test_platform_literals_stay_in_declaration_directories"
+  ],
+  [
+    "platform-literal-pack",
+    "plugins/plugin_utils/contract.py",
+    "class Platform:",
+    "class Platform:  # converg.verify.ios",
+    "tests/unit/test_platform_registry.py::test_platform_literals_stay_in_declaration_directories"
+  ],
+  [
+    "platform-unsupported-action-availability",
+    "plugins/plugin_utils/classify.py",
+    "expected_platform = adapter.platform if adapter is not None else None",
+    "expected_platform = packs.for_action(action).platform if packs.for_action(action) is not None else None",
+    "tests/unit/test_platform_registry.py::test_unsupported_delegated_actions_keep_their_availability_result"
+  ],
+  [
+    "binding-registered-category",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if binding.category not in categories.REGISTRY:",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_unregistered_binding_identity_fails_at_import[category]"
+  ],
+  [
+    "binding-registered-platform",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if binding.platform not in packs.REGISTRY:",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_unregistered_binding_identity_fails_at_import[platform]"
+  ],
+  [
+    "binding-duplicate-pair",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if key in registry:",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_duplicate_binding_fails_at_import_and_names_both_modules"
+  ],
+  [
+    "binding-read-platform",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if any(read.platform != binding.platform for read in binding.reads):",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_binding_platform_drift_fails_at_import[read]"
+  ],
+  [
+    "binding-admission-platform",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if any(admission.platform != binding.platform for admission in binding.admissions):",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_binding_platform_drift_fails_at_import[admission]"
+  ],
+  [
+    "binding-adapter-platform",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if any(adapter.platform != binding.platform for adapter in binding.adapters.values()):",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_binding_platform_drift_fails_at_import[adapter]"
+  ],
+  [
+    "binding-builds-read-registry",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "_READ_REGISTRY = _build_read_registry(REGISTRY)",
+    "_READ_REGISTRY = {}",
+    "tests/unit/test_binding_registry.py::test_conflicting_read_fails_at_import_and_names_both_binding_owners"
+  ],
+  [
+    "engine-never-imports-bindings",
+    "plugins/plugin_utils/engine.py",
+    "def assert_named(category, binding, subject, values, state=\"merged\", sources=()):\n",
+    "def assert_named(category, binding, subject, values, state=\"merged\", sources=()):\n    from ansible_collections.converg.verify.plugins.plugin_utils import bindings\n",
+    "tests/unit/test_adapter_dispatch.py::test_lower_layers_never_import_bindings[engine.py]"
+  ],
+  [
+    "packs-base-never-imports-bindings",
+    "plugins/plugin_utils/packs/base.py",
+    "    def platform(self) -> str:\n",
+    "    def platform(self) -> str:\n        from ansible_collections.converg.verify.plugins.plugin_utils import bindings\n",
+    "tests/unit/test_adapter_dispatch.py::test_lower_layers_never_import_bindings[packs]"
+  ],
+  [
+    "normalizer-owner-platform",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "declaration = declared_read(platform, read_id)",
+    "declaration = next((read for (candidate_platform, candidate_id), read in _READ_REGISTRY.items() if candidate_id == read_id), None)",
+    "tests/unit/test_binding_registry.py::test_normalizer_owner_is_selected_by_platform[eos]"
+  ],
+  [
+    "normalizer-owner-read",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "declaration = declared_read(platform, read_id)",
+    "declaration = next((read for (candidate_platform, candidate_id), read in _READ_REGISTRY.items() if candidate_platform == platform), None)",
+    "tests/unit/test_binding_registry.py::test_normalize_dispatches_to_the_declared_read_owner"
+  ],
+  [
+    "binding-normalize-owner",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "binding = owner(platform, read_id)",
+    "binding = next(iter(declared()), None)",
+    "tests/unit/test_binding_registry.py::test_normalize_dispatches_to_the_declared_read_owner"
+  ],
+  [
+    "normalizer-shared-read-owner",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "return next((binding for binding in declared()",
+    "return next((binding for binding in reversed(declared())",
+    "tests/unit/test_binding_registry.py::test_shared_read_keeps_the_first_declared_normalizer_owner"
+  ],
+  [
+    "normalizer-unknown-read",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if binding is None:\n        raise PackError(",
+    "if False:\n        raise PackError(",
+    "tests/unit/test_binding_registry.py::test_unknown_normalizer_read_preserves_the_pack_error"
+  ],
+  [
+    "shared-read-one-normalizer",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if prior.normalize is not binding.normalize:",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_shared_read_refuses_different_normalizers_at_import"
+  ],
+  [
+    "binding-adapter-category",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if any(adapter.category.name != binding.category for adapter in binding.adapters.values()):",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_adapter_category_must_match_its_binding_at_import"
+  ],
+  [
+    "pack-matches-declaration",
+    "plugins/plugin_utils/packs/__init__.py",
+    "if module.PACK.declaration is not declaration:",
+    "if False:",
+    "tests/unit/test_platform_registry.py::test_pack_must_use_the_declared_platform_object_at_import"
   ]
 ]

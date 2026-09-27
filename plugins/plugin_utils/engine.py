@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     AssertionSet,
     Kind,
     Polarity,
+    ReadUnavailableError,
     evidence_ceiling,
 )
 
@@ -18,7 +19,7 @@ class CompositionConflict(ValueError):
     pass
 
 
-def assert_named(category, subject, platform, values, state="merged", sources=()):
+def assert_named(category, binding, subject, values, state="merged", sources=()):
     semantics = STATE_SEMANTICS.get(state)
     if semantics is None or not semantics.admitted:
         raise ValueError(f"state {state!r} is not admitted")
@@ -27,16 +28,16 @@ def assert_named(category, subject, platform, values, state="merged", sources=()
     assertions = []
     for name, value in values.items():
         spec = category.attribute(name)
-        category.admission(name, platform)
+        admission(category, binding, name)
         if spec.kind == Kind.PRESENCE and not category.creatable:
             raise ValueError("subject class cannot be created")
         if not spec.domain(value):
             raise ValueError(f"invalid attribute {name}")
         assertions.append(Assertion(name, value, semantics.named))
-    return AssertionSet(category.name, subject, platform, tuple(assertions), tuple(sources))
+    return AssertionSet(category.name, subject, binding.platform, tuple(assertions), tuple(sources))
 
 
-def compose(category, assertion_sets):
+def compose(category, assertion_sets, bindings_by_platform):
     composed = {}
     source_by_attribute = {}
     for item in assertion_sets:
@@ -48,7 +49,8 @@ def compose(category, assertion_sets):
         values = {a.attribute: a for a in previous.assertions} if previous else {}
         for assertion in item.assertions:
             spec = category.attribute(assertion.attribute)
-            category.admission(assertion.attribute, item.platform)
+            admission(category, bindings_by_platform.get(item.platform), assertion.attribute,
+                      platform=item.platform)
             if assertion.polarity != Polarity.ASSERTED or not spec.domain(assertion.value):
                 raise ValueError("unadmitted assertion polarity or value")
             old = values.get(assertion.attribute)
@@ -70,21 +72,32 @@ def compose(category, assertion_sets):
     return [composed[key] for key in sorted(composed)]
 
 
-def fill_defaults(category, item):
+def fill_defaults(category, binding, item):
     assertions = list(item.assertions)
     named = {a.attribute for a in assertions}
     for spec in category.attributes:
         for rule in spec.defaults:
             if rule.platform == item.platform and spec.name not in named:
-                category.admission(spec.name, item.platform)
+                admission(category, binding, spec.name, platform=item.platform)
                 if not rule.justification or not spec.domain(rule.value):
                     raise ValueError("invalid platform default")
                 assertions.append(Assertion(spec.name, rule.value, Polarity.DEFAULT))
     return replace(item, assertions=tuple(assertions))
 
 
-def validate_admission(category, admission):
-    read = next((r for r in category.reads if r.platform == admission.platform), None)
+def admission(category, binding, attribute, *, platform=None):
+    platform = binding.platform if binding is not None else platform
+    try:
+        declared = next(a for a in (() if binding is None else binding.admissions)
+                        if a.attribute == attribute)
+        validate_admission(category, binding, declared)
+        return declared
+    except StopIteration as error:
+        raise ValueError(f"unadmitted attribute {attribute} on {platform}") from error
+
+
+def validate_admission(category, binding, admission):
+    read = next(iter(binding.reads), None)
     if (read is None or not read.certified or not admission.justification
             or not admission.negative_fixture or not admission.human_read):
         raise ValueError("incomplete admission evidence")
@@ -140,11 +153,14 @@ def preservation_outcome(category, fact, read, skew, shortest, longest):
     return status, bounds
 
 
-def validate_assertions(category, item):
-    category.read(item.platform, item.cell)
+def validate_assertions(category, binding, item):
+    if binding is None:
+        raise ReadUnavailableError(
+            f"uncertified read cell or platform: {item.platform}, {item.cell!r}")
+    binding.read(item.cell)
     for assertion in item.assertions:
         spec = category.attribute(assertion.attribute)
-        category.admission(spec.name, item.platform)
+        admission(category, binding, spec.name, platform=item.platform)
         if not spec.domain(assertion.value):
             raise ValueError("invalid assertion value")
         if assertion.polarity == Polarity.DEFAULT:
