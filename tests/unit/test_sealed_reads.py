@@ -20,7 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
-from read_fixtures import substitute_normalizer
+from read_fixtures import substitute_parse
 from test_seal_logic import HOSTVARS, bgp_task
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -40,11 +40,11 @@ def test_observe_sends_exactly_sealed_commands_in_sealed_order(monkeypatch, tmp_
     declared = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
     binding = replace(bindings.get(bgp.CATEGORY.name, ios.PLATFORM.platform), reads=(
         replace(declared, command="show sealed default"),
-        replace(declared, read_id="bgp_summary_other", cell=other_cell, command="show sealed other"),
+        replace(declared, read_id="bgp.summary_other", cell=other_cell, command="show sealed other"),
     ))
-    normalize = binding.normalize
-    substitute_normalizer(monkeypatch, binding.platform,
-                          lambda read_id, raw: normalize(declared.read_id, raw), reads=binding.reads)
+    parse = declared.parse
+    substitute_parse(monkeypatch, binding.platform,
+                          parse, reads=binding.reads)
 
     def two_cells(intents):
         items = derive(intents)
@@ -185,7 +185,7 @@ def test_fragment_device_requires_a_sealed_read():
 
 def test_read_instance_round_trip_and_frozen_parameters():
     params = {"vrf": "default"}
-    read = records.ReadInstance.create("ios-01", ios.PLATFORM.platform, "bgp_summary", bgp.CELL,
+    read = records.ReadInstance.create("ios-01", ios.PLATFORM.platform, "bgp.summary", bgp.CELL,
                                        params, "show example")
     params["vrf"] = "changed"
     assert read.parameters == {"vrf": "default"}
@@ -203,7 +203,7 @@ def test_read_identity_uses_only_request_dimensions():
     from hashlib import sha256
 
     params = {"vrf": "default", "prefix": "10.0.0.0/8"}
-    args = ["ios-01", ios.PLATFORM.platform, "bgp_summary", bgp.CELL, params, "show example"]
+    args = ["ios-01", ios.PLATFORM.platform, "bgp.summary", bgp.CELL, params, "show example"]
     read = records.ReadInstance.create(*args)
     parts = (args[0], args[1], args[2], repr(bgp.CELL.dimensions),
              *(part for pair in sorted(params.items()) for part in pair))

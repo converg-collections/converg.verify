@@ -12,7 +12,7 @@ def render(name):
         for admission in binding.admissions:
             ceiling = validate_admission(category, binding, admission)
             ceiling += category.ceiling_notes.get(admission.attribute, "")
-            lines.append(f"{name} | {admission.platform} | {admission.attribute} | "
+            lines.append(f"{name} | {binding.platform} | {admission.attribute} | "
                          f"{ceiling} | {admission.human_read}")
     return "\n".join(lines)
 

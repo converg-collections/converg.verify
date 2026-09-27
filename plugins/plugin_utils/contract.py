@@ -25,9 +25,8 @@ class Platform:
 class Binding:
     category: str
     platform: str
-    reads: tuple[FamilyRead, ...]
+    reads: tuple[Read, ...]
     admissions: tuple[Admission, ...]
-    normalize: Callable[[str, str], Mapping]
     adapters: Mapping[str, Any]
 
     def read(self, cell):
@@ -228,13 +227,13 @@ class FamilyFacts:
 
 
 @dataclass(frozen=True)
-class FamilyRead:
-    platform: str
+class Read:
     read_id: str
     cell: Cell
     command: str
+    parse: Callable[[str], Mapping]
     certified: bool
-    witness_carrying: bool
+    witnesses: tuple[str, ...] = ()
     availability_reason: str = "no_certified_age_witness"
 
 
@@ -257,7 +256,6 @@ class Witness:
 class Admission:
     attribute: str
     field: str
-    platform: str
     justification: str
     negative_fixture: str
     human_read: str

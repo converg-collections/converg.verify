@@ -34,14 +34,14 @@ def test_the_category_declares_the_json_summary_command():
     assert pack.read_module == "arista.eos.eos_command"
     declared = bindings.read(bgp.CATEGORY.name, pack.platform, bgp.CELL)
     assert (declared.read_id, declared.command) == (
-        "bgp_summary", "show ip bgp summary vrf default | json")
+        "bgp.summary", "show ip bgp summary vrf default | json")
 
 
 def test_an_established_session_normalizes_string_as_numbers_to_integers():
     pack = packs.for_platform("arista.eos.eos")
 
-    value = bindings.get("bgp", pack.platform).normalize(
-        "bgp_summary", read("eos_bgp_summary_established.json")
+    value = bindings.normalize(pack.platform,
+        "bgp.summary", read("eos_bgp_summary_established.json")
     )
 
     assert value == {
@@ -62,7 +62,7 @@ def test_an_established_session_normalizes_string_as_numbers_to_integers():
 def test_eos_active_normalizes_to_the_shared_idle_state():
     pack = packs.for_platform("arista.eos.eos")
 
-    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", read("eos_bgp_summary_idle.json"))
+    value = bindings.normalize(pack.platform, "bgp.summary", read("eos_bgp_summary_idle.json"))
 
     assert value["neighbors"]["10.100.0.1"] == {
         "state": "Idle",
@@ -75,8 +75,8 @@ def test_eos_active_normalizes_to_the_shared_idle_state():
 def test_zero_neighbors_preserves_the_local_as_from_the_envelope():
     pack = packs.for_platform("arista.eos.eos")
 
-    value = bindings.get("bgp", pack.platform).normalize(
-        "bgp_summary", read("eos_bgp_summary_no_neighbors.json")
+    value = bindings.normalize(pack.platform,
+        "bgp.summary", read("eos_bgp_summary_no_neighbors.json")
     )
 
     assert value == {"local_as": 65002, "neighbors": {}}
@@ -85,8 +85,8 @@ def test_zero_neighbors_preserves_the_local_as_from_the_envelope():
 def test_vendor_epoch_is_retained_without_claiming_an_age():
     pack = packs.for_platform("arista.eos.eos")
 
-    value = bindings.get("bgp", pack.platform).normalize(
-        "bgp_summary", read("eos_bgp_summary_established.json")
+    value = bindings.normalize(pack.platform,
+        "bgp.summary", read("eos_bgp_summary_established.json")
     )
 
     neighbor = value["neighbors"]["10.100.0.1"]
@@ -96,33 +96,33 @@ def test_vendor_epoch_is_retained_without_claiming_an_age():
 def test_non_json_output_raises_rather_than_returning_empty():
     pack = packs.for_platform("arista.eos.eos")
 
-    with pytest.raises(packs.PackError, match="bgp_summary"):
-        bindings.get("bgp", pack.platform).normalize("bgp_summary", "not json at all")
+    with pytest.raises(packs.PackError, match="bgp.summary"):
+        bindings.normalize(pack.platform, "bgp.summary", "not json at all")
 
 
 def test_json_without_the_default_vrf_envelope_raises():
     pack = packs.for_platform("arista.eos.eos")
 
     with pytest.raises(packs.PackError, match="default VRF"):
-        bindings.get("bgp", pack.platform).normalize("bgp_summary", '{"vrfs": {}}')
+        bindings.normalize(pack.platform, "bgp.summary", '{"vrfs": {}}')
 
 
 def test_an_unknown_read_raises():
     pack = packs.for_platform("arista.eos.eos")
 
     with pytest.raises(packs.PackError, match="unknown read"):
-        bindings.get("bgp", pack.platform).normalize("running_bgp", "router bgp 65002")
+        bindings.normalize(pack.platform, "running_bgp", "router bgp 65002")
 
 
 def test_both_packs_normalize_to_the_same_structure_and_types():
     ios_pack = packs.for_platform("cisco.ios.ios")
     eos_pack = packs.for_platform("arista.eos.eos")
 
-    ios_value = bindings.get("bgp", ios_pack.platform).normalize(
-        "bgp_summary", read("ios_bgp_summary_established.txt")
+    ios_value = bindings.normalize(ios_pack.platform,
+        "bgp.summary", read("ios_bgp_summary_established.txt")
     )
-    eos_value = bindings.get("bgp", eos_pack.platform).normalize(
-        "bgp_summary", read("eos_bgp_summary_established.json")
+    eos_value = bindings.normalize(eos_pack.platform,
+        "bgp.summary", read("eos_bgp_summary_established.json")
     )
 
     assert set(ios_value) == set(eos_value) == {"local_as", "neighbors"}
@@ -157,7 +157,7 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     payload["vrfs"]["default"]["peers"][peer] = {"peerState": "Established", "asn": 65003,
                                                    "prefixAccepted": 0}
     pack = packs.for_platform("arista.eos.eos")
-    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", json.dumps(payload))
+    value = bindings.normalize(pack.platform, "bgp.summary", json.dumps(payload))
     assert set(value["neighbors"]) == {"10.100.0.1"}
     intents = [NeighborIntent(device="eos-01", peer="10.100.0.1", local_as=65002,
                               remote_as=65001, present=True, cell=bgp.CELL)]
@@ -187,7 +187,7 @@ def test_duplicate_json_keys_fail_closed(raw, key):
 
     pack = packs.for_platform("arista.eos.eos")
     with pytest.raises(packs.PackError, match=key):
-        bindings.get("bgp", pack.platform).normalize("bgp_summary", raw)
+        bindings.normalize(pack.platform, "bgp.summary", raw)
     item = Obligation("a" * 16, "eos-01", "bgp.session.established", "10.100.0.1",
                       {"remote_as": 65001}, 1, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observed, count = observing.observe_device(

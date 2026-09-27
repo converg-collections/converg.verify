@@ -39,7 +39,7 @@ def established_obligations():
 def normalized_value(fixture: str = "ios_bgp_summary_established.txt"):
     pack = packs.for_platform("cisco.ios.ios")
     raw = (FIXTURES / fixture).read_text(encoding="utf-8")
-    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", raw)
+    value = bindings.normalize(pack.platform, "bgp.summary", raw)
     for neighbor in value["neighbors"].values():
         neighbor.pop("age", None)
     return value

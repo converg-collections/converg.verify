@@ -121,25 +121,29 @@ def test_genuine_plan_still_observes(recorded_observe):
 
 def test_registry_rejects_conflicting_read():
     declared = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
-    first = replace(bindings.get(bgp.CATEGORY.name, declared.platform),
-                    category="first_owner", reads=(declared,))
+    first = replace(bindings.get(bgp.CATEGORY.name, ios.PLATFORM.platform),
+                    reads=(declared,))
     other = replace(first, category="second_owner", reads=(replace(declared, command="reload"),))
     with pytest.raises(ValueError) as caught:
         bindings._build_read_registry({(first.category, first.platform): first,
                                        (other.category, other.platform): other})
     detail = str(caught.value)
     assert first.category in detail and other.category in detail
-    assert declared.platform in detail and declared.read_id in detail
+    assert ios.PLATFORM.platform in detail and declared.read_id in detail
 
 
-def test_registry_allows_shared_commands_and_separate_platforms():
+@pytest.mark.parametrize("reverse", [False, True])
+def test_registry_allows_shared_commands_and_separate_platforms(reverse):
     first = bindings.get(bgp.CATEGORY.name, ios.PLATFORM.platform)
     other = replace(first, category="other")
-    registry = bindings._build_read_registry({**bindings.REGISTRY,
-                                               (other.category, other.platform): other})
-    for declared in (read for binding in bindings.declared() for read in binding.reads):
-        assert registry[declared.platform, declared.read_id] == declared
-        assert bindings.declared_read(declared.platform, declared.read_id) == declared
+    declared_bindings = {**bindings.REGISTRY, (other.category, other.platform): other}
+    if reverse:
+        declared_bindings = dict(reversed(tuple(declared_bindings.items())))
+    registry = bindings._build_read_registry(declared_bindings)
+    for binding in bindings.declared():
+        for declared in binding.reads:
+            assert registry[binding.platform, declared.read_id] == declared
+            assert bindings.declared_read(binding.platform, declared.read_id) == declared
     assert bindings.declared_read(ios.PLATFORM.platform, "unknown_read") is None
 
 

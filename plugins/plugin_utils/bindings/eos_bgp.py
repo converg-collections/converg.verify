@@ -15,14 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp impo
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PLATFORM
 
-BGP_SUMMARY = "bgp_summary"
-
-
-def normalize(read_id: str, raw: str) -> dict:
-    """Normalize one declared EOS read."""
-    if read_id != BGP_SUMMARY:
-        raise PackError(f"{PLATFORM.pack_name} was asked for an unknown read {read_id!r}")
-    return _summary(raw)
+BGP_SUMMARY = "bgp.summary"
 
 
 def _summary(raw: str) -> dict:
@@ -141,14 +134,14 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
 
 
 READS = (
-    c.FamilyRead(PLATFORM.platform, "bgp_summary", CELL, "show ip bgp summary vrf default | json",
-                 True, False,
-                 "uncertified_clock_basis"),
+    c.Read("bgp.summary", CELL, "show ip bgp summary vrf default | json",
+           _summary, True, (),
+           "uncertified_clock_basis"),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope"
 ADMISSIONS = tuple(
-    c.Admission(attribute, field, read.platform,
+    c.Admission(attribute, field,
                 justification + "; " + SUMMARY_PRECONDITIONS,
                 f"tests/unit/fixtures/eos_bgp_summary_{negative}.json",
                 f"{read.command} / {human}", witness)
@@ -159,7 +152,7 @@ ADMISSIONS = tuple(
         ("present", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
         ("ipv4_unicast", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
         ("enabled", "state", "S-reader-state; S-timer; S-reset; S-grain; S-clock; S-snapshot",
-         "idle", "peerState", "age" if read.witness_carrying else None),
+         "idle", "peerState", "age" if read.witnesses else None),
     )
 )
 ADAPTERS = {
@@ -175,4 +168,4 @@ ADAPTERS = {
     ),
 }
 
-BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, normalize, ADAPTERS)
+BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS)

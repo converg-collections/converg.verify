@@ -106,7 +106,7 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
     try:
         plan, _ = planning.seal_capture(run, {"ios-01": {"ansible_network_os": "ios"}})
         pack = packs.for_platform("cisco.ios.ios")
-        value = bindings.get("bgp", pack.platform).normalize("bgp_summary", (
+        value = bindings.normalize(pack.platform, "bgp.summary", (
             Path(__file__).parent / "fixtures" / "ios_bgp_summary_idle.txt"
         ).read_text())
         from read_fixtures import timing

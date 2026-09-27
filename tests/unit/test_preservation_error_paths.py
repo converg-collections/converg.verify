@@ -12,7 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
-from read_fixtures import bgp_read, substitute_normalizer, timing
+from read_fixtures import bgp_read, substitute_parse, timing
 from test_evidence_hardening import temporal
 from test_fact_index import value
 from test_observing import Clock
@@ -23,8 +23,8 @@ from test_preservation import observation
 @pytest.mark.parametrize("completed", [0, 1], ids=["first-round", "later-round"])
 def test_error_path_preservation_uses_last_completed_round(monkeypatch, failure, completed):
     read = bgp_read()
-    extra_declaration = replace(ios_bgp.BINDING.reads[0], read_id="extra", command="show extra")
-    extra = ReadInstance.create(read.device, read.platform, "extra", read.cell, {}, "show extra")
+    extra_declaration = replace(ios_bgp.BINDING.reads[0], read_id="bgp.extra", command="show extra")
+    extra = ReadInstance.create(read.device, read.platform, "bgp.extra", read.cell, {}, "show extra")
     item = replace(temporal(), reads=(read.read, extra.read))
     clock, calls = Clock(), []
     clock.seconds = 10
@@ -50,7 +50,7 @@ def test_error_path_preservation_uses_last_completed_round(monkeypatch, failure,
         return normalized
 
     policy = planning.SamplingPolicy(initial_delay=0, interval=1, deadline=10)
-    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, normalize,
+    substitute_parse(monkeypatch, ios.PLATFORM.platform, normalize,
                           reads=(*ios_bgp.BINDING.reads, extra_declaration))
     pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
     observed, count = observing.observe_device("ios-01", pack, [item.to_dict()], reader,

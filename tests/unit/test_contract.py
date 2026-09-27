@@ -25,9 +25,9 @@ def declaration():
 def probe_binding():
     cell = c.Cell((("partition", "one"),))
     return c.Binding(
-        "probe", "platform", (c.FamilyRead("platform", "read", cell, "show probe", True, True),),
-        tuple(c.Admission(a.name, "configured", "platform", "Sigma-probe", "negative.txt",
-                          "show probe / configured") for a in declaration().attributes), lambda read_id, raw: {}, {},
+        "probe", "platform", (c.Read("probe.read", cell, "show probe", lambda raw: {}, True, ("age",)),),
+        tuple(c.Admission(a.name, "configured", "Sigma-probe", "negative.txt",
+                          "show probe / configured") for a in declaration().attributes), {},
     )
 
 
@@ -139,5 +139,5 @@ def test_preservation_uses_health_witness_and_full_subject_keys():
     assert engine.preservation_outcome(category, fact(), read, 1, 104, 105)[0] == "REESTABLISHED"
     assert engine.preservation_outcome(category, fact(healthy=False), read, 1, 104, 105)[0] == "REFUTED"
     assert engine.preservation_outcome(category, fact(), read, 1, 95, 100)[0] == "UNKNOWN"
-    assert engine.preservation_outcome(category, fact(), replace(read, witness_carrying=False),
+    assert engine.preservation_outcome(category, fact(), replace(read, witnesses=()),
                                        1, 20, 25) == ("UNKNOWN", None)

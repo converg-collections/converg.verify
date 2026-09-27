@@ -21,7 +21,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     ReadInstance,
 )
-from read_fixtures import bgp_read, record, substitute_normalizer, timing
+from read_fixtures import bgp_read, record, substitute_parse, timing
 from test_observing import Clock
 from test_seal_logic import HOSTVARS, bgp_task
 
@@ -69,7 +69,7 @@ def mixed_licence_run(monkeypatch, *, break_final_streak=False, contradict_age=F
         rounds.append(normalized)
         return normalized
 
-    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, normalize)
+    substitute_parse(monkeypatch, ios.PLATFORM.platform, normalize)
     pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
     clock = Clock()
     policy = planning.SamplingPolicy(initial_delay=0, interval=1, deadline=3)
@@ -116,17 +116,17 @@ def test_mixed_licences_cannot_pass_when_final_round_breaks_the_streak(monkeypat
 def test_categories_decode_their_own_read_even_when_both_normalize_neighbors(monkeypatch):
     items, reads, calls = [], [], []
     for n, name in enumerate(("left", "right")):
-        declared = replace(ios_bgp.BINDING.reads[0], read_id=name, command="show " + name)
+        declared = replace(ios_bgp.BINDING.reads[0], read_id=name + ".summary", command="show " + name)
 
         def decode(device, values, cell, name=name):
             calls.append((name, tuple(values)))
-            return bgp.decode(device, {"bgp_summary": values[name]}, cell)
+            return bgp.decode(device, {"bgp.summary": values[name + ".summary"]}, cell)
 
         category = replace(bgp.CATEGORY, name=name, decode=decode)
         monkeypatch.setitem(categories.REGISTRY, name, category)
         binding = replace(ios_bgp.BINDING, category=name, reads=(declared,))
         monkeypatch.setitem(bindings.REGISTRY, (name, binding.platform), binding)
-        read = ReadInstance.create("ios-01", ios.PLATFORM.platform, name, bgp.CELL, {}, declared.command)
+        read = ReadInstance.create("ios-01", ios.PLATFORM.platform, name + ".summary", bgp.CELL, {}, declared.command)
         reads.append(read)
         items.append(Obligation(str(n) * 16, "ios-01", bgp.NEIGHBOR_CONFIGURED, "10.100.0.2",
                                 {"remote_as": 65002 + n}, cell=bgp.CELL, category=name, reads=(read.read,)))
@@ -134,7 +134,7 @@ def test_categories_decode_their_own_read_even_when_both_normalize_neighbors(mon
     real = __import__("ansible_collections.converg.verify.plugins.plugin_utils.packs", fromlist=["for_platform"])
     pack = real.for_platform(ios.PLATFORM.platform)
     for category_name in ("left", "right"):
-        substitute_normalizer(monkeypatch, pack.platform, lambda read_id, raw: value(remote_as=65002 if read_id == "left" else 65003), category=category_name)
+        substitute_parse(monkeypatch, pack.platform, lambda raw, name=category_name: value(remote_as=65002 if name == "left" else 65003), category=category_name)
     pack = SimpleNamespace(name=pack.name, version=pack.version, platform=pack.platform)
     clock = Clock()
     observed, rounds = observing.observe_device("ios-01", pack, [item.to_dict() for item in items],
@@ -149,7 +149,7 @@ def test_categories_decode_their_own_read_even_when_both_normalize_neighbors(mon
     result = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [{
         "device": "ios-01", "plan_digest": plan.digest(), "observations": [o.to_dict() for o in observed]}])
     assert result.status == "PASS", result
-    assert calls == [("left", ("left",)), ("right", ("right",))]
+    assert calls == [("left", ("left.summary",)), ("right", ("right.summary",))]
 
 
 def test_policy_from_plan_does_not_license_default_only_witness():
@@ -290,7 +290,7 @@ def test_one_record_holds_all_peers_and_decodes_once_per_round(monkeypatch):
 
     monkeypatch.setitem(categories.REGISTRY, "bgp", replace(bgp.CATEGORY, decode=decode))
     real = packs.for_platform(ios.PLATFORM.platform)
-    substitute_normalizer(monkeypatch, real.platform, lambda *args: normalized)
+    substitute_parse(monkeypatch, real.platform, lambda *args: normalized)
     pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     clock = Clock()
     observed, rounds = observing.observe_device("ios-01", pack, [item.to_dict() for item in plan.obligations],
@@ -312,11 +312,11 @@ def test_partial_round_is_dropped_for_every_read_and_every_obligation_fails(monk
     from ansible_collections.converg.verify.plugins.plugin_utils import packs
 
     _, _, plan, _ = inputs()
-    declared = replace(ios_bgp.BINDING.reads[0], read_id="extra", command="show extra")
-    extra = ReadInstance.create("ios-01", ios.PLATFORM.platform, "extra", bgp.CELL, {}, declared.command)
+    declared = replace(ios_bgp.BINDING.reads[0], read_id="bgp.extra", command="show extra")
+    extra = ReadInstance.create("ios-01", ios.PLATFORM.platform, "bgp.extra", bgp.CELL, {}, declared.command)
     plan.reads.append(extra)
     real = packs.for_platform(ios.PLATFORM.platform)
-    substitute_normalizer(monkeypatch, real.platform, lambda *args: value(),
+    substitute_parse(monkeypatch, real.platform, lambda *args: value(),
                           reads=(*ios_bgp.BINDING.reads, declared))
     pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     clock, calls = Clock(), []
@@ -394,11 +394,11 @@ def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch):
 
     items, reads, observed, decoded = [], [], [], []
     for n, name in enumerate(("left", "right")):
-        declared = replace(ios_bgp.BINDING.reads[0], read_id=name, command="show " + name)
+        declared = replace(ios_bgp.BINDING.reads[0], read_id=name + ".summary", command="show " + name)
 
         def decode(device, values, cell, name=name):
             decoded.append((name, tuple(values)))
-            return bgp.decode(device, {"bgp_summary": values[name]}, cell)
+            return bgp.decode(device, {"bgp.summary": values[name + ".summary"]}, cell)
 
         category = replace(bgp.CATEGORY, name=name, decode=decode,
                            preservation=lambda cell, count, name=name:
@@ -406,7 +406,7 @@ def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch):
         monkeypatch.setitem(categories.REGISTRY, name, category)
         binding = replace(ios_bgp.BINDING, category=name, reads=(declared,))
         monkeypatch.setitem(bindings.REGISTRY, (name, binding.platform), binding)
-        read = ReadInstance.create("ios-01", ios.PLATFORM.platform, name, bgp.CELL, {}, declared.command)
+        read = ReadInstance.create("ios-01", ios.PLATFORM.platform, name + ".summary", bgp.CELL, {}, declared.command)
         reads.append(read)
         items.append(Obligation(str(n) * 16, "ios-01", bgp.NEIGHBOR_CONFIGURED, "10.100.0.2",
                                 {"remote_as": 65002 + n}, cell=bgp.CELL, category=name, reads=(read.read,)))
@@ -449,7 +449,7 @@ def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch):
         ("left", "10.100.0.3", "PRESERVED", "Established", 100),
         ("right", "10.100.0.4", "REFUTED", "Idle", 5),
     ]
-    assert decoded == [("left", ("left",)), ("right", ("right",))]
+    assert decoded == [("left", ("left.summary",)), ("right", ("right.summary",))]
     assert len(constructed) == 1
     assert len(consumed) == 2 and all(index is constructed[0] for index in consumed)
 

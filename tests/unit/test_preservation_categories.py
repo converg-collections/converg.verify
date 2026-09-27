@@ -40,7 +40,7 @@ def probe(monkeypatch):
 
     def decode(device, value, cell):
         return c.FamilyFacts(tuple(c.FactRecord(c.SubjectKey(device, cell, key), fields, values)
-                                  for key, values in value['probe']['subjects'].items()))
+                                  for key, values in value['probe.subjects']['subjects'].items()))
 
     def bounds(fact, skew):
         elapsed = fact.values.get('elapsed')
@@ -55,8 +55,9 @@ def probe(monkeypatch):
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     for platform in (eos.PLATFORM.platform, ios.PLATFORM.platform):
         binding = c.Binding(category.name, platform, tuple(
-            c.FamilyRead(platform, 'probe', cell, 'show probe', True, platform == ios.PLATFORM.platform)
-            for cell in cells), (), lambda read_id, raw: {}, {})
+            c.Read('probe.subjects', cell, 'show probe', lambda raw: {}, True,
+                   ('elapsed',) if platform == ios.PLATFORM.platform else ())
+            for cell in cells), (), {})
         monkeypatch.setitem(bindings.REGISTRY, (category.name, platform), binding)
     return category
 
@@ -217,7 +218,7 @@ def test_seal_uses_the_supplied_category_and_cell(probe, platform, monkeypatch):
     assert len(plan.reads) == 1
     read = plan.reads[0]
     assert read.platform == platform and read.cell == cell and read.command == 'show probe'
-    facts = probe.decode('router', {'probe': obs.rounds[-1].value}, cell)
+    facts = probe.decode('router', {'probe.subjects': obs.rounds[-1].value}, cell)
     assert facts.records[0].subject == c.SubjectKey('router', cell, '10.100.0.3')
     assert facts.records[0].values == {'healthy': False, 'elapsed': 5}
     monkeypatch.setattr(planning.obligations_module, 'derive',
@@ -318,7 +319,7 @@ def redirected_refutation(probe, monkeypatch):
             f"outside transcript intent in vrf {cell.to_dict()['vrf']}"))
     for binding in bindings.for_category(probe.name):
         changed = replace(binding, reads=tuple(
-            replace(read, cell=cell, witness_carrying=False) for read in binding.reads))
+            replace(read, cell=cell, witnesses=()) for read in binding.reads))
         monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), changed)
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     decision, plan, frag = integrated('Idle', 5)

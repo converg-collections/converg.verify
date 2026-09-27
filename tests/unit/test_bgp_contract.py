@@ -34,12 +34,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def test_catalogue_admissions_have_refuting_reader_fixtures():
-    for admission in (a for b in bindings.for_category(CATEGORY.name) for a in b.admissions):
-        pack = packs.for_platform(admission.platform)
-        value = bindings.get("bgp", pack.platform).normalize("bgp_summary", Path(admission.negative_fixture).read_text())
-        family = CATEGORY.decode("router", {"bgp_summary": value}, CELL)
-        ceiling = engine.validate_admission(CATEGORY, bindings.get(CATEGORY.name, admission.platform), admission)
-        assert ceiling == ("interval" if admission.attribute == "enabled" and admission.platform == ios.PLATFORM.platform
+    for binding, admission in ((b, a) for b in bindings.for_category(CATEGORY.name) for a in b.admissions):
+        pack = packs.for_platform(binding.platform)
+        value = bindings.normalize(pack.platform, "bgp.summary", Path(admission.negative_fixture).read_text())
+        family = CATEGORY.decode("router", {"bgp.summary": value}, CELL)
+        ceiling = engine.validate_admission(CATEGORY, bindings.get(CATEGORY.name, binding.platform), admission)
+        assert ceiling == ("interval" if admission.attribute == "enabled" and binding.platform == ios.PLATFORM.platform
                            else "points" if admission.attribute == "enabled" else "point")
         if admission.field == "present":
             assert not family.records
@@ -91,7 +91,7 @@ def test_point_only_platform_cannot_borrow_an_ios_witness():
                                    ["ios-01"], [obs], [replace(obligation(), reads=(read.read,))])
     assert result["findings"][0]["status"] == "UNKNOWN"
     assert result["findings"][0]["exclusion_reason"] == "uncertified_clock_basis"
-    assert bindings.read(CATEGORY.name, eos.PLATFORM.platform, CELL).witness_carrying is False
+    assert bool(bindings.read(CATEGORY.name, eos.PLATFORM.platform, CELL).witnesses) is False
     item = replace(session_obligation(), reads=(bgp_read(platform=eos.PLATFORM.platform).read,))
     observed = record(value(), platform=eos.PLATFORM.platform, count=1)
     result = decide_observations([item], [observed], [])

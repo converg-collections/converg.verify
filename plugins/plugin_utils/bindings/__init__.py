@@ -24,10 +24,6 @@ def _build_registry(modules) -> dict[tuple[str, str], Binding]:
         if key in registry:
             raise ValueError(
                 f"duplicate binding {key!r} declared by {owners[key]!r} and {module.__name__!r}")
-        if any(read.platform != binding.platform for read in binding.reads):
-            raise ValueError(f"binding {key!r} has a read for a different platform")
-        if any(admission.platform != binding.platform for admission in binding.admissions):
-            raise ValueError(f"binding {key!r} has an admission for a different platform")
         if any(adapter.platform != binding.platform for adapter in binding.adapters.values()):
             raise ValueError(f"binding {key!r} has an adapter for a different platform")
         if any(adapter.category.name != binding.category for adapter in binding.adapters.values()):
@@ -45,21 +41,27 @@ def _build_read_registry(registry):
     owners = {}
     for binding in registry.values():
         for read in binding.reads:
-            key = (read.platform, read.read_id)
+            key = (binding.platform, read.read_id)
             if key in reads and reads[key].command != read.command:
                 raise ValueError(
-                    f"conflicting read {read.platform}/{read.read_id} declared by "
+                    f"conflicting read {binding.platform}/{read.read_id} declared by "
                     f"{owners[key]!r} and {(binding.category, binding.platform)!r}"
                 )
-            if key in owners:
-                prior = registry[owners[key]]
-                if prior.normalize is not binding.normalize:
-                    raise ValueError(
-                        f"conflicting normalizer for read {read.platform}/{read.read_id} declared by "
-                        f"{owners[key]!r} and {(binding.category, binding.platform)!r}")
+            # Different commands have their own diagnostic and independent guard.
+            if (key in reads and reads[key].command == read.command
+                    and reads[key] is not read):
+                raise ValueError(
+                    f"conflicting read identity for {binding.platform}/{read.read_id} declared by "
+                    f"{owners[key]!r} and {(binding.category, binding.platform)!r}")
             if key not in reads:
                 reads[key] = read
                 owners[key] = (binding.category, binding.platform)
+    # The category owning the namespace can appear before or after its consumers.
+    for (platform, read_id), read in reads.items():
+        if not any(binding.platform == platform and read_id.startswith(f"{binding.category}.")
+                   and any(candidate is read for candidate in binding.reads)
+                   for binding in registry.values()):
+            raise ValueError(f"read {read_id!r} must start with its declaring category's prefix")
     return reads
 
 
@@ -95,15 +97,8 @@ def readable_cells():
     return frozenset(read.cell for binding in declared() for read in binding.reads)
 
 
-def owner(platform, read_id) -> Binding | None:
-    """Use the first read declaration retained by the shared read registry."""
-    declaration = declared_read(platform, read_id)
-    return next((binding for binding in declared()
-                 if any(read is declaration for read in binding.reads)), None)
-
-
 def normalize(platform, read_id, raw):
-    binding = owner(platform, read_id)
-    if binding is None:
+    declaration = declared_read(platform, read_id)
+    if declaration is None:
         raise PackError(f"{packs.get(platform).pack_name} was asked for an unknown read {read_id!r}")
-    return binding.normalize(read_id, raw)
+    return declaration.parse(raw)

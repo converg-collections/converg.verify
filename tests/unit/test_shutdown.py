@@ -74,7 +74,7 @@ def test_shutdown_rejects_wrong_remote_as_and_nonempty_prefixes():
 def test_eos_active_cannot_prove_administrative_shutdown():
     pack = packs.for_platform("arista.eos.eos")
     raw = (Path(__file__).parent / "fixtures/eos_bgp_summary_idle.json").read_text()
-    value = bindings.get("bgp", pack.platform).normalize("bgp_summary", raw)
+    value = bindings.normalize(pack.platform, "bgp.summary", raw)
     from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
     items = bgp.omega([NeighborIntent("eos-01", "10.100.0.1", 65002, 65001,
                                               present=True, enabled=False, cell=bgp.CELL)])

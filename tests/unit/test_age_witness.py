@@ -18,7 +18,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import b
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PACK as EOS
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PACK as IOS
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
-from read_fixtures import bgp_read, decide_observations, index_for, record, substitute_normalizer
+from read_fixtures import bgp_read, decide_observations, index_for, record, substitute_parse
 from test_observing import Clock
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -32,7 +32,7 @@ def raw():
 
 
 def value():
-    return bindings.get("bgp", IOS.platform).normalize("bgp_summary", raw())
+    return bindings.normalize(IOS.platform, "bgp.summary", raw())
 
 
 def run(reader=None, *, policy=POLICY, pack=IOS, items=None):
@@ -58,7 +58,7 @@ def test_committed_ios_fixture_supplies_a_state_conditioned_witness():
         "seconds": 117, "semantics": "established_duration", "granularity_seconds": 1,
         "certified": True, "basis": "ios_duration", "transition_epoch": None,
     }
-    idle = bindings.get("bgp", IOS.platform).normalize("bgp_summary", (FIXTURES / "ios_bgp_summary_idle.txt").read_text())
+    idle = bindings.normalize(IOS.platform, "bgp.summary", (FIXTURES / "ios_bgp_summary_idle.txt").read_text())
     assert idle["neighbors"][ITEM.peer]["age"]["semantics"] == "never_established"
     assert idle["neighbors"][ITEM.peer]["age"]["seconds"] is None
 
@@ -123,7 +123,7 @@ def test_active_duration_does_not_witness_established():
     row = next(line for line in lines if line.startswith(ITEM.peer))
     blocked = text.replace(row, row.rsplit("0", 1)[0] + "Active")
     blocked = blocked.replace("00:01:57", "00:04:33")
-    observed = bindings.get("bgp", IOS.platform).normalize("bgp_summary", blocked)
+    observed = bindings.normalize(IOS.platform, "bgp.summary", blocked)
     peer = observed["neighbors"][ITEM.peer]
     assert peer["age"]["seconds"] == 273
     assert peer["age"]["semantics"] == "since_last_established"
@@ -137,7 +137,7 @@ def test_active_duration_does_not_witness_established():
 
 def test_eos_epoch_has_no_controller_clock_age():
     text = (FIXTURES / "eos_bgp_summary_established.json").read_text()
-    observed = bindings.get("bgp", EOS.platform).normalize("bgp_summary", text)
+    observed = bindings.normalize(EOS.platform, "bgp.summary", text)
     peer = observed["neighbors"]["10.100.0.1"]
     assert peer["age"]["transition_epoch"] == 1789589180.540305
     assert peer["age"]["seconds"] is None
@@ -229,7 +229,7 @@ def test_licensed_duration_itself_requires_established_state():
     data = value()
     peer = data["neighbors"][ITEM.peer]
     peer["state"], peer["prefixes"] = "Idle", None
-    fact = bgp_category.decode("ios-01", {"bgp_summary": data}).records[0]
+    fact = bgp_category.decode("ios-01", {"bgp.summary": data}).records[0]
     assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
@@ -283,7 +283,7 @@ def test_age_does_not_license_configuration_continuity():
 def test_boolean_age_is_not_a_licensed_interval():
     data = value()
     data["neighbors"][ITEM.peer]["age"]["seconds"] = True
-    fact = bgp_category.decode("ios-01", {"bgp_summary": data}).records[0]
+    fact = bgp_category.decode("ios-01", {"bgp.summary": data}).records[0]
     assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
@@ -299,16 +299,16 @@ def test_measured_read_counts_with_and_without_age(monkeypatch):
         item = {**ITEM.to_dict(), "peer": peer, "expected": {"remote_as": remote_as},
                 "reads": [bgp_read("ios-01", pack.platform).read]}
 
-        original_normalize = bindings.get("bgp", pack.platform).normalize
+        original_parse = bindings.declared_read(pack.platform, "bgp.summary").parse
 
-        def normalize_without_age(read_id, raw_text, normalize=original_normalize):
-            normalized = normalize(read_id, raw_text)
+        def parse_without_age(raw_text, parse=original_parse):
+            normalized = parse(raw_text)
             for neighbor in normalized["neighbors"].values():
                 neighbor.pop("age")
             return normalized
 
         with monkeypatch.context() as baseline_patch:
-            substitute_normalizer(baseline_patch, pack.platform, normalize_without_age)
+            substitute_parse(baseline_patch, pack.platform, parse_without_age)
             baseline = SimpleNamespace(name=pack.name, version=pack.version, platform=pack.platform)
             before, _, calls_before, clock_before = run(lambda clock, text=text: text, pack=baseline, items=[item])
         after, _, calls_after, clock_after = run(lambda clock, text=text: text, pack=pack, items=[item])
@@ -345,7 +345,7 @@ def test_eos_invalid_epochs_stay_unknown(epoch):
 def test_missing_age_cannot_license_an_interval():
     data = value()
     data["neighbors"][ITEM.peer].pop("age")
-    fact = bgp_category.decode("ios-01", {"bgp_summary": data}).records[0]
+    fact = bgp_category.decode("ios-01", {"bgp.summary": data}).records[0]
     assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
@@ -471,8 +471,8 @@ def test_non_established_day_hour_age_is_uncertified(state):
 
 
 def test_committed_ios_day_fixture_supplies_certified_age():
-    parsed = bindings.get("bgp", IOS.platform).normalize(
-        "bgp_summary", (FIXTURES / "ios_bgp_summary_established_1d.txt").read_text())
+    parsed = bindings.normalize(IOS.platform,
+        "bgp.summary", (FIXTURES / "ios_bgp_summary_established_1d.txt").read_text())
     assert parsed["neighbors"]["10.100.255.2"] == {
         "state": "Established", "remote_as": 65002, "prefixes": 0,
         "age": {

@@ -101,7 +101,7 @@ def validate_admission(category, binding, admission):
     if (read is None or not read.certified or not admission.justification
             or not admission.negative_fixture or not admission.human_read):
         raise ValueError("incomplete admission evidence")
-    if admission.witness and not read.witness_carrying:
+    if admission.witness and not read.witnesses:
         raise ValueError("point-only platform cannot admit an interval")
     return evidence_ceiling(category.fields, admission.field, witness=admission.witness,
                             condition=admission.condition)
@@ -140,7 +140,7 @@ def preservation_population(facts, named_subjects):
 
 
 def preservation_outcome(category, fact, read, skew, shortest, longest):
-    if not read.certified or not read.witness_carrying:
+    if not read.certified or not read.witnesses:
         return "UNKNOWN", None
     evidence_ceiling(fact.fields, category.health.field, witness=category.witness.field)
     bounds = category.witness.bounds(fact, skew)

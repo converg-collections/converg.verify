@@ -23,7 +23,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     ReadInstance,
 )
-from read_fixtures import bgp_read, record, substitute_normalizer, timing
+from read_fixtures import bgp_read, record, substitute_parse, timing
 from test_deciding import PLAN, fragment, seal
 from test_fact_index import value
 from test_observing import Clock
@@ -44,7 +44,7 @@ def test_decode_error_terminal_on_real_observe_and_reconcile(monkeypatch, error_
 
     def decode(*args):
         calls.append(args)
-        if not fail_once or args[1]["bgp_summary"]["local_as"] == 65000:
+        if not fail_once or args[1]["bgp.summary"]["local_as"] == 65000:
             raise error_type("broken category decoder")
         return bgp.decode(*args)
 
@@ -61,7 +61,7 @@ def test_decode_error_terminal_on_real_observe_and_reconcile(monkeypatch, error_
         normalized.append(result)
         return result
 
-    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, normalize)
+    substitute_parse(monkeypatch, ios.PLATFORM.platform, normalize)
     pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
     clock = Clock()
     policy = planning.SamplingPolicy(initial_delay=0, interval=1, deadline=10)
@@ -104,13 +104,13 @@ def test_preservation_read_order_follows_obligation(monkeypatch):
     second = replace(first, read_id="second", command="show second")
 
     def decode(device, values, cell):
-        return bgp.decode(device, {"bgp_summary": values[first.read_id]}, cell)
+        return bgp.decode(device, {"bgp.summary": values[first.read_id]}, cell)
 
     category = replace(bgp.CATEGORY, name="two_reads", decode=decode)
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     binding = replace(ios_bgp.BINDING, category=category.name, reads=(first, second))
     monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), binding)
-    reads = [ReadInstance.create("ios-01", read.platform, read.read_id, read.cell, {}, read.command)
+    reads = [ReadInstance.create("ios-01", ios.PLATFORM.platform, read.read_id, read.cell, {}, read.command)
              for read in (first, second)]
     item = replace(temporal(), category=category.name, reads=tuple(read.read for read in reads))
     observed = [replace(observation("Idle", 5), read=read.read,
@@ -181,7 +181,7 @@ def test_read_once_refuses_unauthorized_request_before_sending(monkeypatch, chan
                                   read.cell, {"vrf": "blue"} if change == "parameters" else {}, read.command)
     assert ReadInstance.from_dict(bad.to_dict()) == bad
     sent = []
-    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, lambda *args: value())
+    substitute_parse(monkeypatch, ios.PLATFORM.platform, lambda *args: value())
     pack = SimpleNamespace(platform=ios.PLATFORM.platform)
     acquired, error = observing._read_once(pack, [read, bad], lambda *args: sent.append(args),
                                           5, 10, lambda: 0, lambda: "2026-09-24T00:00:00Z", 0)

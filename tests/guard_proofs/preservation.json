@@ -471,7 +471,7 @@
   [
     "category-witness-replay-cannot-downgrade",
     "plugins/plugin_utils/preservation.py",
-    "if read.cell == cell and read.certified and read.witness_carrying",
+    "if read.cell == cell and read.certified and read.witnesses",
     "if read.cell == cell",
     "tests/unit/test_preservation_categories.py::test_other_category_refutation_cannot_be_relabelled_unknown"
   ],

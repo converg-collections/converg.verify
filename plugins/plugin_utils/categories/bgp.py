@@ -215,7 +215,7 @@ FIELDS = (
 
 
 def decode(device, values, cell=CELL):
-    value = values["bgp_summary"]
+    value = values["bgp.summary"]
     if not isinstance(value, Mapping) or not isinstance(value.get("neighbors"), Mapping):
         raise TypeError("the normalized observation has no neighbors mapping")
     if cell != CELL:

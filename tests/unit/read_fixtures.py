@@ -71,13 +71,17 @@ def preservation_evaluate(context, devices, observations, obligations, *, policy
     return preservation.evaluate(context, devices, index, bound, policy)
 
 
-def substitute_normalizer(monkeypatch, platform, normalize, *, category="bgp", reads=None):
-    """Install a test normalizer on its binding and rebuild read ownership."""
+def substitute_parse(monkeypatch, platform, parse, *, category="bgp", reads=None):
+    """Replace each selected read's parser, retaining shared declaration identity."""
     from dataclasses import replace
 
     binding = bindings.get(category, platform)
-    changed = replace(binding, normalize=normalize,
-                      reads=binding.reads if reads is None else tuple(reads))
-    monkeypatch.setitem(bindings.REGISTRY, (category, platform), changed)
+    selected = binding.reads if reads is None else tuple(reads)
+    replacements = {id(read): replace(read, parse=parse) for read in selected}
+    for key, candidate in tuple(bindings.REGISTRY.items()):
+        current = selected if candidate is binding else candidate.reads
+        changed = tuple(replacements.get(id(read), read) for read in current)
+        if candidate is binding or any(a is not b for a, b in zip(changed, current)):
+            monkeypatch.setitem(bindings.REGISTRY, key, replace(candidate, reads=changed))
     monkeypatch.setattr(bindings, "_READ_REGISTRY", bindings._build_read_registry(bindings.REGISTRY))
-    return changed
+    return bindings.get(category, platform)

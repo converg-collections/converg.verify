@@ -271,7 +271,7 @@ def test_unknown_normalized_state_is_not_unhealthy_evidence():
                 "age": {**age.ios_age("00:01:40", "Idle"), "seconds": 100, "certified": True}}
     assert preservation._witness_bounds(bgp.CATEGORY, borrowed, 1) is None
     with pytest.raises(ValueError, match="invalid state"):
-        bgp.decode("ios-01", {"bgp_summary": obs["rounds"][-1]["value"]})
+        bgp.decode("ios-01", {"bgp.summary": obs["rounds"][-1]["value"]})
 
 
 @pytest.mark.parametrize("updates", [

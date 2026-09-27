@@ -14,7 +14,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
-from read_fixtures import decide_observations, substitute_normalizer
+from read_fixtures import decide_observations, substitute_parse
 
 FIXTURES = Path(__file__).parent / "fixtures"
 IOS_COMMAND = "show bgp ipv4 unicast summary"
@@ -164,7 +164,7 @@ def test_unparsable_device_output_becomes_an_observation_error():
     assert samples == 0
     assert observations[0].rounds == ()
     assert observations[0].error is not None
-    assert "could not read bgp_summary" in observations[0].error
+    assert "could not read bgp.summary" in observations[0].error
 
 
 def test_only_the_sealed_summary_command_is_run():
@@ -347,7 +347,7 @@ def test_unexpected_pack_exception_is_a_named_observation_failure(monkeypatch):
     def broken(*args):
         raise TypeError("unexpected data")
 
-    substitute_normalizer(monkeypatch, real.platform, broken)
+    substitute_parse(monkeypatch, real.platform, broken)
     pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     observations, samples = observing.observe_device(
         "ios-01", pack, PLAN_OBLIGATIONS, ios_reader("ios_bgp_summary_established.txt"),
@@ -405,7 +405,7 @@ def test_queue_time_consumes_the_deadline(monkeypatch, queued):
     from types import SimpleNamespace
 
     real = packs.for_platform("cisco.ios.ios")
-    substitute_normalizer(monkeypatch, real.platform, bindings.get("bgp", real.platform).normalize)
+    substitute_parse(monkeypatch, real.platform, bindings.declared_read(real.platform, "bgp.summary").parse)
     pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     clock = Clock()
     clock.sleep(queued)
@@ -425,7 +425,7 @@ def test_each_read_gets_only_the_remaining_budget(monkeypatch):
 
     clock = Clock()
     real = packs.for_platform("cisco.ios.ios")
-    substitute_normalizer(monkeypatch, real.platform, bindings.get("bgp", real.platform).normalize)
+    substitute_parse(monkeypatch, real.platform, bindings.declared_read(real.platform, "bgp.summary").parse)
     pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     timeouts = []
 
@@ -461,7 +461,7 @@ def test_expired_read_or_normalization_errors_are_timeouts(monkeypatch, stage):
         clock.sleep(11)
         raise RuntimeError("late error")
 
-    substitute_normalizer(monkeypatch, real.platform, expire if stage == "normalize" else bindings.get("bgp", real.platform).normalize)
+    substitute_parse(monkeypatch, real.platform, expire if stage == "normalize" else bindings.declared_read(real.platform, "bgp.summary").parse)
     pack = SimpleNamespace(name=real.name, version=real.version, platform=real.platform)
     reader = expire if stage == "read" else lambda *args: "output"
     observed, _ = observing.observe_device(

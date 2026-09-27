@@ -276,7 +276,7 @@ def hsrp_category(monkeypatch):
     def decode(device, value, cell):
         return c.FamilyFacts(tuple(
             c.FactRecord(c.SubjectKey(device, cell, key), fields, {'active': active})
-            for key, active in value['hsrp']['groups'].items()))
+            for key, active in value['hsrp.groups']['groups'].items()))
 
     category = c.Category(
         'hsrp', ('vlan',), (c.Attribute('enabled', c.Kind.SCALAR, boolean, 'boolean'),), fields,
@@ -288,9 +288,9 @@ def hsrp_category(monkeypatch):
             f"outside transcript intent on vlan {cell.to_dict()['vlan']}"))
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     binding = c.Binding(category.name, ios.PLATFORM.platform,
-        tuple(c.FamilyRead(ios.PLATFORM.platform, 'hsrp', cell, 'show hsrp', True, False) for cell in cells),
-        (c.Admission('enabled', 'active', ios.PLATFORM.platform, 'test declaration', 'negative fixture',
-                     'show hsrp / active'),), lambda read_id, raw: {}, {})
+        tuple(c.Read('hsrp.groups', cell, 'show hsrp', lambda raw: {}, True) for cell in cells),
+        (c.Admission('enabled', 'active', 'test declaration', 'negative fixture',
+                     'show hsrp / active'),), {})
     monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), binding)
     return category
 
@@ -337,7 +337,7 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
 
     declared = bindings.read(hsrp_category.name, 'cisco.ios.ios', hsrp[0].cell)
-    hsrp_read = ReadInstance.create('ios-02', declared.platform, declared.read_id,
+    hsrp_read = ReadInstance.create('ios-02', 'cisco.ios.ios', declared.read_id,
                                     declared.cell, {}, declared.command)
     plan = seal({**deepcopy(PLAN), 'run_id': run.token,
                  'devices': ['ios-01', 'ios-02'],

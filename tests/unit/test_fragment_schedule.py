@@ -15,7 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
-from read_fixtures import bgp_read, substitute_normalizer, timing
+from read_fixtures import bgp_read, substitute_parse, timing
 from test_deciding import action, decided_run, enforce_action, seal
 from test_preservation import context, integrated, obligation, observation
 
@@ -117,7 +117,7 @@ def test_lengthening_final_window_never_strengthens_preservation():
     read = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
     for state, seconds in product(("Idle", "Established"), grid):
         obs = observation(state, seconds)
-        fact = bgp.decode("ios-01", {"bgp_summary": obs.rounds[0].value}, bgp.CELL).records[0]
+        fact = bgp.decode("ios-01", {"bgp.summary": obs.rounds[0].value}, bgp.CELL).records[0]
         for shortest, longest in product(grid, repeat=2):
             if shortest > longest:
                 continue
@@ -152,7 +152,7 @@ def test_capped_sleeps_do_not_create_early_rounds(monkeypatch, queued, delay, in
     clock.seconds = queued
     policy = SamplingPolicy(initial_delay=delay, interval=interval, deadline=10)
     read, item = bgp_read(), temporal()
-    substitute_normalizer(monkeypatch, ios.PLATFORM.platform, lambda *args: value())
+    substitute_parse(monkeypatch, ios.PLATFORM.platform, lambda *args: value())
     pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
 
     def reader(*args):

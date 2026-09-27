@@ -13,7 +13,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
-from read_fixtures import bgp_read, decide_observations, record, substitute_normalizer
+from read_fixtures import bgp_read, decide_observations, record, substitute_parse
 
 
 @pytest.mark.parametrize("name", [
@@ -56,7 +56,7 @@ def test_external_error_is_sanitized_before_spool_and_evidence(monkeypatch, raw,
         raise RuntimeError(raw)
 
     real = packs.for_platform("cisco.ios.ios")
-    substitute_normalizer(monkeypatch, real.platform, broken if source == "pack" else bindings.get("bgp", real.platform).normalize)
+    substitute_parse(monkeypatch, real.platform, broken if source == "pack" else bindings.declared_read(real.platform, "bgp.summary").parse)
     pack = SimpleNamespace(name=real.name, version=real.version)
     item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
                       {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)

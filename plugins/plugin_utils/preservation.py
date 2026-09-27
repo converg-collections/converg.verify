@@ -458,7 +458,7 @@ def _validate_witness_classification(finding: dict, domains) -> None:
     category, cell = _finding_domain(finding, domains)
     neighbor = {category.health.field: evidence["state"], category.witness.field: evidence["age"]}
     read = next((read for binding in bindings.for_category(category.name) for read in binding.reads
-                 if read.cell == cell and read.certified and read.witness_carrying), None)
+                 if read.cell == cell and read.certified and read.witnesses), None)
     bounds = (_witness_bounds(category, neighbor, evidence["clock_skew_bound_seconds"])
               if read is not None else None)
     timing, start = evidence["read_timing"], evidence["started_monotonic"]

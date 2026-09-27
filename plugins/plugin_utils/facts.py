@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings, categories
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import FamilyFacts, FamilyRead
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import FamilyFacts, Read
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     Observation,
@@ -66,7 +66,7 @@ class FactIndex:
             return {}
         return record.rounds[round].timing
 
-    def read_for(self, obligation: Obligation, reference: str) -> FamilyRead:
+    def read_for(self, obligation: Obligation, reference: str) -> Read:
         """Resolve the declaration from the sealed read, without consulting a record's pack."""
         sealed = self.reads.get(reference)
         if (sealed is not None and sealed.device == obligation.device
@@ -83,7 +83,7 @@ class FactIndex:
             binding = bindings.get(obligation.category, sealed.platform) if sealed else None
             if binding is None or not any(
                 read.read_id == sealed.read_id and read.cell == sealed.cell
-                and read.witness_carrying for read in binding.reads
+                and read.witnesses for read in binding.reads
             ):
                 return False
         return bool(obligation.reads)

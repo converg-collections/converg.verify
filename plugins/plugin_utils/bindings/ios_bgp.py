@@ -13,17 +13,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp impo
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PLATFORM
 
-BGP_SUMMARY = "bgp_summary"
+BGP_SUMMARY = "bgp.summary"
 
 _LOCAL_AS = re.compile(r"\blocal AS number (?P<local_as>\d+)\b")
 _IPV4_ADDRESS = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
-
-
-def normalize(read_id: str, raw: str) -> dict:
-    """Normalize one declared IOS-XE read."""
-    if read_id != BGP_SUMMARY:
-        raise PackError(f"{PLATFORM.pack_name} was asked for an unknown read {read_id!r}")
-    return _summary(raw)
 
 
 def _summary(raw: str) -> dict:
@@ -77,13 +70,13 @@ def _summary(raw: str) -> dict:
 
 
 READS = (
-    c.FamilyRead(PLATFORM.platform, "bgp_summary", CELL, "show bgp ipv4 unicast summary",
-                 True, True),
+    c.Read("bgp.summary", CELL, "show bgp ipv4 unicast summary",
+           _summary, True, ("age",)),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-ios-ipv4-default: bgp default ipv4-unicast is on"
 ADMISSIONS = tuple(
-    c.Admission(attribute, field, read.platform,
+    c.Admission(attribute, field,
                 justification + "; " + SUMMARY_PRECONDITIONS,
                 f"tests/unit/fixtures/ios_bgp_summary_{negative}.txt",
                 f"{read.command} / {human}", witness)
@@ -94,7 +87,7 @@ ADMISSIONS = tuple(
         ("present", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
         ("ipv4_unicast", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
         ("enabled", "state", "S-reader-state; S-timer; S-reset; S-grain; S-clock; S-snapshot",
-         "idle", "State/PfxRcd", "age" if read.witness_carrying else None),
+         "idle", "State/PfxRcd", "age" if read.witnesses else None),
     )
 )
 ADAPTERS = {
@@ -110,4 +103,4 @@ ADAPTERS = {
     ),
 }
 
-BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, normalize, ADAPTERS)
+BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS)

@@ -121,7 +121,7 @@
   [
     "platform-witness",
     "plugins/plugin_utils/engine.py",
-    "if not read.certified or not read.witness_carrying:",
+    "if not read.certified or not read.witnesses:",
     "if not read.certified:",
     "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
   ],
@@ -232,24 +232,24 @@
   ],
   [
     "binding-read-platform",
-    "plugins/plugin_utils/bindings/__init__.py",
-    "if any(read.platform != binding.platform for read in binding.reads):",
-    "if False:",
-    "tests/unit/test_binding_registry.py::test_binding_platform_drift_fails_at_import[read]"
+    "plugins/plugin_utils/contract.py",
+    "    witnesses: tuple[str, ...] = ()",
+    "    witnesses: tuple[str, ...] = ()\n    platform: str = \"stray\"",
+    "tests/unit/test_binding_registry.py::test_platform_is_owned_by_the_binding[Read]"
   ],
   [
     "binding-admission-platform",
-    "plugins/plugin_utils/bindings/__init__.py",
-    "if any(admission.platform != binding.platform for admission in binding.admissions):",
-    "if False:",
-    "tests/unit/test_binding_registry.py::test_binding_platform_drift_fails_at_import[admission]"
+    "plugins/plugin_utils/contract.py",
+    "    witness: str | None = None\n    condition: str | None = None",
+    "    witness: str | None = None\n    condition: str | None = None\n    platform: str = \"stray\"",
+    "tests/unit/test_binding_registry.py::test_platform_is_owned_by_the_binding[Admission]"
   ],
   [
     "binding-adapter-platform",
     "plugins/plugin_utils/bindings/__init__.py",
     "if any(adapter.platform != binding.platform for adapter in binding.adapters.values()):",
     "if False:",
-    "tests/unit/test_binding_registry.py::test_binding_platform_drift_fails_at_import[adapter]"
+    "tests/unit/test_binding_registry.py::test_binding_platform_drift_fails_at_import"
   ],
   [
     "binding-builds-read-registry",
@@ -289,30 +289,16 @@
   [
     "binding-normalize-owner",
     "plugins/plugin_utils/bindings/__init__.py",
-    "binding = owner(platform, read_id)",
-    "binding = next(iter(declared()), None)",
+    "return declaration.parse(raw)",
+    "return next(iter(declared())).reads[0].parse(raw)",
     "tests/unit/test_binding_registry.py::test_normalize_dispatches_to_the_declared_read_owner"
-  ],
-  [
-    "normalizer-shared-read-owner",
-    "plugins/plugin_utils/bindings/__init__.py",
-    "return next((binding for binding in declared()",
-    "return next((binding for binding in reversed(declared())",
-    "tests/unit/test_binding_registry.py::test_shared_read_keeps_the_first_declared_normalizer_owner"
   ],
   [
     "normalizer-unknown-read",
     "plugins/plugin_utils/bindings/__init__.py",
-    "if binding is None:\n        raise PackError(",
+    "if declaration is None:\n        raise PackError(",
     "if False:\n        raise PackError(",
     "tests/unit/test_binding_registry.py::test_unknown_normalizer_read_preserves_the_pack_error"
-  ],
-  [
-    "shared-read-one-normalizer",
-    "plugins/plugin_utils/bindings/__init__.py",
-    "if prior.normalize is not binding.normalize:",
-    "if False:",
-    "tests/unit/test_binding_registry.py::test_shared_read_refuses_different_normalizers_at_import"
   ],
   [
     "binding-adapter-category",
@@ -327,5 +313,26 @@
     "if module.PACK.declaration is not declaration:",
     "if False:",
     "tests/unit/test_platform_registry.py::test_pack_must_use_the_declared_platform_object_at_import"
+  ],
+  [
+    "read-id-category-prefix",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if not any(binding.platform == platform and read_id.startswith(f\"{binding.category}.\")\n                   and any(candidate is read for candidate in binding.reads)\n                   for binding in registry.values()):",
+    "if False:",
+    "tests/unit/test_binding_registry.py::test_read_id_requires_category_prefix_at_import"
+  ],
+  [
+    "shared-read-object-identity",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "and reads[key] is not read):",
+    "and False):",
+    "tests/unit/test_binding_registry.py::test_shared_read_requires_object_identity_at_import"
+  ],
+  [
+    "shared-read-owner-order",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "                   for binding in registry.values()):",
+    "                   for binding in [next(candidate for candidate in registry.values() if candidate.platform == platform)]):",
+    "tests/unit/test_read_authority.py::test_registry_allows_shared_commands_and_separate_platforms[True]"
   ]
 ]
