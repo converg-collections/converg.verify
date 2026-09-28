@@ -1,0 +1,53 @@
+{
+    "portChannels": {
+        "Port-Channel6": {
+            "interfaces": {
+                "Ethernet2": {
+                    "actorPortStatus": "bundled",
+                    "partnerSystemId": "8000,00-1e-49-ac-f4-00",
+                    "partnerPortId": 4,
+                    "partnerPortState": {
+                        "activity": true,
+                        "timeout": false,
+                        "aggregation": true,
+                        "synchronization": true,
+                        "collecting": true,
+                        "distributing": true,
+                        "defaulted": false,
+                        "expired": false
+                    },
+                    "partnerOperKey": "0x0005",
+                    "partnerPortPriority": 32768,
+                    "details": {
+                        "aggSelectionState": "selectedStateSelected",
+                        "partnerChurnState": "noChurn",
+                        "collectorMaxDelay": 32768
+                    }
+                },
+                "Ethernet3": {
+                    "actorPortStatus": "bundled",
+                    "partnerSystemId": "8000,00-1e-49-ac-f4-00",
+                    "partnerPortId": 5,
+                    "partnerPortState": {
+                        "activity": false,
+                        "timeout": false,
+                        "aggregation": true,
+                        "synchronization": true,
+                        "collecting": true,
+                        "distributing": true,
+                        "defaulted": false,
+                        "expired": false
+                    },
+                    "partnerOperKey": "0x0005",
+                    "partnerPortPriority": 32768,
+                    "details": {
+                        "aggSelectionState": "selectedStateSelected",
+                        "partnerChurnState": "noChurn",
+                        "collectorMaxDelay": 32768
+                    }
+                }
+            }
+        }
+    },
+    "orphanPorts": {}
+}

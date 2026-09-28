@@ -1,0 +1,16 @@
+ All IDBs List contains 2 configured interfaces
+  Port: GigabitEthernet3 (index: 0)
+  Port: GigabitEthernet4 (index: 1)
+
+ Active Member List contains 0 interfaces
+ Passive Member List contains 2 interfaces
+  Port: GigabitEthernet3
+    LACP Mode: Active
+
+  Port: GigabitEthernet4
+    LACP Mode: Passive
+
+ Load-Balancing method applied: flow-based
+
+ Bucket Information for Flow-Based LB:
+ Interface:                                Buckets

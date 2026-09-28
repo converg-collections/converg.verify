@@ -1,0 +1,28 @@
+{
+    "portChannels": {
+        "Port-Channel7": {
+            "fallbackState": "unconfigured",
+            "activePorts": {},
+            "rxPorts": {},
+            "inactivePorts": {},
+            "recircFeature": [],
+            "inactiveLag": false,
+            "minLinks": 0,
+            "minSpeed": "0 gbps",
+            "currWeight": 0,
+            "maxWeight": 0
+        },
+        "Port-Channel6": {
+            "fallbackState": "unconfigured",
+            "activePorts": {},
+            "rxPorts": {},
+            "inactivePorts": {},
+            "recircFeature": [],
+            "inactiveLag": false,
+            "minLinks": 0,
+            "minSpeed": "0 gbps",
+            "currWeight": 0,
+            "maxWeight": 0
+        }
+    }
+}

@@ -12,12 +12,14 @@ source file, source commit, license, attribution, and local change.
 
 Third-party test data
 
-The files tests/unit/fixtures/published_* are unmodified copies of published
-test data and device output from the projects below (two files are extracted
-from one console log, with carriage returns removed, and one file is the
-genieparser interface abbreviation table converted from a Python literal to
-JSON). They are test inputs only, are excluded from the collection build, and
-keep their original licenses.
+The files tests/unit/fixtures/published_* and tests/unit/fixtures/*_published_*
+are copies of published test data and device output from the projects below.
+Most are unmodified. Two files are extracted from one console log, with
+carriage returns removed. The genieparser interface abbreviation table and
+three EtherChannel files (two ANTA test inputs and one autonet-arista test
+fixture) are converted from Python literals to JSON with the same keys, values
+and order. They are test inputs only, are excluded from the collection build,
+and keep their original licenses.
 tests/unit/fixtures/CAPTURE-NOTES.md lists each file with its source path,
 commit and local change.
 
@@ -27,3 +29,40 @@ commit and local change.
 - napalm, the NAPALM authors, Apache-2.0, commit 820a06b
 - nautobot-app-device-onboarding, Network to Code, LLC, Apache-2.0, commit 8f91703
 - oreilly-live-training-pyats, Dan Wade, MIT, commit b684890
+- ANTA, Arista Networks, Inc., Apache-2.0, commit 38cf343
+  (license: https://github.com/aristanetworks/anta/blob/38cf3432de2394d1573b28a9afd187c4a85447ce/LICENSE;
+  the project NOTICE reads "ANTA Project, Copyright 2024 Arista Networks. This
+  product includes software developed at Arista Networks.")
+- nanog77-nrfu-tutorial, Jeremy Schulman, Apache-2.0, commit 43d5cfe
+  (license: https://github.com/jeremyschulman/nanog77-nrfu-tutorial/blob/43d5cfe488c3a231f03f979b47c3e61b021f2936/LICENSE)
+- autonet-arista, Copyright 2022 Connectria, LLC., MIT, commit b088ca3
+  (license: https://github.com/Connectria/autonet-arista/blob/b088ca3fec49165062ec7e98e274a54274549791/LICENSE.txt)
+
+The genieparser license is at
+https://github.com/CiscoTestAutomation/genieparser/blob/9a2df6a801c50bcf25e1ca49ffd82b2222da8695/LICENSE
+and also covers the six genieparser EtherChannel and LACP files
+(tests/unit/fixtures/ios_*_published_genie*.txt).
+
+The autonet-arista license text, as the MIT license requires it to accompany
+copies:
+
+    Copyright 2022 Connectria, LLC.
+
+    Permission is hereby granted, free of charge, to any person obtaining
+    a copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to
+    permit persons to whom the Software is furnished to do so, subject to
+    the following conditions:
+
+    The above copyright notice and this permission notice shall be included
+    in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+    OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+    IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+    TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+    SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

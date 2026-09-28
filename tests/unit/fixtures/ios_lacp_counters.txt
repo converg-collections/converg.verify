@@ -1,0 +1,7 @@
+                 LACPDUs         Marker          Marker Response  LACPDUs
+Port             Sent   Recv     Sent   Recv     Sent   Recv      Pkts Err
+--------------------------------------------------------------------------
+Channel group: 5
+Gi3              15     14       0      0        0      0         0     
+Gi4              17     51       0      0        0      0         0     
+

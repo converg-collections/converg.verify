@@ -1,0 +1,8 @@
+{
+    "portChannels": {
+        "Port-Channel6": {
+            "interfaces": {}
+        }
+    },
+    "orphanPorts": {}
+}

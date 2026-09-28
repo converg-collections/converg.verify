@@ -1,0 +1,5 @@
+show etherchannel ?
+  load-balancing  Load Balance method
+  summary         Ether channel summary
+
+ios-01#show etherchannel 

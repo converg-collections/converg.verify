@@ -1,31 +1,31 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""EtherChannel and LACP read parsers for EOS. Uncertified drafts.
+"""EtherChannel and LACP read parsers for EOS.
 
 Pure functions over command JSON. Nothing here is registered yet.
 
-Every shape below comes from published third-party data, not from our lab,
-listed in tests/unit/fixtures/CAPTURE-NOTES.md: `show lacp neighbor | json`
-from a real device in the NANOG 77 NRFU tutorial, `show lacp interface
-detailed | json` from the ANTA unit test data, and `show port-channel detailed
-| json` from the autonet-arista test fixtures. Keys are unverified on cEOS
-4.32.0F until a cEOS capture of a healthy bundle. Interface names are kept as the device printed
-them.
+The reads are the EOS LAG reads declared in `lag_fields`. cEOS 4.32.0F refuses every `show lacp neighbor` form (`% Unavailable
+command (This command is deprecated by 'show lacp peer')`), so the partner
+read is `show lacp peer detailed | json`. Each parser is certified on cEOS
+4.32.0F where it passes byte for byte on the committed captures named in
+tests/unit/fixtures/CAPTURE-NOTES.md; `CERTIFIED` says which. vEOS-lab 4.36.1F
+has no LAG JSON capture yet (a later vEOS lab capture adds it); until
+then a key is required when cEOS 4.32 prints it every time. The published
+ANTA, NANOG 77 and autonet samples stay as second fixtures.
 
-`lag.sys_id` (`show lacp sys-id | json`) has no parser: no published JSON
-sample was found, and a parser written against guessed keys would be an
-invented grammar. It is written from the read-only baseline capture.
+Records are keyed by interface name; EOS prints canonical names, and a key
+that is not canonical is refused.
 
-Each parser fails closed: invalid JSON, a duplicate JSON key, a missing
-section, a member listed twice, or a field of the wrong type is refused.
-Keys the parser does not read are ignored, as for BGP. A `lacpMode` or
-`actorPortStatus` word outside its table is an unknown word on that member
-(`lag_fields.UnknownWord`); until the partial-read type exists it refuses the
-read.
+Each parser fails closed: invalid JSON, a device refusal, a duplicate JSON
+key, a missing section, a member listed twice, or a field of the wrong type is
+refused. Keys the parser does not read are ignored, as for BGP. A word outside
+its table is an unknown word on that member (`lag_fields.UnknownWord`); until
+LAG reads carry unreadable parts it refuses the read.
 """
 from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -33,23 +33,46 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import lag
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PLATFORM
 
+_PLATFORM = PLATFORM.platform
 _SUMMARY_WHERE = f"{PLATFORM.pack_name} {f.SUMMARY_READ}"
 _INTERNAL_WHERE = f"{PLATFORM.pack_name} {f.LACP_INTERNAL_READ}"
 _NEIGHBOR_WHERE = f"{PLATFORM.pack_name} {f.LACP_NEIGHBOR_READ}"
+_SYS_ID_WHERE = f"{PLATFORM.pack_name} {f.SYS_ID_READ}"
+_COUNTERS_WHERE = f"{PLATFORM.pack_name} {f.COUNTERS_READ}"
+
+_COLON_MAC = re.compile(r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}")
+_COUNTER_LIMIT = 1 << 64
+_COUNTERS = {
+    "lacpdusRxCount": "lacpdus_received",
+    "lacpdusTxCount": "lacpdus_sent",
+    "markersRxCount": "markers_received",
+    "markersTxCount": "markers_sent",
+    "markerResponseRxCount": "marker_responses_received",
+    "markerResponseTxCount": "marker_responses_sent",
+    "illegalRxCount": "illegal_received",
+}
+# Partner fields both LACP reads print, compared member by member: the interface read spells the system id `partnerSysId`, the
+# peer read `partnerSystemId`.
+_PARTNER_FIELDS = ("partner_system", "partner_port", "partner_oper_key",
+                   "partner_port_priority", "partner_state")
 
 
 def parse_port_channel(raw: str) -> Mapping[str, object]:
     """Parse `show port-channel detailed | json` (`show port-channel | json` too).
 
-    Returns `bundles` keyed by Port-Channel name and `members` keyed by member
-    name. A member's `listed` is the list it appears in, `active` or
-    `inactive`; `lag_fields.eos_member_state` maps it, with the LACP read's
-    word, to the member state vocabulary in the decode join. The only published
-    detailed sample carries `lacpMode` and `protocol` on the active member only;
-    the inactive member has `reasonUnconfigured` and `timeBecameInactive` alone,
-    so they are optional here. `reasonUnconfigured` is free text: it is kept as
-    `raw_reason` for the detail and never carries a claim. A
-    non-empty `rxPorts` is refused: no sample shows what it holds.
+    Returns `bundles` and `members`. A bundle with no member is kept, with an
+    empty member tuple: it is present (`eos_port_channel_detailed_no_members.json`,
+    after an EOS module run that removed every member). A bundle the read does not list is absent. A member's
+    `listed` is the list it appears in, `active` or `inactive`.
+
+    An active port prints `lacpMode` and `protocol` together; `summary_mode`
+    is the mode they mean (`lag_fields.eos_summary_mode`: `off` with `static`
+    is `on`). An inactive port prints neither (certified), so its
+    `summary_mode` is None and the mode comes from another source.
+    `reasonUnconfigured` is free text, sometimes empty: it is kept as
+    `raw_reason` and never carries a claim. `timeBecameInactive: 0.0` means
+    never (`eos_port_channel_detailed_never_inactive.json`). A non-empty
+    `rxPorts` is refused: no capture shows what it holds.
     """
     payload = _load(raw, _SUMMARY_WHERE)
     channels = _object(_required(payload, "portChannels", _SUMMARY_WHERE),
@@ -58,6 +81,7 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
     members: dict[str, dict] = {}
     for name, data in channels.items():
         where = f"{_SUMMARY_WHERE} {name}"
+        _canonical_key(name, _SUMMARY_WHERE)
         data = _object(data, where, name)
         rx_ports = data.get("rxPorts", {})
         if not isinstance(rx_ports, dict) or rx_ports:
@@ -70,6 +94,7 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
             list_name = "active" if key == "activePorts" else "inactive"
             ports = _object(data[key], where, key)
             for member, detail in ports.items():
+                _canonical_key(member, where)
                 if member in members:
                     raise PackError(
                         f"{where}: member {member} is also listed under "
@@ -81,6 +106,9 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
             "active_members": sum(members[m]["listed"] == "active" for m in listed),
             "min_links": _optional_count(data, "minLinks", where),
             "inactive_lag": _optional_bool(data, "inactiveLag", where),
+            "fallback_state": _optional_text(data, "fallbackState", where),
+            "current_weight": _optional_count(data, "currWeight", where),
+            "max_weight": _optional_count(data, "maxWeight", where),
         }
     return {"bundles": bundles, "members": members}
 
@@ -88,65 +116,92 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
 def _port_channel_member(bundle: str, listed: str, member: str, detail: Any) -> dict:
     where = f"{_SUMMARY_WHERE} {bundle} member {member}"
     detail = _object(detail, where, member)
+    printed = [key for key in ("lacpMode", "protocol") if key in detail]
+    if len(printed) == 1:
+        raise PackError(f"{where} prints {printed[0]} without "
+                        f"{'protocol' if printed[0] == 'lacpMode' else 'lacpMode'}")
     return {
         "bundle": bundle,
         "listed": listed,
         # A printed null is a word the table does not hold, not an absent key.
-        "lacp_mode": (f.eos_lacp_mode(detail["lacpMode"], where, key=member)
-                      if "lacpMode" in detail else None),
-        "protocol": _optional_text(detail, "protocol", where),
-        "raw_reason": _optional_text(detail, "reasonUnconfigured", where),
+        "summary_mode": (f.eos_summary_mode(detail["lacpMode"], detail["protocol"], where,
+                                            key=member) if printed else None),
+        "raw_lacp_mode": detail.get("lacpMode"),
+        "raw_protocol": detail.get("protocol"),
+        "raw_reason": _optional_text(detail, "reasonUnconfigured", where, empty=True),
         "time_became_active": _optional_epoch(detail, "timeBecameActive", where),
         "time_became_inactive": _optional_epoch(detail, "timeBecameInactive", where),
     }
 
 
 def parse_lacp_interface(raw: str) -> Mapping[str, dict]:
-    """Parse `show lacp interface detailed | json` into records keyed by member.
+    """Parse `show lacp interface detailed | json`, the `lag.lacp_internal` read.
 
-    Both state objects must name all eight bits. `orphanPorts` must be empty:
-    no sample shows a non-empty one, so its members cannot be placed.
+    One read carries actor and partner: the actor port
+    status word, state, port id, priority and oper key; the partner system
+    id, port id, state, oper key and priority; and `details.actorLastRxTime`,
+    the time of the last LACPDU received, which the device clock read anchors
+    for `partner_age`. cEOS 4.32.0F prints every one of these keys on
+    every member it lists, so each is required. cEOS lists only members in
+    sync: a static member is absent, and a bundle whose members are not in
+    sync prints `interfaces: {}` (`eos_lacp_interface_detailed_empty.json`).
+    `orphanPorts` must be empty: no capture shows a non-empty one.
     """
     payload = _load(raw, _INTERNAL_WHERE)
     records = _per_member(payload, _INTERNAL_WHERE, _lacp_interface_member)
-    orphans = payload.get("orphanPorts", {})
-    if not isinstance(orphans, dict) or orphans:
-        raise PackError(f"{_INTERNAL_WHERE} has orphanPorts entries, which no capture explains")
+    _no_orphans(payload, _INTERNAL_WHERE)
     return records
 
 
 def _lacp_interface_member(bundle: str, member: str, detail: dict, where: str) -> dict:
-    details = detail.get("details", {})
-    details = _object(details, where, "details")
+    details = _object(_required(detail, "details", where), where, "details")
+    system = _required(detail, "partnerSysId", where)
     return {
         "bundle": bundle,
         "actor_port_status": _actor_port_status(detail, member, where),
         "actor_state": f.state_from_booleans(
             _required(detail, "actorPortState", where), f"{where} actorPortState"),
+        "actor_port": _json_count(_required(detail, "actorPortId", where), where, "actorPortId"),
+        "actor_port_priority": _json_count(_required(detail, "actorPortPriority", where),
+                                           where, "actorPortPriority"),
+        "actor_oper_key": f.hex_number(_required(detail, "actorOperKey", where), where,
+                                       "actorOperKey"),
+        "partner_system": f.system_id(system, "eos", where),
+        "raw_partner_system": system,
+        "partner_port": _json_count(_required(detail, "partnerPortId", where), where,
+                                    "partnerPortId"),
+        "partner_port_priority": _json_count(_required(detail, "partnerPortPriority", where),
+                                             where, "partnerPortPriority"),
+        "partner_oper_key": f.hex_number(_required(detail, "partnerOperKey", where), where,
+                                         "partnerOperKey"),
         "partner_state": f.state_from_booleans(
             _required(detail, "partnerPortState", where), f"{where} partnerPortState"),
+        "actor_last_rx": _required_epoch(details, "actorLastRxTime", where),
         "actor_churn_state": _optional_text(details, "actorChurnState", where),
         "partner_churn_state": _optional_text(details, "partnerChurnState", where),
     }
 
 
-def parse_lacp_neighbor(raw: str) -> Mapping[str, dict]:
-    """Parse `show lacp neighbor | json` into partner records keyed by member.
+def parse_lacp_peer(raw: str) -> Mapping[str, dict]:
+    """Parse `show lacp peer detailed | json`, the `lag.lacp_neighbor` read.
 
-    The schema's read is the `detailed` form; its keys are unknown until a cEOS
-    capture with a silent partner, which also looks for an age field. This parser holds the plain form
-    the published sample shows. It has no partner age, so `partner_age` is None.
+    Partner records keyed by member. The read has no age field (the silent-partner captures), so
+    `partner_age` is not read here. cEOS drops a member from this read when
+    its partner expires (`eos_lacp_peer_detailed_expired.json`), which is
+    half of EOS `partner_fresh`. The published NANOG 77
+    `show lacp neighbor | json` sample has the same member shape without
+    `details`; that command no longer exists on cEOS 4.32.
     """
     payload = _load(raw, _NEIGHBOR_WHERE)
-    records = _per_member(payload, _NEIGHBOR_WHERE, _neighbor_member)
-    orphans = payload.get("orphanPorts", {})
-    if not isinstance(orphans, dict) or orphans:
-        raise PackError(f"{_NEIGHBOR_WHERE} has orphanPorts entries, which no capture explains")
+    records = _per_member(payload, _NEIGHBOR_WHERE, _peer_member)
+    _no_orphans(payload, _NEIGHBOR_WHERE)
     return records
 
 
-def _neighbor_member(bundle: str, member: str, detail: dict, where: str) -> dict:
+def _peer_member(bundle: str, member: str, detail: dict, where: str) -> dict:
     system = _required(detail, "partnerSystemId", where)
+    if "details" in detail:
+        _object(detail["details"], where, "details")
     return {
         "bundle": bundle,
         "actor_port_status": _actor_port_status(detail, member, where),
@@ -160,8 +215,75 @@ def _neighbor_member(bundle: str, member: str, detail: dict, where: str) -> dict
                                              where, "partnerPortPriority"),
         "partner_state": f.state_from_booleans(
             _required(detail, "partnerPortState", where), f"{where} partnerPortState"),
-        "partner_age": None,
     }
+
+
+def partner_reads_agree(interface_records: Mapping[str, dict],
+                        peer_records: Mapping[str, dict]) -> None:
+    """Refuse a member whose partner fields differ between the two LACP reads.
+
+    The decode join calls this. A member in only one of
+    the two reads is not a disagreement: the reads are taken moments apart and
+    cEOS drops an expired member from each at its own time. It is the
+    presence rule of `lag_fields.eos_partner_fresh` that uses that.
+    """
+    for member in sorted(set(interface_records) & set(peer_records)):
+        ours, theirs = interface_records[member], peer_records[member]
+        for field in ("bundle", *_PARTNER_FIELDS):
+            if ours[field] != theirs[field]:
+                raise PackError(
+                    f"{PLATFORM.pack_name}: {member} {field} is {ours[field]!r} in "
+                    f"{f.LACP_INTERNAL_READ} but {theirs[field]!r} in {f.LACP_NEIGHBOR_READ}")
+
+
+def parse_sys_id(raw: str) -> Mapping[str, object]:
+    """Parse `show lacp sys-id detailed | json` (the plain form too).
+
+    The system id prints as upper case hex priority and a dashed MAC
+    (`00C8,00-1c-73-e5-fa-09`); the detailed form adds `details.priority` in
+    decimal and `details.address` as a colon MAC, which must say the same.
+    `miscLacpSysIds` must be empty: no capture shows a non-empty one.
+    """
+    payload = _load(raw, _SYS_ID_WHERE)
+    system = _required(payload, "systemId", _SYS_ID_WHERE)
+    priority, mac = f.system_id(system, "eos", _SYS_ID_WHERE)
+    misc = _required(payload, "miscLacpSysIds", _SYS_ID_WHERE)
+    if misc != []:
+        raise PackError(f"{_SYS_ID_WHERE} has miscLacpSysIds entries, which no capture explains")
+    if "details" in payload:
+        details = _object(payload["details"], _SYS_ID_WHERE, "details")
+        stated = _json_count(_required(details, "priority", _SYS_ID_WHERE), _SYS_ID_WHERE,
+                             "priority")
+        address = _required(details, "address", _SYS_ID_WHERE)
+        if not isinstance(address, str) or _COLON_MAC.fullmatch(address) is None:
+            raise PackError(f"{_SYS_ID_WHERE} has an invalid address {address!r}")
+        if (stated, address) != (priority, mac):
+            raise PackError(f"{_SYS_ID_WHERE}: systemId {system!r} disagrees with details "
+                            f"priority {stated} and address {address!r}")
+    return {"system_priority": priority, "system_mac": mac, "raw": system}
+
+
+def parse_counters(raw: str) -> Mapping[str, dict]:
+    """Parse `show lacp counters all-ports | json` into COUNTER records keyed by member.
+
+    `all-ports` lists members that are not bundled too, so this read prints
+    every `actorPortStatus` word cEOS uses: `bundled`, `negotiation` and
+    `mismatchAgg` are certified. Every count is required.
+    """
+    payload = _load(raw, _COUNTERS_WHERE)
+    records = _per_member(payload, _COUNTERS_WHERE, _counters_member)
+    _no_orphans(payload, _COUNTERS_WHERE)
+    return records
+
+
+def _counters_member(bundle: str, member: str, detail: dict, where: str) -> dict:
+    record = {"bundle": bundle, "actor_port_status": _actor_port_status(detail, member, where)}
+    for key, field in _COUNTERS.items():
+        value = _required(detail, key, where)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise PackError(f"{where} has an invalid {key} {value!r}")
+        record[field] = f.unsigned(value, where, key, limit=_COUNTER_LIMIT)
+    return record
 
 
 def _actor_port_status(detail: dict, member: str, where: str) -> str:
@@ -174,11 +296,13 @@ def _per_member(payload: dict, where: str, build: Callable) -> dict[str, dict]:
     channels = _object(_required(payload, "portChannels", where), where, "portChannels")
     records: dict[str, dict] = {}
     for bundle, data in channels.items():
+        _canonical_key(bundle, where)
         bundle_where = f"{where} {bundle}"
         data = _object(data, bundle_where, bundle)
         interfaces = _object(_required(data, "interfaces", bundle_where), bundle_where,
                              "interfaces")
         for member, detail in interfaces.items():
+            _canonical_key(member, bundle_where)
             if member in records:
                 raise PackError(
                     f"{bundle_where}: member {member} is also listed under "
@@ -187,6 +311,17 @@ def _per_member(payload: dict, where: str, build: Callable) -> dict[str, dict]:
             records[member] = build(bundle, member, _object(detail, member_where, member),
                                     member_where)
     return records
+
+
+def _no_orphans(payload: dict, where: str) -> None:
+    orphans = payload.get("orphanPorts", {})
+    if not isinstance(orphans, dict) or orphans:
+        raise PackError(f"{where} has orphanPorts entries, which no capture explains")
+
+
+def _canonical_key(name: Any, where: str) -> None:
+    if f.interface_name(_PLATFORM, name, where) != name:
+        raise PackError(f"{where}: the device key {name!r} is not in canonical form")
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
@@ -199,6 +334,9 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
 
 
 def _load(raw: str, where: str) -> dict:
+    if isinstance(raw, str) and raw.startswith("% "):
+        raise PackError(f"{where}: the device refused the command: "
+                        f"{raw.splitlines()[0].strip()!r}")
     try:
         payload = json.loads(raw, object_pairs_hook=_unique_object)
     except (TypeError, ValueError) as error:
@@ -220,18 +358,22 @@ def _required(data: dict, key: str, where: str) -> Any:
     return data[key]
 
 
-def _text(value: Any, where: str, key: str) -> str:
-    if not isinstance(value, str) or not value:
+def _optional_text(data: dict, key: str, where: str, *, empty: bool = False) -> str | None:
+    """A printed string, or None when the key is not printed.
+
+    `empty` admits the empty string: cEOS prints `reasonUnconfigured: ""` on
+    an inactive member (`eos_port_channel_detailed_empty_reason.json`).
+    """
+    if key not in data:
+        return None
+    value = data[key]
+    if not isinstance(value, str) or not (value or empty):
         raise PackError(f"{where} has an invalid {key} {value!r}")
     return value
 
 
-def _optional_text(data: dict, key: str, where: str) -> str | None:
-    return None if key not in data else _text(data[key], where, key)
-
-
 def _json_count(value: Any, where: str, key: str) -> int:
-    """A JSON integer, as the samples print these fields. A string is refused."""
+    """A JSON integer, as the devices print these fields. A string is refused."""
     if isinstance(value, bool) or not isinstance(value, int):
         raise PackError(f"{where} has an invalid {key} {value!r}")
     return f.unsigned(value, where, key)
@@ -249,16 +391,23 @@ def _optional_bool(data: dict, key: str, where: str) -> bool | None:
     return data[key]
 
 
+def _required_epoch(data: dict, key: str, where: str) -> dict:
+    _required(data, key, where)
+    return _optional_epoch(data, key, where)
+
+
 def _optional_epoch(data: dict, key: str, where: str) -> dict | None:
     """Read an EOS time field as `{"epoch": seconds or None, "never": bool}`.
 
     Returns None when the key is not printed: nothing was read. EOS prints
-    `0.0` for an event that never happened (`timeBecameInactive` of a port that
-    was never active, published autonet sample). `0.0` is kept as
-    `{"epoch": None, "never": True}` for every EOS epoch field, so no epoch of
-    zero can ever reach an interval. Any other value is kept as the device's
-    epoch number, unanchored until the EOS device clock read `platform.clock`
-    exists. A cEOS capture of a member that was never active certifies `0.0`.
+    `0.0` for an event that never happened; certified on cEOS 4.32.0F by
+    `timeBecameInactive: 0.0` on a member that was in the bundle before
+    (`eos_port_channel_detailed_never_inactive.json`), and the vEOS text form
+    prints `Always` for the same case. `0.0` is kept as `{"epoch": None,
+    "never": True}` for every EOS epoch field, so no epoch of zero can ever
+    reach an interval (the witness rule belongs to the device clock read). Any
+    other value is kept as the device's epoch number, unanchored until the
+    `platform.clock` read exists.
     """
     if key not in data:
         return None
@@ -271,10 +420,34 @@ def _optional_epoch(data: dict, key: str, where: str) -> dict | None:
     return {"epoch": float(value), "never": False}
 
 
-# Draft parsers keyed by their read ids. Not a registry.
-# `lag.sys_id` is absent on purpose; see the module docstring.
+# Parsers keyed by their read ids. Not a registry.
 PARSERS: Mapping[str, Callable[[str], Mapping]] = {
     f.SUMMARY_READ: parse_port_channel,
     f.LACP_INTERNAL_READ: parse_lacp_interface,
-    f.LACP_NEIGHBOR_READ: parse_lacp_neighbor,
+    f.LACP_NEIGHBOR_READ: parse_lacp_peer,
+    f.SYS_ID_READ: parse_sys_id,
+    f.COUNTERS_READ: parse_counters,
+}
+
+# Each parser and the committed cEOS 4.32.0F captures it passes on byte for
+# byte (tests/unit/test_parse_eos_lag.py re-runs every one). No vEOS 4.36.1F
+# JSON capture of these reads exists yet.
+CERTIFIED: Mapping[str, tuple[str, ...]] = {
+    f.SUMMARY_READ: (
+        "eos_port_channel_detailed_static.json", "eos_port_channel_detailed_inactive.json",
+        "eos_port_channel_detailed_passive.json",
+        "eos_port_channel_detailed_never_inactive.json",
+        "eos_port_channel_detailed_no_members.json",
+        "eos_port_channel_detailed_empty_reason.json", "eos_port_channel_detailed_silent.json",
+        "eos_port_channel_detailed_expired.json", "eos_port_channel_detailed_rejoin.json"),
+    f.LACP_INTERNAL_READ: (
+        "eos_lacp_interface_detailed.json", "eos_lacp_interface_detailed_silent.json",
+        "eos_lacp_interface_detailed_empty.json", "eos_lacp_interface_detailed_rejoin.json"),
+    f.LACP_NEIGHBOR_READ: (
+        "eos_lacp_peer_detailed.json", "eos_lacp_peer_detailed_priority.json",
+        "eos_lacp_peer_detailed_silent.json", "eos_lacp_peer_detailed_expired.json"),
+    f.SYS_ID_READ: ("eos_lacp_sys_id_detailed.json", "eos_lacp_sys_id_plain.json"),
+    f.COUNTERS_READ: (
+        "eos_lacp_counters.json", "eos_lacp_counters_negotiation.json",
+        "eos_lacp_counters_mismatch.json", "eos_lacp_counters_no_members.json"),
 }

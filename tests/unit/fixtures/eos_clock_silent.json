@@ -1,0 +1,18 @@
+{
+    "utcTime": 1790558850.877016,
+    "timezone": "UTC",
+    "localTime": {
+        "year": 2026,
+        "month": 9,
+        "dayOfMonth": 28,
+        "hour": 1,
+        "min": 27,
+        "sec": 30,
+        "dayOfWeek": 0,
+        "dayOfYear": 271,
+        "daylightSavingsAdjust": 0
+    },
+    "clockSource": {
+        "local": true
+    }
+}

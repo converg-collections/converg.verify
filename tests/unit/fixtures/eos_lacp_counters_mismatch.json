@@ -1,0 +1,29 @@
+{
+    "portChannels": {
+        "Port-Channel6": {
+            "interfaces": {
+                "Ethernet2": {
+                    "actorPortStatus": "bundled",
+                    "lacpdusRxCount": 53,
+                    "lacpdusTxCount": 68,
+                    "markersRxCount": 0,
+                    "markersTxCount": 0,
+                    "markerResponseRxCount": 0,
+                    "markerResponseTxCount": 0,
+                    "illegalRxCount": 0
+                },
+                "Ethernet3": {
+                    "actorPortStatus": "mismatchAgg",
+                    "lacpdusRxCount": 55,
+                    "lacpdusTxCount": 217,
+                    "markersRxCount": 0,
+                    "markersTxCount": 0,
+                    "markerResponseRxCount": 0,
+                    "markerResponseTxCount": 0,
+                    "illegalRxCount": 0
+                }
+            }
+        }
+    },
+    "orphanPorts": {}
+}

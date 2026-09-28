@@ -1,0 +1,11 @@
+Port Channel Port-Channel10 (Fallback State: Unconfigured):
+Minimum links: unconfigured
+Maximum links: unconfigured
+Minimum speed: unconfigured
+Current weight/Max weight: 0/16
+  No Active Ports
+  Configured, but inactive ports:
+       Port            Time Became Inactive    Reason                   
+    --------------- -------------------------- -------------------------
+       Ethernet2       Always                  waiting for LACP response
+

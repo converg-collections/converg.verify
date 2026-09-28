@@ -1,0 +1,25 @@
+{
+    "portChannels": {
+        "Port-Channel6": {
+            "fallbackState": "unconfigured",
+            "activePorts": {},
+            "rxPorts": {},
+            "inactivePorts": {
+                "Ethernet2": {
+                    "timeBecameInactive": 0.0,
+                    "reasonUnconfigured": "partner not in sync"
+                },
+                "Ethernet3": {
+                    "timeBecameInactive": 0.0,
+                    "reasonUnconfigured": ""
+                }
+            },
+            "recircFeature": [],
+            "inactiveLag": false,
+            "minLinks": 0,
+            "minSpeed": "0 gbps",
+            "currWeight": 0,
+            "maxWeight": 16
+        }
+    }
+}

@@ -1,11 +1,11 @@
-"""IOS-XE EtherChannel and LACP draft parsers against published Genie samples.
+"""IOS-XE EtherChannel and LACP parsers against published Genie samples.
 
-Most fixtures are byte-for-byte copies of published Cisco Genie test outputs
-(CAPTURE-NOTES.md). `ios_etherchannel_summary_zero_groups.txt` is a c8000v lab
-capture (the read-only baseline) with the echo and prompt already removed. They carry the prompt and command echo, which the
-connection layer removes on a real read; `published()` removes exactly that.
-Inputs named SYNTHETIC are built in the test by the one edit the test names.
-They are never device output.
+This file holds the published Cisco Genie samples (CAPTURE-NOTES.md), second
+fixtures of each grammar, and the c8000v read-only baseline capture. The c8000v lab
+captures of 2026-09-28 are in test_parse_ios_lag_captures.py. The Genie files
+carry the prompt and command echo, which the connection layer removes on a
+real read; `published()` removes exactly that. Inputs named SYNTHETIC are built
+in the test by the one edit the test names. They are never device output.
 """
 import re
 from pathlib import Path
@@ -67,13 +67,18 @@ def neighbor_without_timestamps() -> str:
     return "".join(kept)
 
 
-def member(bundle, group, state, token):
-    return {"bundle": bundle, "group": group, "member_state": state, "raw_member_state": token}
+def member(raw, bundle, group, state, token):
+    return {"raw_name": raw, "bundle": bundle, "group": group, "member_state": state,
+            "raw_member_state": token}
 
 
-def bundle(group, flags, layer, up, protocol, raw_protocol, members):
-    return {"group": group, "layer": layer, "oper_up": up, "raw_flags": flags,
+def bundle(raw, group, flags, layer, up, protocol, raw_protocol, members):
+    return {"raw_name": raw, "group": group, "layer": layer, "oper_up": up, "raw_flags": flags,
             "protocol": protocol, "raw_protocol": raw_protocol, "members": members}
+
+
+PO1, PO2 = "Port-channel1", "Port-channel2"
+GI = "GigabitEthernet"
 
 
 # ---- lag.summary -------------------------------------------------------------------------
@@ -82,20 +87,21 @@ def test_router_form_summary_is_tab_separated_in_the_published_sample():
     assert "1\tPo1(RU)\t\tLACP\t Gi2(bndl) Gi3(bndl)" in read(SUMMARY_CSR)
 
 
-def test_router_form_summary_parses_to_bundles_and_members_as_printed():
+def test_router_form_summary_parses_to_bundles_and_members_keyed_canonically():
     assert ios_lag.parse_summary(summary_csr_without_trailer()) == {
         "groups_in_use": 2,
         "aggregators": 2,
         "bundles": {
-            "Po1": bundle(1, "RU", "l3", True, "lacp", "LACP", ("Gi2", "Gi3")),
-            "Po2": bundle(2, "RU", "l3", True, "lacp", "LACP", ("Gi4", "Gi5", "Gi6")),
+            PO1: bundle("Po1", 1, "RU", "l3", True, "lacp", "LACP", (f"{GI}2", f"{GI}3")),
+            PO2: bundle("Po2", 2, "RU", "l3", True, "lacp", "LACP",
+                        (f"{GI}4", f"{GI}5", f"{GI}6")),
         },
         "members": {
-            "Gi2": member("Po1", 1, "bundled", "bndl"),
-            "Gi3": member("Po1", 1, "bundled", "bndl"),
-            "Gi4": member("Po2", 2, "bundled", "bndl"),
-            "Gi5": member("Po2", 2, "hot_standby", "hot-sby"),
-            "Gi6": member("Po2", 2, "bundled", "bndl"),
+            f"{GI}2": member("Gi2", PO1, 1, "bundled", "bndl"),
+            f"{GI}3": member("Gi3", PO1, 1, "bundled", "bndl"),
+            f"{GI}4": member("Gi4", PO2, 2, "bundled", "bndl"),
+            f"{GI}5": member("Gi5", PO2, 2, "hot_standby", "hot-sby"),
+            f"{GI}6": member("Gi6", PO2, 2, "bundled", "bndl"),
         },
     }
 
@@ -193,7 +199,7 @@ def test_synthetic_rows_after_the_trailer_start_are_never_members():
 def test_a_group_with_no_members_is_kept_with_an_empty_member_tuple():
     assert ios_lag.parse_summary(published(SUMMARY_EMPTY, "show etherchannel summary")) == {
         "groups_in_use": 1, "aggregators": 1,
-        "bundles": {"Po2": bundle(2, "RU", "l3", True, None, "-", ())},
+        "bundles": {PO2: bundle("Po2", 2, "RU", "l3", True, None, "-", ())},
         "members": {},
     }
 
@@ -203,14 +209,17 @@ def test_catalyst_form_letters_and_continuation_lines_are_read():
     # This sample prints the in-use line with no number, so no count is claimed.
     assert parsed["groups_in_use"] is None
     assert parsed["aggregators"] == 5
-    assert parsed["bundles"]["Po1"] == bundle(1, "SD", "l2", False, None, "-", ())
-    assert parsed["bundles"]["Po3"]["members"] == (
-        "Te2/0/1", "Te2/0/2", "Te2/0/3", "Te3/0/1", "Te3/0/2", "Te3/0/3")
-    assert parsed["members"]["Te2/0/3"] == member("Po3", 3, "suspended", "s")
-    assert parsed["members"]["Te3/0/2"] == member("Po3", 3, "down", "D")
-    assert parsed["members"]["Te3/0/3"] == member("Po3", 3, "bundled", "P")
-    assert parsed["bundles"]["Po4"] == bundle(4, "RD", "l3", False, "lacp", "LACP",
-                                              ("Fi1/0/5", "Gi4/0/5"))
+    assert parsed["bundles"][PO1] == bundle("Po1", 1, "SD", "l2", False, None, "-", ())
+    te = "TenGigabitEthernet"
+    assert parsed["bundles"]["Port-channel3"]["members"] == (
+        f"{te}2/0/1", f"{te}2/0/2", f"{te}2/0/3", f"{te}3/0/1", f"{te}3/0/2", f"{te}3/0/3")
+    po3 = "Port-channel3"
+    assert parsed["members"][f"{te}2/0/3"] == member("Te2/0/3", po3, 3, "suspended", "s")
+    assert parsed["members"][f"{te}3/0/2"] == member("Te3/0/2", po3, 3, "down", "D")
+    assert parsed["members"][f"{te}3/0/3"] == member("Te3/0/3", po3, 3, "bundled", "P")
+    assert parsed["bundles"]["Port-channel4"] == bundle(
+        "Po4", 4, "RD", "l3", False, "lacp", "LACP",
+        ("FiveGigabitEthernet1/0/5", f"{GI}4/0/5"))
     assert len(parsed["members"]) == 10
 
 
@@ -222,19 +231,19 @@ def test_the_command_echo_is_not_accepted_as_output(name):
 
 def test_synthetic_duplicate_member_in_one_group_is_refused():
     raw = summary_csr_without_trailer().replace("Gi3(bndl)", "Gi2(bndl)")
-    with pytest.raises(PackError, match="Po1: duplicate member Gi2"):
+    with pytest.raises(PackError, match=f"{PO1}: duplicate member {GI}2"):
         ios_lag.parse_summary(raw)
 
 
 def test_synthetic_member_listed_under_two_groups_is_refused():
     raw = summary_csr_without_trailer().replace("Gi5(hot-sby)", "Gi2(hot-sby)")
-    with pytest.raises(PackError, match="member Gi2 is also listed under Po1"):
+    with pytest.raises(PackError, match=f"member {GI}2 is also listed under {PO1}"):
         ios_lag.parse_summary(raw)
 
 
 def test_synthetic_duplicate_port_channel_is_refused():
     raw = summary_csr_without_trailer().replace("2\tPo2(RU)", "3\tPo1(RU)")
-    with pytest.raises(PackError, match="duplicate port-channel Po1"):
+    with pytest.raises(PackError, match=f"duplicate port-channel {PO1}"):
         ios_lag.parse_summary(raw)
 
 
@@ -265,9 +274,10 @@ def test_synthetic_cut_before_the_table_rule_is_refused():
 
 def test_synthetic_unknown_member_word_is_an_unknown_word_on_that_member():
     raw = summary_csr_without_trailer().replace("Gi5(hot-sby)", "Gi5(hot-stby)")
-    with pytest.raises(f.UnknownWord, match="unknown member state 'hot-stby' on Gi5") as caught:
+    with pytest.raises(f.UnknownWord,
+                       match=f"unknown member state 'hot-stby' on {GI}5") as caught:
         ios_lag.parse_summary(raw)
-    assert caught.value.key == "Gi5"
+    assert caught.value.key == f"{GI}5"
     assert caught.value.fields == frozenset({"member_state"})
     assert caught.value.text == "2\tPo2(RU)\t\tLACP\t Gi4(bndl) Gi5(hot-stby) Gi6(bndl)"
 
@@ -275,15 +285,15 @@ def test_synthetic_unknown_member_word_is_an_unknown_word_on_that_member():
 @pytest.mark.parametrize("token", ["f", "d", "Pd"])
 def test_synthetic_legend_letters_with_no_member_state_are_unknown_words(token):
     raw = summary_csr_without_trailer().replace("Gi3(bndl)", f"Gi3({token})")
-    with pytest.raises(f.UnknownWord, match=f"unknown member state '{token}' on Gi3"):
+    with pytest.raises(f.UnknownWord, match=f"unknown member state '{token}' on {GI}3"):
         ios_lag.parse_summary(raw)
 
 
 def test_synthetic_unknown_port_channel_flags_are_an_unknown_word_on_that_bundle():
     raw = summary_csr_without_trailer().replace("Po1(RU)", "Po1(RUf)")
-    with pytest.raises(f.UnknownWord, match="unknown Port-channel flags 'RUf' on Po1") as caught:
+    with pytest.raises(f.UnknownWord, match=f"unknown Port-channel flags 'RUf' on {PO1}") as caught:
         ios_lag.parse_summary(raw)
-    assert caught.value.key == "Po1"
+    assert caught.value.key == PO1
     assert caught.value.fields == frozenset({"layer", "oper_up"})
 
 
@@ -332,8 +342,8 @@ def test_non_text_output_is_refused():
 
 # ---- lag.lacp_internal -------------------------------------------------------------------
 
-def actor(group, oper_key):
-    return {"group": group, "mode": "active", "rate": "slow", "raw_flags": "SA",
+def actor(raw, group, oper_key):
+    return {"raw_name": raw, "group": group, "mode": "active", "rate": "slow", "raw_flags": "SA",
             "raw_state": "bndl", "port_priority": 32768, "admin_key": oper_key,
             "oper_key": oper_key, "port_number": 1, "state": IN_SYNC, "raw_port_state": "0x3D"}
 
@@ -341,10 +351,10 @@ def actor(group, oper_key):
 INTERNAL_TEXT = published(INTERNAL, "show lacp internal")
 
 
-def test_lacp_internal_parses_every_member_keyed_as_printed():
+def test_lacp_internal_parses_every_member_keyed_canonically():
     assert ios_lag.parse_lacp_internal(INTERNAL_TEXT) == {
-        "Gi2": actor(1, 1), "Gi3": actor(1, 1),
-        "Gi4": actor(2, 2), "Gi5": actor(2, 2), "Gi6": actor(2, 2),
+        f"{GI}2": actor("Gi2", 1, 1), f"{GI}3": actor("Gi3", 1, 1),
+        f"{GI}4": actor("Gi4", 2, 2), f"{GI}5": actor("Gi5", 2, 2), f"{GI}6": actor("Gi6", 2, 2),
     }
 
 
@@ -355,7 +365,7 @@ def test_lacp_internal_echo_is_refused():
 
 def test_synthetic_flags_that_disagree_with_the_state_byte_are_refused():
     raw = INTERNAL_TEXT.replace("Gi2       SA", "Gi2       FA", 1)
-    with pytest.raises(PackError, match="member Gi2: flags FA disagree with the state byte"):
+    with pytest.raises(PackError, match=f"member {GI}2: flags FA disagree with the state byte"):
         ios_lag.parse_lacp_internal(raw)
 
 
@@ -376,13 +386,13 @@ def edit_line(text: str, start: str, old: str, new: str) -> str:
 
 def test_synthetic_passive_member_reads_as_passive():
     raw = edit_line(edit_line(INTERNAL_TEXT, "Gi3 ", "SA", "SP"), "Gi3 ", "0x3D", "0x3C")
-    assert ios_lag.parse_lacp_internal(raw)["Gi3"]["mode"] == "passive"
-    assert ios_lag.parse_lacp_internal(raw)["Gi3"]["state"]["activity"] is False
+    assert ios_lag.parse_lacp_internal(raw)[f"{GI}3"]["mode"] == "passive"
+    assert ios_lag.parse_lacp_internal(raw)[f"{GI}3"]["state"]["activity"] is False
 
 
 def test_synthetic_duplicate_member_is_refused():
     raw = INTERNAL_TEXT.replace("Gi6       SA", "Gi5       SA")
-    with pytest.raises(PackError, match="duplicate member Gi5"):
+    with pytest.raises(PackError, match=f"duplicate member {GI}5"):
         ios_lag.parse_lacp_internal(raw)
 
 
@@ -428,8 +438,9 @@ FULL_SYNC_FAST = bits("activity", "timeout", "aggregation", "synchronization", "
                       "distributing")
 
 
-def partner(port, age, priority, state, raw_state):
-    return {"group": 1, "partner_system": (127, "64:87:88:ff:68:ef"),
+def partner(raw, port, age, priority, state, raw_state):
+    return {"raw_name": raw, "group": 1, "partner_system": (127, "64:87:88:ff:68:ef"),
+            "partner_cleared": False,
             "raw_partner_system": "00127,6487.88ff.68ef", "partner_port": port,
             "partner_age": age, "raw_partner_age": f"{age}s", "partner_flags": "FA",
             "partner_port_priority": priority, "partner_oper_key": 1,
@@ -438,9 +449,9 @@ def partner(port, age, priority, state, raw_state):
 
 def test_neighbor_detail_parses_partner_system_age_and_decoded_bits():
     assert ios_lag.parse_lacp_neighbor_detail(NEIGHBOR_TEXT) == {
-        "Gi0/0/1": partner(2, 18, 100, FULL_SYNC_FAST, "0x3F"),
-        "Gi0/0/7": partner(1, 0, 200, bits("activity", "timeout", "aggregation",
-                                           "synchronization"), "0xF"),
+        f"{GI}0/0/1": partner("Gi0/0/1", 2, 18, 100, FULL_SYNC_FAST, "0x3F"),
+        f"{GI}0/0/7": partner("Gi0/0/7", 1, 0, 200, bits("activity", "timeout", "aggregation",
+                                                         "synchronization"), "0xF"),
     }
 
 
@@ -449,15 +460,20 @@ def test_the_published_timestamp_lines_are_refused_not_skipped():
         ios_lag.parse_lacp_neighbor_detail(published(NEIGHBOR, "show lacp neighbor detail"))
 
 
-def test_synthetic_byte_that_disagrees_with_the_printed_decode_is_refused():
-    raw = NEIGHBOR_TEXT.replace("0x1             0x3F", "0x1             0x3E")
-    with pytest.raises(PackError, match="printed decode disagrees with the state byte 0x3E"):
-        ios_lag.parse_lacp_neighbor_detail(raw)
+def test_the_printed_decode_words_are_placed_not_valued_and_the_byte_is_the_value():
+    # c8000v prints five values under four headings, so the
+    # words are never compared with the byte. SYNTHETIC: 0x3F becomes 0xBF (the
+    # Expired bit) while the printed words still say Expired No; Flags FA still
+    # agree with the Activity and Timeout bits.
+    raw = NEIGHBOR_TEXT.replace("0x1             0x3F", "0x1             0xBF")
+    record = ios_lag.parse_lacp_neighbor_detail(raw)[f"{GI}0/0/1"]
+    assert record["partner_state"] == dict(FULL_SYNC_FAST, expired=True)
+    assert f.partner_fresh(FULL_SYNC_FAST, record["partner_state"], 0, 0) is False
 
 
 def test_synthetic_flags_that_disagree_with_the_partner_byte_are_refused():
     raw = NEIGHBOR_TEXT.replace("18s        FA", "18s        SA")
-    with pytest.raises(PackError, match="member Gi0/0/1: flags SA disagree"):
+    with pytest.raises(PackError, match=f"member {GI}0/0/1: flags SA disagree"):
         ios_lag.parse_lacp_neighbor_detail(raw)
 
 
@@ -520,8 +536,8 @@ def test_synthetic_bundled_member_with_a_defaulted_or_expired_partner_is_kept_an
                                                                           "Gi5/0/1(bndl)"))
     parsed = ios_lag.parse_lacp_neighbor_detail(
         synthetic_neighbor(partner_block("Gi5/0/1", SYSTEM_A, byte, words)))
-    record = parsed["Gi5/0/1"]
-    assert summary["members"]["Gi5/0/1"]["member_state"] == "bundled"
+    record = parsed[f"{GI}5/0/1"]
+    assert summary["members"][f"{GI}5/0/1"]["member_state"] == "bundled"
     assert record["partner_state"][bit] is True
     assert record["partner_state"]["synchronization"] is True
     assert f.partner_fresh(FULL_SYNC_FAST, record["partner_state"], record["partner_age"],
@@ -535,15 +551,15 @@ def test_synthetic_two_members_with_different_partners_are_both_kept():
         partner_block("Gi5/0/1", SYSTEM_A, "0x3F", ("Yes", "Yes", "No", "No")),
         partner_block("Gi5/0/2", SYSTEM_B, "0x3F", ("Yes", "Yes", "No", "No")),
     ))
-    assert parsed["Gi5/0/1"]["partner_system"] == (127, "64:87:88:ff:68:ef")
-    assert parsed["Gi5/0/2"]["partner_system"] == (32768, "00:1e:49:ff:a3:e6")
+    assert parsed[f"{GI}5/0/1"]["partner_system"] == (127, "64:87:88:ff:68:ef")
+    assert parsed[f"{GI}5/0/2"]["partner_system"] == (32768, "00:1e:49:ff:a3:e6")
     assert all(f.partner_fresh(FULL_SYNC_FAST, record["partner_state"], record["partner_age"], 0)
                for record in parsed.values())
 
 
 def test_synthetic_duplicate_member_block_is_refused():
     block = partner_block("Gi5/0/1", SYSTEM_A, "0x3F", ("Yes", "Yes", "No", "No"))
-    with pytest.raises(PackError, match="duplicate member Gi5/0/1"):
+    with pytest.raises(PackError, match=f"duplicate member {GI}5/0/1"):
         ios_lag.parse_lacp_neighbor_detail(synthetic_neighbor(block, block))
 
 
@@ -561,7 +577,7 @@ def test_synthetic_group_with_no_information_line_is_refused():
 @pytest.mark.parametrize("age", ["1m", "-", "18", "1.5s"])
 def test_synthetic_unknown_age_rendering_is_refused(age):
     raw = edit_line(NEIGHBOR_TEXT, "Gi0/0/1 ", " 18s ", f" {age} ")
-    with pytest.raises(PackError, match="unknown partner age"):
+    with pytest.raises(PackError, match="unknown age"):
         ios_lag.parse_lacp_neighbor_detail(raw)
 
 
@@ -599,9 +615,9 @@ def test_sys_id_refuses_other_renderings(raw):
         ios_lag.parse_sys_id(raw)
 
 
-def test_every_declared_ios_read_has_a_draft_parser():
-    assert set(ios_lag.PARSERS) == {f.SUMMARY_READ, f.LACP_INTERNAL_READ,
-                                    f.LACP_NEIGHBOR_READ, f.SYS_ID_READ}
+def test_every_declared_ios_read_has_a_parser_and_the_actor_read_is_the_detail_form():
+    assert set(ios_lag.PARSERS) == set(f.IOS_COMMANDS)
+    assert ios_lag.PARSERS[f.LACP_INTERNAL_READ] is ios_lag.parse_lacp_internal_detail
 
 
 @pytest.mark.parametrize(("old", "new"), [

@@ -46,8 +46,9 @@ TABLE = NameTable(
                                 "`Ethernet1`)",
                       source=_GENIE),
         InterfaceType("Port-Channel", ("Po",), BUNDLE_NUMBER,
-                      certifies="a bundle capture: `show port-channel summary` (Po6) in the same "
-                                "session as `show interfaces Port-Channel6 | json`",
+                      certifies="an EOS text read that prints Po6 in the same session as "
+                                "`show interfaces Port-Channel6 | json`; `show port-channel "
+                                "summary` is not an EOS command",
                       source=_GENIE),
         InterfaceType("Loopback", ("Lo",), LOGICAL_NUMBER, spelling_capture=_BRIEF,
                       abbreviation_capture=_LE1_SHORT, abbreviation_pair=_LE1_LONG,

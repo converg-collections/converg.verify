@@ -1,9 +1,12 @@
-"""LACP field vocabulary: state byte, system id, keys, member tokens, duration, freshness.
+"""LACP field vocabulary: state byte, system id, keys, member tokens, modes, freshness.
 
-Every value here is either quoted from a published sample named in
-fixtures/CAPTURE-NOTES.md or built in the test. None is device output from our lab.
+Values are quoted from the c8000v 17.06.05 and cEOS 4.32.0F lab captures or the
+published samples named in fixtures/CAPTURE-NOTES.md, or built in the test.
 """
+import hashlib
 import math
+import re
+from pathlib import Path
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings
@@ -126,6 +129,12 @@ def test_canonical_mac_refuses_other_forms(raw):
     ("32768, 001e.49ff.3caf", "ios", (32768, "00:1e:49:ff:3c:af")),  # sys-id
     ("8000,76-83-ef-ed-66-5d", "eos", (32768, "76:83:ef:ed:66:5d")),  # NANOG 77
     ("0064,76-83-ef-ed-66-5d", "eos", (100, "76:83:ef:ed:66:5d")),
+    # Certified on the lab.
+    ("00200,001c.73e5.fa09", "ios", (200, "00:1c:73:e5:fa:09")),
+    ("100, 001e.49ac.f400", "ios", (100, "00:1e:49:ac:f4:00")),
+    ("00000,0000.0000.0000", "ios", f.ZERO_SYSTEM),
+    ("00C8,00-1c-73-e5-fa-09", "eos", (200, "00:1c:73:e5:fa:09")),
+    ("0064,00-1e-49-ac-f4-00", "eos", (100, "00:1e:49:ac:f4:00")),
 ])
 def test_system_id_canonicalizes_both_vendor_renderings(raw, platform, expected):
     assert f.system_id(raw, platform, W) == expected
@@ -134,6 +143,9 @@ def test_system_id_canonicalizes_both_vendor_renderings(raw, platform, expected)
 def test_one_system_rendered_by_each_vendor_canonicalizes_to_one_value():
     assert (f.system_id("32768, 7683.efed.665d", "ios", W)
             == f.system_id("8000,76-83-ef-ed-66-5d", "eos", W))
+    # The lab pair: eos-01 reads its own id as 00C8 and ios-01 reads it as 00200.
+    assert (f.system_id("00C8,00-1c-73-e5-fa-09", "eos", W)
+            == f.system_id("00200,001c.73e5.fa09", "ios", W))
 
 
 @pytest.mark.parametrize(("raw", "platform"), [
@@ -174,7 +186,7 @@ def test_ios_member_tokens_outside_the_table_are_unknown_words_on_that_member(to
     assert (caught.value.key, caught.value.fields, caught.value.word, caught.value.text) == (
         "Gi2", frozenset({"member_state"}), token, line)
     assert caught.value.reason == "unknown_word"
-    assert "healthy bundle and of one excluded member" in caught.value.closes
+    assert "lab capture that prints the word" in caught.value.closes
 
 
 def test_every_letter_token_is_in_the_legend_c8000v_prints():
@@ -182,9 +194,10 @@ def test_every_letter_token_is_in_the_legend_c8000v_prints():
     assert set(f._IOS_MEMBER_TOKENS) - f.IOS_C8000V_LEGEND_TOKENS == {"hot-sby"}
 
 
-def test_no_member_token_is_certified_before_a_row_prints_it():
+def test_the_certified_member_tokens_are_the_four_c8000v_printed():
+    # Each is checked against its fixture's rows in test_parse_ios_lag.py.
+    assert set(f.CERTIFIED_IOS_MEMBER_TOKENS) == {"bndl", "susp", "D", "hot-sby"}
     assert set(f.CERTIFIED_IOS_MEMBER_TOKENS) <= set(f._IOS_MEMBER_TOKENS)
-    assert dict(f.CERTIFIED_IOS_MEMBER_TOKENS) == {}
 
 
 # ---- unknown words --------------------------------------------------------------------
@@ -207,6 +220,7 @@ def test_an_unknown_word_keeps_at_most_200_characters_of_device_text():
 @pytest.mark.parametrize(("listed", "word", "state"), [
     ("active", "bundled", "bundled"),
     ("inactive", "negotiation", "inactive"),
+    ("inactive", "mismatchAgg", "inactive"),
     ("active", None, "bundled"),        # a static member: the LACP read does not list it
     ("inactive", None, "inactive"),
 ])
@@ -235,52 +249,98 @@ def test_eos_member_state_refuses_a_listing_it_does_not_know():
         f.eos_member_state("rx", "bundled", W, key="Ethernet5")
 
 
-# ---- EOS member mode and its source -----------------------------------------------------
+# ---- member mode and its source ------------------------------------------------------
+
+@pytest.mark.parametrize(("lacp_mode", "protocol", "mode"), [
+    ("active", "lacp", "active"), ("passive", "lacp", "passive"), ("off", "static", "on"),
+])
+def test_eos_summary_mode_reads_the_printed_pair(lacp_mode, protocol, mode):
+    assert f.eos_summary_mode(lacp_mode, protocol, W, key="Ethernet3") == mode
+
+
+@pytest.mark.parametrize(("lacp_mode", "protocol"), [
+    ("off", "lacp"), ("active", "static"), ("passive", "static"),
+])
+def test_eos_summary_mode_refuses_a_pair_that_disagrees(lacp_mode, protocol):
+    with pytest.raises(PackError, match="which disagree") as caught:
+        f.eos_summary_mode(lacp_mode, protocol, W, key="Ethernet3")
+    assert not isinstance(caught.value, f.UnknownWord)
+
+
+@pytest.mark.parametrize(("lacp_mode", "protocol", "what"), [
+    ("on", "static", "lacpMode"), ("Active", "lacp", "lacpMode"), (None, "lacp", "lacpMode"),
+    ("active", "LACP", "protocol"), ("off", "pagp", "protocol"), ("active", 1, "protocol"),
+])
+def test_eos_summary_mode_word_outside_the_tables_is_an_unknown_mode(lacp_mode, protocol, what):
+    with pytest.raises(f.UnknownWord, match=f"unknown {what}") as caught:
+        f.eos_summary_mode(lacp_mode, protocol, W, key="Ethernet3")
+    assert caught.value.fields == frozenset({"mode", "mode_source"})
+    assert caught.value.key == "Ethernet3"
+
 
 @pytest.mark.parametrize(("kwargs", "expected"), [
-    ({"lacp_mode": "active"}, {"mode": "active", "mode_source": "lacpMode"}),
-    ({"lacp_mode": "active", "actor_state": IN_SYNC},
-     {"mode": "active", "mode_source": "lacpMode"}),
-    ({"actor_state": IN_SYNC}, {"mode": "active", "mode_source": "activity_bit"}),
-    ({"actor_state": dict(IN_SYNC, activity=False)},
-     {"mode": "passive", "mode_source": "activity_bit"}),
+    ({"summary_mode": "active"}, ("active", "lag.summary")),
+    ({"summary_mode": "on"}, ("on", "lag.summary")),
+    ({"summary_mode": "active", "actor_state": IN_SYNC}, ("active", "lag.summary")),
+    ({"actor_state": IN_SYNC}, ("active", "lag.lacp_internal")),
+    ({"actor_state": dict(IN_SYNC, activity=False)}, ("passive", "lag.lacp_internal")),
     ({"actor_state": dict(IN_SYNC, activity=False), "config_mode": "passive"},
-     {"mode": "passive", "mode_source": "activity_bit"}),
-    ({"config_mode": "on"}, {"mode": "on", "mode_source": "config"}),
-    ({"lacp_mode": "on", "config_mode": "on"}, {"mode": "on", "mode_source": "lacpMode"}),
+     ("passive", "lag.lacp_internal")),
+    ({"config_mode": "on"}, ("on", "platform.interfaces")),
+    ({"summary_mode": "on", "config_mode": "on"}, ("on", "lag.summary")),
 ])
-def test_eos_member_mode_takes_the_first_source_and_names_it(kwargs, expected):
-    assert f.eos_member_mode(W, key="Ethernet5", **kwargs) == expected
-    assert expected["mode"] in f.MODES and expected["mode_source"] in f.MODE_SOURCES
+def test_eos_member_mode_takes_the_first_source_and_names_its_read(kwargs, expected):
+    mode, source = expected
+    assert f.eos_member_mode(W, key="Ethernet5", **kwargs) == {"mode": mode,
+                                                               "mode_source": source}
+    assert mode in f.MODES and source in f.MODE_SOURCES
 
 
-def test_eos_member_mode_with_no_source_is_not_read_never_a_value():
-    # The published inactive autonet member: no lacpMode, and a static member is
-    # absent from the LACP read. Until the configuration read exists, no source.
+@pytest.mark.parametrize(("kwargs", "expected"), [
+    ({"internal_flags": "SA"}, ("active", "lag.lacp_internal")),
+    ({"internal_flags": "FA"}, ("active", "lag.lacp_internal")),
+    ({"internal_flags": "SP"}, ("passive", "lag.lacp_internal")),
+    ({"internal_flags": "SP", "bundle_members_mode": "passive"}, ("passive", "lag.lacp_internal")),
+    ({"bundle_members_mode": "active"}, ("active", "lag.bundle_members")),
+    ({"config_mode": "on"}, ("on", "platform.interfaces")),
+    ({"bundle_members_mode": "passive", "config_mode": "passive"},
+     ("passive", "lag.bundle_members")),
+])
+def test_ios_member_mode_takes_the_first_source_and_names_its_read(kwargs, expected):
+    mode, source = expected
+    assert f.ios_member_mode(W, key="GigabitEthernet4", **kwargs) == {"mode": mode,
+                                                                      "mode_source": source}
+
+
+def test_a_member_with_no_mode_source_is_not_read_never_a_value():
+    # An inactive static member on EOS, or an `on` member on IOS, before the
+    # configuration read exists: the mode is an absent field, never None
+    # compared with Equals("on").
     assert f.eos_member_mode(W, key="Ethernet5") is None
+    assert f.ios_member_mode(W, key="GigabitEthernet3") is None
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"lacp_mode": "active", "actor_state": dict(IN_SYNC, activity=False)},
-    {"lacp_mode": "on", "actor_state": IN_SYNC},
-    {"actor_state": IN_SYNC, "config_mode": "on"},
-    {"lacp_mode": "passive", "config_mode": "active"},
+@pytest.mark.parametrize(("vendor", "kwargs"), [
+    ("eos", {"summary_mode": "active", "actor_state": dict(IN_SYNC, activity=False)}),
+    ("eos", {"summary_mode": "on", "actor_state": IN_SYNC}),
+    ("eos", {"actor_state": IN_SYNC, "config_mode": "on"}),
+    ("eos", {"summary_mode": "passive", "config_mode": "active"}),
+    ("ios", {"internal_flags": "SA", "bundle_members_mode": "passive"}),
+    ("ios", {"internal_flags": "SP", "config_mode": "on"}),
+    ("ios", {"bundle_members_mode": "active", "config_mode": "on"}),
 ])
-def test_eos_member_mode_refuses_sources_that_disagree(kwargs):
+def test_member_mode_refuses_sources_that_disagree(vendor, kwargs):
+    function = f.eos_member_mode if vendor == "eos" else f.ios_member_mode
     with pytest.raises(PackError, match="mode sources disagree"):
-        f.eos_member_mode(W, key="Ethernet5", **kwargs)
+        function(W, key="Ethernet5", **kwargs)
 
 
-@pytest.mark.parametrize(("kwargs", "what"), [
-    ({"lacp_mode": "static"}, "lacpMode"),
-    ({"lacp_mode": "Active"}, "lacpMode"),
-    ({"lacp_mode": 1}, "lacpMode"),
-    ({"config_mode": "desirable"}, "channel-group mode"),
-])
-def test_eos_member_mode_unknown_word_is_an_unknown_mode(kwargs, what):
-    with pytest.raises(f.UnknownWord, match=f"unknown {what}") as caught:
-        f.eos_member_mode(W, key="Ethernet5", actor_state=IN_SYNC, **kwargs)
-    assert caught.value.fields == frozenset({"mode", "mode_source"})
+def test_an_unknown_configured_mode_is_an_unknown_mode_closed_by_the_configuration_read():
+    for function in (f.eos_member_mode, f.ios_member_mode):
+        with pytest.raises(f.UnknownWord, match="unknown channel-group mode") as caught:
+            function(W, key="Ethernet5", config_mode="desirable")
+        assert caught.value.fields == frozenset({"mode", "mode_source"})
+        assert caught.value.closes == "the channel-group configuration read exists"
 
 
 def test_eos_member_mode_refuses_an_actor_state_without_the_activity_bit():
@@ -288,9 +348,54 @@ def test_eos_member_mode_refuses_an_actor_state_without_the_activity_bit():
         f.eos_member_mode(W, key="Ethernet5", actor_state={"timeout": True})
 
 
-def test_the_mode_source_vocabulary_is_fixed_in_precedence_order():
-    assert f.MODE_SOURCES == ("lacpMode", "activity_bit", "config")
-    assert f.EOS_LACP_MODES <= f.MODES
+@pytest.mark.parametrize("flags", ["A", "SX", "SAA", 1])
+def test_ios_member_mode_refuses_flags_it_cannot_read(flags):
+    with pytest.raises(PackError, match="invalid LACP flags"):
+        f.ios_member_mode(W, key="GigabitEthernet3", internal_flags=flags)
+
+
+def test_the_mode_sources_are_read_ids_in_the_ruled_order():
+    assert f.MODE_SOURCES == ("lag.summary", "lag.lacp_internal", "lag.bundle_members",
+                              "platform.interfaces")
+    assert set(f.EOS_SUMMARY_MODES.values()) <= f.MODES
+    assert set(f.IOS_BUNDLE_MEMBER_MODES.values()) <= f.MODES
+
+
+# ---- declared reads ---------------------------------------------------------------------
+
+def test_no_declared_command_is_one_the_lab_devices_refuse():
+    for platform, commands in (("ios", f.IOS_COMMANDS), ("eos", f.EOS_COMMANDS)):
+        assert not set(commands.values()) & set(f.REFUSED_COMMANDS[platform])
+    assert not any("neighbor" in command for command in f.EOS_COMMANDS.values())
+    assert "detail" not in f.IOS_COMMANDS[f.SUMMARY_READ]
+
+
+def test_the_declared_ios_reads_are_the_re_declared_ones():
+    assert f.IOS_COMMANDS == {
+        "lag.summary": "show etherchannel summary",
+        "lag.lacp_internal": "show lacp internal detail",
+        "lag.lacp_neighbor": "show lacp neighbor detail",
+        "lag.sys_id": "show lacp sys-id",
+        "lag.counters": "show lacp counters",
+        "lag.bundle_members": "show interfaces {bundle} etherchannel",
+        "lag.member_resets": "show interfaces {member}",
+    }
+    assert f.EOS_COMMANDS[f.LACP_NEIGHBOR_READ] == "show lacp peer detailed | json"
+
+
+@pytest.mark.parametrize(("platform", "printed", "name"), [
+    ("ios", "Gi3", "GigabitEthernet3"), ("ios", "GigabitEthernet3", "GigabitEthernet3"),
+    ("ios", "Po5", "Port-channel5"), ("eos", "Ethernet2", "Ethernet2"),
+    ("eos", "Port-Channel6", "Port-Channel6"),
+])
+def test_interface_names_are_canonicalized_for_parser_keys(platform, printed, name):
+    assert f.interface_name(platform, printed, W) == name
+
+
+@pytest.mark.parametrize("printed", ["Xx3", "", None, "Gi"])
+def test_an_interface_name_that_cannot_be_read_is_a_pack_error(printed):
+    with pytest.raises(PackError, match="^test: "):
+        f.interface_name("ios", printed, W)
 
 
 @pytest.mark.parametrize(("rendering", "seconds"), [
@@ -358,3 +463,96 @@ def test_partner_fresh_refuses_a_bad_slack(slack):
 
 def test_no_lag_binding_is_registered_by_this_lane():
     assert not any(category == "lag" for category, _ in bindings.REGISTRY)
+
+
+# ---- partner_fresh per vendor -----------------------------------------------------------
+
+def neighbor_record(age, cleared=False, state=IN_SYNC):
+    return {"partner_cleared": cleared, "partner_age": age, "partner_state": state}
+
+
+@pytest.mark.parametrize(("record", "fresh"), [
+    (neighbor_record(25), True),                          # the s1b capture, SA, 25s
+    (neighbor_record(90), True),
+    (neighbor_record(91), False),
+    (neighbor_record(98, cleared=True), False),           # cleared at expiry, Age counting
+    (neighbor_record(0, cleared=True), False),
+    (neighbor_record(0, state=dict(IN_SYNC, expired=True)), False),
+    (None, False),                                        # no neighbor record at all
+])
+def test_ios_partner_fresh_needs_an_uncleared_partner_within_the_bound(record, fresh):
+    assert f.ios_partner_fresh(SLOW_ACTOR, record, 0) is fresh
+
+
+@pytest.mark.parametrize(("active", "peer", "age", "fresh"), [
+    (True, True, None, True),       # no clock read: the two presences and the bits
+    (True, True, 86.2, True),       # the silent round, still inside 90 s
+    (True, True, 91.0, False),      # with a clock read, beyond the bound
+    (False, True, None, False),     # the member left activePorts at expiry
+    (True, False, None, False),     # the member left the peer read at expiry
+])
+def test_eos_partner_fresh_needs_both_presences_and_the_bound(active, peer, age, fresh):
+    assert f.eos_partner_fresh(SLOW_ACTOR, IN_SYNC, in_active_ports=active, in_peer_read=peer,
+                               partner_age=age, slack=0) is fresh
+
+
+def test_eos_partner_fresh_never_takes_a_defaulted_partner():
+    assert f.eos_partner_fresh(SLOW_ACTOR, dict(IN_SYNC, defaulted=True), in_active_ports=True,
+                               in_peer_read=True, partner_age=None, slack=0) is False
+
+
+def test_eos_partner_age_is_the_clock_minus_the_last_lacpdu():
+    assert f.eos_partner_age(100.5, {"epoch": 40.0, "never": False}, W) == 60.5
+    assert f.eos_partner_age(100.5, {"epoch": None, "never": True}, W) == math.inf
+
+
+@pytest.mark.parametrize("clock", [39.9, math.nan, True, "100"])
+def test_eos_partner_age_refuses_a_clock_it_cannot_use(clock):
+    with pytest.raises(PackError, match="clock"):
+        f.eos_partner_age(clock, {"epoch": 40.0, "never": False}, W)
+
+
+@pytest.mark.parametrize("function", [
+    lambda slack: f.ios_partner_fresh(SLOW_ACTOR, neighbor_record(1), slack),
+    lambda slack: f.eos_partner_fresh(SLOW_ACTOR, IN_SYNC, in_active_ports=False,
+                                      in_peer_read=False, partner_age=None, slack=slack),
+])
+def test_the_vendor_freshness_functions_refuse_a_bad_slack(function):
+    with pytest.raises(ValueError, match="slack"):
+        function(-1)
+
+
+def test_the_detail_sentences_say_what_the_captures_show():
+    assert f.IOS_PARTNER_CLEARED.format(age=98) == (
+        "partner cleared by the device after LACP expiry; last LACPDU 98 s ago")
+    assert "device clock read" in f.EOS_FRESH_WITHOUT_CLOCK
+
+
+# ---- the lab captures are the bytes the notes name ---------------------------------------
+
+FIXTURES = Path(__file__).parent / "fixtures"
+_LAB_SECTION = "## EtherChannel and LACP lab captures, 2026-09-28"
+
+
+def lab_capture_rows():
+    notes = (FIXTURES / "CAPTURE-NOTES.md").read_text(encoding="utf-8")
+    section = notes[notes.index(_LAB_SECTION):]
+    return re.findall(r"^\| `([^`]+)` \| `([^`]+)` \|.*\| `([0-9a-f]{64})` \|$", section,
+                      flags=re.MULTILINE)
+
+
+def test_every_lag_lab_fixture_matches_the_sha_256_its_notes_state():
+    rows = lab_capture_rows()
+    assert len(rows) == 61
+    assert len({name for name, _, _ in rows}) == len(rows)
+    for name, _source, digest in rows:
+        assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_every_certified_fixture_is_a_noted_lab_capture():
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_lag, ios_lag
+    noted = {name for name, _, _ in lab_capture_rows()} | {"ios_etherchannel_summary_zero_groups.txt"}
+    for module in (ios_lag, eos_lag):
+        for read, names in module.CERTIFIED.items():
+            assert read in module.PARSERS
+            assert set(names) <= noted, (read, set(names) - noted)

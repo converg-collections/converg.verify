@@ -1,0 +1,45 @@
+{
+    "portChannels": {
+        "Port-Channel7": {
+            "fallbackState": "unconfigured",
+            "activePorts": {},
+            "rxPorts": {},
+            "inactivePorts": {},
+            "recircFeature": [],
+            "inactiveLag": false,
+            "minLinks": 0,
+            "minSpeed": "0 gbps",
+            "currWeight": 0,
+            "maxWeight": 0
+        },
+        "Port-Channel6": {
+            "fallbackState": "unconfigured",
+            "activePorts": {
+                "Ethernet2": {
+                    "lacpMode": "active",
+                    "protocol": "lacp",
+                    "timeBecameActive": 1790557095.5054646,
+                    "weight": 1,
+                    "collecting": true,
+                    "distributing": true
+                },
+                "Ethernet3": {
+                    "lacpMode": "active",
+                    "protocol": "lacp",
+                    "timeBecameActive": 1790558713.3956394,
+                    "weight": 1,
+                    "collecting": true,
+                    "distributing": true
+                }
+            },
+            "rxPorts": {},
+            "inactivePorts": {},
+            "recircFeature": [],
+            "inactiveLag": false,
+            "minLinks": 0,
+            "minSpeed": "0 gbps",
+            "currWeight": 2,
+            "maxWeight": 16
+        }
+    }
+}
