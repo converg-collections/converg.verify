@@ -1,0 +1,91 @@
+{
+    "after": {
+        "vrfs": [
+            {
+                "description": "converg vrf lane",
+                "name": "CV_A",
+                "rd": "65001:101",
+                "route_target": {
+                    "exports": [
+                        "65000:1"
+                    ]
+                }
+            },
+            {
+                "name": "CV_B",
+                "rd": "65001:102"
+            },
+            {
+                "name": "CV_C",
+                "rd": "65001:103"
+            },
+            {
+                "description": "Containerlab management VRF (DO NOT DELETE)",
+                "name": "clab-mgmt"
+            }
+        ]
+    },
+    "before": {
+        "vrfs": [
+            {
+                "description": "converg vrf lane",
+                "name": "CV_A",
+                "rd": "65001:101",
+                "route_target": {
+                    "exports": [
+                        "65000:1"
+                    ]
+                }
+            },
+            {
+                "name": "CV_B",
+                "rd": "65001:102"
+            },
+            {
+                "name": "CV_C",
+                "rd": "65001:103"
+            },
+            {
+                "description": "Containerlab management VRF (DO NOT DELETE)",
+                "name": "clab-mgmt"
+            }
+        ]
+    },
+    "changed": true,
+    "commands": [
+        "vrf definition CV_A"
+    ],
+    "deprecations": [
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_text' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "The `ansible.module_utils.common._collections_compat` module is deprecated.",
+            "version": "2.24"
+        }
+    ],
+    "failed": false,
+    "warnings": [
+        "ansible-pylibssh not installed, falling back to paramiko"
+    ]
+}

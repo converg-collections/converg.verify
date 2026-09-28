@@ -1,0 +1,8 @@
+Maximum number of VRFs allowed: 1024
+   VRF           Protocols       State         Interfaces                       
+------------- --------------- ---------------- ---------------------------------
+   CV_A          IPv4            no routing    Lo101                            
+   CV_A          IPv6            no routing                                     
+   default       IPv4            routing       Et1, Et4, Lo0, Lo1, Lo2, Lo9, Ma0
+   default       IPv6            no routing                                     
+

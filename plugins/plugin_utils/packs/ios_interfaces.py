@@ -7,10 +7,12 @@ Every type and abbreviation is harvested from the `generic` table of genieparser
 of that table not taken, each with the reason; the test suite checks that every
 key of the committed extract is either declared here or excluded.
 
-No abbreviation is certified: no committed capture prints one interface in both
-forms yet. The canonical spelling of GigabitEthernet is certified by the committed
-OSPF capture, and Loopback by the day 0 `show ip interface brief` capture. Each
-entry names the capture that would certify the rest.
+Three abbreviations are certified by one VRF capture session on c8000v 17.06.05:
+`show ip vrf interfaces` prints `Gi1`, `Lo101` and `vl1`, and `show ip interface
+brief` in the same session prints `GigabitEthernet1`, `Loopback101` and
+`vasileft1`. The canonical spelling of GigabitEthernet is also certified by the
+committed OSPF capture, and Loopback by the day 0 `show ip interface brief`
+capture. Each other entry names the capture that would certify it.
 """
 from ansible_collections.converg.verify.plugins.plugin_utils.interface_types import (
     BUNDLE_NUMBER,
@@ -26,6 +28,10 @@ _GENIE = "genieparser Common.convert_intf_name generic table at 9a2df6a"
 _NO_PORTS = "a platform with ports of this type; the c8000v lab has none"
 _NO_LAB = "a platform that has this interface type; the c8000v lab has none"
 _BRIEF = "tests/unit/fixtures/ios_ip_interface_brief_day0.txt"
+_VRF = "tests/unit/fixtures/vrf-captures-2026-09-28/"
+# One VRF capture session: the short forms, then the canonical names.
+_LI10_SHORT = _VRF + "LI10__ios__002__LI10-00-show-ip-vrf-interfaces.txt"
+_LI10_LONG = _VRF + "LI10__ios__003__LI10-01-show-ip-interface-brief.txt"
 
 
 def _genie(canonical, abbreviations, number, certifies=_NO_PORTS, **captures):
@@ -38,8 +44,8 @@ TABLE = NameTable(
     types=(
         _genie("GigabitEthernet", ("Gi", "Gig", "GE"), _PHYSICAL,
                spelling_capture="tests/unit/fixtures/ios_ospf_neighbor_full.txt",
-               certifies="a bundle capture: `show etherchannel summary` (Gi3) in the same "
-                         "session as `show interfaces GigabitEthernet3`"),
+               abbreviation_capture=_LI10_SHORT, abbreviation_pair=_LI10_LONG,
+               certifies="`Gig` and `GE`: a read that prints them; c8000v prints `Gi`"),
         _genie("FastEthernet", ("Fa", "Fas"), _PHYSICAL),
         _genie("Ethernet", ("Et", "Eth"), _PHYSICAL),
         _genie("Service-Ethernet", ("SEth",), _PHYSICAL),
@@ -58,8 +64,8 @@ TABLE = NameTable(
                certifies="a bundle capture: `show etherchannel summary` (Po5) in the same "
                          "session as `show running-config interface Port-channel5`"),
         _genie("Loopback", ("Lo", "lo"), LOGICAL_NUMBER, spelling_capture=_BRIEF,
-               certifies="a VRF capture: `show vrf detail` (Lo101) in the same session as "
-                         "`show ip route vrf CV_A connected` (Loopback101)"),
+               abbreviation_capture=_LI10_SHORT, abbreviation_pair=_LI10_LONG,
+               certifies="`lo`: a read that prints it; c8000v prints `Lo`"),
         _genie("Vlan", ("Vl",), LOGICAL_NUMBER,
                certifies="an SVI on a switching platform; the c8000v lab has none"),
         _genie("Tunnel", ("Tu", "tu"), LOGICAL_NUMBER,
@@ -71,9 +77,10 @@ TABLE = NameTable(
         _genie("BDI", ("BD",), LOGICAL_NUMBER,
                certifies="a bridge-domain interface printed by `show vrf detail`; "
                          "the Genie sample prints `BD106`"),
-        _genie("vasileft", ("vl",), LOGICAL_NUMBER,
-               certifies="a capture of `interface vasileft1` with `show ip vrf interfaces` "
-                         "and `show ip interface brief`"),
+        _genie("vasileft", ("vl",), LOGICAL_NUMBER, spelling_capture=_LI10_LONG,
+               abbreviation_capture=_LI10_SHORT, abbreviation_pair=_LI10_LONG,
+               certifies="certified by one c8000v VRF capture session (`vl1` beside "
+                         "`vasileft1`)"),
         _genie("vasiright", ("vr",), LOGICAL_NUMBER,
                certifies="the vasileft capture with a vasiright pair, if the platform accepts it"),
         _genie("Serial", ("Se", "Ser"), slot_number(3, channel=True), certifies=_NO_LAB),

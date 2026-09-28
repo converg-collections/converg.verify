@@ -1,0 +1,8 @@
+Maximum number of VRFs allowed: 1024
+   VRF           Protocols       State         Interfaces   
+------------- --------------- ---------------- -------------
+   default       IPv4            no routing    Et1, Lo0, Ma1
+   default       IPv6            no routing    Et1          
+   CV_V          IPv4            no routing    Vl4097       
+   CV_V          IPv6            no routing    Vl4097       
+

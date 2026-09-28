@@ -32,10 +32,13 @@ class InterfaceType:
     """One interface type of one platform.
 
     `spelling_capture` is a committed capture that prints the canonical spelling.
-    `abbreviation_capture` is a committed capture that prints one interface in both
-    its canonical and abbreviated forms. `certifies` names the capture that closes
-    the gap still open for this entry. `source` names the document the entry was
-    taken from.
+    `abbreviation_capture` is a committed capture that prints the abbreviated form
+    of one interface. `abbreviation_pair` is the committed capture, read in the same
+    device session, that prints the same interface in its canonical form; together
+    they tie the abbreviation to the type. Each entry certifies its first
+    abbreviation only; another short form stays uncertified until a capture prints
+    it. `certifies` names the capture that closes the gap still open for this
+    entry. `source` names the document the entry was taken from.
     """
 
     canonical: str
@@ -43,8 +46,16 @@ class InterfaceType:
     number: re.Pattern
     spelling_capture: str | None = None
     abbreviation_capture: str | None = None
+    abbreviation_pair: str | None = None
     certifies: str = ""
     source: str = ""
+
+    def __post_init__(self) -> None:
+        if (self.abbreviation_capture is None) != (self.abbreviation_pair is None):
+            raise ValueError(f"{self.canonical}: an abbreviation capture needs its canonical "
+                             "pair from the same session")
+        if self.abbreviation_capture is not None and not self.abbreviations:
+            raise ValueError(f"{self.canonical}: an abbreviation capture with no abbreviation")
 
 
 @dataclass(frozen=True)

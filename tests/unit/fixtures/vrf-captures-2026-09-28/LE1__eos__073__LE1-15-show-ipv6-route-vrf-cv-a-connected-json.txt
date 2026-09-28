@@ -1,0 +1,11 @@
+{
+    "vrfs": {
+        "CV_A": {
+            "routingDisabled": true,
+            "allRoutesProgrammedHardware": true,
+            "allRoutesProgrammedKernel": true,
+            "defaultRouteState": "notSet",
+            "routes": {}
+        }
+    }
+}

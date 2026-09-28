@@ -37,7 +37,10 @@ from ipaddress import (
 from typing import TypeVar
 
 from ansible_collections.converg.verify.plugins.plugin_utils import interfaces
-from ansible_collections.converg.verify.plugins.plugin_utils.interfaces import InterfaceNameError
+from ansible_collections.converg.verify.plugins.plugin_utils.interfaces import (
+    InterfaceNameError,
+    UnknownInterfaceType,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
 T = TypeVar("T")
@@ -206,6 +209,52 @@ def connected_prefix(address_with_length: object) -> str:
         raise FieldFormError(f"interface address {address_with_length!r} is invalid") from error
 
 
+class ImportSlotConflict(FieldFormError):
+    """A task names two different import route-maps for one address family."""
+
+
+def ipv4_unicast_import(import_config: object) -> dict | None:
+    """Fold the two IOS module spellings of the ipv4 unicast import route-map.
+
+    IOS 17.06 keeps one import route-map per address family: `import map NAME` and
+    `import ipv4 unicast map NAME` write one device object and the later line
+    wins (VRF captures `LI5__ios__006` and `LI5__ios__007`, 2026-09-28). `ios_vrf_address_family` expresses it as `import_config.map`
+    (the plain spelling) or `import_config.ipv4.unicast` (`map`, `limit`,
+    `allow_evpn`), under the ipv4 unicast family. Both become the one attribute
+    `import_ipv4_unicast` in the device form: `map`, then `limit_or_prefix` and
+    `allow_evpn` only when the task expressed them. The device prints a default
+    limit (`prefix limit: 1000`) for a map set without one; an unexpressed key is
+    left out, so it is never compared.
+
+    Returns None when the task expresses nothing for the slot, and only the keys
+    it expressed otherwise. The same name in both spellings is one value. Two different names are a contradiction in the task:
+    `ImportSlotConflict`, which the adapter turns into `AdapterFieldError`.
+    """
+    if import_config is None:
+        return None
+    if not isinstance(import_config, dict):
+        raise FieldFormError(f"import_config {import_config!r} is not a mapping")
+    plain = import_config.get("map")
+    unicast = (import_config.get("ipv4") or {}).get("unicast") or {}
+    if not isinstance(unicast, dict):
+        raise FieldFormError(f"import_config.ipv4.unicast {unicast!r} is not a mapping")
+    named = unicast.get("map")
+    for value in (plain, named):
+        if value is not None and (not isinstance(value, str) or not value):
+            raise FieldFormError(f"import route-map name {value!r} is not text")
+    if plain is not None and named is not None and plain != named:
+        raise ImportSlotConflict(
+            "IOS keeps one import route-map per address family; the task names "
+            f"{plain} and {named}")
+    name = named if named is not None else plain
+    value: dict = {} if name is None else {"map": name}
+    if unicast.get("limit") is not None:
+        value["limit_or_prefix"] = unicast["limit"]
+    if unicast.get("allow_evpn") is not None:
+        value["allow_evpn"] = unicast["allow_evpn"]
+    return value or None
+
+
 def _dotted(text: str) -> bool:
     try:
         return str(IPv4Address(text)) == text
@@ -221,6 +270,55 @@ def checked(where: str, function: Callable[..., T], *args: object) -> T:
         raise PackError(f"{where}: {error}") from error
 
 
-def interface(platform: str, name: object, where: str) -> str:
-    """Canonical interface name for a parser, or PackError."""
-    return checked(where, interfaces.canonical, platform, name)
+_TEXT_LIMIT = 200
+UNKNOWN_TYPE_CLOSES = "a capture that prints the type, added to the platform's interface table"
+
+
+class UnknownInterfacePart(PackError):
+    """An interface name whose type no table declares, on a subject whose key was read.
+
+    Once VRF reads carry unreadable parts, an unknown interface type is an
+    unreadable part on the subject that printed it (reason `uncertified_name`),
+    never a whole-read failure. VRF reads do not carry parts yet, so this still refuses the whole read,
+    like any PackError. It carries what the conversion needs: the subject `key`
+    (the record that listed the name, or the printed name itself when the name
+    is the subject key), the `fields` left unread (None for the whole record), the
+    printed `word`, the exact device `text` (at most 200 characters) and what
+    `closes` the gap.
+    """
+
+    reason = "uncertified_name"
+
+    def __init__(self, where: str, error: UnknownInterfaceType, *, key: str,
+                 fields: tuple[str, ...] | None, text: str) -> None:
+        if not key:
+            raise ValueError("an unknown interface type needs the key of its subject")
+        if fields is not None and not fields:
+            raise ValueError("an unknown interface type needs the fields it leaves unread")
+        self.key = key
+        self.fields = None if fields is None else frozenset(fields)
+        self.word = error.name
+        self.text = text[:_TEXT_LIMIT]
+        self.closes = UNKNOWN_TYPE_CLOSES
+        unread = "the whole record" if fields is None else ", ".join(sorted(self.fields))
+        super().__init__(f"{where}: {error}; {unread} of {key} not read until {self.closes}")
+
+
+def interface(platform: str, name: object, where: str, *, key: str | None = None,
+              fields: tuple[str, ...] | None = None, text: str | None = None) -> str:
+    """Canonical interface name for a parser, or PackError.
+
+    A name of an undeclared type raises `UnknownInterfacePart` naming the subject
+    `key` and the `fields` it leaves unread; with no `key`, the name itself is the
+    subject key and the whole record is unread. Any other refused form is a plain
+    PackError, because it is not a well-formed name of an unknown type.
+    """
+    try:
+        return interfaces.canonical(platform, name)
+    except UnknownInterfaceType as error:
+        subject = key if key is not None else error.name
+        raise UnknownInterfacePart(where, error, key=subject,
+                                   fields=fields if key is not None else None,
+                                   text=text if text is not None else error.name) from error
+    except InterfaceNameError as error:
+        raise PackError(f"{where}: {error}") from error

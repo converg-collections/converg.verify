@@ -1,0 +1,9 @@
+VNI to VLAN Mapping for Vxlan1
+VNI       VLAN       Source       Interface       802.1Q Tag
+--------- ---------- ------------ --------------- ----------
+
+VNI to dynamic VLAN Mapping for Vxlan1
+VNI        VLAN       VRF        Source       
+---------- ---------- ---------- ------------ 
+5000       4097       CV_V       evpn         
+

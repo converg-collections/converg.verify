@@ -1,0 +1,25 @@
+Building configuration...
+
+Current configuration : 374 bytes
+vrf definition CV_A
+ description converg vrf lane
+ rd 65001:101
+ route-target export 65000:1
+ !
+ address-family ipv4
+  import ipv4 unicast map CV_MAP2
+  route-target export 65001:101
+  route-target import 65001:102
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+!
+interface Loopback101
+ vrf forwarding CV_A
+ ip address 10.201.1.1 255.255.255.0
+!
+!
+end
+

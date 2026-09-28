@@ -1,0 +1,29 @@
+VRF CV_A (VRF Id = 2); default RD 65001:101; default VPNID <not set>
+  Description: converg vrf lane
+  New CLI format, supports multiple address-families
+  Flags: 0x180C
+  Interfaces:
+    Lo101                   
+Address family ipv4 unicast (Table ID = 0x2):
+  Flags: 0x2000
+  Export VPN route-target communities
+    RT:65001:101            
+  Import VPN route-target communities
+    RT:65001:102            
+  Import route-map for ipv4 unicast: CV_MAP2 (prefix limit: 1000)
+  No global export route-map
+  No export route-map
+  VRF label distribution protocol: not configured
+  VRF label allocation mode: per-prefix
+Address family ipv6 unicast (Table ID = 0x1E000003):
+  Flags: 0x0
+  No Export VPN route-target communities
+  No Import VPN route-target communities
+  No import route-map
+  No global export route-map
+  No export route-map
+  VRF label distribution protocol: not configured
+  VRF label allocation mode: per-prefix
+Address family ipv4 multicast not active
+Address family ipv6 multicast not active
+

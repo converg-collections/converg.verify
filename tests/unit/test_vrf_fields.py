@@ -144,3 +144,66 @@ def test_no_admission_uses_a_published_sample_as_its_negative_fixture():
                 for admission in binding.admissions]
     assert fixtures
     assert not [path for path in fixtures if "published_" in path]
+
+
+# The one IOS import route-map slot (VRF captures, 2026-09-28)
+
+
+@pytest.mark.parametrize(("config", "expected"), [
+    (None, None),
+    ({}, None),
+    ({"map": "CV_MAP"}, {"map": "CV_MAP"}),
+    ({"ipv4": {"unicast": {"map": "CV_MAP2"}}}, {"map": "CV_MAP2"}),
+    ({"ipv4": {"unicast": {"map": "CV_MAP2", "limit": 500, "allow_evpn": True}}},
+     {"map": "CV_MAP2", "limit_or_prefix": 500, "allow_evpn": True}),
+    ({"map": "CV_MAP2", "ipv4": {"unicast": {"map": "CV_MAP2", "limit": 1000}}},
+     {"map": "CV_MAP2", "limit_or_prefix": 1000}),
+    ({"ipv4": {"unicast": {"limit": 10}}}, {"limit_or_prefix": 10}),
+    ({"ipv4": {"multicast": {"map": "M"}}}, None),
+    ({"map": None, "ipv4": None}, None),
+])
+def test_both_module_spellings_fold_into_one_import_value(config, expected):
+    assert f.ipv4_unicast_import(config) == expected
+
+
+@pytest.mark.parametrize(("config", "error", "reason"), [
+    ({"map": "CV_MAP", "ipv4": {"unicast": {"map": "CV_MAP2"}}}, f.ImportSlotConflict,
+     "IOS keeps one import route-map per address family; the task names CV_MAP and CV_MAP2"),
+    ("CV_MAP", FieldFormError, "is not a mapping"),
+    ({"ipv4": {"unicast": "CV_MAP"}}, FieldFormError, "is not a mapping"),
+    ({"map": ""}, FieldFormError, "is not text"),
+    ({"map": 7}, FieldFormError, "is not text"),
+])
+def test_a_contradicting_or_malformed_import_slot_is_refused(config, error, reason):
+    with pytest.raises(error, match=reason):
+        f.ipv4_unicast_import(config)
+    assert issubclass(f.ImportSlotConflict, FieldFormError)
+
+
+# The unknown interface type boundary
+
+
+def test_the_unknown_interface_part_carries_what_the_partial_read_needs():
+    with pytest.raises(f.UnknownInterfacePart) as caught:
+        f.interface(ios.PLATFORM.platform, "Nve1", "where", key="CV_A", fields=("interfaces",),
+                    text="    Nve1  " + "x" * 300)
+    part = caught.value
+    assert isinstance(part, PackError)
+    assert (part.key, part.fields, part.word, part.reason) == (
+        "CV_A", frozenset({"interfaces"}), "Nve1", "uncertified_name")
+    assert len(part.text) == 200 and "Nve" in str(part) and "interfaces of CV_A" in str(part)
+    with pytest.raises(f.UnknownInterfacePart) as caught:
+        f.interface(ios.PLATFORM.platform, "Nve1", "where")
+    assert (caught.value.key, caught.value.fields, caught.value.text) == ("Nve1", None, "Nve1")
+    assert "the whole record of Nve1" in str(caught.value)
+
+
+def test_the_unknown_interface_part_refuses_an_empty_key_or_field_list():
+    from ansible_collections.converg.verify.plugins.plugin_utils.interfaces import (
+        UnknownInterfaceType,
+    )
+    error = UnknownInterfaceType("ios", "Nve1", "Nve")
+    with pytest.raises(ValueError, match="key of its subject"):
+        f.UnknownInterfacePart("w", error, key="", fields=None, text="t")
+    with pytest.raises(ValueError, match="fields it leaves unread"):
+        f.UnknownInterfacePart("w", error, key="CV_A", fields=(), text="t")

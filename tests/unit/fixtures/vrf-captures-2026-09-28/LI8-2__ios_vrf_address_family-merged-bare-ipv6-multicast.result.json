@@ -1,0 +1,87 @@
+{
+    "before": [
+        {
+            "address_families": [
+                {
+                    "afi": "ipv4",
+                    "safi": "unicast"
+                },
+                {
+                    "afi": "ipv6",
+                    "safi": "unicast"
+                }
+            ],
+            "name": "CV_A"
+        },
+        {
+            "address_families": [
+                {
+                    "afi": "ipv4",
+                    "safi": "unicast"
+                }
+            ],
+            "name": "CV_B"
+        },
+        {
+            "address_families": [
+                {
+                    "afi": "ipv4",
+                    "safi": "unicast"
+                },
+                {
+                    "afi": "ipv6",
+                    "safi": "unicast"
+                }
+            ],
+            "name": "CV_C"
+        },
+        {
+            "address_families": [
+                {
+                    "afi": "ipv4",
+                    "safi": "unicast"
+                },
+                {
+                    "afi": "ipv6",
+                    "safi": "unicast"
+                }
+            ],
+            "name": "clab-mgmt"
+        }
+    ],
+    "changed": false,
+    "commands": [],
+    "deprecations": [
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_text' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "The `ansible.module_utils.common._collections_compat` module is deprecated.",
+            "version": "2.24"
+        }
+    ],
+    "failed": false,
+    "warnings": [
+        "ansible-pylibssh not installed, falling back to paramiko"
+    ]
+}

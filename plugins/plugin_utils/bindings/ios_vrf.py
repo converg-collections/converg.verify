@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""VRF read parsers for IOS-XE. Uncertified drafts.
+"""VRF read parsers for IOS-XE.
 
-Pure functions over command text. Nothing here is registered, and no parser here
-may back a claim until it is re-run byte for byte on a lab capture with the
-envelope. The grammars come from published samples only:
+Pure functions over command text. Nothing here is registered. Every parser here
+has been re-run byte for byte on the converg lab captures of 2026-09-28 (c8000v,
+IOS XE 17.06.05; tests/unit/fixtures/CAPTURE-NOTES.md, "VRF captures") and passes
+on every capture of its read; each docstring names the renderings those captures
+certify and the ones that stay uncertified. The grammars were first written from
+published samples:
 - `show vrf detail`: Genie ShowVrfDetail golden outputs and a published pyATS
   console capture from a cat8000v (see tests/unit/fixtures/CAPTURE-NOTES.md);
 - `show ip vrf interfaces`: the ntc-templates IOS-XE sample;
@@ -60,20 +63,24 @@ _EXPORT_GLOBAL = re.compile(
     rf"Global export route-map for {_AF}: (?P<map>\S+)(?: \(prefix limit: (?P<limit>\d+)\))?")
 _EXPORT_MAP = re.compile(r"Export route-map: (?P<map>\S+)")
 _NO_MAP = {
-    "No import route-map": "no_import",
+    "No import route-map": "import",
     "No global export route-map": "export_global",
     "No export route-map": "export",
 }
-# Route-map line slots. `import map NAME` and `import ipv4 unicast map NAME` are two
-# slots; `No import route-map` states neither.
+# Route-map line slots. IOS 17.06 keeps one import route-map per address family:
+# `import map NAME` and `import ipv4 unicast map NAME` write the same device object
+# and the later line replaces the earlier (the `LI5__` VRF captures, files 006 and
+# 007). Its three renderings, `Import route-map for <afi> <safi>: NAME`, `Import
+# route-map: NAME` and `No import route-map`, are therefore one slot, printed once.
 _SLOT_NAMES = {
-    "import_map": "import route-map",
-    "import_global": "import route-map for the family",
-    "no_import": "no-import route-map",
+    "import": "import route-map",
     "export_global": "global export route-map",
     "export": "export route-map",
 }
-_IMPORT_SLOTS = ("import_map", "import_global", "no_import")
+# How the import slot was printed. Only `for_family` and `none` are certified on
+# 17.06; `plain` is the form without the family suffix, accepted as the same slot
+# and uncertified until a capture of `import map NAME` alone.
+IMPORT_FORMS = frozenset({"for_family", "plain", "none"})
 _ROUTE_WARNING = re.compile(r"Route warning limit (?P<limit>\d+), current count (?P<count>\d+)")
 _ROUTE_LIMIT = re.compile(
     r"Route limit (?P<limit>\d+), warning limit (?P<percent>\d+)% \((?P<warning>\d+)\), "
@@ -105,6 +112,7 @@ _DIRECT = re.compile(r"is directly connected, (?P<interface>\S+)")
 _CONNECTED_CODES = {"C": "connected", "L": "local"}
 
 _TABLE6 = re.compile(r"IPv6 Routing Table - (?P<name>\S+) - (?P<entries>\d+) entr(?:y|ies)")
+_NO_TABLE6 = re.compile(r"% IPv6 routing table (?P<name>\S+) does not exist")
 _ROUTE6 = re.compile(r"(?P<code>[A-Za-z]+(?: [A-Za-z0-9]+)?) +(?P<prefix>[0-9A-Fa-f:.]+/\d+) "
                      r"\[(?P<distance>\d+)/(?P<metric>\d+)\](?P<rest>.*)")
 _VIA6 = re.compile(r"via (?P<interface>[^\s,]+), (?P<kind>directly connected|receive)")
@@ -246,7 +254,8 @@ class _Detail:
     def _interface_line(self, text: str) -> None:
         where = self._where()
         for token in text.split():
-            name = f.interface(PLATFORM.platform, token, where)
+            name = f.interface(PLATFORM.platform, token, where, key=self.vrf["name"],
+                               fields=("interfaces",), text=text)
             owner = self.members.get(name)
             if owner is not None:
                 raise PackError(f"{where}: interface {name} is also listed in VRF {owner}")
@@ -278,7 +287,8 @@ class _Detail:
             "table_id": active["table"] if active is not None else None,
             "being_deleted": deleting,
             "rt_export": None, "rt_import": None,
-            "import_map": None, "import_from_global": None, "export_to_global": None,
+            import_field(match["afi"], match["safi"]): None, "import_form": None,
+            "export_to_global": None,
             "export_map": None, "route_limit": None, "route_count": None,
             "label_protocol": None, "label_mode": None,
             "_slots": set(),
@@ -299,12 +309,7 @@ class _Detail:
             for way in ("export", "import"):
                 if family[f"rt_{way}"] is None:
                     raise PackError(f"{where} states no {way} route-target line")
-            if not slots & set(_IMPORT_SLOTS):
-                raise PackError(f"{where} states no import route-map line")
-            if "no_import" in slots and slots & {"import_map", "import_global"}:
-                raise PackError(f"{where} states both no import route-map and an import "
-                                "route-map")
-            for slot in ("export_global", "export"):
+            for slot in ("import", "export_global", "export"):
                 if slot not in slots:
                     raise PackError(f"{where} states no {_SLOT_NAMES[slot]} line")
         else:
@@ -348,24 +353,35 @@ class _Detail:
             return True
         if text in _NO_MAP:
             self._slot(_NO_MAP[text])
+            if _NO_MAP[text] == "import":
+                family["import_form"] = "none"
             return True
-        for pattern, slot, field in ((_IMPORT_MAP, "import_map", "import_map"),
-                                     (_EXPORT_MAP, "export", "export_map")):
-            match = pattern.fullmatch(text)
-            if match is not None:
-                self._slot(slot)
-                family[field] = match["map"]
-                return True
-        for pattern, slot, field in ((_IMPORT_GLOBAL, "import_global", "import_from_global"),
-                                     (_EXPORT_GLOBAL, "export_global", "export_to_global")):
+        match = _IMPORT_MAP.fullmatch(text)
+        if match is not None:
+            self._slot("import")
+            family[import_field(*family["key"].split())] = {"map": match["map"],
+                                                            "limit_or_prefix": None}
+            family["import_form"] = "plain"
+            return True
+        match = _EXPORT_MAP.fullmatch(text)
+        if match is not None:
+            self._slot("export")
+            family["export_map"] = match["map"]
+            return True
+        for pattern, slot in ((_IMPORT_GLOBAL, "import"), (_EXPORT_GLOBAL, "export_global")):
             match = pattern.fullmatch(text)
             if match is not None:
                 if f"{match['afi']} {match['safi']}" != family["key"]:
                     raise PackError(f"{where}: route-map line names another address "
                                     f"family {text!r}")
                 self._slot(slot)
-                family[field] = {"map": match["map"], "prefix_limit":
-                                 None if match["limit"] is None else _int(match["limit"])}
+                limit = None if match["limit"] is None else _int(match["limit"])
+                if slot == "import":
+                    family[import_field(match["afi"], match["safi"])] = {
+                        "map": match["map"], "limit_or_prefix": limit}
+                    family["import_form"] = "for_family"
+                else:
+                    family["export_to_global"] = {"map": match["map"], "prefix_limit": limit}
                 return True
         return self._family_extra(text, family, where)
 
@@ -403,6 +419,17 @@ class _Detail:
         return True
 
 
+def import_field(afi: str, safi: str) -> str:
+    """The family record field that holds the one import route-map slot of a family.
+
+    `import_ipv4_unicast` for the ipv4 unicast family; the other families follow the same pattern
+    (`import_ipv4_multicast`, `import_ipv6_unicast`, ...), which the module's
+    `import_config.map` under those families and `import_config.ipv4.multicast`
+    express. No capture prints a route-map in those families yet.
+    """
+    return f"import_{afi}_{safi}"
+
+
 def _once(record: dict, field: str, value: object, where: str, name: str) -> None:
     if record[field] is not None:
         raise PackError(f"{where} repeats the {name} line")
@@ -414,25 +441,63 @@ def parse_detail(raw: str) -> Mapping[str, dict]:
 
     Returns `vrfs` keyed by VRF name, `address_families` keyed by VRF name then
     `"afi safi"`, and `interfaces` mapping each canonical member to its VRF.
-    `being_deleted` is True on a VRF (and a family) the device lists with
-    `; being deleted`; the category decides what that means for each claim. Two
-    import slots are read per family: `import_map` from `Import route-map: NAME`
-    (`import map NAME`) and `import_from_global` from `Import route-map for <afi>
-    <safi>: NAME` (`import <afi> <safi> map NAME`), which decode maps to the schema's
-    `import_<afi>_<safi>`. Whether 17.06 prints both lines when both are configured
-    needs a 17.06 capture with both configured; until then a family with both is
-    uncertified. Only
-    the address families the device prints are present: the published samples do
-    not always print all four, so an unprinted family is not evidence of anything.
-    Route targets are the ones printed under each family; a VRF-level route target
-    cannot be told apart here until a 17.06 capture with VRF-level route targets
-    shows how the device prints them.
+    Certified on c8000v 17.06.05 by the 2026-09-28 VRF captures
+    (tests/unit/fixtures/vrf-captures-2026-09-28/, CAPTURE-NOTES.md). What the
+    captures fixed:
+
+    - Every VRF the device holds is listed, the containerlab management VRF
+      `clab-mgmt` (Gi1) included; it is an ordinary VRF. IOS never lists `default`.
+    - 17.06 prints all four address families of every VRF, active ones with a
+      table id and the others as `not active`, so `active` reads from this read
+      alone. Older published samples print fewer; a family the output does not
+      print is missing from `address_families[vrf]`, which is no evidence either
+      way, never `active=False`.
+    - `being_deleted` is True on a VRF line and a family line that end with `;
+      being deleted`, and the `* Being deleted` footer is then required (the VRF
+      deletion capture).
+    - `rt_export` and `rt_import` are the effective route targets of the family:
+      its own, or, for a family with none of its own, the VRF-level ones it
+      inherits (the VRF-level route target captures). The configured sets
+      (`rt_export_configured`, `rt_import_configured`) are not printed here; they
+      come from the `vrf.config` read, so this read never carries them.
+      `vrf_level_route_targets` gives the one VRF-level value this read proves.
+    - One import route-map slot per family: the field
+      `import_<afi>_<safi>` (see `import_field`) holds `{"map", "limit_or_prefix"}`
+      from `Import route-map for <afi> <safi>: NAME (prefix limit: N)`, or from the
+      plain `Import route-map: NAME` with `limit_or_prefix` None, and is None after
+      `No import route-map`. `import_form` records which line filled it; `plain` is
+      uncertified. `allow_evpn` is not printed by this read and is left out.
+    - A member whose type no table declares refuses the read today and names the
+      VRF whose `interfaces` field it leaves unread (`vrf_fields.UnknownInterfacePart`).
     """
     state = _Detail()
     for text in _lines(raw, _DETAIL_WHERE):
         if text:
             state.line(text)
     return state.finish()
+
+
+def vrf_level_route_targets(parsed: Mapping, vrf: str) -> dict[str, frozenset]:
+    """The VRF-level route targets this read proves, per direction.
+
+    IOS inherits a VRF-level route target into every active family that has no
+    route target of its own in that direction (the VRF-level route target
+    captures). So an active family that prints no route target in a direction proves no
+    VRF-level route target exists in that direction: the value is `frozenset()`.
+    When every active family prints one, this read cannot tell own from inherited,
+    and the direction is left out, an absent field for decode until the `vrf.config`
+    read exists. Families that are not active say nothing and are skipped.
+
+    Keys are `rt_export` and `rt_import`. A VRF the read does not list raises
+    KeyError; decode checks presence first.
+    """
+    families = [family for family in parsed["address_families"][vrf].values()
+                if family["active"]]
+    result: dict[str, frozenset] = {}
+    for way in ("export", "import"):
+        if any(not family[f"rt_{way}"] for family in families):
+            result[f"rt_{way}"] = frozenset()
+    return result
 
 
 # show ip vrf interfaces
@@ -443,9 +508,16 @@ def parse_interfaces(raw: str) -> Mapping[str, dict]:
 
     The header alone is the published rendering of no member interface and
     returns an empty mapping. `unassigned` is a member with no IPv4 address:
-    `ipv4_address=None`, `has_ipv4=False`. A 17.06 capture after an address removal
-    confirms this. The read prints no prefix length, so `ipv4_address` is an
-    address only; the length comes from `vrf.ip_interface`.
+    `ipv4_address=None`, `has_ipv4=False` (certified on 17.06 by a capture of
+    `vl1`, vasileft1, in CV_A with no address, protocol `down`). The read prints no
+    prefix length, so `ipv4_address` is an address only; the length comes from
+    `vrf.ip_interface`.
+
+    The read is not a complete membership list on 17.06. A member of a VRF with no
+    IPv4 address family is not printed at all: in the membership capture,
+    Loopback102 in CV_B (no address family) is absent here while `show vrf detail`
+    lists it under CV_B and `show ip interface` prints it with `Internet protocol
+    processing disabled`. `vrf.detail` is the read that lists every member.
     """
     lines = [line for line in _lines(raw, _INTERFACES_WHERE) if line]
     if _V_HEADER.fullmatch(lines[0]) is None:
@@ -456,7 +528,7 @@ def parse_interfaces(raw: str) -> Mapping[str, dict]:
         fields = text.split()
         if len(fields) != 4:
             raise PackError(f"{_INTERFACES_WHERE}: unrecognized line {text!r}")
-        name = f.interface(PLATFORM.platform, fields[0], _INTERFACES_WHERE)
+        name = f.interface(PLATFORM.platform, fields[0], _INTERFACES_WHERE, text=text)
         where = f"{_INTERFACES_WHERE} interface {name}"
         if name in members:
             raise PackError(f"{_INTERFACES_WHERE}: duplicate interface {name}")
@@ -502,11 +574,13 @@ def parse_connected(raw: str) -> Mapping[str, object]:
     parameter), `table_exists`, `missing_form`, and `routes` keyed by canonical
     prefix. The error line `% IP routing table vrf NAME does not exist` or `% IP
     routing table NAME does not exist`, alone, gives `table_exists=False` and names
-    the wording in `missing_form` (`with_vrf` or `without_vrf`), so the value can be
-    tied to the wording a 17.06 baseline capture certifies. The first wording is from a
-    published CSR1000v 16.4.1 capture; the second is the schema's. A table with a
-    header and no route is an empty table. Any route code other than C or L is
-    refused, because a connected read never prints one.
+    the wording in `missing_form` (`with_vrf` or `without_vrf`). c8000v 17.06.05
+    prints `with_vrf` (certified by the capture before any VRF change);
+    `without_vrf` is the schema's wording and stays uncertified. A table with a
+    header and no route is an empty table (certified by a capture with the member
+    shut). Any route code other than C or L is refused, because a connected read
+    never prints one. The connected and local routes of a new member were present
+    one second after the change.
     """
     lines = _lines(raw, _CONNECTED_WHERE)
     body = [line for line in lines if line]
@@ -574,7 +648,8 @@ def _connected_route(text: str, subnet, where: str) -> tuple[str, dict]:
             raise PackError(f"{where}: route {written} is outside its heading {net}")
         prefix = f.checked(where, f.prefix, f"{written}/{length}")
     return prefix, {"code": code, "type": _CONNECTED_CODES[code],
-                    "interface": f.interface(PLATFORM.platform, direct["interface"], where)}
+                    "interface": f.interface(PLATFORM.platform, direct["interface"], where,
+                                             key=prefix, fields=("interface",), text=text)}
 
 
 # show ipv6 route vrf NAME connected
@@ -585,10 +660,22 @@ def parse_connected6(raw: str) -> Mapping[str, object]:
 
     Each route is a code line and exactly one `via` line. Codes C, L and LC are
     admitted, C with `directly connected` and L or LC with `receive`. `entries` is
-    the count the device printed; whether it counts the filtered or the whole table
-    is not measured, so it is recorded and never checked.
+    the count the device printed: it counts the whole table, not the connected
+    routes shown (an IPv6 capture prints `1 entries` above no route), so it is recorded and
+    never checked.
+
+    When the family is not active in the VRF, 17.06 prints only `% IPv6 routing
+    table NAME does not exist` (certified by the capture before the family was
+    added): `table_exists=False`, `entries`
+    None, no route.
     """
     lines = _lines(raw, _CONNECTED6_WHERE)
+    body = [line for line in lines if line]
+    missing = _NO_TABLE6.fullmatch(body[0])
+    if missing is not None:
+        if len(body) != 1:
+            raise PackError(f"{_CONNECTED6_WHERE}: text after the missing-table line")
+        return {"vrf": missing["name"], "table_exists": False, "entries": None, "routes": {}}
     table, position = _table_header(lines, _TABLE6, _CONNECTED6_WHERE)
     where = f"{_CONNECTED6_WHERE} VRF {table['name']}"
     routes: dict[str, dict] = {}
@@ -616,7 +703,9 @@ def parse_connected6(raw: str) -> Mapping[str, object]:
         if via["kind"] != expected:
             raise PackError(f"{where}: route {prefix} code {code} is '{via['kind']}'")
         routes[prefix] = {"code": code, "type": kind,
-                          "interface": f.interface(PLATFORM.platform, via["interface"], where)}
+                          "interface": f.interface(PLATFORM.platform, via["interface"], where,
+                                                   key=prefix, fields=("interface",),
+                                                   text=text)}
         pending = None
     if pending is not None:
         raise PackError(f"{where}: route {pending[0]} has no via line")
@@ -665,12 +754,18 @@ _NEGOTIATED4 = re.compile(r"Internet address will be negotiated using "
 _FIELDS4 = ("Internet address", "Internet protocol", "Secondary address",
             "Interface is unnumbered", "VPN Routing/Forwarding")
 
+# Flags are captured whole, whatever their letters, so `_flags6` names an unknown
+# flag instead of the line silently failing the grammar.
 _STATE6 = re.compile(r"IPv6 is (?P<state>enabled|tentative), link-local address is "
-                     r"(?P<address>[0-9A-Fa-f:]+)(?: \[(?P<flags>[A-Z]+(?:/[A-Z]+)*)\])?")
+                     r"(?P<address>[0-9A-Fa-f:]+)(?: \[(?P<flags>[^\]]*)\])?")
 _GLOBAL6_HEAD = "Global unicast address(es):"
 _NO_GLOBAL6 = "No global unicast address is configured"
 _GLOBAL6 = re.compile(r"(?P<address>[0-9A-Fa-f:.]+), subnet is (?P<network>[0-9A-Fa-f:.]+)/"
-                      r"(?P<length>\d+)(?: \[(?P<flags>[A-Z]+(?:/[A-Z]+)*)\])?")
+                      r"(?P<length>\d+)(?: \[(?P<flags>[^\]]*)\])?")
+# The one line that closes the global address list in every sample and capture.
+# The list must end on it: a list cut short, or followed by anything else, is
+# refused, so a truncated enumeration never reads as a complete shorter one.
+_GLOBAL6_END = "Joined group address(es):"
 _LIFETIME6 = re.compile(r"valid lifetime \d+ preferred lifetime \d+")
 # Address flags seen in the published samples; any other flag is refused until captured.
 _FLAGS6 = frozenset({"TEN", "EUI", "ANY"})
@@ -698,7 +793,7 @@ def _blocks(raw: object, where: str) -> list[tuple[re.Match, list[str]]]:
 
 def _if_record(header: re.Match, seen: dict, where: str) -> tuple[str, str, dict]:
     printed = header["name"]
-    name = f.interface(PLATFORM.platform, printed, where)
+    name = f.interface(PLATFORM.platform, printed, where, text=header.group(0))
     at = f"{where} interface {name}"
     if name != printed:
         raise PackError(f"{at}: the header name {printed!r} is not in canonical form")
@@ -712,7 +807,7 @@ def _if_record(header: re.Match, seen: dict, where: str) -> tuple[str, str, dict
                       "unnumbered_from": None}
 
 
-def _common_line(text: str, record: dict, at: str) -> bool:
+def _common_line(text: str, record: dict, at: str, name: str) -> bool:
     """The VRF and unnumbered lines, shared by both reads."""
     match = _VRF_LINE.fullmatch(text)
     if match is not None:
@@ -728,7 +823,9 @@ def _common_line(text: str, record: dict, at: str) -> bool:
     if match is not None:
         if record["unnumbered_from"] is not None:
             raise PackError(f"{at} repeats the unnumbered line")
-        record["unnumbered_from"] = f.interface(PLATFORM.platform, match["from"], at)
+        record["unnumbered_from"] = f.interface(PLATFORM.platform, match["from"], at,
+                                                key=name, fields=("unnumbered_from",),
+                                                text=text)
         if match["address"] is not None and not is_canonical_ipv4(match["address"]):
             raise PackError(f"{at} has an invalid unnumbered address in {text!r}")
         return True
@@ -742,12 +839,12 @@ def _address4(match: re.Match, at: str) -> str:
     return f.checked(at, f.interface_address, address, int(length))
 
 
-def _ip_block(body: list[str], record: dict, at: str) -> dict:
+def _ip_block(body: list[str], record: dict, at: str, name: str) -> dict:
     record.update(ipv4=None, ipv4_secondary=[], negotiated_by=None)
     sources: list[str] = []
     for text in body:
         unnumbered = record["unnumbered_from"]
-        if _common_line(text, record, at):
+        if _common_line(text, record, at, name):
             if unnumbered is None and record["unnumbered_from"] is not None:
                 sources.append("unnumbered")
             continue
@@ -806,11 +903,17 @@ def parse_ip_interface(raw: str) -> Mapping[str, dict]:
       and `unnumbered`, where the read shows no address of the interface's own and
       the schema has no value yet;
     - `ipv4_secondary`, `negotiated_by`, `unnumbered_from` (canonical).
+
+    Certified on c8000v 17.06.05 by the membership capture (`show ip interface`): the `address` and
+    `disabled` sources, `VPN Routing/Forwarding "clab-mgmt"` on Gi1 and `"CV_A"` on
+    Loopback101, no VRF line on interfaces in the default VRF, and Loopback102 in
+    CV_B (no IPv4 address family) printed with `Internet protocol processing
+    disabled` and no VRF line. `negotiated` and `unnumbered` stay uncertified.
     """
     records: dict[str, dict] = {}
     for header, body in _blocks(raw, _IP_WHERE):
         name, at, record = _if_record(header, records, _IP_WHERE)
-        records[name] = _ip_block(body, record, at)
+        records[name] = _ip_block(body, record, at, name)
     return records
 
 
@@ -830,17 +933,17 @@ def _address6(match: re.Match, at: str) -> tuple[str, tuple[str, ...]]:
 
 
 def _flags6(flags: str | None, at: str) -> tuple[str, ...]:
-    words = tuple(flags.split("/")) if flags else ()
+    words = () if flags is None else tuple(flags.split("/"))
     unknown = sorted(set(words) - _FLAGS6)
     if unknown or len(set(words)) != len(words):
         raise PackError(f"{at} has unknown or repeated address flags {flags!r}")
     return words
 
 
-def _ip6_block(body: list[str], record: dict, at: str) -> dict:
+def _ip6_block(body: list[str], record: dict, at: str, name: str) -> dict:
     record.update(ipv6_state=None, link_local=None, link_local_flags=(), ipv6=[],
                   ipv6_flags={})
-    globals_state = None      # None, "heading" (open list), "listed", "none"
+    globals_state = None      # None, "heading" (open list), "listed", "none", "closed"
     for text in body:
         if globals_state == "heading" or globals_state == "listed":
             match = _GLOBAL6.fullmatch(text)
@@ -856,8 +959,12 @@ def _ip6_block(body: list[str], record: dict, at: str) -> dict:
                 continue
             if globals_state == "heading":
                 raise PackError(f"{at}: the global unicast heading lists no address")
+            if text != _GLOBAL6_END:
+                raise PackError(f"{at}: the global unicast address list is not closed by "
+                                f"{_GLOBAL6_END!r}; unrecognized line {text!r}")
             globals_state = "closed"
-        if _common_line(text, record, at):
+            continue
+        if _common_line(text, record, at, name):
             continue
         match = _STATE6.fullmatch(text)
         if match is not None:
@@ -884,6 +991,9 @@ def _ip6_block(body: list[str], record: dict, at: str) -> dict:
             raise PackError(f"{at}: unrecognized line {text!r}")
     if globals_state == "heading":
         raise PackError(f"{at}: the global unicast heading lists no address")
+    if globals_state == "listed":
+        raise PackError(f"{at}: the global unicast address list ends without "
+                        f"{_GLOBAL6_END!r}; the output may be cut")
     if record["ipv6_state"] is None:
         raise PackError(f"{at} states no IPv6 state line")
     if globals_state is None:
@@ -911,13 +1021,14 @@ def parse_ipv6_interface(raw: str) -> Mapping[str, dict]:
     False when the device prints `No global unicast address is configured`, and
     None for an unnumbered interface.
 
-    Whether the read lists interfaces with IPv6 disabled, and in what words, is
-    needs a 17.06 capture of a VRF member; until then any other `IPv6 is` line is
-    refused. An empty output is
-    not a documented rendering and is refused.
+    Certified on c8000v 17.06.05 by the membership capture: the read lists only
+    interfaces with IPv6 enabled (Gi1 in `clab-mgmt`, with its VPN line and a global
+    address); every interface without IPv6 was left out, Loopback101 in CV_A
+    included, so any other `IPv6 is` line stays refused. An empty output is not a
+    documented rendering and is refused.
     """
     records: dict[str, dict] = {}
     for header, body in _blocks(raw, _IP6_WHERE):
         name, at, record = _if_record(header, records, _IP6_WHERE)
-        records[name] = _ip6_block(body, record, at)
+        records[name] = _ip6_block(body, record, at, name)
     return records

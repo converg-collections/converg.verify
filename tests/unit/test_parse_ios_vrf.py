@@ -18,16 +18,24 @@ def read(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
 
 
-def family(**changes):
+def family(key="ipv4 unicast", **changes):
+    slot = "import_" + key.replace(" ", "_")
     record = {"active": False, "table_id": None, "being_deleted": False,
-              "rt_export": (), "rt_import": (), "import_map": None,
-              "import_from_global": None, "export_to_global": None, "export_map": None,
+              "rt_export": (), "rt_import": (), slot: None, "import_form": None,
+              "export_to_global": None, "export_map": None,
               "route_limit": None, "route_count": None, "label_protocol": None,
               "label_mode": None}
     if changes.get("active"):
-        record.update(label_protocol="not configured", label_mode="per-prefix")
+        record.update(label_protocol="not configured", label_mode="per-prefix",
+                      import_form="none")
+    if "import_map" in changes:
+        changes[slot] = changes.pop("import_map")
     record.update(changes)
     return record
+
+
+def inactive(key):
+    return family(key)
 
 
 def vrf(**changes):
@@ -38,6 +46,7 @@ def vrf(**changes):
 
 
 INACTIVE = family()
+FAMILIES = ("ipv4 unicast", "ipv6 unicast", "ipv4 multicast", "ipv6 multicast")
 
 
 # show vrf detail: published samples that parse
@@ -48,8 +57,9 @@ def test_cat8000v_capture_with_no_interfaces():
         "vrfs": {"Mgmt-vrf": vrf(vrf_id=9)},
         "address_families": {"Mgmt-vrf": {
             "ipv4 unicast": family(active=True, table_id="0x9"),
-            "ipv6 unicast": family(active=True, table_id="0x1E000001"),
-            "ipv4 multicast": INACTIVE, "ipv6 multicast": INACTIVE,
+            "ipv6 unicast": family("ipv6 unicast", active=True, table_id="0x1E000001"),
+            "ipv4 multicast": inactive("ipv4 multicast"),
+            "ipv6 multicast": inactive("ipv6 multicast"),
         }},
         "interfaces": {},
     }
@@ -84,7 +94,8 @@ def test_genie_sample_with_old_cli_format_route_maps_and_several_targets_per_lin
     assert parsed["address_families"]["TEST4"]["ipv4 unicast"] == family(
         active=True, table_id="0x13", rt_export=("9999:1391", "9999:4120"),
         rt_import=("9999:200", "9999:1390", "9999:4120"),
-        import_map="import-test-map", export_map="export-test-map")
+        import_map={"map": "import-test-map", "limit_or_prefix": None}, import_form="plain",
+        export_map="export-test-map")
     assert parsed["interfaces"] == {"Loopback239": "TEST4"}
 
 
@@ -94,7 +105,7 @@ def test_genie_sample_with_vnid_and_every_family_inactive():
         vrf_id=4, vnid={"vnid": 30022, "evpn_vni": 4096, "core_vlan": 300},
         interfaces=("Vlan300",))
     families = parsed["address_families"]["TESTINGVNI"]
-    assert len(families) == 4 and all(record == INACTIVE for record in families.values())
+    assert len(families) == 4 and all(record == inactive(key) for key, record in families.items())
 
 
 def test_genie_sample_with_a_vasileft_member_printed_in_lower_case():
@@ -145,12 +156,13 @@ def test_two_vrf_sample_with_distinct_members_reads_global_maps_and_route_limits
     families = parsed["address_families"]["VRF1"]
     assert families["ipv4 unicast"] == family(
         active=True, table_id="0x1", rt_export=("100:1", "200:1"), rt_import=("100:1", "200:1"),
-        import_from_global={"map": "import_from_global_map", "prefix_limit": 1000},
+        import_map={"map": "import_from_global_map", "limit_or_prefix": 1000},
+        import_form="for_family",
         export_to_global={"map": "export_to_global_map", "prefix_limit": 1000},
         route_limit={"limit": 10000, "warning_only": True, "warning_percent": None},
         route_count=0)
     assert families["ipv6 unicast"] == family(
-        active=True, table_id="0x1E000001", rt_export=("100:1", "300:1"),
+        "ipv6 unicast", active=True, table_id="0x1E000001", rt_export=("100:1", "300:1"),
         rt_import=("200:1", "400:1"),
         export_to_global={"map": "export_to_global_map", "prefix_limit": 1000},
         route_limit={"limit": 10000, "warning_only": False, "warning_percent": 70},
@@ -213,17 +225,20 @@ def replace(lines, old, new):
     (synthetic(af=[a for a in AF if a != "  No export route-map"]),
      "states no export route-map line"),
     (synthetic(af=[*AF[:7], "  Import route-map: X", *AF[7:]]),
-     "states both no import route-map and an import route-map"),
+     "repeats the import route-map line"),
     (synthetic(af=[*AF[:7], "  Import route-map for ipv4 unicast: G", *AF[7:]]),
-     "states both no import route-map and an import route-map"),
+     "repeats the import route-map line"),
     (synthetic(af=[*AF[:6], "  Import route-map: X", "  Import route-map: Y", *AF[7:]]),
      "repeats the import route-map line"),
     (synthetic(af=[*AF[:6], "  Import route-map for ipv4 unicast: G",
                    "  Import route-map for ipv4 unicast: H", *AF[7:]]),
-     "repeats the import route-map for the family line"),
+     "repeats the import route-map line"),
     (synthetic(af=[a for a in AF if a != "  No import route-map"]),
      "states no import route-map line"),
-    (synthetic(af=[*AF[:7], *AF[6:]]), "repeats the no-import route-map line"),
+    (synthetic(af=[*AF[:7], *AF[6:]]), "repeats the import route-map line"),
+    (synthetic(af=replace(AF, "  No import route-map",
+                          "  Import route-map for ipv6 unicast: G")),
+     "names another address family"),
     (synthetic(af=replace(AF, "  No global export route-map",
                           "  Global export route-map for ipv6 unicast: M")),
      "names another address family"),
@@ -247,15 +262,17 @@ def test_synthetic_hostile_detail_is_refused_with_a_named_reason(raw, reason):
         ios_vrf.parse_detail(raw)
 
 
-def test_both_import_slots_are_read_when_both_lines_print():
-    # SYNTHETIC: `import map` and `import ipv4 unicast map` on one family. Whether
-    # 17.06 prints both lines, and in this order, needs a 17.06 capture.
+def test_both_import_spellings_fill_one_slot_and_two_lines_are_refused():
+    # SYNTHETIC: the plain line alone fills the same slot as the family line; the
+    # device keeps one import route-map per family (the import route-map
+    # captures), so it never prints two.
     af = replace(AF, "  No import route-map", "  Import route-map: CV_MAP")
+    record = ios_vrf.parse_detail(synthetic(af=af))["address_families"]["CV_A"]["ipv4 unicast"]
+    assert record["import_ipv4_unicast"] == {"map": "CV_MAP", "limit_or_prefix": None}
+    assert record["import_form"] == "plain" and "import_map" not in record
     af.insert(7, "  Import route-map for ipv4 unicast: CV_MAP2 (prefix limit: 1000)")
-    family_record = ios_vrf.parse_detail(synthetic(af=af))["address_families"]["CV_A"][
-        "ipv4 unicast"]
-    assert family_record["import_map"] == "CV_MAP"
-    assert family_record["import_from_global"] == {"map": "CV_MAP2", "prefix_limit": 1000}
+    with pytest.raises(PackError, match="repeats the import route-map line"):
+        ios_vrf.parse_detail(synthetic(af=af))
 
 
 @pytest.mark.parametrize("raw", ["", "\n", "   \n\n", None, b"VRF"])

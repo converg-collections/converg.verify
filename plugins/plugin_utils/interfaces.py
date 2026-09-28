@@ -48,6 +48,23 @@ class InterfaceNameError(ValueError):
     """An interface name is in a form this module does not recognise."""
 
 
+class UnknownInterfaceType(InterfaceNameError):
+    """A well-formed name whose type is in no declared table entry.
+
+    The name has the shape `<letters><number>`, but no type of the platform table
+    claims the letters. This is the case the partial-read contract turns
+    into an unreadable part on the subject that listed the name, so parsers can
+    tell it apart from a malformed name. `kind` is the type text as printed.
+    """
+
+    def __init__(self, platform: str, name: str, kind: str) -> None:
+        self.platform = platform
+        self.name = name
+        self.kind = kind
+        super().__init__(f"{platform} interface name {name!r} is not recognised: no declared "
+                         f"interface type {kind!r}")
+
+
 @dataclass(frozen=True)
 class Certification:
     """Whether the form a name arrived in is backed by a committed capture."""
@@ -56,6 +73,7 @@ class Certification:
     certified: bool
     capture: str | None
     needs: str
+    pair: str | None = None
 
 
 def _build(tables: tuple[NameTable, ...]) -> dict[str, NameTable]:
@@ -105,7 +123,7 @@ def _resolve(platform: object, name: object) -> tuple[InterfaceType, str, str]:
                  if lower == entry.canonical.lower()
                  or kind in {a.lower() for a in entry.abbreviations}]
     if not found:
-        raise InterfaceNameError(f"{where} interface name {name!r} is not recognised")
+        raise UnknownInterfaceType(where, name, kind)
     if len(found) > 1:
         types = ", ".join(item[0].canonical for item in found)
         raise InterfaceNameError(f"{where} interface name {name!r} is ambiguous: {types}")
@@ -128,16 +146,26 @@ def certification(platform: object, name: object) -> Certification:
 
     A case-folded or spaced form (`ethernet1`, `lo101`) is something a task writes, never a
     device rendering, so no read capture certifies it. It needs a module run that
-    sends the folded form and a read that prints the canonical name.
+    sends the folded form and a read that prints the canonical name. A certified
+    abbreviation names both captures: `capture` prints the short form and `pair`,
+    read in the same session, prints the canonical name.
     """
     entry, number, form = _resolve(platform, name)
     if form == "folded":
         return Certification(entry.canonical + number, False, None,
                              f"a module run that sends {name!r} and a read that prints "
                              f"{entry.canonical + number!r}")
-    capture = entry.abbreviation_capture if form == "abbreviation" else entry.spelling_capture
+    pair = None
+    if form == "abbreviation":
+        # A capture certifies the one short form it prints: the entry's first.
+        printed = name[:len(name) - len(number)]
+        certified = entry.abbreviation_capture is not None and printed == entry.abbreviations[0]
+        capture = entry.abbreviation_capture if certified else None
+        pair = entry.abbreviation_pair if certified else None
+    else:
+        capture = entry.spelling_capture
     return Certification(entry.canonical + number, capture is not None, capture,
-                         "" if capture is not None else entry.certifies)
+                         "" if capture is not None else entry.certifies, pair)
 
 
 def table(platform: object) -> NameTable:

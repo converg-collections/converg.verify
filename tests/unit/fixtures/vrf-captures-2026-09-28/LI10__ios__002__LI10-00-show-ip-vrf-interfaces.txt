@@ -1,0 +1,5 @@
+Interface              IP-Address      VRF                              Protocol
+Lo101                  10.201.1.1      CV_A                             up      
+vl1                    unassigned      CV_A                             down    
+Lo102                  10.201.2.1      CV_B                             up      
+Gi1                    10.0.0.15       clab-mgmt                        up      

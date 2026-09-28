@@ -1,0 +1,38 @@
+{
+    "changed": false,
+    "deprecations": [
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_text' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "The `ansible.module_utils.common._collections_compat` module is deprecated.",
+            "version": "2.24"
+        }
+    ],
+    "exception": "(traceback unavailable)",
+    "failed": true,
+    "msg": "Task failed: b\"no no address-family ipv4 unicast\\r\\nno no address-family ipv4 unicast\\r\\n   ^\\r\\n% Invalid input detected at '^' marker.\\r\\n\\r\\nios-01(config-vrf)#\"",
+    "warnings": [
+        "ansible-pylibssh not installed, falling back to paramiko"
+    ]
+}

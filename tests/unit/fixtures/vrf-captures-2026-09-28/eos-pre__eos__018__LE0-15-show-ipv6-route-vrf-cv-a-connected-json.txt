@@ -1,0 +1,5 @@
+{
+    "errors": [
+        "IPv6 Routing table for VRF CV_A does not exist."
+    ]
+}

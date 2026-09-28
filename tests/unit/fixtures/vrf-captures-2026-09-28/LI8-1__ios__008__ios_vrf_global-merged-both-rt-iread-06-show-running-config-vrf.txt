@@ -1,0 +1,66 @@
+Building configuration...
+
+Current configuration : 1041 bytes
+vrf definition CV_A
+ description converg vrf lane
+ rd 65001:101
+ route-target export 65000:1
+ !
+ address-family ipv4
+  import ipv4 unicast map CV_MAP2
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+!
+interface Loopback101
+ vrf forwarding CV_A
+ ip address 10.201.1.1 255.255.255.0
+!
+!
+vrf definition CV_B
+ rd 65001:102
+ !
+ address-family ipv4
+ exit-address-family
+!
+!
+interface Loopback102
+ vrf forwarding CV_B
+ ip address 10.201.2.1 255.255.255.0
+!
+vrf definition CV_C
+ rd 65001:103
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+!
+!
+vrf definition clab-mgmt
+ description Containerlab management VRF (DO NOT DELETE)
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+!
+interface GigabitEthernet1
+ vrf forwarding clab-mgmt
+ ip address 10.0.0.15 255.255.255.0
+ negotiation auto
+ ipv6 address 2001:DB8::2/64
+ no mop enabled
+ no mop sysid
+!
+ip route vrf clab-mgmt 0.0.0.0 0.0.0.0 10.0.0.2
+!
+ipv6 route vrf clab-mgmt ::/0 2001:DB8::1
+end
+

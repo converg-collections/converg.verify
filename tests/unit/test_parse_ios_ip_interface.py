@@ -309,3 +309,52 @@ def test_synthetic_lab_shaped_ipv6_vrf_member():
 def test_synthetic_hostile_ipv6_interface_reads_are_refused(raw, reason):
     with pytest.raises(PackError, match=reason):
         ios_vrf.parse_ipv6_interface(raw)
+
+
+def _genie_block(name="GigabitEthernet1/0/1"):
+    raw = read("published_genie_ios_ipv6_interface.txt")
+    start = raw.index(f"{name} is ")
+    end = raw.find("\nGigabitEthernet", start + 1)
+    return raw[start:] if end < 0 else raw[start:end + 1]
+
+
+def test_a_cut_global_address_list_is_refused_not_read_as_a_shorter_one():
+    # SYNTHETIC, the merge wave 1 review probe `vrf_ipv6_partial_address.txt`: the
+    # published block kept to its first complete global address, then cut right
+    # after `subnet is 2001:DB8:1:1::/` on the second.
+    block = _genie_block()
+    cut = block[:block.index("2001:DB8:1:1::/") + len("2001:DB8:1:1::/")]
+    with pytest.raises(PackError, match="not closed by 'Joined group address"):
+        ios_vrf.parse_ipv6_interface(cut)
+    # The same cut at the end of a complete address line: the list never closes.
+    whole_line = block[:block.index("\n", block.index("2001:DB8:1:1::/")) + 1]
+    with pytest.raises(PackError, match="ends without 'Joined group address"):
+        ios_vrf.parse_ipv6_interface(whole_line)
+
+
+def test_an_unknown_address_flag_is_named_not_dropped():
+    # SYNTHETIC, the merge wave 1 review probe `vrf_ipv6_unknown_flag.txt`: the
+    # last global address's `[EUI/TEN]` replaced with `[BOGUS-FLAG]`.
+    block = _genie_block().replace("[EUI/TEN]", "[BOGUS-FLAG]")
+    with pytest.raises(PackError, match="unknown or repeated address flags 'BOGUS-FLAG'"):
+        ios_vrf.parse_ipv6_interface(block)
+    with pytest.raises(PackError, match="unknown or repeated address flags ''"):
+        ios_vrf.parse_ipv6_interface(_genie_block().replace("[EUI/TEN]", "[]"))
+    with pytest.raises(PackError, match="unknown or repeated address flags 'TEN-X'"):
+        ios_vrf.parse_ipv6_interface(lab6(body=with6(
+            SIX[1], "  IPv6 is enabled, link-local address is FE80::1 [TEN-X]")))
+
+
+@pytest.mark.parametrize(("body", "reason"), [
+    ([*SIX[:6], "  MTU is 1514 bytes"], "not closed by 'Joined group address"),
+    ([*SIX[:6], "    2001:DB8:201:3::1, subnet is 2001:DB8:201:3::"],
+     "not closed by 'Joined group address"),
+    ([*SIX[:5], "    2001:DB8:201:3::1 subnet is 2001:DB8:201:3::/64", *SIX[6:]],
+     "not closed by 'Joined group address"),
+    (SIX[:5], "ends without 'Joined group address"),
+    (SIX[:6], "ends without 'Joined group address"),
+])
+def test_the_global_address_list_needs_its_closing_line(body, reason):
+    # SYNTHETIC: lab-shaped blocks whose address list is cut or runs into other text.
+    with pytest.raises(PackError, match=reason):
+        ios_vrf.parse_ipv6_interface(lab6(body=body))

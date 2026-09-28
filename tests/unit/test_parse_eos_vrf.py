@@ -100,8 +100,7 @@ def table_without(key):
 
 @pytest.mark.parametrize(("raw", "reason"), [
     (table_with(vrfState="initializing"),
-     ("unknown vrfState 'initializing'; a cEOS lab capture of the VRF table after "
-      "ip routing vrf records the vocabulary")),
+     "unknown vrfState 'initializing'; a capture that prints the word certifies it"),
     (table_with(vrfState="active"), "unknown vrfState 'active'"),
     (table_with(vrfState="Up"), "unknown vrfState 'Up'"),
     (table_with(routeDistinguisher="65002:0101"), "route distinguisher"),
@@ -209,7 +208,7 @@ def test_every_rfc_2863_word_is_admitted_and_only_up_is_up(word, protocol):
      "unset or repeated secondary"),
     (json.dumps({"interfaces": {"management0": {"name": "management0"}}}),
      "not in canonical form"),
-    (json.dumps({"interfaces": {"Vxlan1": {"name": "Vxlan1"}}}), "'Vxlan1' is not recognised"),
+    (json.dumps({"interfaces": {"Nve1": {"name": "Nve1"}}}), "'Nve1' is not recognised"),
     (json.dumps({"interfaces": []}), "interfaces has the wrong type"),
 ])
 def test_synthetic_hostile_interface_reads_are_refused(raw, reason):
@@ -248,10 +247,12 @@ def route(interface):
 
 def test_ceos_connected_routes_per_vrf():
     assert eos_vrf.parse_connected(json.dumps(connected_only())) == {
-        "default": {"routing_disabled": False, "all_programmed_hardware": True,
+        "default": {"table_exists": True, "routing_disabled": False,
+                    "all_programmed_hardware": True,
                     "all_programmed_kernel": True,
                     "routes": {"172.20.20.0/24": route("Management0")}},
-        "vxlan_public": {"routing_disabled": False, "all_programmed_hardware": True,
+        "vxlan_public": {"table_exists": True, "routing_disabled": False,
+                         "all_programmed_hardware": True,
                          "all_programmed_kernel": True,
                          "routes": {"10.10.10.0/24": route("Ethernet1"),
                                     "11.11.11.0/24": route("Ethernet2")}},

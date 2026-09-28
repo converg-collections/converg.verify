@@ -308,6 +308,163 @@ What it certifies for `lag.summary` on c8000v:
 It certifies nothing about member rows, the group range beyond the help text, or the three
 LACP reads. Those need lab captures with a configured bundle.
 
+## VRF captures, 2026-09-28
+
+Real device output and real module results from the domain capture run of 2026-09-28
+(raw files under `domain-captures-2026-09-28/vrf/`), copied byte for byte into
+`vrf-captures-2026-09-28/` under the source file names. Each file name starts with the capture
+session that produced it (`LI1` to `LI10` on IOS, `LE1` to `LE6` on EOS, `ios-pre` and
+`eos-pre` before any change); the notes below name sessions that way. Nothing was edited: trailing spaces,
+blank lines and the final newline are as the capture tool wrote them. Devices: ios-01, a Cisco
+c8000v on IOS XE 17.06.05 (`show version | include Cisco IOS XE Software`), and eos-01, cEOS
+4.32.0F (`Software image version: 4.32.0F-36401836.4320F (engineering build)`), in `converg-lab`
+on the lab host. Run window 01:49 to 02:04 UTC; every change was removed and the
+rest diff shows only the IOS `Last configuration change` line.
+
+Method: a capture script, a Paramiko interactive shell
+per device through a local tunnel, `enable` first on cEOS, `terminal length 0`. The tool removed
+the command echo line and the trailing prompt and turned CRLF into LF; it changed nothing else.
+The UTC bracket is the controller clock just before the send and when the prompt came back
+(`index.tsv` beside the sources). The full byte streams are the `sessions/*.log` files named in
+the last column; they stay with the raw files.
+
+| File | Device | Command | Platform | UTC read bracket | Session stream |
+|---|---|---|---|---|---|
+| `eos-pre__eos__004__LE0-01-show-vrf-json.txt` | eos-01 | `show vrf \| json` | cEOS 4.32.0F | 01:57:52.259375 to 01:57:52.530974 | `eos-pre.log` |
+| `eos-pre__eos__009__LE0-06-show-ip-route-vrf-cv-a-connected-json.txt` | eos-01 | `show ip route vrf CV_A connected \| json` | cEOS 4.32.0F | 01:57:53.620276 to 01:57:53.891570 | `eos-pre.log` |
+| `eos-pre__eos__018__LE0-15-show-ipv6-route-vrf-cv-a-connected-json.txt` | eos-01 | `show ipv6 route vrf CV_A connected \| json` | cEOS 4.32.0F | 01:57:56.130379 to 01:57:56.401501 | `eos-pre.log` |
+| `ios-pre__ios__005__LI0-02-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:49:34.712074 to 01:49:34.983420 | `ios-pre.log` |
+| `ios-pre__ios__011__LI0-08-show-ip-route-vrf-cv-a-connected.txt` | ios-01 | `show ip route vrf CV_A connected` | c8000v IOS XE 17.06.05 | 01:49:36.345047 to 01:49:36.616552 | `ios-pre.log` |
+| `ios-pre__ios__014__LI0-11-show-ipv6-route-vrf-cv-a-connected.txt` | ios-01 | `show ipv6 route vrf CV_A connected` | c8000v IOS XE 17.06.05 | 01:49:37.162067 to 01:49:37.433472 | `ios-pre.log` |
+| `LE1__eos__003__LE1-vrf-r000-1-show-vrf-json.txt` | eos-01 | `show vrf \| json` | cEOS 4.32.0F | 01:58:01.943026 to 01:58:02.214551 | `LE1-eos.log` |
+| `LE1__eos__045__LE1-settle-t01-show-ip-route-vrf-cv-a-connected-json.txt` | eos-01 | `show ip route vrf CV_A connected \| json` | cEOS 4.32.0F | 01:58:24.847884 to 01:58:25.119204 | `LE1-eos.log` |
+| `LE1__eos__059__LE1-01-show-vrf-json.txt` | eos-01 | `show vrf \| json` | cEOS 4.32.0F | 01:59:24.393390 to 01:59:24.664996 | `LE1-eos.log` |
+| `LE1__eos__060__LE1-02-show-vrf.txt` | eos-01 | `show vrf` | cEOS 4.32.0F | 01:59:24.665736 to 01:59:24.937073 | `LE1-eos.log` |
+| `LE1__eos__064__LE1-06-show-ip-route-vrf-cv-a-connected-json.txt` | eos-01 | `show ip route vrf CV_A connected \| json` | cEOS 4.32.0F | 01:59:25.874890 to 01:59:26.146372 | `LE1-eos.log` |
+| `LE1__eos__067__LE1-09-show-ip-route-vrf-all-connected-json.txt` | eos-01 | `show ip route vrf all connected \| json` | cEOS 4.32.0F | 01:59:26.690941 to 01:59:26.962542 | `LE1-eos.log` |
+| `LE1__eos__072__LE1-14-show-ip-interface-json.txt` | eos-01 | `show ip interface \| json` | cEOS 4.32.0F | 01:59:28.052873 to 01:59:28.324497 | `LE1-eos.log` |
+| `LE1__eos__073__LE1-15-show-ipv6-route-vrf-cv-a-connected-json.txt` | eos-01 | `show ipv6 route vrf CV_A connected \| json` | cEOS 4.32.0F | 01:59:28.325185 to 01:59:28.596610 | `LE1-eos.log` |
+| `LE2__eos__059__LE2-01-show-vrf-json.txt` | eos-01 | `show vrf \| json` | cEOS 4.32.0F | 02:00:34.364964 to 02:00:34.638508 | `LE2-eos.log` |
+| `LE2__eos__062__LE2-04-show-running-config-section-vrf.txt` | eos-01 | `show running-config section vrf` | cEOS 4.32.0F | 02:00:35.183825 to 02:00:35.545780 | `LE2-eos.log` |
+| `LE2__eos__064__LE2-06-show-ip-route-vrf-cv-a-connected-json.txt` | eos-01 | `show ip route vrf CV_A connected \| json` | cEOS 4.32.0F | 02:00:35.818953 to 02:00:36.090493 | `LE2-eos.log` |
+| `LE3__eos__003__LE3-01-show-vrf-json.txt` | eos-01 | `show vrf \| json` | cEOS 4.32.0F | 02:00:53.038317 to 02:00:53.309886 | `LE3-eos.log` |
+| `LE4__eos__022__LE4-down-06-show-ip-route-vrf-cv-a-connected-json.txt` | eos-01 | `show ip route vrf CV_A connected \| json` | cEOS 4.32.0F | 02:02:04.692204 to 02:02:04.963725 | `LE4-eos.log` |
+| `LE6__eos__002__LE6-00-show-vrf-json.txt` | eos-01 | `show vrf \| json` | cEOS 4.32.0F | 02:03:32.901357 to 02:03:33.173089 | `LE6-eos.log` |
+| `LI10__ios__002__LI10-00-show-ip-vrf-interfaces.txt` | ios-01 | `show ip vrf interfaces` | c8000v IOS XE 17.06.05 | 01:55:30.592469 to 01:55:30.863957 | `LI10-ios.log` |
+| `LI10__ios__003__LI10-01-show-ip-interface-brief.txt` | ios-01 | `show ip interface brief` | c8000v IOS XE 17.06.05 | 01:55:30.864723 to 01:55:31.136009 | `LI10-ios.log` |
+| `LI10__ios__006__LI10-reverted-01-show-ip-vrf-interfaces.txt` | ios-01 | `show ip vrf interfaces` | c8000v IOS XE 17.06.05 | 01:55:32.525218 to 01:55:32.826725 | `LI10-ios.log` |
+| `LI1__ios__003__LI1-settle-t01-show-ip-route-vrf-cv-a-connected.txt` | ios-01 | `show ip route vrf CV_A connected` | c8000v IOS XE 17.06.05 | 01:49:49.676066 to 01:49:49.947686 | `LI1-ios.log` |
+| `LI1__ios__018__LI1-02-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:50:49.491512 to 01:50:49.763055 | `LI1-ios.log` |
+| `LI1__ios__020__LI1-04-show-ip-vrf-interfaces.txt` | ios-01 | `show ip vrf interfaces` | c8000v IOS XE 17.06.05 | 01:50:50.035779 to 01:50:50.337367 | `LI1-ios.log` |
+| `LI1__ios__024__LI1-08-show-ip-route-vrf-cv-a-connected.txt` | ios-01 | `show ip route vrf CV_A connected` | c8000v IOS XE 17.06.05 | 01:50:51.154776 to 01:50:51.426323 | `LI1-ios.log` |
+| `LI1__ios__036__LI1-extra-01-show-vrf-detail-cv-c.txt` | ios-01 | `show vrf detail CV_C` | c8000v IOS XE 17.06.05 | 01:50:54.510751 to 01:50:54.782061 | `LI1-ios.log` |
+| `LI3__ios__024__LI3-down-08-show-ip-route-vrf-cv-a-connected.txt` | ios-01 | `show ip route vrf CV_A connected` | c8000v IOS XE 17.06.05 | 01:52:21.242146 to 01:52:21.513343 | `LI3-ios.log` |
+| `LI4__ios__004__LI4-a-02-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:53:33.607698 to 01:53:33.879266 | `LI4-ios.log` |
+| `LI4__ios__006__LI4-a-04-show-ip-vrf-interfaces.txt` | ios-01 | `show ip vrf interfaces` | c8000v IOS XE 17.06.05 | 01:53:34.182693 to 01:53:34.454067 | `LI4-ios.log` |
+| `LI4__ios__015__LI4-a-13-show-ip-interface-brief.txt` | ios-01 | `show ip interface brief` | c8000v IOS XE 17.06.05 | 01:53:36.661791 to 01:53:36.933345 | `LI4-ios.log` |
+| `LI4__ios__018__LI4-a-16-show-ip-interface.txt` | ios-01 | `show ip interface` | c8000v IOS XE 17.06.05 | 01:53:37.478797 to 01:53:37.780266 | `LI4-ios.log` |
+| `LI4__ios__019__LI4-a-17-show-ipv6-interface.txt` | ios-01 | `show ipv6 interface` | c8000v IOS XE 17.06.05 | 01:53:37.781085 to 01:53:38.052334 | `LI4-ios.log` |
+| `LI5__ios__002__LI5-a-vrf-detail-CV_A.txt` | ios-01 | `show vrf detail CV_A` | c8000v IOS XE 17.06.05 | 01:53:50.809389 to 01:53:51.080862 | `LI5-ios.log` |
+| `LI5__ios__003__LI5-b-00-show-vrf-detail-cv-a.txt` | ios-01 | `show vrf detail CV_A` | c8000v IOS XE 17.06.05 | 01:53:52.530049 to 01:53:52.801592 | `LI5-ios.log` |
+| `LI5__ios__004__LI5-b-01-show-ipv6-route-vrf-cv-a-connected.txt` | ios-01 | `show ipv6 route vrf CV_A connected` | c8000v IOS XE 17.06.05 | 01:53:52.802357 to 01:53:53.073875 | `LI5-ios.log` |
+| `LI5__ios__006__LI5-c-00-show-vrf-detail-cv-a.txt` | ios-01 | `show vrf detail CV_A` | c8000v IOS XE 17.06.05 | 01:53:55.278816 to 01:53:55.550007 | `LI5-ios.log` |
+| `LI5__ios__007__LI5-c-01-show-running-config-vrf-cv-a.txt` | ios-01 | `show running-config vrf CV_A` | c8000v IOS XE 17.06.05 | 01:53:55.550753 to 01:53:55.822006 | `LI5-ios.log` |
+| `LI6__ios__002__LI6-00-show-vrf-detail-cv-a.txt` | ios-01 | `show vrf detail CV_A` | c8000v IOS XE 17.06.05 | 01:54:09.360083 to 01:54:09.631576 | `LI6-ios.log` |
+| `LI6__ios__003__LI6-01-show-running-config-vrf-cv-a.txt` | ios-01 | `show running-config vrf CV_A` | c8000v IOS XE 17.06.05 | 01:54:09.632302 to 01:54:09.903835 | `LI6-ios.log` |
+| `LI7del__ios__002__LI7del-before-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:55:36.156227 to 01:55:36.427862 | `LI7del-ios.log` |
+| `LI7del__ios__006__LI7del-r001-1-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:55:38.575660 to 01:55:38.876992 | `LI7del-ios.log` |
+| `LI7del__ios__014__LI7del-r005-1-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:55:42.576591 to 01:55:42.847990 | `LI7del-ios.log` |
+| `LI7del__ios__064__LI7del-r030-1-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:56:07.579729 to 01:56:07.850968 | `LI7del-ios.log` |
+| `LI8-0__ios__004__ios_vrf_address_family-replaced-CV_A-iread-02-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:54:29.062322 to 01:54:29.333857 | `LI8-0-ios.log` |
+| `LI8-0__ios__008__ios_vrf_address_family-replaced-CV_A-iread-06-show-running-config-vrf.txt` | ios-01 | `show running-config vrf` | c8000v IOS XE 17.06.05 | 01:54:30.151189 to 01:54:30.422453 | `LI8-0-ios.log` |
+| `LI8-1__ios__004__ios_vrf_global-merged-both-rt-iread-02-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:54:47.123923 to 01:54:47.395144 | `LI8-1-ios.log` |
+| `LI8-1__ios__008__ios_vrf_global-merged-both-rt-iread-06-show-running-config-vrf.txt` | ios-01 | `show running-config vrf` | c8000v IOS XE 17.06.05 | 01:54:48.212184 to 01:54:48.483696 | `LI8-1-ios.log` |
+| `LI8-2__ios__004__ios_vrf_address_family-merged-bare-ipv6-multicast-iread-02-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:55:04.127640 to 01:55:04.399091 | `LI8-2-ios.log` |
+| `LI8-3__ios__004__ios_vrf_address_family-deleted-CV_B-iread-02-show-vrf-detail.txt` | ios-01 | `show vrf detail` | c8000v IOS XE 17.06.05 | 01:55:21.663921 to 01:55:21.935772 | `LI8-3-ios.log` |
+
+Module results, the registered result of one `ansible-playbook` run each from the lab controller
+(`network_cli`; the results carry the warning that it fell back to paramiko). The playbooks stay
+beside the sources in `ansible/`. The bracket is the run's start and end:
+
+| File | Device | Command | UTC run bracket |
+|---|---|---|---|
+| `LE6__eos_vrf_global-merged-CV_C.result.json` | eos-01 | `ansible-playbook LE6__eos_vrf_global-merged-CV_C.yml` | 02:03:21.037180 to 02:03:29.595435 |
+| `LI8-0__ios_vrf_address_family-replaced-CV_A.result.json` | ios-01 | `ansible-playbook LI8-0__ios_vrf_address_family-replaced-CV_A.yml` | 01:54:15.194713 to 01:54:25.633962 |
+| `LI8-1__ios_vrf_global-merged-both-rt.result.json` | ios-01 | `ansible-playbook LI8-1__ios_vrf_global-merged-both-rt.yml` | 01:54:34.222038 to 01:54:43.808811 |
+| `LI8-2__ios_vrf_address_family-merged-bare-ipv6-multicast.result.json` | ios-01 | `ansible-playbook LI8-2__ios_vrf_address_family-merged-bare-ipv6-multicast.yml` | 01:54:52.339075 to 01:55:00.857978 |
+| `LI8-3__ios_vrf_address_family-deleted-CV_B.result.json` | ios-01 | `ansible-playbook LI8-3__ios_vrf_address_family-deleted-CV_B.yml` | 01:55:09.343807 to 01:55:18.302722 |
+
+`config-log.txt` is the capture tool's configuration transcript (`config-log.md` in the source
+directory, renamed to `.txt` only): every configuration block sent, with its UTC bracket and each
+line the device answered, echoes and prompts included as the device printed them. It is the
+source of the device notes: `vrf forwarding` on an addressed interface removes its IPv4 and
+IPv6 addresses (`% Interface Loopback102 IPv4 disabled and address(es) removed due to
+disabling VRF CV_B`, `LI4`; EOS `! Interface Loopback102 IP address 10.202.2.1 removed due to
+enabling VRF CV_B`, `LE5`); an address on a member of a VRF with no IPv4 family is refused
+(`%Loopback102 is linked to a VRF. Enable IPv4 on that VRF first.`, `LI4`); an RD change is
+refused (`% Do "no rd 65001:101" first, ...`, `LI7rd`); deleting a VRF removes the addresses of
+every member (`% IPv4 and IPv6 addresses from all interfaces in VRF CV_B have been removed`,
+`LI7del`); EOS accepts `rd` under `vrf instance` with a deprecation note and no `%` (`LE3`).
+
+What these captures certify, by parser. Every capture of a declared read in the run parses
+(242 files, plus 6 in the Vxlan capture below); the committed ones are the tested subset:
+
+- `ios_vrf.parse_detail` (`show vrf detail`): all four families printed for every VRF;
+  `clab-mgmt` as an ordinary VRF; one import route-map slot per family (`LI5`); effective
+  route targets with VRF-level inheritance only into families without their own (`LI6`,
+  `LI8-0`); `; being deleted` on the VRF and family lines with the `* Being deleted` footer
+  (`LI7del`); the end states of the four IOS module runs (`LI8-0` to `LI8-3`).
+- `ios_vrf.parse_interfaces` (`show ip vrf interfaces`): `vl1` (vasileft1) `unassigned` in a
+  VRF (`LI10`); a member of a VRF with no IPv4 family is not listed (`LI4`).
+- `ios_vrf.parse_connected` and `parse_connected6`: routes present one second after the change
+  (`LI1`); the empty table with the member shut (`LI3`); the missing-table lines `% IP routing
+  table vrf CV_A does not exist` and `% IPv6 routing table CV_A does not exist` (`ios-pre`).
+- `ios_vrf.parse_ip_interface` and `parse_ipv6_interface`: the VPN line for `clab-mgmt` and
+  `CV_A`, `Internet protocol processing disabled` with no VPN line, and IPv6 listing only
+  interfaces with IPv6 (`LI4`).
+- `eos_vrf.parse_table`: `vrfState` `up` from the first read after `vrf instance` (`LE1`),
+  `routingState` `down` then `up` (`LE1`, `LE2`), RD under `vrf instance` (`LE3`), and no VRF
+  after a module run that sent nothing (`LE6`).
+- `eos_vrf.parse_interfaces`, `parse_connected`, `parse_connected6`: the per-interface `vrf`
+  key (`LE1`); `routingDisabled` true with the connected route present, then false (`LE1`,
+  `LE2`); the empty table (`LE4`); the `errors` form for a missing table, IPv4 and IPv6
+  (`eos-pre`).
+- Interface names: `Gi1`, `Lo101`, `vl1` beside `GigabitEthernet1`, `Loopback101`,
+  `vasileft1` in one IOS session (`LI10`); `Et1`, `Lo101`, `Ma0` beside the JSON names in one
+  EOS session (`LE1`).
+
+## vEOS Vxlan capture, 2026-09-28
+
+Real output from `converg-veos-probe` on the lab host (vEOS-lab 4.36.1F, `4.36.1F-48405728.4361F`),
+copied byte for byte into `veos-vxlan-2026-09-28/` from raw files under
+`acl-eos-captures-2026-09-28/vxlan/`, keeping the state directory. Method: a capture script, a
+Paramiko
+interactive shell, `enable`, `terminal length 0`, echo and trailing prompt removed, CRLF to LF,
+nothing else changed; the bracket is from `timing.tsv` beside each state. Configuration applied
+between `pre` and `applied` (`steps/VX-apply.txt`): `interface Loopback0` with `ip address
+192.0.2.100/32`, `vrf instance CV_V`, `interface Vxlan1` with `vxlan source-interface Loopback0`
+and `vxlan vrf CV_V vni 5000`; all removed afterwards, and the restore check shows `show
+running-config` byte-identical to the prior state.
+
+| File | Device | Command | Platform | UTC read bracket |
+|---|---|---|---|---|
+| `applied/rc-section-interface-anchored.txt` | converg-veos-probe | `show running-config section ^interface` | vEOS-lab 4.36.1F | 01:43:25.402201 to 01:43:25.753055 |
+| `applied/show-interfaces-vxlan1.json` | converg-veos-probe | `show interfaces Vxlan1 \| json` | vEOS-lab 4.36.1F | 01:43:22.587617 to 01:43:22.938612 |
+| `applied/show-interfaces-vxlan1.txt` | converg-veos-probe | `show interfaces Vxlan1` | vEOS-lab 4.36.1F | 01:43:22.236017 to 01:43:22.586873 |
+| `applied/show-ip-interface.json` | converg-veos-probe | `show ip interface \| json` | vEOS-lab 4.36.1F | 01:43:22.939312 to 01:43:23.290167 |
+| `applied/show-vrf.json` | converg-veos-probe | `show vrf \| json` | vEOS-lab 4.36.1F | 01:43:23.643093 to 01:43:23.993941 |
+| `applied/show-vrf.txt` | converg-veos-probe | `show vrf` | vEOS-lab 4.36.1F | 01:43:23.994763 to 01:43:24.345564 |
+| `applied/show-vxlan-vni.txt` | converg-veos-probe | `show vxlan vni` | vEOS-lab 4.36.1F | 01:43:25.753698 to 01:43:26.104525 |
+| `pre/show-interfaces-vxlan1.json` | converg-veos-probe | `show interfaces Vxlan1 \| json` | vEOS-lab 4.36.1F | 01:43:09.139454 to 01:43:09.490324 |
+
+What it certifies: the EOS interface table entry `Vxlan` (canonical `Vxlan1` in `show interfaces
+Vxlan1 | json`, `show interfaces Vxlan1` and the configuration block; no read prints a short form,
+so `Vx` stays uncertified); `Vl4097` in `show vrf` text beside `Vlan4097` in `show vrf | json`
+(the EOS `Vl` abbreviation, on vEOS 4.36.1F); a VRF bound to a VNI lists its dynamic VLAN, never
+`Vxlan1`, in `show vrf | json` and `show ip interface | json`; `parse_table` and
+`parse_interfaces` on vEOS 4.36.1F. `pre/show-interfaces-vxlan1.json` is the device's answer
+before `interface Vxlan1` existed (`% Interface does not exist`); no parser reads it.
+
 ## Published VRF samples, 2026-09-27
 
 Every file named `published_*.txt` or `published_*.json` is a **published third-party
