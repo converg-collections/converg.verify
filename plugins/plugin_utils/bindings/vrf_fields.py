@@ -51,14 +51,14 @@ _IPV4 = re.compile(rf"(?P<ip>{_NUMBER}(?:\.{_NUMBER}){{3}}):(?P<nn>{_NUMBER})")
 _RT_PREFIX = "RT:"
 _LENGTH = re.compile(r"/(?:0|[1-9]\d*)$")
 
-# Read ids declared by domain-schemas section 2.3. Nothing registers them yet.
+# The VRF read ids. Nothing registers them yet.
 DETAIL_READ = "vrf.detail"
 TABLE_READ = "vrf.table"
 INTERFACES_READ = "vrf.interfaces"
 CONNECTED_READ = "vrf.connected"
 CONNECTED6_READ = "vrf.connected6"
-# Rulings 2026-09-28, VRF item 3: the IOS address and line-protocol read. The IPv6 id
-# follows the `vrf.connected6` pattern; lane 1 confirms both ids when it registers them.
+# The IOS address and line-protocol reads. The IPv6 id follows the `vrf.connected6`
+# pattern. Both ids are provisional until the reads are registered.
 IP_INTERFACE_READ = "vrf.ip_interface"
 IP_INTERFACE6_READ = "vrf.ip_interface6"
 

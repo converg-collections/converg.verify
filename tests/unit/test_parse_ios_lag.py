@@ -2,7 +2,7 @@
 
 Most fixtures are byte-for-byte copies of published Cisco Genie test outputs
 (CAPTURE-NOTES.md). `ios_etherchannel_summary_zero_groups.txt` is a c8000v lab
-capture (capture step 0) with the echo and prompt already removed. They carry the prompt and command echo, which the
+capture (the read-only baseline) with the echo and prompt already removed. They carry the prompt and command echo, which the
 connection layer removes on a real read; `published()` removes exactly that.
 Inputs named SYNTHETIC are built in the test by the one edit the test names.
 They are never device output.
@@ -46,7 +46,7 @@ SUMMARY_ZERO = "ios_etherchannel_summary_zero_groups.txt"
 
 # The csr1000v summary sample ends with four lines after the table
 # (`RU - L3 port-channel UP State` ...). c8000v 17.06.05 prints the same four
-# lines (capture step 0), and the grammar reads them. Some tests remove them to
+# lines (read-only baseline capture), and the grammar reads them. Some tests remove them to
 # show the rows parse the same either way.
 CSR_TRAILER = ("RU - L3 port-channel UP State\nSU - L2 port-channel UP state\n"
                "P/bndl -  Bundled\nS/susp  - Suspended\n    ")
@@ -105,7 +105,7 @@ def test_the_published_trailer_is_read_and_changes_nothing():
     assert full == ios_lag.parse_summary(summary_csr_without_trailer())
 
 
-# ---- lag.summary on the c8000v capture (step 0) -------------------------------------------
+# ---- lag.summary on the c8000v baseline capture ------------------------------------------
 
 ZERO_TEXT = read(SUMMARY_ZERO)
 
@@ -319,7 +319,7 @@ def test_empty_output_is_refused_until_a_capture_shows_what_it_means(raw):
 
 
 def test_synthetic_header_with_zero_groups_is_an_empty_enumeration():
-    # The same shape as the c8000v step 0 capture, built from the router sample.
+    # The same shape as the c8000v baseline capture, built from the router sample.
     raw = summary_csr_without_trailer()
     raw = raw[:raw.index("1\tPo1(RU)")].replace("in use: 2", "in use: 0")
     assert ios_lag.parse_summary(raw)["bundles"] == {}
@@ -611,7 +611,7 @@ def test_every_declared_ios_read_has_a_draft_parser():
     ("Gi3(bndl)", "Gi3"),                             # unplaceable member entry
 ])
 def test_structural_breaks_are_never_reported_as_unknown_words(old, new):
-    # W1c-3 turns an unknown word into one unreadable part; a structural break
+    # The partial-read type turns an unknown word into one unreadable part; a structural break
     # must stay a whole-read refusal, so it must never be an UnknownWord.
     with pytest.raises(PackError) as caught:
         ios_lag.parse_summary(summary_csr_without_trailer().replace(old, new))

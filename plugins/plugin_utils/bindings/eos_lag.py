@@ -8,18 +8,19 @@ listed in tests/unit/fixtures/CAPTURE-NOTES.md: `show lacp neighbor | json`
 from a real device in the NANOG 77 NRFU tutorial, `show lacp interface
 detailed | json` from the ANTA unit test data, and `show port-channel detailed
 | json` from the autonet-arista test fixtures. Keys are unverified on cEOS
-4.32.0F until capture step 1b. Interface names are kept as the device printed
+4.32.0F until a cEOS capture of a healthy bundle. Interface names are kept as the device printed
 them.
 
 `lag.sys_id` (`show lacp sys-id | json`) has no parser: no published JSON
 sample was found, and a parser written against guessed keys would be an
-invented grammar. It is written from the step 0 capture.
+invented grammar. It is written from the read-only baseline capture.
 
 Each parser fails closed: invalid JSON, a duplicate JSON key, a missing
 section, a member listed twice, or a field of the wrong type is refused.
 Keys the parser does not read are ignored, as for BGP. A `lacpMode` or
 `actorPortStatus` word outside its table is an unknown word on that member
-(`lag_fields.UnknownWord`); until W1c-3 it refuses the read.
+(`lag_fields.UnknownWord`); until the partial-read type exists it refuses the
+read.
 """
 from __future__ import annotations
 
@@ -47,7 +48,7 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
     detailed sample carries `lacpMode` and `protocol` on the active member only;
     the inactive member has `reasonUnconfigured` and `timeBecameInactive` alone,
     so they are optional here. `reasonUnconfigured` is free text: it is kept as
-    `raw_reason` for the detail and never carries a claim (LAG ruling 3). A
+    `raw_reason` for the detail and never carries a claim. A
     non-empty `rxPorts` is refused: no sample shows what it holds.
     """
     payload = _load(raw, _SUMMARY_WHERE)
@@ -132,8 +133,8 @@ def _lacp_interface_member(bundle: str, member: str, detail: dict, where: str) -
 def parse_lacp_neighbor(raw: str) -> Mapping[str, dict]:
     """Parse `show lacp neighbor | json` into partner records keyed by member.
 
-    The schema's read is the `detailed` form; its keys are unknown until capture
-    step 4b, which also looks for an age field. This parser holds the plain form
+    The schema's read is the `detailed` form; its keys are unknown until a cEOS
+    capture with a silent partner, which also looks for an age field. This parser holds the plain form
     the published sample shows. It has no partner age, so `partner_age` is None.
     """
     payload = _load(raw, _NEIGHBOR_WHERE)
@@ -255,9 +256,9 @@ def _optional_epoch(data: dict, key: str, where: str) -> dict | None:
     `0.0` for an event that never happened (`timeBecameInactive` of a port that
     was never active, published autonet sample). `0.0` is kept as
     `{"epoch": None, "never": True}` for every EOS epoch field, so no epoch of
-    zero can ever reach an interval (LAG ruling 6; the witness rule is W1e's).
-    Any other value is kept as the device's epoch number, unanchored until
-    `platform.clock` exists (W1e). Capture step 2 certifies `0.0` on cEOS.
+    zero can ever reach an interval. Any other value is kept as the device's
+    epoch number, unanchored until the EOS device clock read `platform.clock`
+    exists. A cEOS capture of a member that was never active certifies `0.0`.
     """
     if key not in data:
         return None
@@ -270,7 +271,7 @@ def _optional_epoch(data: dict, key: str, where: str) -> dict | None:
     return {"epoch": float(value), "never": False}
 
 
-# Draft parsers keyed by the read ids of schema section 4.3. Not a registry.
+# Draft parsers keyed by their read ids. Not a registry.
 # `lag.sys_id` is absent on purpose; see the module docstring.
 PARSERS: Mapping[str, Callable[[str], Mapping]] = {
     f.SUMMARY_READ: parse_port_channel,

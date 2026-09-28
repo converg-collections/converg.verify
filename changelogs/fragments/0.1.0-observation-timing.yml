@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - Each device's time budget for observation now starts at its first read, not at
+    seal. A device read late in a large run, behind other devices, is no longer failed
+    for the time it spent waiting. An overall horizon, set from the number of affected
+    devices, caps the whole observation. A device cut off by that horizon fails with
+    ``OBSERVATION_FAILED``, because converg ran out of time to read it. It is not
+    reported as a network that failed to converge.

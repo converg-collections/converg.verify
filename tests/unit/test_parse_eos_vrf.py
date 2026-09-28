@@ -76,7 +76,7 @@ def test_routing_state_is_kept_as_printed_and_maps_to_the_schema_values():
 
 
 def test_table_shape_keeps_default_and_management_and_reads_an_empty_rd_as_none():
-    # Rulings 2026-09-28, VRF item 9, on the published cEOS 4.36 data.
+    # On the published cEOS 4.36 data.
     parsed = eos_vrf.parse_table(read("published_batfish_ceos_vrf_two.json"))
     assert "default" in parsed["vrfs"] and parsed["interfaces"]["Management0"] == "default"
     raw = json.loads(read("published_batfish_ceos_vrf_two.json"))
@@ -100,7 +100,8 @@ def table_without(key):
 
 @pytest.mark.parametrize(("raw", "reason"), [
     (table_with(vrfState="initializing"),
-     "unknown vrfState 'initializing'; capture L-E1 records the vocabulary"),
+     ("unknown vrfState 'initializing'; a cEOS lab capture of the VRF table after "
+      "ip routing vrf records the vocabulary")),
     (table_with(vrfState="active"), "unknown vrfState 'active'"),
     (table_with(vrfState="Up"), "unknown vrfState 'Up'"),
     (table_with(routeDistinguisher="65002:0101"), "route distinguisher"),

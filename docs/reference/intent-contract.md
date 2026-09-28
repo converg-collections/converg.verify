@@ -37,7 +37,7 @@ A config echo does not gain an interval from a nearby timer. Each session group
 contains a point remote-AS row and a temporal state row. The group's legacy
 `interval` label refers to the state row. Administrative shutdown remains
 sampled evidence. An Established timer cannot prove administrative shutdown.
-The unused relational field role has been removed. A Conditional expectation
+A Conditional expectation
 selects the first alternative whose condition holds on a sibling field of the
 same record. It does not license a claim about another device.
 

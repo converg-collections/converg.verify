@@ -5,20 +5,18 @@ The new guard calls preservation directly, so schedule validation cannot mask it
 `finite-window-start` now checks unavailable starts separately. The table below
 records the original run; current definitions are in `tests/guard_proofs/`.
 
-This change replaces the previous open-coverage gate status with scoped PASS.
 The mutation definitions are in `tests/guard_proofs/preservation.json` and
 `tests/guard_proofs/scoped_pass.json`. The runner changes one guard at a time
 and restores the source in a `finally` block. Collection errors do not count
 as a killed mutation. Each listed case reported a failed test.
 
-All 89 deliberate mutations were killed. No guard remains unproved.
+All 89 deliberate mutations are killed. No guard remains unproved.
 
-The exclusion-reason guard was disabled. All six invalid-reason cases failed
-because validation no longer raised. The refuted-exclusion guard was disabled
-separately. Its test failed because a REFUTED finding outside scope was accepted.
-Both guards were restored. Independent enforcement, witness classification,
-summary visibility and the strict re-establishment boundary were also broken
-and tested.
+Disabling the exclusion-reason guard makes all six invalid-reason cases fail,
+because validation stops raising. Disabling the refuted-exclusion guard makes its
+test fail, because a REFUTED finding outside scope is accepted. Independent
+enforcement, witness classification, summary visibility and the strict
+re-establishment boundary are each broken and tested the same way.
 
 Run the proof from the repository root:
 
@@ -26,12 +24,12 @@ Run the proof from the repository root:
 .venv-dev/bin/python tests/guard_proofs/run.py tests/guard_proofs/preservation.json tests/guard_proofs/scoped_pass.json
 ```
 
-## Initial survivor
+## Strengthened test
 
-`healthy-short-witness` initially survived with `8 passed`. The test checked
-UNKNOWN but did not check that the text still described an Established session.
-The test now checks both the observed state and the uncertain flap wording.
-The same mutation was rerun and killed. The source was restored.
+The `healthy-short-witness` mutation first passed its test with `8 passed`. The
+test checked UNKNOWN but not that the text still described an Established
+session. It now checks both the observed state and the uncertain flap wording,
+and the mutation fails it.
 
 ## Red output
 
@@ -127,27 +125,8 @@ The same mutation was rerun and killed. The source was restored.
 | `vacuous-scope-visible` | `tests/unit/test_scoped_pass.py::test_vacuous_preservation_does_not_claim_health` | `1 failed in 2.16s` | Yes |
 | `unknown-scope-visible` | `tests/unit/test_preservation.py::test_all_unknown_fleet_is_scoped_with_reasons` | `1 failed in 2.29s` | Yes |
 
-The matching `.json.results` files retain exit codes and output summaries.
-Raw logs are under the paths recorded there. These are synthetic and replay
-checks. They do not certify new device timer formats or reset behavior.
-
-## Green output
-
-```text
-.venv-dev/bin/ruff check .
-All checks passed!
-
-.venv-dev/bin/pytest -o addopts= -q
-695 passed in 201.74s (0:03:21)
-
-.venv-dev/bin/ansible-galaxy collection build
-Created collection for converg.verify at /tmp/converg-scoped-build-tuFkIu/converg-verify-0.1.0.tar.gz
-```
-
-The build used a fresh output directory. All mutation targets were checked after
-restoration. The role replay tests compare the printed summary with the public
-result and evidence artifact. The IOS young-session replay reports REESTABLISHED.
-The IOS old-session replay reports PRESERVED. EOS remains UNKNOWN.
+The runner writes exit codes, output summaries and raw logs to a new directory
+under `/tmp` for each run. These are synthetic and replay checks. They do not certify new device timer formats or reset behavior.
 
 ## Exact synthetic summaries
 

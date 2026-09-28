@@ -170,11 +170,11 @@ def test_ios_member_tokens_outside_the_table_are_unknown_words_on_that_member(to
     line = f"1\tPo1(RU)\t\tLACP\t Gi2({token})"
     with pytest.raises(f.UnknownWord, match="unknown member state") as caught:
         f.ios_member_state(token, W, key="Gi2", text=line)
-    assert isinstance(caught.value, PackError)      # until W1c-3 the whole read is refused
+    assert isinstance(caught.value, PackError)      # the whole read is refused for now
     assert (caught.value.key, caught.value.fields, caught.value.word, caught.value.text) == (
         "Gi2", frozenset({"member_state"}), token, line)
     assert caught.value.reason == "unknown_word"
-    assert "steps 1b and 2" in caught.value.closes
+    assert "healthy bundle and of one excluded member" in caught.value.closes
 
 
 def test_every_letter_token_is_in_the_legend_c8000v_prints():
@@ -202,7 +202,7 @@ def test_an_unknown_word_keeps_at_most_200_characters_of_device_text():
     assert error.text == "y" * 200
 
 
-# ---- EOS member state (LAG ruling 3) -----------------------------------------------------
+# ---- EOS member state -------------------------------------------------------------------
 
 @pytest.mark.parametrize(("listed", "word", "state"), [
     ("active", "bundled", "bundled"),
@@ -235,7 +235,7 @@ def test_eos_member_state_refuses_a_listing_it_does_not_know():
         f.eos_member_state("rx", "bundled", W, key="Ethernet5")
 
 
-# ---- EOS member mode and its source (LAG ruling 1) ---------------------------------------
+# ---- EOS member mode and its source -----------------------------------------------------
 
 @pytest.mark.parametrize(("kwargs", "expected"), [
     ({"lacp_mode": "active"}, {"mode": "active", "mode_source": "lacpMode"}),
@@ -288,7 +288,7 @@ def test_eos_member_mode_refuses_an_actor_state_without_the_activity_bit():
         f.eos_member_mode(W, key="Ethernet5", actor_state={"timeout": True})
 
 
-def test_the_mode_source_vocabulary_is_the_ruled_one_in_the_ruled_order():
+def test_the_mode_source_vocabulary_is_fixed_in_precedence_order():
     assert f.MODE_SOURCES == ("lacpMode", "activity_bit", "config")
     assert f.EOS_LACP_MODES <= f.MODES
 

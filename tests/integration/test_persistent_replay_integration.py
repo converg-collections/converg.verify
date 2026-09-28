@@ -2,8 +2,8 @@
 
 COVERED: socket creation, persistent RPC, the real observe action, normalization,
 seal, decide, the role, the callback, evidence, enforce.
-NOT COVERED: SSH, network_cli, cliconf selection, and a real device. Task 17 owns
-those.
+NOT COVERED: SSH, network_cli, cliconf selection, and a real device. The live lab
+proof in lab/RUNBOOK.md covers those.
 
 ansible-connection creates the Unix socket and exposes the test connection's
 get(command=...) through JSON RPC. The unchanged observe action reads

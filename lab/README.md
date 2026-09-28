@@ -1,19 +1,18 @@
-# Task 17 lab record
+# converg lab
 
-The live proof was run on 2026-09-18 and all five scenarios passed. See
+The first live proof ran on 2026-09-18 and all five scenarios passed. See
 [../docs/proof/live-proof-2026-09-18.md](../docs/proof/live-proof-2026-09-18.md).
 
 The controller is this repository's `.venv-dev`, with ansible-core 2.20.8.
 The lab host has ansible-core 2.16.16, which is outside the collection contract.
 Keep `meta/runtime.yml` unchanged. Use the SSH tunnel in [RUNBOOK.md](RUNBOOK.md).
+In the commands below and in the runbook, `LAB_HOST` is the SSH name of the lab host.
 
-`topology.clab.yml` and `configs/*.cfg` are REAL EXPORTS, copied from
-`lab-host:~/converg-lab/` on 2026-09-18. `topology.clab.yml` and
+`topology.clab.yml` and `configs/*.cfg` are real exports, copied from
+`~/converg-lab/` on the lab host on 2026-09-18. `topology.clab.yml` and
 `configs/eos-02.cfg` were copied again on 2026-09-27, after the third node was
-added (the lab host keeps it as `ceos/eos-02.cfg`). An earlier revision of this
-file described them as reconstructions, which was true when the builder had no
-lab access and is no longer true. The lab host remains authoritative; these are a
-point-in-time copy.
+added (the lab host keeps it as `ceos/eos-02.cfg`). The lab host remains
+authoritative; these files are a point-in-time copy.
 
 The device configs carry load-bearing comments recovered with them. Two are worth
 reading before any lab work: the IOS-XE box restricts its SSH host key algorithms
@@ -53,39 +52,21 @@ Both devices use `admin/admin`. EOS requires enable without a password.
 IOS is already privilege 15. The inventory records these supplied facts.
 Its controller group and variable layout are new fixture choices.
 
-## Unknowns, and what the live proof settled
+## What the live proof settled
 
-Resolved by the 2026-09-18 proof: the topology and device configs are now real
-exports, so the container kinds, images, ports, interface names, link endpoints
-and routing settings are recorded rather than unknown. IPv4 unicast activation is
-the default on both platforms and the sessions established without it being set.
-The EOS ingress ACL question is answered: cEOS rejects interface ACLs entirely
-with "% Unavailable command (not supported on this hardware platform)", so the
-scenario 2 filter was applied on the IOS-XE side instead. `sshpass` was installed
-on the controller and scenario 4 ran as written.
+The container kinds, images, ports, interface names, link endpoints and routing
+settings are recorded in the exported files. IPv4 unicast activation is the
+default on both platforms, and the sessions established without it being set.
+cEOS rejects interface ACLs with "% Unavailable command (not supported on this
+hardware platform)", so the scenario 2 filter goes on the IOS-XE side. The cEOS
+nodes need the `iptables -P INPUT ACCEPT` post-deploy commands in
+`topology.clab.yml`, because the lab host kernel lacks the `ip_tables` module.
+Scenario 4 needs `sshpass` on the controller, and `.venv-dev` needs a
+network_cli SSH backend (`paramiko` or `pylibsshext`).
 
-Still open:
-
-- Topology name, container kinds, image references, management network, internal
-  SSH ports, container names, resource settings, and startup config paths.
-- Interface names, link endpoints, interface mode, routing settings, existing
-  ACLs, full startup and running configs, and initial neighbor presence.
-- IPv4 unicast activation and any existing policy that could block the session.
-  The change playbook adds global neighbors only. It does not invent baseline
-  configuration or add unsupported address-family tasks to the captured run.
-- The full post-deploy command for the reported `iptables -P INPUT ACCEPT`
-  workaround. The brief reports a missing `ip_tables` kernel facility.
-- Whether EOS accepts the scenario 4 SSH exec request `show version` on this
-  image. Check it before the proof. The controller also needs `sshpass`, which
-  was not found on the builder's PATH. Obtain it through the operator's normal
-  package source. No package is downloaded by these artifacts.
-- A working Python SSH backend in `.venv-dev`. Neither `paramiko` nor
-  `pylibsshext` was importable in the builder's environment. Provision a
-  supported network_cli backend before any live device command.
-
-Compare the record with the authoritative files before running. Preserve actual
-exports with the proof after checking them for credentials. Do not replace an
-unknown with a guessed image, interface name, or command result.
+Compare these files with the authoritative files on the lab host before running.
+Preserve actual exports with the proof after checking them for credentials. Do
+not replace an unknown with a guessed image, interface name, or command result.
 
 ## Runnable fixtures
 
@@ -109,7 +90,3 @@ the existing AS 65002. Installed arista.eos 12.2.0 source rejects that conflict
 with `Only one bgp instance is allowed per device` before sending changes.
 The operator must confirm that actual rejection. This choice avoids inventing a
 failure with `failed_when` and avoids sending an invalid AS to the router.
-
-The new playbooks, ACL procedure, and SSH wrapper have not been checked against
-hardware. An offline syntax check is not the phase 4 gate. The gate remains open
-until all five live scenarios have evidence and a committed transcript.

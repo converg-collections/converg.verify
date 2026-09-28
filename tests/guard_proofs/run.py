@@ -4,17 +4,16 @@ Run from the repository root with .venv-dev/bin/python. Arguments are JSON
 mutation definition paths. Logs and results are written under /tmp. Exit one
 means a mutation was not caught, an anchor was missing, or a test did not run.
 
-Two properties this runner must have, both learned the hard way:
+The runner has two properties:
 
 Crash safety. A mutation is written to the source file, so an interrupted run
-used to leave the tree deliberately broken and every later test measured that
-instead of the real code. Before mutating, the original bytes are written to a
-sidecar; the sidecar is removed only after a successful restore. On startup any
-sidecar left by a previous run is restored first.
+could leave the tree broken and every later test would measure that instead of
+the real code. Before mutating, the original bytes are written to a sidecar;
+the sidecar is removed only after a successful restore. On startup any sidecar
+left by a previous run is restored first.
 
-No early abort. A missing anchor used to raise and end the sweep, so every spec
-after it silently never ran and a partial result read as a complete one. A
-missing anchor is now a reported failure and the sweep continues.
+No early abort. A missing anchor is a reported failure and the sweep continues,
+so every spec runs and a partial result never reads as a complete one.
 """
 from __future__ import annotations
 

@@ -30,21 +30,20 @@ _TABLE_WHERE = f"{PLATFORM.pack_name} {f.TABLE_READ}"
 _INTERFACES_WHERE = f"{PLATFORM.pack_name} {f.INTERFACES_READ}"
 _CONNECTED_WHERE = f"{PLATFORM.pack_name} {f.CONNECTED_READ}"
 
-# `vrfState` words captured so far (rulings 2026-09-28, VRF item 8). The schema's
-# `initializing`/`active` was a guess; published cEOS 4.36 data prints `up`. L-E1
-# polls `show vrf | json` after `vrf instance` and `ip routing vrf` to record any
-# transient word. Until W1c-3 lands the partial-read type, a word outside this set
+# `vrfState` words captured so far. Published cEOS 4.36 data prints `up`; the
+# words `initializing` and `active` have never been seen printed. A lab capture that
+# polls `show vrf | json` after `vrf instance` and `ip routing vrf` records any
+# transient word. Until the partial-read type exists, a word outside this set
 # refuses the read; after it, the word makes only that VRF's `state` unreadable
-# (reason unknown_word, closes L-E1).
+# (reason unknown_word).
 VRF_STATES = frozenset({"up"})
-_VRF_STATE_CLOSES = "L-E1"
+_VRF_STATE_CLOSES = "a cEOS lab capture of the VRF table after ip routing vrf"
 _PROTOCOL_STATES = frozenset({"up", "down"})
 _FAMILIES = ("ipv4", "ipv6")
-# `routingState` is kept as printed; decode maps it to the `routing_ipv4` values
-# (rulings 2026-09-28, VRF item 7).
+# `routingState` is kept as printed; decode maps it to the `routing_ipv4` values.
 ROUTING_VALUES = {"up": "routing", "down": "no routing"}
-# RFC 2863 `ifOperStatus`, the documented vocabulary of `lineProtocolStatus`
-# (rulings 2026-09-28, VRF item 12). Every word but `up` is a protocol that is not
+# RFC 2863 `ifOperStatus`, the documented vocabulary of `lineProtocolStatus`.
+# Every word but `up` is a protocol that is not
 # up; the raw word is kept. Each word is certified as a capture prints it.
 LINE_PROTOCOL = {"up": "up", "down": "down", "testing": "down", "unknown": "down",
                  "dormant": "down", "notPresent": "down", "lowerLayerDown": "down"}
@@ -93,7 +92,7 @@ def _field(data: Any, key: str, kind: type | tuple[type, ...], where: str) -> An
 
 def _word(value: str, allowed, where: str, key: str, closes: str = "") -> str:
     if value not in allowed:
-        tail = f"; capture {closes} records the vocabulary" if closes else ""
+        tail = f"; {closes} records the vocabulary" if closes else ""
         raise PackError(f"{where} has an unknown {key} {value!r}{tail}")
     return value
 
@@ -117,7 +116,7 @@ def parse_table(raw: str) -> Mapping[str, dict]:
 
     `vrfs` is keyed by VRF name and includes `default`, as the device prints it;
     the category excludes `default` at decode. An empty RD string is no RD. The
-    read has no description field; description comes from `vrf.config` (W1c-9).
+    read has no description field; description comes from the `vrf.config` read.
     `interfaces` maps each canonical member to its VRF; `Management0` is a member
     like any other. `routing_state` per family is the printed word; `routing_ipv4`
     maps it to the schema's values.

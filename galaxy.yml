@@ -29,9 +29,6 @@ build_ignore:
   - .github
   - .gitignore
   - docs
-  - docs/plans
-  - docs/reference
-  - docs/reviews
   - lab
   - pyproject.toml
   - scripts

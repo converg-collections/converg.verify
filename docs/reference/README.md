@@ -1,10 +1,16 @@
-# Earlier exploration
+# Reference
 
-This directory holds design and proof work produced before the collection build
-started. It is kept for reference only.
+These files describe how converg works in detail. The product design is
+[`../design.md`](../design.md).
 
-It is not the contract. The contract is `docs/plans/converg-collection-design.md`.
-
-Nothing here is imported by the collection, and nothing here is maintained. The
-same material is reachable in history on the `sprint-02-p2` branch and the
-`exploration-v25` tag.
+- [Intent contract](intent-contract.md): how captured tasks become intent,
+  obligations and typed rows.
+- [Scoped PASS and sealed coverage](scoped-pass-coverage.md): what PASS means and
+  how unclaimed coverage is recorded.
+- [Scoped observed preservation](preservation.md): how converg checks sessions the
+  change did not name.
+- [Age witness evidence](age-witness.md): task timing, read timing and device age
+  witnesses.
+- [Age witness guard proof](age-witness-guards.md) and
+  [scoped PASS guard proof](preservation-guards.md): the mutation proofs for those
+  guards.

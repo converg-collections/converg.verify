@@ -1,4 +1,4 @@
-# Task 17 live proof transcript
+# Live proof transcript
 
 Unfilled template. This file contains no proof results.
 Copy it to a dated file and fill it only from actual execution records.
@@ -19,7 +19,7 @@ Copy it to a dated file and fill it only from actual execution records.
 - ios-01 actual device version and version output file: <fill>
 - eos-01 actual device version and version output file: <fill>
 - Authoritative lab topology/config files reviewed and export locations: <fill>
-- Differences from the reconstructed fixture: <fill>
+- Differences from the lab files in this repository: <fill>
 - Tunnel command and confirmed endpoints: <fill>
 - EOS data interface and baseline inbound ACL: <fill>
 - Baseline routing and IPv4 unicast activation checks: <fill>
@@ -122,11 +122,11 @@ Copy it to a dated file and fill it only from actual execution records.
 - Unexpected behavior or failed attempts: <fill>
 - Verdict (scenario proved / failed proof / not run), with reason: <fill>
 
-## Final gate assessment
+## Final assessment
 
 - All five scenarios proved, with reason and unresolved failures: <fill>
 - Cleanup command records and remaining device state: <fill>
 - Raw evidence and transcript review limitations: <fill>
 - Filled transcript and safe evidence commit: <fill>
 - Reviewer and review date: <fill>
-- Phase 4 gate verdict (proved / failed / incomplete), with reason: <fill>
+- Overall verdict (proved / failed / incomplete), with reason: <fill>

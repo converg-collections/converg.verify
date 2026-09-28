@@ -91,7 +91,7 @@ def test_eos_unknown_idle_reason_is_unreadable(tmp_path, monkeypatch):
     row = next(r for r in bgp.rows_for(session) if r.field == 'state')
     assert engine.evaluate_row(row, fact) == c.RowOutcome(c.RowStatus.UNKNOWN, 'field_unreadable')
     # Live reconciliation retains the transient parts; the stored fragment keeps
-    # the explicit pre-W1c-9 replay refusal.
+    # the explicit replay refusal for parts it cannot store yet.
     live = {**fragment, 'observations': [o.to_dict() for o in observations]}
     for record, observation in zip(live['observations'], observations):
         for acquisition, source in zip(record['rounds'], observation.rounds):

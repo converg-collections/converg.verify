@@ -1,11 +1,11 @@
-# Task 17 live proof
+# Live proof runbook
 
-Run from `/path/to/converg` on the controller.
-Use `.venv-dev` with ansible-core 2.20.8. Do not run Ansible on lab-host, which has
-2.16.16. Do not change `meta/runtime.yml` to bypass its version gate.
+Run from the repository root on the controller. Set `LAB_HOST` to the SSH name
+of the lab host. Use `.venv-dev` with ansible-core 2.20.8. Do not run Ansible on
+the lab host, which has 2.16.16. Do not change `meta/runtime.yml` to bypass its version gate.
 
 These are operator instructions, not a transcript. No live result is supplied.
-Read [README.md](README.md) for the reconstructed and missing fixture details.
+Read [README.md](README.md) for the lab layout.
 Stop at any failed prerequisite. A nonzero command exit alone is not a converg
 FAIL. Each scenario needs a completed verdict, fresh evidence, and the intended
 cause. Do not use check mode, host limits, tag filters, or audit mode.
@@ -15,7 +15,7 @@ cause. Do not use check mode, host limits, tag filters, or audit mode.
 Read the marker on the lab host before anything else:
 
 ```bash
-ssh lab-host 'cat ~/converg-lab/NOT-AT-REST.txt 2>/dev/null || echo "no marker: lab at rest"'
+ssh "$LAB_HOST" 'cat ~/converg-lab/NOT-AT-REST.txt 2>/dev/null || echo "no marker: lab at rest"'
 ```
 
 If there is no marker, the lab is at rest and this section does not apply. If the
@@ -104,7 +104,7 @@ In a separate terminal on this controller, run:
 ```bash
 ssh -N -o ExitOnForwardFailure=yes \
   -L 127.0.0.1:46011:127.0.0.1:46011 \
-  -L 127.0.0.1:46012:127.0.0.1:46012 lab-host
+  -L 127.0.0.1:46012:127.0.0.1:46012 "$LAB_HOST"
 ```
 
 Expect the command to stay open without a prompt after login. Keep it running.
@@ -118,12 +118,12 @@ Python SSH dependencies must already be installed. Provision missing packages
 through the operator's normal source before starting a proof.
 
 ```bash
-cd /path/to/converg
+cd "$(git rev-parse --show-toplevel)"
 umask 077
 set -o pipefail
 set -u
 export PROOF_ROOT
-PROOF_ROOT=$(mktemp -d /tmp/converg-task17.XXXXXXXX)
+PROOF_ROOT=$(mktemp -d /tmp/converg-live-proof.XXXXXXXX)
 mkdir "$PROOF_ROOT/build" "$PROOF_ROOT/collections" "$PROOF_ROOT/records"
 export ANSIBLE_CONFIG="$PROOF_ROOT/ansible.cfg"
 cat > "$ANSIBLE_CONFIG" <<'CFG'
@@ -166,11 +166,10 @@ printf '%s\n' "$PROOF_ROOT"
 
 Expect core 2.20.8, converg.verify 0.1.0 in the temporary collection path,
 cisco.ios 11.4.2, and arista.eos 12.2.0. Record ansible.netcommon and ansible.utils
-versions too. The builder found 8.5.3 and 6.0.3 respectively. If these differ,
-record the difference and resolve compatibility before accepting proof.
-`sshpass` is required only for scenario 4. It was absent on the builder's PATH.
-Neither `paramiko` nor `pylibsshext` was importable in the builder's `.venv-dev`.
-Install a supported network_cli SSH backend into that venv before live runs.
+versions too. The 2026-09-18 proof used 8.5.3 and 6.0.3 respectively. If these
+differ, record the difference and resolve compatibility before accepting proof.
+`sshpass` is required only for scenario 4. `.venv-dev` needs a supported
+network_cli SSH backend, `paramiko` or `pylibsshext`, before live runs.
 A missing command, missing collection, version warning, build failure, or
 install failure blocks the proof. Stop before running scenarios.
 
@@ -209,8 +208,8 @@ Expect both reads to succeed. Confirm IOS-XE 17.06.05 and EOS 4.32.0F, the two
 local AS values, and the addresses in the inventory record. IOS must be
 privilege 15. EOS must enter enable without a password. Inspect the actual
 interface names, addresses, link state, and IPv4 unicast settings. Compare the
-authoritative files under `~/converg-lab/` on lab-host with the
-incomplete files in this repository. Preserve actual exports if available.
+authoritative files under `~/converg-lab/` on the lab host with the copies in
+`lab/`. Preserve actual exports if available.
 
 An SSH failure, parser error, missing interface address, disabled routing,
 wrong AS, or unexpected platform is a failed prerequisite. Resolve it outside
@@ -250,7 +249,7 @@ fixture link (cEOS rejects interface ACLs; see step 6). Check that interface:
 ```
 
 Expect a routed interface with 10.100.0.1/30. It must have no existing inbound
-IPv4 ACL. Confirm that `CONVERG_T17_BGP` is not already defined or attached
+IPv4 ACL. Confirm that `CONVERG_PROOF_BGP` is not already defined or attached
 anywhere. If either condition fails, stop. Do not replace an existing ACL. Have
 the operator prepare a separate, reviewed filter and restore procedure that
 preserves it. Record that deviation before continuing.
@@ -437,13 +436,13 @@ Log in with `admin`/`admin` and enter exactly these lines, then `exit`:
 
 ```text
 configure terminal
-ip access-list extended CONVERG_T17_BGP
+ip access-list extended CONVERG_PROOF_BGP
  10 deny tcp host 10.100.0.2 host 10.100.0.1 eq bgp
  20 deny tcp host 10.100.0.2 eq bgp host 10.100.0.1
  30 permit ip any any
 exit
 interface GigabitEthernet2
- ip access-group CONVERG_T17_BGP in
+ ip access-group CONVERG_PROOF_BGP in
 end
 clear ip bgp 10.100.0.2
 ```
@@ -459,7 +458,7 @@ Check actual enforcement before the measured run:
 
 ```bash
 .venv-dev/bin/ansible ios-01 -i lab/inventory.yml -m cisco.ios.ios_command \
-  -a '{"commands":["show running-config interface GigabitEthernet2","show ip access-lists CONVERG_T17_BGP","show bgp ipv4 unicast summary","ping 10.100.0.2 repeat 3"]}' \
+  -a '{"commands":["show running-config interface GigabitEthernet2","show ip access-lists CONVERG_PROOF_BGP","show bgp ipv4 unicast summary","ping 10.100.0.2 repeat 3"]}' \
   2>&1 | tee "$PROOF_ROOT/records/filter-check-ios.txt"
 .venv-dev/bin/ansible eos-01 -i lab/inventory.yml -m arista.eos.eos_command \
   -a '{"commands":["show ip bgp summary vrf default | json","ping 10.100.0.1 repeat 3"]}' \
@@ -470,7 +469,7 @@ Expect working SSH, valid BGP summaries, configured peers with the same AS
 values, and a fixture session that cannot reestablish. Ping should still work.
 During a hold, the bystander rows must be unchanged. Check these outputs again
 after at least one reconnect attempt. Preserve the second reads under new
-filenames. The ACL match counters in `show ip access-lists CONVERG_T17_BGP` help
+filenames. The ACL match counters in `show ip access-lists CONVERG_PROOF_BGP` help
 confirm packet drops. Do not use a single transient reset state as proof that
 the ACL works.
 
@@ -514,9 +513,9 @@ Enter exactly these lines, then `exit`:
 ```text
 configure terminal
 interface GigabitEthernet2
- no ip access-group CONVERG_T17_BGP in
+ no ip access-group CONVERG_PROOF_BGP in
 exit
-no ip access-list extended CONVERG_T17_BGP
+no ip access-list extended CONVERG_PROOF_BGP
 end
 clear ip bgp 10.100.0.2
 ```
@@ -636,5 +635,5 @@ git commit -m "docs: record the live two vendor proof"
 
 Stage any evidence files by their explicit paths too. Do not stage the template
 as a result. Do not use broad staging, merge, or push as part of this runbook.
-The phase 4 gate remains open until all five scenarios have reviewable live
-proof and the filled transcript is committed.
+A live proof is complete only when all five scenarios have reviewable live
+evidence and the filled transcript is committed.

@@ -41,7 +41,7 @@ In progress for 0.1.0, and not verified yet:
 Until a domain is finished, converg does not claim it. Tasks for it stay visible
 as unclaimed coverage.
 
-The design is [`docs/plans/converg-collection-design.md`](docs/plans/converg-collection-design.md).
+The design is [`docs/design.md`](docs/design.md).
 The intent contract is [`docs/reference/intent-contract.md`](docs/reference/intent-contract.md).
 
 ## Collection interface

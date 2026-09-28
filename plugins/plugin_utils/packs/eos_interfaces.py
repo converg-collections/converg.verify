@@ -30,15 +30,15 @@ TABLE = NameTable(
     types=(
         InterfaceType("Ethernet", ("Et",), slot_number(2),
                       spelling_capture="tests/unit/fixtures/eos_ospf_neighbor_full.json",
-                      certifies="LAG step 1b: `show lacp neighbor` (Et2) in the same session "
-                                "as `show interfaces Ethernet2 | json`",
+                      certifies="a bundle capture: `show lacp neighbor` (Et2) in the same "
+                                "session as `show interfaces Ethernet2 | json`",
                       source=_GENIE),
         InterfaceType("Port-Channel", ("Po",), BUNDLE_NUMBER,
-                      certifies="LAG step 1b: `show port-channel summary` (Po6) in the same "
+                      certifies="a bundle capture: `show port-channel summary` (Po6) in the same "
                                 "session as `show interfaces Port-Channel6 | json`",
                       source=_GENIE),
         InterfaceType("Loopback", ("Lo",), LOGICAL_NUMBER, spelling_capture=_BRIEF,
-                      certifies="VRF L-E1: `show vrf` text (Lo101) in the same session as "
+                      certifies="a VRF capture: `show vrf` text (Lo101) in the same session as "
                                 "`show vrf | json`",
                       source=_GENIE),
         InterfaceType("Vlan", ("Vl",), LOGICAL_NUMBER,
@@ -50,7 +50,7 @@ TABLE = NameTable(
                              "at 9a2df6a"),
         InterfaceType("Management", ("Ma",), slot_number(1, subinterface=False),
                       spelling_capture=_BRIEF,
-                      certifies="VRF L-E0: `show vrf` text (Ma0) in the same session as "
+                      certifies="a baseline capture: `show vrf` text (Ma0) in the same session as "
                                 "`show vrf | json` (Management0)",
                       source="published cEOS 4.36 `show vrf | json` (batfish lab-validation)"),
     ),

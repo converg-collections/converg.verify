@@ -9,15 +9,18 @@ All 68 deliberate mutations were killed. Each source file was restored after its
 A killed mutation means the selected test exited with status 1 and reported a failed test.
 Collection errors and missing tests do not count as kills.
 
-## Initial survivors
+## Strengthened tests
 
-| Guard | Why the first test stayed green | Final change |
+Three mutations first passed their targeted test. Each test was strengthened until
+the mutation failed it.
+
+| Guard | Why the first test stayed green | Change to the test |
 |---|---|---|
 | timing-finite | NaN was also rejected by ordering | Added infinity to isolate finite-number validation |
 | age-read-timing | A missing bracket also differed from the retained bracket | Made both brackets equally invalid |
 | evidence-basis | The outer exception boundary still returned FAIL | Required the explicit invalid-basis finding |
 
-No guard remained unproved after those tests were strengthened.
+No guard remains unproved.
 
 ## Per-guard red output
 
@@ -102,39 +105,6 @@ It isolates Python import caches for each mutation.
 .venv-dev/bin/python tests/guard_proofs/run.py tests/guard_proofs/task_timing.json tests/guard_proofs/read_timing.json tests/guard_proofs/age_witness.json tests/guard_proofs/evidence_schema.json
 ```
 
-## Gate output
-
-Before the task-start implementation, all six new callback regressions failed.
-After restoration, the callback and record tests passed. The first full suite
-on the task-start change passed all 457 tests. Ruff and the collection build passed.
-
-The first full age run reported:
-
-```
-4 failed, 563 passed in 117.45s (0:01:57)
-```
-
-All four failures were the same incorrect replay assertion: it expected every
-IOS observation to have an age witness, including point obligations. The test
-now checks the basis and scope for each obligation. Production behavior did not
-change for this correction.
-
-The final full suite reported:
-
-```
-567 passed in 126.98s (0:02:06)
-All checks passed!
-Created collection for converg.verify at /tmp/converg-age-final-build/converg-verify-0.1.0.tar.gz
-```
-
-The final suite includes real Ansible task and loop callbacks, persistent socket
-replay for both platforms, artifact validation, and the fallback regressions.
-The collection archive SHA-256 is:
-
-```
-709f5fd5fadbbfc5f801aaf9b5ebd39e9778cc2150721077a26b0edac65e3141
-```
-
 ## IOS day/hour certification, 2026-09-26
 
 Established `NdHHh` is certified from 1 to 6 days, measured on IOS-XE 17.06.05.
@@ -142,7 +112,7 @@ Established `NdHHh` is certified from 1 to 6 days, measured on IOS-XE 17.06.05.
 The day rollover, truncation at 24h30m, and next hour step support a 3600-second
 grain. The margin remains `granularity_seconds + 2 * skew` on either side.
 
-The historical table above predates this change. `coarse-certification` now
+The table above predates this certification. `coarse-certification` now
 breaks refusal of week and year forms. `coarse-range` still breaks coarse unit
 range validation. `timer-conditioning` still targets the `hh:mm:ss` branch.
 `grain-format` and `age-range` now target the second-grain admission pairing.

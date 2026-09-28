@@ -6,8 +6,8 @@ Pure functions over command text. Nothing here is registered yet.
 Most shapes below come from published third-party output: the Cisco Genie
 parser test outputs (csr1000v router form with tabs, and one Catalyst sample),
 listed in tests/unit/fixtures/CAPTURE-NOTES.md. One lab capture exists: `show
-etherchannel summary` on c8000v 17.06.05 with no channel group (capture step
-0). It certifies the legend, the zero-group table, the count lines and the
+etherchannel summary` on c8000v 17.06.05 with no channel group (the read-only
+baseline). It certifies the legend, the zero-group table, the count lines and the
 trailer. Everything else becomes certified only when re-run byte for byte on
 a c8000v capture with the envelope. Interface names are kept exactly as the device printed them
 (`Gi2`, `Po1`); canonical names are the decode join's job.
@@ -48,8 +48,8 @@ _S_MEMBER = re.compile(r"(?P<name>[^\s()]+)\((?P<token>[A-Za-z-]+)\)")
 _S_BUNDLE_FLAGS = re.compile(r"(?P<layer>[RS])(?P<state>[UDM])")
 _PROTOCOLS = {"LACP": "lacp", "PAgP": "pagp", "-": None}
 # Four lines IOS prints after the table, in this order and spacing. Printed by
-# c8000v 17.06.05 (capture step 0) and in the published csr1000v sample, so the
-# grammar reads them (LAG ruling 7). They carry no value. A cut, reordered or
+# c8000v 17.06.05 (read-only baseline) and in the published csr1000v sample, so
+# the grammar reads them. They carry no value. A cut, reordered or
 # respaced trailer, or any line after it, is refused.
 _S_TRAILER = (
     "RU - L3 port-channel UP State",
@@ -105,14 +105,15 @@ def parse_summary(raw: str) -> Mapping[str, object]:
     the printed member name, and the two counts the header states. A group with
     no members is kept with an empty member tuple. A member listed twice, in
     one group or two, is refused. When the header states the number of groups
-    in use, the table must list exactly that many (LAG ruling 5): a count that
+    in use, the table must list exactly that many: a count that
     disagrees is a cut table or a hidden group, and neither is evidence. A
     blank count claims nothing. With no channel group, c8000v prints the legend,
     `0` for both counts and the table header with no rows; that is an empty
-    enumeration, certified by capture step 0.
+    enumeration, certified by the read-only baseline capture.
 
     An unknown member token or Port-channel flag is an unknown word on that
-    member or bundle (`lag_fields.UnknownWord`); until W1c-3 it refuses the read.
+    member or bundle (`lag_fields.UnknownWord`); until the partial-read type
+    exists it refuses the read.
     """
     lines = _lines(raw, _SUMMARY_WHERE)
     in_use = aggregators = None
@@ -192,7 +193,7 @@ def _summary_table_line(line, text, current, bundles, members):
             raise f.UnknownWord(
                 f"{_SUMMARY_WHERE} {name}", key=name, fields=("layer", "oper_up"),
                 what="Port-channel flags", word=row["flags"], text=text,
-                closes="LAG capture step 2")
+                closes="a c8000v capture with one member excluded from a live bundle")
         bundles[name] = {
             "group": group,
             "layer": "l3" if flags["layer"] == "R" else "l2",
@@ -308,7 +309,7 @@ def parse_lacp_neighbor_detail(raw: str) -> Mapping[str, dict]:
     the device prints must equal the decode of the state byte it prints, and the
     Flags column must agree with the same byte. The partner Age is kept in
     seconds; that it counts from the last LACPDU received is unverified until
-    capture step 4b watches it grow while the partner is silent.
+    a capture watches it grow while the partner is silent.
     """
     lines = _lines(raw, _NEIGHBOR_WHERE)
     records: dict[str, dict] = {}
@@ -404,7 +405,7 @@ def _lines(raw: str, where: str) -> list[str]:
     """Split output into lines, refusing non-text and wholly empty output.
 
     With no channel group, c8000v prints the full summary header and an empty
-    table (capture step 0), so empty summary output is not zero groups. What
+    table (read-only baseline capture), so empty summary output is not zero groups. What
     the three LACP reads print with no LACP member is not captured yet, so
     empty output cannot stand for zero members there either.
     """
@@ -421,8 +422,8 @@ def _once(seen: bool, name: str, where: str) -> bool:
     return True
 
 
-# Draft parsers keyed by the read ids of schema section 4.3. Not a registry:
-# the Binding that declares these reads waits for W1c-3 and W1c-5.
+# Draft parsers keyed by their read ids. Not a registry: the Binding that
+# declares these reads waits for the partial-read type and the category reshape.
 PARSERS: Mapping[str, Callable[[str], Mapping]] = {
     f.SUMMARY_READ: parse_summary,
     f.LACP_INTERNAL_READ: parse_lacp_internal,

@@ -1,6 +1,6 @@
 ---
-# Run Ansible on this controller. An SSH tunnel through lab-host is required:
-# ssh -N -L 46011:127.0.0.1:46011 -L 46012:127.0.0.1:46012 lab-host
+# Run Ansible on this controller. An SSH tunnel through the lab host is required:
+# ssh -N -L 46011:127.0.0.1:46011 -L 46012:127.0.0.1:46012 "$LAB_HOST"
 # Both devices use admin/admin. These are lab credentials.
 # Host key checking is off for this disposable lab only. After any redeploy:
 # ssh-keygen -R "[127.0.0.1]:46011"

@@ -133,9 +133,9 @@ def test_only_committed_captures_certify_a_form():
 
     abbreviated = certification(IOS, "Gi2")
     assert not abbreviated.certified and abbreviated.capture is None
-    assert "LAG step 1b" in abbreviated.needs
+    assert "a bundle capture" in abbreviated.needs
     vasi = certification(IOS, "vl110")
-    assert vasi.canonical == "vasileft110" and not vasi.certified and "L-I10" in vasi.needs
+    assert vasi.canonical == "vasileft110" and not vasi.certified and "vasileft1" in vasi.needs
 
 
 @pytest.mark.parametrize("name", ["ethernet1", "ETHERNET1", "Ethernet 1", "et1"])

@@ -38,8 +38,8 @@ TABLE = NameTable(
     types=(
         _genie("GigabitEthernet", ("Gi", "Gig", "GE"), _PHYSICAL,
                spelling_capture="tests/unit/fixtures/ios_ospf_neighbor_full.txt",
-               certifies="LAG step 1b: `show etherchannel summary` (Gi3) in the same session "
-                         "as `show interfaces GigabitEthernet3`"),
+               certifies="a bundle capture: `show etherchannel summary` (Gi3) in the same "
+                         "session as `show interfaces GigabitEthernet3`"),
         _genie("FastEthernet", ("Fa", "Fas"), _PHYSICAL),
         _genie("Ethernet", ("Et", "Eth"), _PHYSICAL),
         _genie("Service-Ethernet", ("SEth",), _PHYSICAL),
@@ -55,10 +55,10 @@ TABLE = NameTable(
         _genie("FourHundredGigE", ("Fou",), _PHYSICAL),
         _genie("Wlan-GigabitEthernet", ("Wl",), _PHYSICAL),
         _genie("Port-channel", ("Po", "PO"), BUNDLE_NUMBER,
-               certifies="LAG step 1b: `show etherchannel summary` (Po5) in the same session "
-                         "as `show running-config interface Port-channel5`"),
+               certifies="a bundle capture: `show etherchannel summary` (Po5) in the same "
+                         "session as `show running-config interface Port-channel5`"),
         _genie("Loopback", ("Lo", "lo"), LOGICAL_NUMBER, spelling_capture=_BRIEF,
-               certifies="VRF L-I1: `show vrf detail` (Lo101) in the same session as "
+               certifies="a VRF capture: `show vrf detail` (Lo101) in the same session as "
                          "`show ip route vrf CV_A connected` (Loopback101)"),
         _genie("Vlan", ("Vl",), LOGICAL_NUMBER,
                certifies="an SVI on a switching platform; the c8000v lab has none"),
@@ -66,16 +66,16 @@ TABLE = NameTable(
                certifies="a tunnel interface printed by `show vrf detail` and "
                          "`show ip interface`"),
         _genie("Null", (), LOGICAL_NUMBER,
-               certifies="VRF L-I5: `show ipv6 route vrf CV_A connected`, if it prints "
+               certifies="a VRF IPv6 capture: `show ipv6 route vrf CV_A connected`, if it prints "
                          "FF00::/8 via Null0"),
         _genie("BDI", ("BD",), LOGICAL_NUMBER,
                certifies="a bridge-domain interface printed by `show vrf detail`; "
                          "the Genie sample prints `BD106`"),
         _genie("vasileft", ("vl",), LOGICAL_NUMBER,
-               certifies="VRF L-I10: `interface vasileft1` with `show ip vrf interfaces` "
+               certifies="a capture of `interface vasileft1` with `show ip vrf interfaces` "
                          "and `show ip interface brief`"),
         _genie("vasiright", ("vr",), LOGICAL_NUMBER,
-               certifies="VRF L-I10 with a vasiright pair, if the platform accepts it"),
+               certifies="the vasileft capture with a vasiright pair, if the platform accepts it"),
         _genie("Serial", ("Se", "Ser"), slot_number(3, channel=True), certifies=_NO_LAB),
         _genie("ATM", ("AT",), _PHYSICAL, certifies=_NO_LAB),
         _genie("HSSI", ("Hs",), _PHYSICAL, certifies=_NO_LAB),

@@ -1,8 +1,11 @@
 # Capture notes
 
 The original ten fixtures below are real device output from the `converg-lab` containerlab topology on the
-lab host `lab-host` (192.0.2.10). Captured 2026-09-16, between 19:59 and 20:12 UTC.
+lab host. Captured 2026-09-16, between 19:59 and 20:12 UTC.
 Nothing here is hand written or hand edited.
+
+Where a section names a source file for a fixture, that file is a raw capture kept
+outside the repository with the lab records.
 
 ## Devices
 
@@ -139,12 +142,12 @@ the State A captures. All four are byte identical. The lab is back in the unpeer
 
 ## IOS Established day/hour age capture, 2026-09-25
 
-`ios_bgp_summary_established_1d.txt` is a byte-for-byte copy of
-`.work/bgp-loopback-age-2026-09-24/captures/h24_022.txt`. Nothing was edited when
+`ios_bgp_summary_established_1d.txt` is a byte-for-byte copy of the raw capture
+`bgp-loopback-age-2026-09-24/captures/h24_022.txt`. Nothing was edited when
 adding this fixture, including whitespace and trailing blank lines.
 
 It was captured on ios-01 (Cisco c8000v, IOS-XE 17.06.05) in `converg-lab` on
-`lab-host`, using `show bgp ipv4 unicast summary`. The UTC read bracket was
+the lab host, using `show bgp ipv4 unicast summary`. The UTC read bracket was
 2026-09-25T14:45:44.069345+00:00 to 2026-09-25T14:45:44.110245+00:00,
 recorded as row 022 of `h24_timing.tsv` beside the source capture.
 
@@ -185,10 +188,10 @@ Nothing inside the output was edited, including trailing spaces.
 
 | File | Device | Command | Source |
 |---|---|---|---|
-| `ios_ospf_neighbor_detail_1d.txt` | ios-01 | `show ip ospf neighbor detail` | `.work/ospf-age-capture-2026-09-23/boundary_024.txt`, read bracket 2026-09-23T23:01:33.079101Z to 23:01:33.200215Z, uptime `1d00h` |
-| `ios_ospf_neighbor_detail_4d.txt` | ios-01 | `show ip ospf neighbor detail` | `.work/lab-cert-2026-09-27/ios-state-before.txt` lines 304 to 315, session of 2026-09-27 about 21:02 UTC, uptime `4d22h` |
+| `ios_ospf_neighbor_detail_1d.txt` | ios-01 | `show ip ospf neighbor detail` | `ospf-age-capture-2026-09-23/boundary_024.txt`, read bracket 2026-09-23T23:01:33.079101Z to 23:01:33.200215Z, uptime `1d00h` |
+| `ios_ospf_neighbor_detail_4d.txt` | ios-01 | `show ip ospf neighbor detail` | `lab-cert-2026-09-27/ios-state-before.txt` lines 304 to 315, session of 2026-09-27 about 21:02 UTC, uptime `4d22h` |
 | `ios_ospf_interface_dr.txt` | ios-01 | `show ip ospf interface` | same session, lines 317 to 342 |
-| `eos_ospf_neighbor_detail_device_order.json` | eos-01 | `show ip ospf neighbor detail \| json` | `.work/lab-cert-2026-09-27/eos-state-before.txt` lines 79 to 123, session of 2026-09-27 about 21:03 UTC |
+| `eos_ospf_neighbor_detail_device_order.json` | eos-01 | `show ip ospf neighbor detail \| json` | `lab-cert-2026-09-27/eos-state-before.txt` lines 79 to 123, session of 2026-09-27 about 21:03 UTC |
 | `eos_ospf_interface_bdr.json` | eos-01 | `show ip ospf interface \| json` | same session, lines 125 to 166 |
 
 The 2026-09-27 sessions were read-only. The two sides agree: the IOS `4d22h`
@@ -202,13 +205,13 @@ test by one named edit of a real capture, and none is committed as a fixture.
 ## Day 0 OSPF captures, 2026-09-27
 
 Ten fixtures from the lab certification run of 2026-09-27, all byte-for-byte copies of
-files under `.work/lab-cert-2026-09-27/day0/`. Nothing was edited, including trailing
+raw files under `lab-cert-2026-09-27/day0/`. Nothing was edited, including trailing
 spaces and the final newline.
 
 Devices: ios-01 (Cisco c8000v, IOS-XE 17.06.05), eos-01 and eos-02 (cEOS 4.32.0F), in
-`converg-lab` on lab-host. Method: a Paramiko interactive shell per device through a local
+`converg-lab` on the lab host. Method: a Paramiko interactive shell per device through a local
 tunnel (127.0.0.1:46011 to 46013), `enable` first on cEOS, `terminal length 0`. The
-capture helper (`scripts/labdev.py` beside the sources) removed the command echo line
+capture helper removed the command echo line
 and the trailing prompt and turned CRLF into LF. It left the output unchanged.
 
 Topology at capture time. OSPF process and instance 1, default VRF. The fixture link
@@ -221,8 +224,8 @@ eos-02 are two DROTHERs that stop at 2-Way with each other. Area 1: ios-01 Loopb
 10.100.251.1/32 and eos-01 Loopback9 10.100.251.2/32.
 
 Two events on the adjacency: `clear ip ospf 1 process` on ios-01 at 22:41:39.21
-(the o4 burst), and `clear ip ospf neighbor *` on eos-01 at 23:19:57.80 (the o4b
-burst). The bursts read every device once a second for two minutes.
+(raw files under `o4-during/`), and `clear ip ospf neighbor *` on eos-01 at 23:19:57.80
+(raw files under `o4b-during/`). The bursts read every device once a second for two minutes.
 
 | File | Device | Command | Source | UTC read bracket |
 |---|---|---|---|---|
@@ -268,7 +271,7 @@ detail command.
 ## Day 0 interface brief captures, 2026-09-27
 
 `ios_ip_interface_brief_day0.txt` and `eos_ip_interface_brief_day0.txt` are device output from
-the day 0 certification run (`.work/lab-cert-2026-09-27/` in the main tree, not shipped):
+the day 0 certification run (raw files under `lab-cert-2026-09-27/`):
 ios-01 (c8000v, IOS-XE 17.06.05) `show ip interface brief` from `step1/hello-ios.txt`, read at
 21:45:21 UTC, and eos-01 (cEOS 4.32.0F) `show ip interface brief` from `r0-eos.txt`, read after
 `show clock` printed 21:38:37 UTC. The run kept each command's echo and converted CRLF to LF;
@@ -280,9 +283,8 @@ reads them.
 ## EtherChannel summary with no channel group, c8000v, 2026-09-27
 
 `ios_etherchannel_summary_zero_groups.txt` is real output from ios-01 (Cisco c8000v, IOS-XE
-17.06.05) in `converg-lab` on `lab-host`. It is LAG capture step 0, taken by the maintainer
-platform probe at 2026-09-27T23:33:17+00:00 (run log `.work/lab-cert-2026-09-27/run-log.md`,
-source file `probe/lag-ios-after.txt`). No channel group was configured. The probe only
+17.06.05) in `converg-lab` on the lab host. It is the read-only EtherChannel baseline, taken
+by a platform probe at 2026-09-27T23:33:17+00:00 (raw file `probe/lag-ios-after.txt`). No channel group was configured. The probe only
 entered `interface GigabitEthernet3`, asked `channel-group ?` (answer
 `  <1-64>  Channel group number`), erased the line and left config mode; the running
 configuration before and after differ only in the `Last configuration change` line.
@@ -304,7 +306,7 @@ What it certifies for `lag.summary` on c8000v:
    (failed to allocate aggregator) and `d` (default port) map to no member state.
 
 It certifies nothing about member rows, the group range beyond the help text, or the three
-LACP reads. Those wait for steps 1b to 4b.
+LACP reads. Those need lab captures with a configured bundle.
 
 ## Published VRF samples, 2026-09-27
 
@@ -313,7 +315,7 @@ sample, not a device capture from `converg-lab`**. No converg session produced t
 back the uncertified VRF draft parsers (`bindings/ios_vrf.py`, `bindings/eos_vrf.py`) only.
 They certify nothing, and none of them may ever be an admission's negative fixture
 (`test_vrf_fields.py` checks this). A VRF parser becomes certified only when it is re-run
-byte for byte on a lab capture with the envelope (VRF research section 5, schema section 8).
+byte for byte on a lab capture with the envelope.
 
 Some sources are real device output published by a third party; others are test data that
 its authors may have edited. The table says which. Where a sample shows something no single
@@ -372,7 +374,7 @@ What these samples settle and what they do not:
   which only the lab can.
 - IOS abbreviates member names in `show vrf detail` and `show ip vrf interfaces` (`Gi0/0`,
   `Vl300`, `Lo239`) and prints lower-case `vl` and `vr` for vasileft and vasiright. The
-  interface name table reads `vl` as vasileft and `Vl` as Vlan (rulings 2026-09-28).
+  interface name table reads `vl` as vasileft and `Vl` as Vlan.
 - `show ip vrf interfaces` prints a member with no IPv4 address as `unassigned`
   (ntc-templates sample) and prints no prefix length.
 - `show vrf detail` does not always print all four address families
@@ -381,7 +383,7 @@ What these samples settle and what they do not:
   RD as the empty string, and has no description field.
 - An EOS connected route's via has only `interface`.
 
-Added 2026-09-28 (rulings 2026-09-28, VRF items 1 and 3):
+Added 2026-09-28:
 
 - `show ip interface` prints no `VPN Routing/Forwarding` line for an interface with IP
   processing disabled, whatever its VRF (`published_ntc_ios_ip_interface_vrfs.txt`: none of
@@ -454,12 +456,12 @@ What the samples carry that our own captures will not:
    parser refuses it on purpose. The autonet file's inactive member carries only
    `reasonUnconfigured` and `timeBecameInactive`: no `lacpMode`, no `protocol`.
 6. No published `show lacp sys-id | json` was found. EOS `lag.sys_id` has no parser until
-   the step 0 capture.
+   a lab capture of that command exists.
 
 ## EOS BGP administrative shutdown, 2026-09-27 day 0
 
-Copied byte for byte from `.work/lab-cert-2026-09-27/day0/`. The lab report
-`.work/lanes/lab/day0-report.md`, item 3, identifies eos-01 and the comparison.
+Copied byte for byte from raw files under `lab-cert-2026-09-27/day0/`. The day 0 lab
+report, item 3, identifies eos-01 and the comparison.
 Command: `show ip bgp summary vrf default | json`. EOS 4.32.0F.
 The peer is 10.100.253.1, local AS 65002 and remote AS 65001.
 

@@ -34,7 +34,7 @@ STATE_BITS = (
     "expired",
 )
 
-# The member state vocabulary of the `lag` category (schema 4.4). Each vendor
+# The member state vocabulary of the `lag` category. Each vendor
 # token maps into it and the raw token is kept beside it.
 MEMBER_STATES = frozenset({
     "bundled", "hot_standby", "suspended", "individual", "waiting", "down",
@@ -45,9 +45,10 @@ MEMBER_STATES = frozenset({
 # and `hot-sby` (published csr1000v sample); the Catalyst form prints the legend
 # letters `P`, `D` and `s` (published Catalyst sample). `susp` is printed only in
 # the router legend (`s/susp`). Every other letter is from the legend alone.
-# The token table takes both forms (LAG ruling 4). No token has been printed in
-# a member row on c8000v yet; capture steps 1b and 2 certify each one as it is
-# printed. A token not listed here is an unknown word on that member.
+# The token table takes both forms. No token has been printed in a member row on
+# c8000v yet; c8000v captures of a healthy bundle and of one excluded member
+# certify each one as it is printed. A token not listed here is an unknown word on
+# that member.
 _IOS_MEMBER_TOKENS = {
     "bndl": "bundled",
     "P": "bundled",
@@ -62,11 +63,11 @@ _IOS_MEMBER_TOKENS = {
 }
 
 # Member tokens printed by c8000v in a member row, with the capture that
-# printed each. Empty until capture steps 1b and 2.
+# printed each. Empty until those captures exist.
 CERTIFIED_IOS_MEMBER_TOKENS: Mapping[str, str] = {}
 
 # The flag legend c8000v 17.06.05 prints above `show etherchannel summary`
-# (capture step 0, fixture `ios_etherchannel_summary_zero_groups.txt`). It is
+# (read-only baseline, fixture `ios_etherchannel_summary_zero_groups.txt`). It is
 # the device's own list of the tokens it may print. `f` and `d` are in it but
 # map to no member state: printed in a row, each is an unknown word.
 IOS_C8000V_LEGEND_TOKENS = frozenset({
@@ -75,22 +76,23 @@ IOS_C8000V_LEGEND_TOKENS = frozenset({
 
 # EOS `actorPortStatus` words and whether each says the member is bundled. Both
 # are from published samples (NANOG 77 real output for `bundled`, ANTA test
-# data for `negotiation`); capture step 1b supplies the table (LAG ruling 3).
+# data for `negotiation`); a cEOS capture of a healthy bundle supplies the table.
 EOS_ACTOR_PORT_STATUS: Mapping[str, bool] = {
     "bundled": True,
     "negotiation": False,
 }
 
-# Member modes (schema 4.4) and the sources EOS reads them from, in the order
-# LAG ruling 1 gives: the printed `lacpMode`, then the actor Activity bit of an
+# Member modes and the sources EOS reads them from, in order of precedence: the
+# printed `lacpMode`, then the actor Activity bit of an
 # LACP member, then the `channel-group N mode X` line of `platform.interfaces`.
 MODES = frozenset({"active", "passive", "on"})
 MODE_SOURCES = ("lacpMode", "activity_bit", "config")
 
 # EOS `lacpMode` words. `active` is printed in the published autonet sample.
 # `passive` and `on` are the other two documented `channel-group N mode`
-# keywords, which the field names; they are seeded uncertified, as a documented
-# name is (ACL ruling 1). Capture steps 1b and 2b certify each as printed.
+# keywords, which the field names; they are seeded uncertified, as any documented
+# name is. cEOS captures of a healthy bundle and of a mode mismatch certify each as
+# printed.
 EOS_LACP_MODES = frozenset({"active", "passive", "on"})
 
 _TEXT_LIMIT = 200
@@ -197,8 +199,8 @@ def system_id(raw: Any, platform: str, where: str) -> tuple[int, str]:
     priority 32768, and a dashed MAC.
 
     Uncertified: the radix of each priority is read from published samples,
-    not measured. Capture step 5 (`lacp system-priority 100` on ios-01 and 200
-    on eos-01, each read on the far end) certifies both.
+    not measured. A capture with `lacp system-priority 100` on ios-01 and 200
+    on eos-01, each read on the far end, certifies both.
     """
     forms = {"ios": (_IOS_SYSTEM, _DOTTED_MAC), "eos": (_EOS_SYSTEM, _DASHED_MAC)}.get(platform)
     if forms is None:
@@ -217,10 +219,9 @@ class UnknownWord(PackError):
     """A word outside its vocabulary table, on a subject whose key was read.
 
     An unknown word is an unreadable field on its own subject, never None and
-    never a guess (domain rulings, section 1 and answer 5). The partial-read
-    types land with the contract in W1c-3. Until then this refuses the whole
+    never a guess. Until the partial-read types exist, this refuses the whole
     read, like any PackError, which is the interim rule. It carries what the
-    W1c-3 conversion needs to report one unreadable part instead: the subject
+    partial-read conversion needs to report one unreadable part instead: the subject
     key as printed, the fields not read, the exact device text (at most 200
     characters) and the capture that closes the gap.
     """
@@ -248,7 +249,9 @@ def ios_member_state(token: str, where: str, *, key: str, text: str) -> str:
     state = _IOS_MEMBER_TOKENS.get(token)
     if state is None:
         raise UnknownWord(where, key=key, fields=("member_state",), what="member state",
-                          word=token, text=text, closes="LAG capture steps 1b and 2")
+                          word=token, text=text,
+                          closes="c8000v captures of a healthy bundle and of one "
+                                 "excluded member")
     return state
 
 
@@ -258,13 +261,13 @@ def eos_actor_port_status(word: object, where: str, *, key: str) -> bool:
     if bundled is None:
         raise UnknownWord(where, key=key, fields=("member_state",), what="actorPortStatus",
                           word=word, text=_json_text("actorPortStatus", word),
-                          closes="LAG capture step 1b")
+                          closes="a cEOS capture of a healthy bundle")
     return bundled
 
 
 def eos_member_state(listed: str, actor_port_status: str | None, where: str, *,
                      key: str) -> str:
-    """Derive an EOS member's `member_state` (LAG ruling 3).
+    """Derive an EOS member's `member_state`.
 
     `listed` is the port-channel list the member appears in (`active` or
     `inactive`); `actor_port_status` is the LACP read's word, or None for a
@@ -290,19 +293,20 @@ def eos_lacp_mode(word: object, where: str, *, key: str) -> str:
     if not isinstance(word, str) or word not in EOS_LACP_MODES:
         raise UnknownWord(where, key=key, fields=("mode", "mode_source"), what="lacpMode",
                           word=word, text=_json_text("lacpMode", word),
-                          closes="LAG capture steps 1b and 2b")
+                          closes="cEOS captures of a healthy bundle and of a mode "
+                                 "mismatch")
     return word
 
 
 def eos_member_mode(where: str, *, key: str, lacp_mode: str | None = None,
                     actor_state: Mapping[str, bool] | None = None,
                     config_mode: str | None = None) -> dict | None:
-    """Read an EOS member's `mode` and say which source gave it (LAG ruling 1).
+    """Read an EOS member's `mode` and say which source gave it.
 
     Sources, in order: the printed `lacpMode`; the actor Activity bit of an
     LACP member (`True` is active, `False` is passive, IEEE 802.1AX); the
     `channel-group N mode X` line from `platform.interfaces`, which the decode
-    join passes once that read exists (after W1e and W1c-9). The first present
+    join passes once that read exists. The first present
     source gives the value and `mode_source` names it. Every other present
     source must agree; a disagreement is refused (INTEGRITY_FAILED at decode).
     An unknown word in any source is an unknown word on `mode`.
@@ -326,7 +330,7 @@ def eos_member_mode(where: str, *, key: str, lacp_mode: str | None = None,
             raise UnknownWord(where, key=key, fields=("mode", "mode_source"),
                               what="channel-group mode", word=config_mode,
                               text=f"channel-group mode {config_mode}"[:_TEXT_LIMIT],
-                              closes="W1c-9")
+                              closes="the channel-group configuration read exists")
         found.append(("config", config_mode))
     if not found:
         return None
@@ -356,10 +360,10 @@ def ios_member_duration(rendering: Any, where: str) -> dict:
     published sample is from a Catalyst switch. It is a rendering class of its
     own, not one of the BGP or OSPF renderings in `age.py`, and it is always
     uncertified here. It becomes certifiable only through its own capture
-    series on c8000v: the line must exist on the router (step 1b), and a series
-    across the minute, hour and day boundaries must show the field widths and
-    that the value resets when the member changes state (steps 1b to 3, then a
-    day-long series like the BGP one).
+    series on c8000v: the line must exist on the router in a healthy bundle, and
+    a series across the minute, hour and day boundaries must show the field
+    widths and that the value resets when the member changes state (an excluded
+    member and its recovery, then a day-long series like the BGP one).
     """
     match = _IOS_DHMS.fullmatch(rendering) if isinstance(rendering, str) else None
     if match is None:
@@ -381,7 +385,7 @@ def ios_member_duration(rendering: Any, where: str) -> dict:
 def partner_fresh(actor_state: Mapping[str, bool] | None,
                   partner_state: Mapping[str, bool] | None,
                   partner_age: float | None, slack: float) -> bool:
-    """Derive `partner_fresh` for one member (schema 4.4).
+    """Derive `partner_fresh` for one member.
 
     The partner sends at the rate the actor asked for, so the actor's Timeout
     bit sets the bound: three periods of 1 s when short, of 30 s when long,

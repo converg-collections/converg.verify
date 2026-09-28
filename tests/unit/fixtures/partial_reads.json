@@ -13,7 +13,7 @@
     "fields": null,
     "reason": "unmodelled_kind",
     "text": "peer opaque block",
-    "closes": "W1c-9"
+    "closes": "a parser for the whole peer block"
   },
   "untouched": {
     "key": "10.100.0.3",

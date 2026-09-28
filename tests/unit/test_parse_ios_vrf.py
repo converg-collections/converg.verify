@@ -249,7 +249,7 @@ def test_synthetic_hostile_detail_is_refused_with_a_named_reason(raw, reason):
 
 def test_both_import_slots_are_read_when_both_lines_print():
     # SYNTHETIC: `import map` and `import ipv4 unicast map` on one family. Whether
-    # 17.06 prints both lines, and in this order, is capture L-I5.
+    # 17.06 prints both lines, and in this order, needs a 17.06 capture.
     af = replace(AF, "  No import route-map", "  Import route-map: CV_MAP")
     af.insert(7, "  Import route-map for ipv4 unicast: CV_MAP2 (prefix limit: 1000)")
     family_record = ios_vrf.parse_detail(synthetic(af=af))["address_families"]["CV_A"][
@@ -346,7 +346,7 @@ def test_csr_missing_table_line_is_a_refuting_value():
 
 
 def test_the_schema_wording_without_vrf_is_the_same_refuting_value():
-    # SYNTHETIC: the schema's wording; L-I0 shows which wording 17.06 prints.
+    # SYNTHETIC: the schema's wording; a 17.06 baseline capture shows which it prints.
     assert ios_vrf.parse_connected("% IP routing table CV_A does not exist\n") == {
         "vrf": "CV_A", "table_exists": False, "missing_form": "without_vrf", "gateway": None,
         "routes": {}}

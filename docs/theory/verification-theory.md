@@ -796,13 +796,12 @@ theory found in code that had already passed a live hardware proof:
   baseline. **Open.**
 - Whether preservation defaults on or opt-in. **Design partners.**
 
-New in revision 4, from the distributed-system pass:
+New in revision 4:
 
 - **Read the four cited papers.** Cooper and Marzullo 1991, Chandy and Lamport 1985, Halpern
   and Moses 1990, and Marzullo and Owicki 1983 are all CITED FROM MEMORY and none has been
   fetched. Theorem 7's relationship to the "Definitely" modality is a guess until they are
-  read. **No novelty claim may rest on them, and none is made here.** ACM returned 403 on the
-  direct fetch; try an author preprint or an institutional copy.
+  read. **No novelty claim may rest on them, and none is made here.**
 - **Where system intent comes from** when the transcript cannot supply it: operator
   declaration, topology model, or pre-change baseline. Each has a different cost and a
   different failure mode. **A design spike, then a design partner check.**

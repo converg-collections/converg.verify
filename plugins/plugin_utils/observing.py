@@ -148,14 +148,14 @@ def observe_device(
     if error == DEADLINE_EXPIRED:
         error = cause
     result = records()
-    # Parts have no wire representation until W1c-9. A touched part must not
+    # Stored evidence has no wire form for parts yet. A touched part must not
     # become proof when serialization retains only its normalized value.
     touched = any("EVIDENCE_UNAVAILABLE" in licence_for(item, index, policy).failures
                   for item in obligations)
     if touched and index.unreadable_summary():
         from dataclasses import replace
         diagnostic = sanitize_message(
-            "partial read cannot be replayed before W1c-9: " + index.unreadable_summary())
+            "partial read cannot be replayed until stored evidence keeps its parts: " + index.unreadable_summary())
         result = [replace(record, error=diagnostic) if any(
             getattr(acquisition.value, "unreadable", ()) for acquisition in record.rounds)
             else record for record in result]

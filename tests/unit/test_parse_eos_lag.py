@@ -68,7 +68,7 @@ def test_the_published_inactive_member_carries_no_mode():
 
 
 def test_synthetic_empty_port_channel_list_is_an_empty_enumeration():
-    # Uncertified: capture step 0 shows what cEOS prints with no port-channel.
+    # Uncertified: a cEOS baseline capture shows what cEOS prints with no port-channel.
     assert eos_lag.parse_port_channel('{"portChannels": {}}') == {"bundles": {}, "members": {}}
 
 
@@ -135,7 +135,7 @@ def test_synthetic_wrong_field_types_are_refused(path, value, message):
     ("activePorts", "Ethernet6", "timeBecameActive"),
 ])
 def test_an_epoch_of_zero_is_never_and_carries_no_epoch(zero, listing, member, key):
-    # LAG ruling 6: 0.0 means the event never happened, for every EOS epoch field.
+    # 0.0 means the event never happened, for every EOS epoch field.
     data = load(PORT_CHANNEL)
     data["portChannels"]["Port-Channel1"][listing][member][key] = zero
     record = eos_lag.parse_port_channel(json.dumps(data))["members"][member]
@@ -383,7 +383,7 @@ def test_eos_has_no_sys_id_parser_until_a_sample_exists():
 
 
 def test_structural_breaks_are_never_reported_as_unknown_words():
-    # W1c-3 turns an unknown word into one unreadable part; a structural break
+    # The partial-read type turns an unknown word into one unreadable part; a structural break
     # must stay a whole-read refusal, so it must never be an UnknownWord.
     duplicate = read(NEIGHBOR).replace('"Ethernet52"', '"Ethernet51"')
     moved = load(INTERFACE)

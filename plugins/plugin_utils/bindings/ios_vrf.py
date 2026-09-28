@@ -65,7 +65,7 @@ _NO_MAP = {
     "No export route-map": "export",
 }
 # Route-map line slots. `import map NAME` and `import ipv4 unicast map NAME` are two
-# slots (rulings 2026-09-28, VRF item 10); `No import route-map` states neither.
+# slots; `No import route-map` states neither.
 _SLOT_NAMES = {
     "import_map": "import route-map",
     "import_global": "import route-map for the family",
@@ -85,9 +85,10 @@ _V_HEADER = re.compile(r"Interface\s+IP-Address\s+VRF\s+Protocol")
 _PROTOCOLS = frozenset({"up", "down"})
 
 _TABLE = re.compile(r"Routing Table: (?P<name>\S+)")
-# Both wordings of the missing-table line are the refuting value (rulings 2026-09-28,
-# VRF item 2): with `vrf` (a published CSR1000v 16.4.1 capture) and without it (the
-# schema's wording). L-I0 shows which 17.06 prints; the match stays exact.
+# Both wordings of the missing-table line are the refuting value: with `vrf` (a
+# published CSR1000v 16.4.1 capture) and without it (the schema's wording). A 17.06
+# baseline capture with the VRF absent shows which one 17.06 prints; the match stays
+# exact.
 _NO_TABLE = {
     "with_vrf": re.compile(r"% IP routing table vrf (?P<name>\S+) does not exist"),
     "without_vrf": re.compile(r"% IP routing table (?P<name>\S+) does not exist"),
@@ -419,11 +420,13 @@ def parse_detail(raw: str) -> Mapping[str, dict]:
     (`import map NAME`) and `import_from_global` from `Import route-map for <afi>
     <safi>: NAME` (`import <afi> <safi> map NAME`), which decode maps to the schema's
     `import_<afi>_<safi>`. Whether 17.06 prints both lines when both are configured
-    is capture L-I5; until then a family with both is uncertified. Only
+    needs a 17.06 capture with both configured; until then a family with both is
+    uncertified. Only
     the address families the device prints are present: the published samples do
     not always print all four, so an unprinted family is not evidence of anything.
     Route targets are the ones printed under each family; a VRF-level route target
-    cannot be told apart here (capture L-I6).
+    cannot be told apart here until a 17.06 capture with VRF-level route targets
+    shows how the device prints them.
     """
     state = _Detail()
     for text in _lines(raw, _DETAIL_WHERE):
@@ -440,8 +443,8 @@ def parse_interfaces(raw: str) -> Mapping[str, dict]:
 
     The header alone is the published rendering of no member interface and
     returns an empty mapping. `unassigned` is a member with no IPv4 address:
-    `ipv4_address=None`, `has_ipv4=False` (rulings 2026-09-28, VRF item 4; L-I4
-    confirms on 17.06). The read prints no prefix length, so `ipv4_address` is an
+    `ipv4_address=None`, `has_ipv4=False`. A 17.06 capture after an address removal
+    confirms this. The read prints no prefix length, so `ipv4_address` is an
     address only; the length comes from `vrf.ip_interface`.
     """
     lines = [line for line in _lines(raw, _INTERFACES_WHERE) if line]
@@ -500,7 +503,7 @@ def parse_connected(raw: str) -> Mapping[str, object]:
     prefix. The error line `% IP routing table vrf NAME does not exist` or `% IP
     routing table NAME does not exist`, alone, gives `table_exists=False` and names
     the wording in `missing_form` (`with_vrf` or `without_vrf`), so the value can be
-    tied to the wording capture L-I0 certifies. The first wording is from a
+    tied to the wording a 17.06 baseline capture certifies. The first wording is from a
     published CSR1000v 16.4.1 capture; the second is the schema's. A table with a
     header and no route is an empty table. Any route code other than C or L is
     refused, because a connected read never prints one.
@@ -787,7 +790,7 @@ def _ip_block(body: list[str], record: dict, at: str) -> dict:
 def parse_ip_interface(raw: str) -> Mapping[str, dict]:
     """Parse `show ip interface` into records keyed by canonical interface.
 
-    The read of rulings 2026-09-28 VRF item 3: the source of `ipv4` (address and
+    The IPv4 address and line-protocol read: the source of `ipv4` (address and
     length, host bits kept), `has_ipv4` and `protocol` for `vrf_interface`, beside
     the membership read `vrf.interfaces`. Each record states:
     - `status` and `protocol` from the header, each from its documented vocabulary;
@@ -898,7 +901,7 @@ def _ip6_block(body: list[str], record: dict, at: str) -> dict:
 def parse_ipv6_interface(raw: str) -> Mapping[str, dict]:
     """Parse `show ipv6 interface` into records keyed by canonical interface.
 
-    The IPv6 half of rulings 2026-09-28 VRF item 3: the source of the IPv6 address
+    The IPv6 address read: the source of the IPv6 address
     length in the `(ipv6, unicast)` cell. Each record states `status`, `protocol`
     and `vrf` as `parse_ip_interface` does, `ipv6_state` (`enabled` or
     `tentative`), `link_local`, and `ipv6`: every global unicast address with its
@@ -909,7 +912,8 @@ def parse_ipv6_interface(raw: str) -> Mapping[str, dict]:
     None for an unnumbered interface.
 
     Whether the read lists interfaces with IPv6 disabled, and in what words, is
-    capture L-I1; until then any other `IPv6 is` line is refused. An empty output is
+    needs a 17.06 capture of a VRF member; until then any other `IPv6 is` line is
+    refused. An empty output is
     not a documented rendering and is refused.
     """
     records: dict[str, dict] = {}

@@ -63,7 +63,8 @@ scope from PASS alone.
 
 Current limits remain explicit. Claim derivation is still the existing IOS/EOS
 BGP subset in IPv4 unicast and the default VRF. Partial admission does not extend
-that core. Conflicting or incomplete admitted intent still fails the existing
+that core. This is the current build, not the 0.1.0 scope. The other 0.1.0 services
+are not derived yet, and their tasks stay unclaimed until each one lands. Conflicting or incomplete admitted intent still fails the existing
 derivation checks. An invalid admitted value or ambiguous task can make the entire task
 unclaimed before observation. Missing argument data, including `no_log`, has no
 leaf inventory and is represented at task level. Unknown actions have task-level

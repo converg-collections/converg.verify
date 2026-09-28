@@ -1,7 +1,7 @@
 # converg live proof, 2026-09-18
 
-Phase 4 gate from design section 12. All five scenarios ran against real devices.
-All five passed. The lab was restored to its unpeered baseline and verified.
+The first live proof of converg on real devices. All five scenarios ran against a
+c8000v and a cEOS. All five passed. The lab was restored to its unpeered baseline and verified.
 
 ## Environment
 
@@ -115,7 +115,7 @@ Ansible's recap for that run reported `eos-01  failed=0  ignored=1`. Zero failur
    ingress ACL on the peer interface. cEOS rejects it:
    `% Unavailable command (not supported on this hardware platform)`. Containerized EOS has
    no data plane ACL support. The equivalent filter was applied on the ios-01 side instead,
-   which is a full IOS-XE VM. The runbook needs correcting.
+   which is a full IOS-XE VM. The runbook now applies the filter on ios-01.
 2. **`sshpass` was installed on the controller** so scenario 4 could run as written. The
    runbook already flagged it as a prerequisite.
 3. **`arista.eos.eos_config` is broken** against ansible.netcommon 8.5.3:
@@ -139,5 +139,5 @@ Restored to the unpeered baseline and verified by reading both devices:
     ios-01 summary  0 bytes (empty)
     eos-01 summary  176 bytes, "peers": {}
 
-Nothing was written to startup configuration on either device. The temporary ACL
-`CONVERG_T17_BGP` was removed from both devices.
+Nothing was written to startup configuration on either device. The temporary ACL was
+removed from both devices.

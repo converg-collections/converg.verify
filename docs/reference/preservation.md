@@ -6,8 +6,8 @@ The role supplies it to seal. Its value, the transcript exclusions and the
 first mutation start are protected by the plan digest. Later variables cannot
 change them.
 
-The role order and acquisition policy are unchanged. Preservation uses the
-complete final summary already collected for intent. It adds no device reads.
+Preservation uses the same role order and acquisition policy as intent. It uses
+the complete final summary already collected for intent and adds no device reads.
 
 ## Population and window
 
@@ -137,13 +137,20 @@ healthy-before implication. The evidence cannot establish that stronger result.
 All enabled results report these holes:
 
 1. Sessions deleted during the run are invisible. Closing evidence is a baseline
-   of the neighbour key set only, no values. This round does not acquire it.
+   of the neighbour key set only, no values. The current build does not acquire it.
 2. Every cell outside default VRF, IPv4 unicast remains open. That includes IPv6,
    VPNv4, EVPN and other VRFs.
 3. Effects on untouched devices in the routing domain remain open. Distance is
    not a sound bound.
 
-## Limits and corrections to the brief and paper
+These holes describe the current build. They are not the 0.1.0 scope, which covers
+preservation across every 0.1.0 service. Planned work closes each one: a pre-change
+baseline of the neighbour key set, reads for every cell the five services express,
+and reads of devices the change did not touch. EOS preservation also stays UNKNOWN
+until a certified device clock read lands. Until that work lands, every enabled result
+keeps reporting these holes.
+
+## Limits and corrections to the theory paper
 
 Theorem 5 row 4 cannot use a lower age bound to locate an event inside a window.
 For example, with a 20 second window, rendered age 20, granularity 1 and skew
@@ -160,8 +167,7 @@ REESTABLISHED.
 
 Even away from the boundary, row 4 refutes a different claim from the initial
 healthy-before implication. A peer recreation or reboot can satisfy that
-implication vacuously. The brief acknowledges this distinction; the result
-preserves it explicitly.
+implication vacuously. The result keeps this distinction explicit.
 
 The IOS reader certifies Established `hh:mm:ss` ages and `NdHHh` from 1 to 6
 days, measured on IOS-XE 17.06.05. `NdHHh` truncates to whole hours and uses a
@@ -170,14 +176,13 @@ bound covers the change window. Non-Established durations, `NwNd`, and longer
 forms including `NyNNw` remain uncertified. EOS has no certified clock basis.
 These remain UNKNOWN. Synthetic tests exercise hypothetical certified
 non-Established witnesses, including REFUTED. They do not certify any platform.
-Consequently this round does not yet produce a live REFUTED preservation finding
-from either current reader. Real timer and reset certification is still needed.
+So neither current reader produces a live REFUTED preservation finding yet. Real
+timer and reset certification is still needed.
 
 All interval claims are conditional on the paper's Sigma, particularly S-reader,
 S-timer, S-reset, S-grain, S-clock, S-one-session, S-cell, S-snapshot and
 S-transcript. The configured skew bound is an assumption, not a measurement.
 Existing fixture recognition does not establish the reset and reboot properties
-for every platform version. No baseline, new platform or clock acquisition was
-added to conceal these limits.
+for every platform version.
 
 See the [per-guard red output and release gates](preservation-guards.md).

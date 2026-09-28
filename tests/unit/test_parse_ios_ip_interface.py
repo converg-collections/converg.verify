@@ -1,6 +1,6 @@
 """IOS-XE `show ip interface` and `show ipv6 interface` draft parsers.
 
-The reads of rulings 2026-09-28, VRF item 3. Fixtures named `published_*` are
+The IOS address and line-protocol reads. Fixtures named `published_*` are
 third-party published samples, never converg lab captures (CAPTURE-NOTES.md). Inputs
 named SYNTHETIC are built in the test, either from a published sample by the one
 edit the test names or from scratch; they are never device output.

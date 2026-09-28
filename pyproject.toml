@@ -5,6 +5,6 @@ addopts = "-q"
 markers = ["slow: takes minutes; part of the full gate"]
 
 [tool.ruff]
-exclude = ["docs/reference", ".collections", ".build"]
+exclude = [".collections", ".build"]
 line-length = 100
 target-version = "py311"

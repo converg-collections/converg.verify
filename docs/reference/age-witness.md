@@ -33,13 +33,12 @@ The artifact accepts these added fields and rejects invalid brackets. Older
 records without timing can still represent point samples. They cannot support
 an age interval. UTC can move backwards; it is never used for duration arithmetic.
 
-All nine timing mutations were killed. The finite-number mutation initially
-survived because the NaN test also failed an ordering check. Adding an infinity
-case isolated the finite-number guard and killed the mutation.
+All nine timing mutations are killed. The infinity case isolates the
+finite-number guard, because a NaN also fails the ordering check.
 
 ## Age and verdict contract
 
-Every normalized neighbor now has an `age` object. `seconds` is nullable.
+Every normalized neighbor has an `age` object. `seconds` is nullable.
 `semantics` distinguishes Established duration, time since last Established,
 and never Established. It is derived from the reported state. `basis`,
 `granularity_seconds`, and `certified` identify what arithmetic is licensed.
@@ -91,7 +90,7 @@ completion as an exact device instant.
 
 ## EOS clock investigation
 
-The installed collection is `arista.eos` 12.2.0 under
+The investigation used `arista.eos` 12.2.0, installed under
 `~/.ansible/collections/ansible_collections/arista/eos`.
 `plugins/modules/eos_command.py` supports multiple commands and JSON output.
 `plugins/cliconf/eos.py` sends commands sequentially on the connection.
@@ -110,7 +109,7 @@ clock precision and skew bounds, and timing that conservatively accounts for
 the gap between clock and summary commands. Subtracting controller UTC from
 `upDownTime` is not permitted.
 
-## Limits in the brief
+## Limits
 
 Keeping sampled PASS preserves the existing policy, but it cannot prove
 continuous stability. A flap can occur between every pair of healthy samples.
@@ -118,12 +117,12 @@ The explicit `points` scope keeps that limitation visible. A consumer requiring
 continuous stability must reject that scope.
 
 Three instantaneous samples five seconds apart span ten seconds, plus read
-durations, not fifteen seconds. This implementation uses the requested stronger
-fifteen-second age target.
+durations, not fifteen seconds. converg uses the stronger fifteen-second age
+target.
 
 The task-start callback marks dispatch before execution, not the exact first
 mutation inside a task. Loop item inheritance widens that window further.
-This is conservative for later preservation work. Preservation is not built.
+This is conservative for preservation.
 
 All interval claims remain conditional on Sigma. Fixture parsing does not prove
 timer reset behavior, clock bounds, or compatibility with every device version.
@@ -144,6 +143,5 @@ five-second initial delay is unchanged. Persistent RPC integration also checks
 the actual per-device command count, retained timing, artifact digest, and
 verdict. Real Ansible callback tests cover shared loop starts.
 
-All 68 deliberate guard mutations were killed. The complete per-guard red
-output and the three initial survivors are recorded in
-[the guard proof](age-witness-guards.md). Source was restored after every mutation.
+All 68 deliberate guard mutations are killed. The per-guard red output is in
+[the guard proof](age-witness-guards.md).

@@ -49,7 +49,7 @@ def probe(monkeypatch, parts, *, omit=False, rounds=1):
     substitute_parse(monkeypatch, 'cisco.ios.ios', lambda raw: parsed)
     sealed, fragment, plan, observed = inputs(values=[current] * rounds)
     # A live reconciliation probe keeps the transient parser result. JSON still
-    # contains exactly the pre-W1c-3 acquisition value.
+    # contains exactly the acquisition value from before partial reads.
     for acquisition in fragment['observations'][0]['rounds']:
         acquisition['value'] = bindings.normalize('cisco.ios.ios', 'bgp.summary', 'probe')
     return sealed, fragment, plan, observed
@@ -161,7 +161,7 @@ def test_touched_part_never_passes_before_or_after_replay(tmp_path, monkeypatch)
     stored = [o.to_dict() for o in observed]
     assert stored[0]['rounds'][0]['value'] == dict(observed[0].rounds[0].value)
     assert set(stored[0]['rounds'][0]) == {'round', 'value', 'timing'}
-    assert 'W1c-9' in stored[0]['error']
+    assert 'until stored evidence keeps its parts' in stored[0]['error']
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
     fragment = json.loads(json.dumps({'device': 'ios-01', 'plan_digest': plan.digest(), 'observations': stored}))
     replay = deciding.reconcile(sealed, [fragment])
