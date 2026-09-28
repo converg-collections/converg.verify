@@ -343,3 +343,28 @@ def test_non_canonical_ipv4_intent_names_the_unsupported_task(peer, action, key)
     assert plan.problems[0][0] == "NO_VERIFIABLE_INTENT"
     assert plan.coverage[0]["reason"] == "no_admission_for_leaf"
     assert any("neighbor_address" in (item["path"] or "") for item in plan.coverage)
+
+
+@pytest.mark.parametrize("action,key,neighbors,as_number", [
+    (IOS_ACTION, "neighbors", [{"neighbor_address": "10.0.0.256", "remote_as": "x-65002",
+                                "shutdown": {"set": "maybe"}}, "not-a-dict",
+                               {"neighbor_address": "10.0.0.3", "remote_as": "65003"}], "abc"),
+    (EOS_ACTION, "neighbor", [{"neighbor_address": "peer-text", "remote_as": "70000.1",
+                               "shutdown": "maybe"}], "65001"),
+    (IOS_ACTION, "neighbors", [{"neighbor_address": "10.0.0.2", "remote_as": "65002"}], "65001"),
+])
+def test_withholding_hides_only_invalid_claimed_values_and_keeps_the_same_findings(
+        action, key, neighbors, as_number):
+    adapter = adapters.for_action(action)
+    fields = adapter.extract({"config": {"as_number": as_number, key: neighbors}, "state": "merged"})
+    withheld = adapter.withhold_invalid(fields)
+    assert adapter.invalid_fields(withheld) == adapter.invalid_fields(fields)
+    marker = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"
+    for invalid in ("abc", "10.0.0.256", "x-65002", "maybe", "peer-text", "70000.1"):
+        assert invalid not in json.dumps({k: withheld[k] for k in ("as_number", "neighbors")})
+    valid_before = [n for n in fields["neighbors"] if n.get("neighbor_address") == "10.0.0.3"]
+    assert valid_before == [n for n in withheld["neighbors"] if n.get("neighbor_address") == "10.0.0.3"]
+    if not adapter.invalid_fields(fields):
+        assert withheld == fields
+    else:
+        assert marker in json.dumps(withheld)

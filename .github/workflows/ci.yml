@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ansible-core: ["2.19", "2.20"]
+        ansible-core: ["2.19", "2.20", "2.21"]
         python: ["3.11", "3.12", "3.13", "3.14"]
         collections: [floor, newest]
         exclude:
@@ -49,6 +49,9 @@ jobs:
           # ansible-core 2.20 supports Python 3.12 to 3.14 on the controller.
           - ansible-core: "2.20"
             python: "3.11"
+          # ansible-core 2.21 supports Python 3.12 to 3.14 on the controller.
+          - ansible-core: "2.21"
+            python: "3.11"
           # The newest vendor collections run on each core's newest Python only.
           - collections: newest
             python: "3.11"
@@ -57,12 +60,17 @@ jobs:
           - ansible-core: "2.20"
             collections: newest
             python: "3.13"
+          - ansible-core: "2.21"
+            collections: newest
+            python: "3.13"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       # The integration tests and scripts/sanity.sh run Ansible from .venv-dev.
+      # The replay integration tests need the vendor collections installed below;
+      # they skip without them.
       - name: Create .venv-dev
         run: |
           python -m venv .venv-dev

@@ -5,10 +5,12 @@ import os
 import subprocess
 from pathlib import Path
 
+import ansible.release
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 ANSIBLE_PLAYBOOK = REPO / ".venv-dev" / "bin" / "ansible-playbook"
+CORE = tuple(int(part) for part in ansible.release.__version__.split(".")[:2])
 
 PLAYBOOK = """\
 ---
@@ -104,8 +106,14 @@ def test_real_ansible_run_records_check_mode_no_log_and_order(tmp_path):
         assert record["started_at"].endswith("Z")
         assert record["ended_at"] == record["timestamp"]
     assert normal_records[0]["host"] == "localhost"
-    assert normal_records[0]["args_available"] is True
-    assert {"path", "state"}.issubset(normal_records[0]["arg_keys"])
+    if CORE < (2, 21):
+        assert normal_records[0]["args_available"] is True
+        assert {"path", "state"}.issubset(normal_records[0]["arg_keys"])
+    else:
+        # 2.21 returns no invocation, and converg rebuilds arguments only for actions
+        # with an adapter, whose argument spec it knows. No decision reads these names.
+        assert normal_records[0]["args_available"] is False
+        assert normal_records[0]["arg_keys"] == []
     assert normal_records[1]["args_available"] is False
     assert normal_records[1]["arg_keys"] == []
     assert normal_records[1]["fields"] == {}

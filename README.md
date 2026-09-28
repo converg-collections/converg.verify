@@ -68,6 +68,7 @@ converg is tested on these ansible-core and controller Python pairs:
 | --- | --- |
 | 2.19 | 3.11, 3.12, 3.13 |
 | 2.20 | 3.12, 3.13, 3.14 |
+| 2.21 | 3.12, 3.13, 3.14 |
 
 It is tested with these vendor collection versions, lowest and newest:
 
@@ -83,9 +84,11 @@ declares 8.5.2 or later but needs 8.6.0, so an older netcommon breaks
 `arista.eos.eos_command`.
 
 ansible-core 2.18 and earlier are not supported. The capture callback reads the
-task result through an interface that ansible-core added in 2.19. ansible-core 2.21
-is not supported yet. It no longer adds the `invocation` key to task results by
-default, and the capture callback reads task arguments from that key.
+task result through an interface that ansible-core added in 2.19. From 2.21,
+ansible-core no longer adds the `invocation` key to task results by default. When a
+result has no `invocation`, the capture callback rebuilds the arguments of a claimed
+task from the task itself, through the module's own argument spec and `no_log`
+masking.
 
 The lab in `lab/` uses Cisco c8000v IOS-XE 17.06.05 and Arista cEOS 4.32.0F.
 

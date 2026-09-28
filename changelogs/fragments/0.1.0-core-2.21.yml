@@ -1,0 +1,9 @@
+---
+minor_changes:
+  - ansible-core 2.21 is supported. From 2.21, ansible-core no longer adds the
+    ``invocation`` key to task results by default, and network modules that run in
+    the worker never return it. When a result has no ``invocation``, the capture
+    callback rebuilds the arguments of a task that a converg adapter claims from the
+    task itself, through the module's own argument spec and ``no_log`` masking.
+    ``invocation`` is still used whenever it is present. If the rebuild fails, the
+    arguments are withheld and the task gives no verifiable intent.

@@ -356,6 +356,7 @@ CATEGORY = c.Category("bgp", ("vrf", "afi", "safi"), ATTRIBUTES, FIELDS,
 
 
 MAX_AS_NUMBER = (1 << 32) - 1
+WITHHELD = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"
 
 
 def _as_int(value: Any, field: str) -> int | None:
@@ -488,6 +489,30 @@ class BgpGlobalAdapter:
             except AdapterFieldError as error:
                 invalid.append(error.field)
         return tuple(invalid)
+
+    def withhold_invalid(self, fields: dict[str, Any]) -> dict[str, Any]:
+        """Replace claimed values that cannot become intent with the no_log marker.
+
+        Classification names the same invalid fields afterwards, so the task fails
+        the same way without its unusable values being stored.
+        """
+        invalid = set(self.invalid_fields(fields))
+        if not invalid:
+            return fields
+        withheld = dict(fields)
+        if "config.as_number" in invalid:
+            withheld["as_number"] = WITHHELD
+        neighbors = []
+        for index, neighbor in enumerate(fields.get("neighbors") or ()):
+            if isinstance(neighbor, dict):
+                prefix = f"config.{self.neighbor_key}[{index}]"
+                neighbor = {
+                    key: WITHHELD if f"{prefix}.{key}" in invalid else value
+                    for key, value in neighbor.items()
+                }
+            neighbors.append(neighbor)
+        withheld["neighbors"] = neighbors
+        return withheld
 
     def subject_keys(self, device, fields):
         """Name transcript subjects even when a different leaf makes the task unsupported."""

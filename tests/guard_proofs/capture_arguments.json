@@ -1,0 +1,58 @@
+[
+  [
+    "rebuild-task-no-log",
+    "plugins/callback/capture.py",
+    "if task.no_log or payload.get(\"censored\") or payload.get(\"_ansible_no_log\"):",
+    "if payload.get(\"censored\") or payload.get(\"_ansible_no_log\"):",
+    "tests/unit/test_capture_arguments.py::test_a_no_log_task_never_has_its_arguments_read"
+  ],
+  [
+    "rebuild-argspec-masking",
+    "plugins/plugin_utils/adapting.py",
+    "masked = remove_values(result.validated_parameters, result._no_log_values)",
+    "masked = result.validated_parameters",
+    "tests/unit/test_capture_arguments.py::test_a_module_no_log_option_never_reaches_the_spool"
+  ],
+  [
+    "rebuild-validation-errors",
+    "plugins/plugin_utils/adapting.py",
+    "        if result.error_messages:\n            return None\n        masked",
+    "        masked",
+    "tests/unit/test_capture_arguments.py::test_invalid_arguments_are_withheld_and_the_task_is_an_automation_failure"
+  ],
+  [
+    "rebuild-claimed-no-log",
+    "plugins/plugin_utils/adapting.py",
+    "if not isinstance(definition, dict) or definition.get(\"no_log\") is True:",
+    "if not isinstance(definition, dict):",
+    "tests/unit/test_capture_arguments.py::test_a_claimed_field_marked_no_log_refuses_the_rebuild"
+  ],
+  [
+    "rebuild-withhold-invalid",
+    "plugins/callback/capture.py",
+    "                fields = withhold(fields)",
+    "                fields = fields",
+    "tests/unit/test_capture_arguments.py::test_a_claimed_value_that_cannot_become_intent_is_not_stored_in_clear"
+  ],
+  [
+    "rebuild-device-secret-detection",
+    "plugins/plugin_utils/adapting.py",
+    "    return not isinstance(argument_spec, dict) or _has_no_log(argument_spec)",
+    "    return False",
+    "tests/unit/test_capture_arguments.py::test_a_claimed_value_that_cannot_become_intent_is_not_stored_in_clear"
+  ],
+  [
+    "rebuild-missing-withhold-rule",
+    "plugins/callback/capture.py",
+    "            if withhold is None:\n                args, available, fields = {}, False, {}\n            else:",
+    "            if withhold is None:\n                pass\n            else:",
+    "tests/unit/test_capture_arguments.py::test_an_adapter_without_a_withholding_rule_keeps_arguments_withheld"
+  ],
+  [
+    "withhold-marks-invalid-values",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    key: WITHHELD if f\"{prefix}.{key}\" in invalid else value",
+    "                    key: value",
+    "tests/unit/test_adapters.py::test_withholding_hides_only_invalid_claimed_values_and_keeps_the_same_findings"
+  ]
+]

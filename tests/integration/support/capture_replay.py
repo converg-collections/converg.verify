@@ -26,6 +26,11 @@ options:
   persistent_log_messages:
     type: bool
     default: false
+  import_modules:
+    type: bool
+    default: true
+    vars:
+      - name: ansible_network_import_modules
   fixture_dir:
     type: path
     env:

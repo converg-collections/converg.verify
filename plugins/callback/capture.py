@@ -43,7 +43,7 @@ from typing import Any
 
 from ansible import context
 from ansible.plugins.callback import CallbackBase
-from ansible_collections.converg.verify.plugins.plugin_utils import adapters, spool
+from ansible_collections.converg.verify.plugins.plugin_utils import adapters, adapting, spool
 
 
 class CallbackModule(CallbackBase):
@@ -202,9 +202,17 @@ class CallbackModule(CallbackBase):
             start = None
             start_status = "invalid_order"
         action = str(task.resolved_action or task.action or "")
-        args, available = self._arguments(payload, task)
         adapter = adapters.for_action(action)
+        args, available, rebuilt = self._arguments(
+            payload, task, adapter, rebuild=not (skipped or unreachable)
+        )
         fields = adapter.extract(args) if adapter is not None and available else {}
+        if rebuilt and adapting.may_hold_device_secrets(adapter):
+            withhold = getattr(adapter, "withhold_invalid", None)
+            if withhold is None:
+                args, available, fields = {}, False, {}
+            else:
+                fields = withhold(fields)
         delegated_to = self._delegated_to(task)
 
         return {
@@ -236,18 +244,31 @@ class CallbackModule(CallbackBase):
         }
 
     @staticmethod
-    def _arguments(payload: dict[str, Any], task) -> tuple[dict[str, Any], bool]:
-        if "invocation" not in payload:
-            return {}, False
+    def _arguments(
+        payload: dict[str, Any], task, adapter, *, rebuild: bool
+    ) -> tuple[dict[str, Any], bool, bool]:
+        """Return masked module arguments, whether they are readable, and whether rebuilt.
+
+        The module's own `invocation` is used whenever it is present. Without it, only
+        an adapter action's arguments are rebuilt, from the task, through the vendor's
+        argument spec and the module's `no_log` masking.
+        """
         if task.no_log or payload.get("censored") or payload.get("_ansible_no_log"):
-            return {}, False
-        invocation = payload.get("invocation")
-        if not isinstance(invocation, dict):
-            return {}, False
-        args = invocation.get("module_args")
-        if not isinstance(args, dict):
-            return {}, False
-        return args, True
+            return {}, False, False
+        if "invocation" in payload:
+            invocation = payload.get("invocation")
+            if not isinstance(invocation, dict):
+                return {}, False, False
+            args = invocation.get("module_args")
+            if not isinstance(args, dict):
+                return {}, False, False
+            return args, True, False
+        if adapter is None or not rebuild:
+            return {}, False, False
+        args = adapting.task_module_arguments(adapter, getattr(task, "args", None))
+        if args is None:
+            return {}, False, False
+        return args, True, True
 
     @staticmethod
     def _inventory_host_name(result) -> str:

@@ -9,9 +9,11 @@ ansible-connection creates the Unix socket and exposes the test connection's
 get(command=...) through JSON RPC. The unchanged observe action reads
 self._connection.socket_path and calls Connection(socket_path).get(...).
 The test connection returns committed real device captures byte for byte.
-Vendor config modules are test stubs. They do not configure a device or validate
-the vendor's full argument schema. No cliconf plugin is used. The production
-sampling policy and its delays remain in effect.
+Vendor config modules are test stubs. They do not configure a device, but they
+validate with the installed vendor's own argument spec. The direct execution
+tests run them through netcommon's network action in the worker, as the vendor
+action plugins do. No cliconf plugin is used. The production sampling policy and
+its delays remain in effect.
 """
 
 from __future__ import annotations
@@ -61,17 +63,53 @@ PLATFORMS = {
 }
 
 
+VENDOR_COLLECTIONS = Path.home() / ".ansible/collections/ansible_collections"
+ARGSPEC = "plugins/module_utils/network/{vendor}/argspec/bgp_global/bgp_global.py"
+
+
 @pytest.fixture()
 def replay(tmp_path):
+    yield from _replay(tmp_path, direct_execution=False)
+
+
+@pytest.fixture()
+def replay_direct(tmp_path):
+    yield from _replay(tmp_path, direct_execution=True)
+
+
+def _replay(tmp_path, *, direct_execution):
     assert ANSIBLE_PLAYBOOK.is_file(), "the integration gate requires .venv-dev"
     collections = tmp_path / "collections/ansible_collections"
     own = collections / "converg"
     own.mkdir(parents=True)
     (own / "verify").symlink_to(REPO, target_is_directory=True)
+    stub = (SUPPORT / "bgp_global.py").read_text(encoding="utf-8")
     for namespace, vendor in (("cisco", "ios"), ("arista", "eos")):
+        # The vendor's own argument spec, so the stub module and converg's argument
+        # rebuild validate exactly as the real module does.
+        source = VENDOR_COLLECTIONS / namespace / vendor / ARGSPEC.format(vendor=vendor)
+        if not source.is_file():
+            pytest.skip(f"the {namespace}.{vendor} collection is not installed in {VENDOR_COLLECTIONS}")
+        argspec = collections / namespace / vendor / ARGSPEC.format(vendor=vendor)
+        argspec.parent.mkdir(parents=True)
+        shutil.copyfile(source, argspec)
         modules = collections / namespace / vendor / "plugins/modules"
         modules.mkdir(parents=True)
-        shutil.copyfile(SUPPORT / "bgp_global.py", modules / f"{vendor}_bgp_global.py")
+        (modules / f"{vendor}_bgp_global.py").write_text(
+            stub.replace("cisco.ios.plugins.module_utils.network.ios",
+                         f"{namespace}.{vendor}.plugins.module_utils.network.{vendor}"),
+            encoding="utf-8",
+        )
+        if direct_execution:
+            action = collections / namespace / vendor / "plugins/action"
+            action.mkdir(parents=True)
+            shutil.copyfile(SUPPORT / "network_action.py", action / f"{vendor}.py")
+    if direct_execution:
+        netcommon = VENDOR_COLLECTIONS / "ansible/netcommon"
+        if not netcommon.is_dir():
+            pytest.skip(f"ansible.netcommon is not installed in {VENDOR_COLLECTIONS}")
+        (collections / "ansible").mkdir()
+        (collections / "ansible/netcommon").symlink_to(netcommon, target_is_directory=True)
     config = tmp_path / "ansible.cfg"
     config.write_text("[defaults]\nstdout_callback = default\n", encoding="utf-8")
     environment = {
@@ -102,7 +140,8 @@ def replay(tmp_path):
 
 
 def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False,
-                 split=False, preservation=True, extra_peer=None, day_capture=False):
+                 split=False, preservation=True, extra_peer=None, day_capture=False,
+                 neighbor_extra=None):
     settings = dict(PLATFORMS[vendor])
     if day_capture:
         assert vendor == "ios" and extra_peer is None
@@ -113,6 +152,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     inventory = {
         "all": {"hosts": {
             host: {
+                "ansible_host": host,
                 "ansible_connection": "capture_replay",
                 "ansible_network_os": settings["platform"],
                 "ansible_python_interpreter": sys.executable,
@@ -138,8 +178,14 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     }]
     if scenario == "extra_leaves":
         config = changes[0][settings["module"]]["config"]
-        config["router_id"] = "10.255.0.1"
+        if vendor == "ios":
+            # A bgp block would add the module's nested defaults as further leaves.
+            config["default_metric"] = 10
+        else:
+            config["router_id"] = "10.255.0.1"
         config[settings["neighbors"]][0]["description"] = "PRIVATE-DESCRIPTION-3901"
+    if neighbor_extra:
+        changes[0][settings["module"]]["config"][settings["neighbors"]][0].update(neighbor_extra)
     if scenario == "unsupported":
         changes.append({
             "name": "Unsupported shell on network host",
@@ -191,6 +237,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     environment.update({
         "CONVERG_CAPTURE_DIR": str(root / "spool"),
         "CONVERG_TEST_RPC_LOG": str(root / "rpc.jsonl"),
+        "CONVERG_TEST_MODULE_LOG": str(root / "module.jsonl"),
     })
     fixture_dir = CAPTURES
     if day_capture:
@@ -516,8 +563,9 @@ def test_extra_bgp_leaves_pass_with_explicit_sealed_coverage(replay, vendor):
     assert result["failure_codes"] == []
     assert all(finding["status"] == "met" for finding in evidence["findings"])
     unclaimed = result["scope"]["unclaimed"]
+    extra = "config.default_metric" if vendor == "ios" else "config.router_id"
     assert {item["path"] for item in unclaimed} == {
-        "config.router_id", f"config.{run.settings['neighbors']}[0].description"}
+        extra, f"config.{run.settings['neighbors']}[0].description"}
     assert all(item["reason"] == "no_admission_for_leaf" for item in unclaimed)
     assert "2 unclaimed leaves" in result["summary"]
     plan = json.loads((run.run / "plan.json").read_text())
@@ -689,3 +737,52 @@ def test_late_device_that_never_settles_times_out_on_its_own_budget(replay):
             assert finding["code"] == "CONVERGENCE_TIMEOUT"
         else:
             assert finding["status"] == "met" and finding["code"] is None, finding
+
+
+def _module_runs(run):
+    return [json.loads(line) for line in (run.root / "module.jsonl").read_text().splitlines()]
+
+
+@pytest.mark.parametrize("vendor", ["ios", "eos"])
+def test_clean_change_passes_when_the_module_runs_in_the_worker(replay_direct, vendor):
+    # netcommon runs the module in the worker. From ansible-core 2.21 that returns
+    # no invocation, so converg rebuilds the arguments from the task.
+    run = run_playbook(replay_direct, vendor=vendor)
+    assert run.process.returncode == 0, run.output
+    assert _module_runs(run) == [{"direct_execution": True}]
+    result, _evidence = read_result(run)
+    assert result["status"] == "PASS"
+    assert result["failure_codes"] == []
+    config = next(task for task in run.tasks if task["action"] == run.settings["module"])
+    assert config["args_available"] is True
+    assert config["arg_keys"] == ["config", "running_config", "state"]
+    assert config["fields"]["as_number"] == str(run.settings["local_as"])
+    assert config["fields"]["state"] == "merged"
+    assert config["fields"]["neighbors"] == [{
+        "neighbor_address": run.settings["peer"], "remote_as": str(run.settings["remote_as"])}]
+    assert_rpc_replay(run)
+
+
+SECRET = "Pa55-must-not-be-recorded"
+
+
+@pytest.mark.parametrize("vendor,direct", [
+    ("ios", True), ("eos", True), ("ios", False), ("eos", False),
+])
+def test_a_module_no_log_option_never_reaches_converg_output(tmp_path, vendor, direct):
+    environment = _replay(tmp_path, direct_execution=direct)
+    replay = next(environment)
+    try:
+        extra = ({"password_options": {"pass_key": SECRET}} if vendor == "ios"
+                 else {"encryption_password": {"type": 7, "password": SECRET}})
+        run = run_playbook(replay, vendor=vendor, neighbor_extra=extra)
+        assert run.process.returncode == 0, run.output
+        assert _module_runs(run) == [{"direct_execution": direct}]
+        result, _evidence = read_result(run)
+        assert result["status"] == "PASS"
+        config = next(task for task in run.tasks if task["action"] == run.settings["module"])
+        assert config["args_available"] is True
+        for path in (*run.run.iterdir(), *(run.root / "evidence").iterdir(), run.root / "published.json"):
+            assert SECRET not in path.read_text(encoding="utf-8"), path
+    finally:
+        environment.close()
