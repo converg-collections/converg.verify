@@ -1,0 +1,27 @@
+{
+    "portChannels": {
+        "Port-Channel1": {
+            "recircFeature": [],
+            "fallbackState": "unconfigured",
+            "minSpeed": "0 gbps",
+            "minLinks": 0,
+            "currWeight": 1,
+            "maxWeight": 16,
+            "inactivePorts": {
+                "Ethernet5": {
+                    "reasonUnconfigured": "waiting for LACP response",
+                    "timeBecameInactive": 0.0
+                }
+            },
+            "activePorts": {
+                "Ethernet6": {
+                    "protocol": "lacp",
+                    "weight": 1,
+                    "timeBecameActive": 1646592377.4616487,
+                    "lacpMode": "active"
+                }
+            },
+            "inactiveLag": false
+        }
+    }
+}

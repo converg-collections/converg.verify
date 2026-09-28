@@ -1,0 +1,32 @@
+{
+    "portChannels": {
+        "Port-Channel5": {
+            "interfaces": {
+                "Ethernet5": {
+                    "actorPortStatus": "bundled",
+                    "partnerPortState": {
+                        "activity": true,
+                        "timeout": false,
+                        "aggregation": true,
+                        "synchronization": true,
+                        "collecting": true,
+                        "distributing": true
+                    },
+                    "actorPortState": {
+                        "activity": true,
+                        "timeout": false,
+                        "aggregation": true,
+                        "synchronization": true,
+                        "collecting": true,
+                        "distributing": true
+                    },
+                    "details": {
+                        "partnerChurnState": "noChurn",
+                        "actorChurnState": "noChurn"
+                    }
+                }
+            }
+        }
+    },
+    "orphanPorts": {}
+}

@@ -1,0 +1,36 @@
+{
+    "portChannels": {
+        "Port-Channel5": {
+            "interfaces": {
+                "Ethernet5": {
+                    "actorPortStatus": "negotiation",
+                    "partnerPortState": {
+                        "activity": true,
+                        "timeout": false,
+                        "aggregation": true,
+                        "synchronization": false,
+                        "collecting": true,
+                        "distributing": true,
+                        "defaulted": false,
+                        "expired": false
+                    },
+                    "actorPortState": {
+                        "activity": true,
+                        "timeout": false,
+                        "aggregation": true,
+                        "synchronization": true,
+                        "collecting": false,
+                        "distributing": false,
+                        "defaulted": false,
+                        "expired": false
+                    },
+                    "details": {
+                        "partnerChurnState": "churnMonitor",
+                        "actorChurnState": "noChurn"
+                    }
+                }
+            }
+        }
+    },
+    "orphanPorts": {}
+}

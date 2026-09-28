@@ -277,6 +277,35 @@ and the EOS trailing blank line included. They certify only the canonical spelli
 `Loopback` (both platforms) and `Management` (EOS) in the interface name tables; no parser
 reads them.
 
+## EtherChannel summary with no channel group, c8000v, 2026-09-27
+
+`ios_etherchannel_summary_zero_groups.txt` is real output from ios-01 (Cisco c8000v, IOS-XE
+17.06.05) in `converg-lab` on `lab-host`. It is LAG capture step 0, taken by the maintainer
+platform probe at 2026-09-27T23:33:17+00:00 (run log `.work/lab-cert-2026-09-27/run-log.md`,
+source file `probe/lag-ios-after.txt`). No channel group was configured. The probe only
+entered `interface GigabitEthernet3`, asked `channel-group ?` (answer
+`  <1-64>  Channel group number`), erased the line and left config mode; the running
+configuration before and after differ only in the `Last configuration change` line.
+
+The capture script kept the whole Paramiko session and converted CRLF to LF. The fixture is the
+bytes between the command echo `ios-01#show etherchannel summary` and the next prompt
+`ios-01#`, as for the original fixtures. Nothing inside the output was touched. SHA-256
+`6956b750528915125e609640b3723beb3049249e2a7c430090770651582a8bf8`.
+
+What it certifies for `lag.summary` on c8000v:
+
+1. With no channel group the device prints the legend, `Number of channel-groups in use: 0`,
+   `Number of aggregators:           0`, the table header and rule, and no rows. That is an
+   empty enumeration. Wholly empty output is not what this router prints.
+2. The count line carries a number on this router, so the strict count check applies.
+3. The four trailer lines after the table, the same as the published csr1000v sample.
+4. The flag legend: `D`, `P/bndl`, `I`, `s/susp`, `H`, `R`, `S`, `U`, `f`, `M`, `u`, `w`, `d`.
+   `hot-sby` is not in it; only the published csr1000v row prints that word. `f`
+   (failed to allocate aggregator) and `d` (default port) map to no member state.
+
+It certifies nothing about member rows, the group range beyond the help text, or the three
+LACP reads. Those wait for steps 1b to 4b.
+
 ## Published VRF samples, 2026-09-27
 
 Every file named `published_*.txt` or `published_*.json` is a **published third-party
@@ -364,3 +393,65 @@ Added 2026-09-28 (rulings 2026-09-28, VRF items 1 and 3):
 - The genieparser table covers many IOS types converg had refused (`BDI`, `vasileft`,
   `vasiright`, `FastEthernet`, `Ethernet`, `Serial` with a `:N` channel). Four of its keys
   are other vendors' types and are not declared (`packs/ios_interfaces.py`, `EXCLUDED`).
+
+## EtherChannel and LACP published samples (not lab captures)
+
+Every file below is published third-party output, not a capture from our lab. The
+names say so (`_published_`). They back the uncertified draft parsers in
+`bindings/ios_lag.py` and `bindings/eos_lag.py` and nothing else. None may be used as
+an admission's negative fixture. A LAG parser becomes certified only when it is re-run
+byte for byte on a c8000v or cEOS capture with the envelope.
+
+Fetched 2026-09-27 from pinned commits:
+
+- Cisco Genie parser tests, `CiscoTestAutomation/genieparser` at
+  `9a2df6a801c50bcf25e1ca49ffd82b2222da8695`, under
+  `src/genie/libs/parser/iosxe/tests/<Parser>/cli/equal/`:
+  https://github.com/CiscoTestAutomation/genieparser/tree/9a2df6a801c50bcf25e1ca49ffd82b2222da8695/src/genie/libs/parser/iosxe/tests
+- Arista ANTA, `aristanetworks/anta` at `38cf3432de2394d1573b28a9afd187c4a85447ce`,
+  `tests/units/anta_tests/test_interfaces.py`:
+  https://github.com/aristanetworks/anta/blob/38cf3432de2394d1573b28a9afd187c4a85447ce/tests/units/anta_tests/test_interfaces.py
+- NANOG 77 NRFU tutorial, `jeremyschulman/nanog77-nrfu-tutorial` at
+  `43d5cfe488c3a231f03f979b47c3e61b021f2936`:
+  https://github.com/jeremyschulman/nanog77-nrfu-tutorial/blob/43d5cfe488c3a231f03f979b47c3e61b021f2936/offline-demo/dev1-show-outputs/show-lacp-neighbor.json
+- autonet-arista, `Connectria/autonet-arista` at
+  `b088ca3fec49165062ec7e98e274a54274549791`,
+  `autonet_arista/eos/tasks/tests/conftest.py`, fixture `test_eos_lags`:
+  https://github.com/Connectria/autonet-arista/blob/b088ca3fec49165062ec7e98e274a54274549791/autonet_arista/eos/tasks/tests/conftest.py
+
+| File | Command | Source | Form |
+|---|---|---|---|
+| `ios_etherchannel_summary_published_genie_csr1000v.txt` | `show etherchannel summary` | Genie `ShowEtherchannelSummary/golden_output_output.txt`, csr1000v | byte for byte |
+| `ios_etherchannel_summary_published_genie_csr1000v_empty_group.txt` | `show etherchannel summary` | Genie `ShowEtherchannelSummary/golden_output_1_output.txt`, csr1000v | byte for byte |
+| `ios_etherchannel_summary_published_genie_catalyst.txt` | `show etherchannel summary` | Genie `ShowEtherchannelSummary/golden_output_3_output.txt`, Catalyst | byte for byte |
+| `ios_lacp_internal_published_genie_csr1000v.txt` | `show lacp internal` | Genie `ShowLacpInternal/golden_output_output.txt`, csr1000v | byte for byte |
+| `ios_lacp_neighbor_detail_published_genie.txt` | `show lacp neighbor detail` | Genie `ShowLacpNeighborDetail/golden_output_output.txt`, platform not stated (prompt `Router`) | byte for byte |
+| `ios_lacp_sys_id_published_genie_csr1000v.txt` | `show lacp sys-id` | Genie `ShowLacpSysId/golden_output_output.txt`, csr1000v | byte for byte |
+| `eos_lacp_neighbor_published_nanog77.json` | `show lacp neighbor \| json` | NANOG 77 `show-lacp-neighbor.json`, real device output | byte for byte |
+| `eos_lacp_interface_detailed_published_anta.json` | `show lacp interface detailed \| json` | ANTA `(VerifyLACPInterfacesStatus, "failure-not-bundled")` `eos_data[0]` | Python literal converted to JSON, key order kept, 4-space indent |
+| `eos_lacp_interface_detailed_published_anta_trimmed.json` | `show lacp interface detailed \| json` | ANTA `(VerifyLACPInterfacesStatus, "success")` `eos_data[0]` | as above |
+| `eos_port_channel_detailed_published_autonet.json` | `show port-channel detailed \| json` | autonet-arista `test_eos_lags` return value | as above |
+
+What the samples carry that our own captures will not:
+
+1. The Genie text files keep the prompt and command echo (and a leading blank line on
+   most). Our captures remove the echo. The tests drop exactly the lines up to and
+   including the echo, and check that the parsers refuse the files unedited.
+2. `ios_lacp_neighbor_detail_published_genie.txt` was taken with
+   `terminal exec prompt timestamp` on: it has `Load for five secs ...` and
+   `Time source is NTP ...` lines. The parser refuses them; the tests remove those two
+   lines only.
+3. `ios_etherchannel_summary_published_genie_csr1000v.txt` ends with four lines after
+   the table (`RU - L3 port-channel UP State`, `SU - L2 port-channel UP state`,
+   `P/bndl -  Bundled`, `S/susp  - Suspended`). c8000v 17.06.05 prints the same four
+   lines, byte for byte (`ios_etherchannel_summary_zero_groups.txt`, below). The
+   parser reads them as a trailer that carries no value.
+4. The router-form summary separates columns with tabs; the Catalyst form uses spaces,
+   prints member states as letters (`P`, `D`, `s`), and wraps members onto continuation
+   lines. The Catalyst sample prints `Number of channel-groups in use:` with no number.
+5. The ANTA files are test data written for ANTA, not raw device output. The `success`
+   entry names only six of the eight state bits (no `defaulted`, no `expired`); the EOS
+   parser refuses it on purpose. The autonet file's inactive member carries only
+   `reasonUnconfigured` and `timeBecameInactive`: no `lacpMode`, no `protocol`.
+6. No published `show lacp sys-id | json` was found. EOS `lag.sys_id` has no parser until
+   the step 0 capture.
