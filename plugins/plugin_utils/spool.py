@@ -309,9 +309,12 @@ def write_document(run: Run, name: str, value: Any) -> Path:
         )
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(contents)
-        if os.path.lexists(path):
-            raise SpoolError(f"{name} was already written for this run")
-        os.rename(temporary, path)
+        # A hard link fails when the name exists, so two writers racing for one
+        # name cannot both succeed and the second cannot replace the first.
+        try:
+            os.link(temporary, path)
+        except FileExistsError as error:
+            raise SpoolError(f"{name} was already written for this run") from error
     except OSError as error:
         raise SpoolError(f"cannot write {name} for this run: {error}") from error
     finally:

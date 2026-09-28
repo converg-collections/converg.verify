@@ -20,6 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIn
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     DEADLINE_EXPIRED,
+    HORIZON_EXPIRED,
     Acquisition,
     Obligation,
     Observation,
@@ -45,11 +46,18 @@ def policy_from_plan(plan: Mapping[str, Any]) -> SamplingPolicy:
         "required_samples",
         "read_timeout",
         "clock_skew_bound_seconds",
+        "acquisition_budget",
+        "overall_horizon",
     }
     if not isinstance(data, Mapping) or set(data) != expected:
         raise ObservationPlanError(
             "the sealed observation plan has an incomplete sampling policy"
         )
+    # A stored None would otherwise be derived from the other numbers. The sealed
+    # plan must state both values itself.
+    for field_name in ("acquisition_budget", "overall_horizon"):
+        if data[field_name] is None:
+            raise ObservationPlanError(f"sampling policy {field_name} is not a number")
     policy = SamplingPolicy(
         initial_delay=data["initial_delay"],
         interval=data["interval"],
@@ -57,13 +65,15 @@ def policy_from_plan(plan: Mapping[str, Any]) -> SamplingPolicy:
         required_samples=data["required_samples"],
         read_timeout=data["read_timeout"],
         clock_skew_bound_seconds=data["clock_skew_bound_seconds"],
+        acquisition_budget=data["acquisition_budget"],
+        overall_horizon=data["overall_horizon"],
     )
     _validate_policy(policy)
     return policy
 
 
 def start_from_plan(plan: Mapping[str, Any]) -> float:
-    """Use the sealed controller clock so queue time consumes the device budget."""
+    """Return the sealed controller clock that anchors the delay, deadline and horizon."""
     started = plan.get("observation_started_at")
     if isinstance(started, bool) or not isinstance(started, (int, float)) or not math.isfinite(started):
         raise ObservationPlanError("the sealed plan has no valid observation start time")
@@ -89,12 +99,25 @@ def observe_device(
     now: Callable[[], float] = time.monotonic,
     utcnow: Callable[[], str] = utc_now,
 ) -> tuple[list[Observation], int]:
-    """Read complete device rounds and emit one record per sealed read."""
+    """Read complete device rounds and emit one record per sealed read.
+
+    The initial delay is counted from seal, so a device first read late does not
+    wait again. The acquisition budget is counted from this device's first read,
+    so time spent queued behind other devices does not consume it. The overall
+    horizon from seal caps both, and a device cut by it reports that converg ran
+    out of time to read it, never that the network failed to converge.
+    """
     _validate_policy(policy)
     started = now() if started_at is None else started_at
-    expires = started + policy.deadline
+    horizon = started + policy.overall_horizon
     if policy.initial_delay:
-        sleep(min(policy.initial_delay, max(0.0, expires - now())))
+        sleep(max(0.0, min(started + policy.initial_delay, horizon) - now()))
+    first_read = now()
+    budget_ends = first_read + policy.acquisition_budget
+    expires = min(horizon, budget_ends)
+    # Only a device that had its whole budget before the horizon can blame the network.
+    had_budget = first_read < horizon and budget_ends <= horizon
+    cause = DEADLINE_EXPIRED if had_budget else HORIZON_EXPIRED
     obligations = [Obligation(**dict(item)) for item in plan_obligations]
     temporal = [item for item in obligations if item.required_samples is not None]
     requests = [ReadInstance(**dict(item)) if isinstance(item, Mapping) else item for item in reads]
@@ -122,6 +145,8 @@ def observe_device(
             break
         if policy.interval:
             sleep(min(policy.interval, max(0.0, expires - now())))
+    if error == DEADLINE_EXPIRED:
+        error = cause
     return records(), count
 
 
@@ -193,6 +218,22 @@ def _validate_policy(policy: SamplingPolicy) -> None:
             raise ObservationPlanError(
                 f"sampling policy {field_name} must be a finite nonnegative number"
             )
+    for field_name in ("acquisition_budget", "overall_horizon"):
+        bound = getattr(policy, field_name)
+        if isinstance(bound, bool) or not isinstance(bound, (int, float)):
+            raise ObservationPlanError(f"sampling policy {field_name} is not a number")
+        if not math.isfinite(bound) or bound < 0:
+            raise ObservationPlanError(
+                f"sampling policy {field_name} must be a finite nonnegative number"
+            )
+    # An on-time device is first read at seal plus the initial delay, so this keeps
+    # every device's budget ending no earlier than seal plus the deadline.
+    if policy.acquisition_budget < policy.deadline - policy.initial_delay:
+        raise ObservationPlanError(
+            "sampling policy acquisition_budget must be at least deadline minus initial_delay"
+        )
+    if policy.overall_horizon < policy.deadline:
+        raise ObservationPlanError("sampling policy overall_horizon must be at least deadline")
 
     required = policy.required_samples
     if isinstance(required, bool) or not isinstance(required, int) or required < 1:

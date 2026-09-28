@@ -286,6 +286,8 @@ def test_sampling_policy_is_stored_in_the_digested_plan():
         "required_samples": 3,
         "read_timeout": 30.0,
         "clock_skew_bound_seconds": 1.0,
+        "acquisition_budget": 115.0,
+        "overall_horizon": 150.0,
     }
     changed_policy = replace(plan, sampling_policy=replace(plan.sampling_policy, interval=6.0))
     assert changed_policy.digest() != plan.digest()

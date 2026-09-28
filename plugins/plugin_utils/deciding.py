@@ -98,9 +98,18 @@ def _obligations(
 
 def _validate_schedule(device: str, observations: list[Observation], started: float,
                        policy: planning.SamplingPolicy) -> None:
-    """Bound each complete device round by the sealed observation schedule."""
+    """Bound each complete device round by the sealed observation schedule.
+
+    Every lower bound comes from the sealed plan alone. The upper bound is the
+    earlier of the sealed overall horizon and the device's own acquisition
+    budget, counted from its first recorded read, which is the latest a genuine
+    observation could have started a read.
+    """
     lower = started + policy.initial_delay
-    expires = started + policy.deadline
+    expires = started + policy.overall_horizon
+    first_reads = [obs.rounds[0].timing["read_started_monotonic"] for obs in observations if obs.rounds]
+    if first_reads:
+        expires = min(expires, min(first_reads) + policy.acquisition_budget)
     for number in range(max((len(obs.rounds) for obs in observations), default=0)):
         brackets = [obs.rounds[number].timing for obs in observations if number < len(obs.rounds)]
         if any(timing["read_started_monotonic"] < lower

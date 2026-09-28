@@ -10,11 +10,22 @@ argument_specs:
         The C(converg.verify.capture) callback must be enabled before the playbook
         starts. Without it there is no trusted capture and the role fails closed.
       - >-
-        Version 0.1.0 fixes the sampling policy in the sealed plan: wait 5 seconds,
-        read every 5 seconds, use a 120 second deadline per device, require 3
+        Version 0.1.0 fixes the sampling policy in the sealed plan: wait 5 seconds
+        after seal before the first read, read every 5 seconds, require 3
         consecutive healthy samples, and allow 30 seconds for each read. The role
         does not accept sampling settings. Any future setting must be supplied at
         seal time so it remains protected by the plan digest.
+      - >-
+        The deadline is how long converg waits for a device to settle. It is 120
+        seconds counted from seal for a device read at once. A device read later,
+        for example behind other devices, gets 115 seconds counted from its first
+        read, so time spent waiting for other devices does not count against it. A
+        device that does not settle in that time fails with CONVERGENCE_TIMEOUT.
+        The whole observation must finish within 150 seconds per affected device,
+        counted from seal. A device converg could not finish reading in that time
+        fails with OBSERVATION_FAILED, because converg ran out of time to read it,
+        not because the network failed. Each result describes the state converg
+        read when it read it, and the evidence records when each device was read.
       - >-
         Run this role in a final play for localhost and make sure localhost is
         included by any inventory limit. The role uses the C(always) tag to survive

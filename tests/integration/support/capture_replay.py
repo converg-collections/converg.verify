@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import stat
+import time
 from pathlib import Path
 
 from ansible.errors import AnsibleConnectionFailure
@@ -33,6 +34,17 @@ options:
     type: path
     env:
       - name: CONVERG_TEST_RPC_LOG
+  read_delay:
+    description: Seconds each read waits before it returns. Off by default.
+    type: float
+    default: 0
+    vars:
+      - name: converg_test_read_delay
+  fixture_override:
+    description: Another committed capture for this host, by file name. Off by default.
+    type: str
+    vars:
+      - name: converg_test_fixture
 """
 
 CAPTURES = {
@@ -58,6 +70,10 @@ class Connection(NetworkConnectionBase):
         expected, filename = CAPTURES[self._network_os]
         if command != expected:
             raise AnsibleConnectionFailure(f"unexpected replay command: {command!r}")
+        filename = self.get_option("fixture_override") or filename
+        delay = float(self.get_option("read_delay") or 0)
+        if delay:
+            time.sleep(delay)
         raw = (Path(self.get_option("fixture_dir")) / filename).read_bytes()
         socket_path = Path(self.socket_path)
         if not stat.S_ISSOCK(socket_path.stat().st_mode):

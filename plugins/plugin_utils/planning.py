@@ -45,7 +45,17 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
 
 @dataclass(frozen=True)
 class SamplingPolicy:
-    """The timing rules sealed into every observation plan."""
+    """The timing rules sealed into every observation plan.
+
+    Three numbers bound when a device is read. ``deadline`` is the stability
+    horizon: counted from seal, the network always gets at least this long before
+    converg reports a convergence timeout. ``acquisition_budget`` is how long
+    converg keeps reading one device, counted from that device's first read.
+    ``overall_horizon`` bounds the whole observation, counted from seal. When a
+    budget is not given it is derived so an on-time device keeps the deadline it
+    had before: ``deadline - initial_delay``. The horizon defaults to one device
+    slot; sealing sets it from the device count.
+    """
 
     initial_delay: float = 5.0
     interval: float = 5.0
@@ -53,6 +63,17 @@ class SamplingPolicy:
     required_samples: int = 3
     read_timeout: float = 30.0
     clock_skew_bound_seconds: float = CLOCK_SKEW_BOUND_SECONDS
+    acquisition_budget: float | None = None
+    overall_horizon: float | None = None
+
+    def __post_init__(self) -> None:
+        # Derive only from real numbers; anything else is left for validation to refuse.
+        if self.acquisition_budget is None and _is_number(self.deadline) and _is_number(self.initial_delay):
+            object.__setattr__(self, "acquisition_budget", self.deadline - self.initial_delay)
+        if self.overall_horizon is None:
+            slot = device_slot(self)
+            if slot is not None:
+                object.__setattr__(self, "overall_horizon", slot)
 
     def to_dict(self) -> dict[str, float | int]:
         return {
@@ -62,7 +83,33 @@ class SamplingPolicy:
             "required_samples": self.required_samples,
             "read_timeout": self.read_timeout,
             "clock_skew_bound_seconds": self.clock_skew_bound_seconds,
+            "acquisition_budget": self.acquisition_budget,
+            "overall_horizon": self.overall_horizon,
         }
+
+
+def _is_number(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float))
+
+
+def device_slot(policy: SamplingPolicy) -> float | None:
+    """Return one device's share of the overall horizon, or None for a non-numeric policy.
+
+    The slot is the initial delay, the whole acquisition budget, and one read
+    timeout as the allowance for opening the connection.
+    """
+    parts = (policy.initial_delay, policy.acquisition_budget, policy.read_timeout)
+    if not all(_is_number(part) for part in parts):
+        return None
+    return policy.initial_delay + policy.acquisition_budget + policy.read_timeout
+
+
+def overall_horizon_for(policy: SamplingPolicy, device_count: int) -> float:
+    """Bound the whole observation as if every device used its full slot one after another."""
+    slot = device_slot(policy)
+    if slot is None:
+        raise ValueError("the sampling policy has no numeric device slot")
+    return max(device_count, 1) * slot
 
 
 @dataclass
@@ -269,6 +316,10 @@ def seal_capture(run: spool.Run, hostvars: dict, *,
     plan = build_plan(records, hostvars, capture_failure=capture_failure,
                       preservation_enabled=preservation_enabled)
     coverage_record.validate(plan.coverage)
+    plan.sampling_policy = replace(
+        plan.sampling_policy,
+        overall_horizon=overall_horizon_for(plan.sampling_policy, len(plan.devices)),
+    )
     plan.observation_started_at = time.monotonic()
     plan.run_id = run.token
     spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})

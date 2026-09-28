@@ -75,5 +75,208 @@
     "lower = max(timing[\"read_ended_monotonic\"] for timing in brackets) + policy.interval",
     "lower = min(timing[\"read_ended_monotonic\"] for timing in brackets) + policy.interval",
     "tests/unit/test_fragment_schedule.py::test_schedule_uses_previous_round_end_across_all_device_reads"
+  ],
+  [
+    "device-budget-from-first-read",
+    "plugins/plugin_utils/observing.py",
+    "budget_ends = first_read + policy.acquisition_budget",
+    "budget_ends = started + policy.acquisition_budget",
+    "tests/unit/test_device_schedule.py::test_late_device_settles_on_its_own_budget"
+  ],
+  [
+    "device-horizon-cap",
+    "plugins/plugin_utils/observing.py",
+    "expires = min(horizon, budget_ends)",
+    "expires = budget_ends",
+    "tests/unit/test_device_schedule.py::test_horizon_cut_is_an_observation_failure_never_a_convergence_timeout"
+  ],
+  [
+    "device-horizon-cause",
+    "plugins/plugin_utils/observing.py",
+    "cause = DEADLINE_EXPIRED if had_budget else HORIZON_EXPIRED",
+    "cause = DEADLINE_EXPIRED",
+    "tests/unit/test_device_schedule.py::test_horizon_cut_is_an_observation_failure_never_a_convergence_timeout"
+  ],
+  [
+    "device-horizon-cause-boundary",
+    "plugins/plugin_utils/observing.py",
+    "budget_ends <= horizon",
+    "budget_ends < horizon",
+    "tests/unit/test_device_schedule.py::test_budget_ending_exactly_at_the_horizon_is_the_networks_timeout"
+  ],
+  [
+    "device-horizon-before-start",
+    "plugins/plugin_utils/observing.py",
+    "had_budget = first_read < horizon and ",
+    "had_budget = ",
+    "tests/unit/test_device_schedule.py::test_device_started_after_the_horizon_is_never_read[0-overrides2]"
+  ],
+  [
+    "device-cause-recorded",
+    "plugins/plugin_utils/observing.py",
+    "    if error == DEADLINE_EXPIRED:\n        error = cause",
+    "    if False:\n        error = cause",
+    "tests/unit/test_device_schedule.py::test_horizon_cut_is_an_observation_failure_never_a_convergence_timeout"
+  ],
+  [
+    "device-no-second-initial-delay",
+    "plugins/plugin_utils/observing.py",
+    "sleep(max(0.0, min(started + policy.initial_delay, horizon) - now()))",
+    "sleep(min(policy.initial_delay, max(0.0, horizon - now())))",
+    "tests/unit/test_device_schedule.py::test_late_device_settles_on_its_own_budget"
+  ],
+  [
+    "device-initial-wait-horizon-cap",
+    "plugins/plugin_utils/observing.py",
+    "min(started + policy.initial_delay, horizon)",
+    "(started + policy.initial_delay)",
+    "tests/unit/test_device_schedule.py::test_initial_wait_is_capped_by_the_horizon"
+  ],
+  [
+    "fragment-horizon-bound",
+    "plugins/plugin_utils/deciding.py",
+    "expires = started + policy.overall_horizon",
+    "expires = float(\"inf\")",
+    "tests/unit/test_device_schedule.py::test_reconcile_refuses_a_round_at_the_sealed_horizon_inside_the_budget"
+  ],
+  [
+    "fragment-budget-bound",
+    "plugins/plugin_utils/deciding.py",
+    "        expires = min(expires, min(first_reads) + policy.acquisition_budget)",
+    "        pass",
+    "tests/unit/test_device_schedule.py::test_reconcile_refuses_a_round_at_the_devices_own_budget"
+  ],
+  [
+    "fragment-budget-earliest-read",
+    "plugins/plugin_utils/deciding.py",
+    "min(first_reads) + policy.acquisition_budget",
+    "max(first_reads) + policy.acquisition_budget",
+    "tests/unit/test_device_schedule.py::test_reconcile_budget_is_counted_from_the_earliest_first_read"
+  ],
+  [
+    "fragment-budget-round-zero",
+    "plugins/plugin_utils/deciding.py",
+    "obs.rounds[0].timing[\"read_started_monotonic\"]",
+    "obs.rounds[-1].timing[\"read_started_monotonic\"]",
+    "tests/unit/test_device_schedule.py::test_reconcile_refuses_a_round_at_the_devices_own_budget"
+  ],
+  [
+    "policy-keys-closed",
+    "plugins/plugin_utils/observing.py",
+    "        \"acquisition_budget\",\n        \"overall_horizon\",\n    }",
+    "    }",
+    "tests/unit/test_device_schedule.py::test_policy_keys_are_closed[acquisition_budget]"
+  ],
+  [
+    "policy-stored-none",
+    "plugins/plugin_utils/observing.py",
+    "        if data[field_name] is None:",
+    "        if False:",
+    "tests/unit/test_device_schedule.py::test_policy_rejects_bad_new_numbers[None-acquisition_budget]"
+  ],
+  [
+    "policy-stored-budget",
+    "plugins/plugin_utils/observing.py",
+    "        acquisition_budget=data[\"acquisition_budget\"],\n",
+    "",
+    "tests/unit/test_device_schedule.py::test_reconcile_refuses_a_plan_whose_budget_is_too_short"
+  ],
+  [
+    "policy-stored-horizon",
+    "plugins/plugin_utils/observing.py",
+    "        overall_horizon=data[\"overall_horizon\"],\n",
+    "",
+    "tests/unit/test_device_schedule.py::test_reconcile_accepts_a_late_device_read_at_s_plus_300"
+  ],
+  [
+    "policy-bound-type",
+    "plugins/plugin_utils/observing.py",
+    "        if isinstance(bound, bool) or not isinstance(bound, (int, float)):",
+    "        if False:",
+    "tests/unit/test_device_schedule.py::test_policy_rejects_bad_new_numbers[115-acquisition_budget]"
+  ],
+  [
+    "policy-bound-finite",
+    "plugins/plugin_utils/observing.py",
+    "if not math.isfinite(bound) or bound < 0:",
+    "if bound < 0:",
+    "tests/unit/test_device_schedule.py::test_policy_rejects_bad_new_numbers[nan-acquisition_budget]"
+  ],
+  [
+    "policy-bound-nonnegative",
+    "plugins/plugin_utils/observing.py",
+    "if not math.isfinite(bound) or bound < 0:",
+    "if not math.isfinite(bound):",
+    "tests/unit/test_fragment_schedule.py::test_initial_delay_longer_than_the_deadline_is_refused"
+  ],
+  [
+    "policy-budget-covers-deadline",
+    "plugins/plugin_utils/observing.py",
+    "    if policy.acquisition_budget < policy.deadline - policy.initial_delay:",
+    "    if False:",
+    "tests/unit/test_device_schedule.py::test_policy_rejects_a_budget_shorter_than_the_deadline_after_the_delay"
+  ],
+  [
+    "policy-horizon-covers-deadline",
+    "plugins/plugin_utils/observing.py",
+    "    if policy.overall_horizon < policy.deadline:",
+    "    if False:",
+    "tests/unit/test_device_schedule.py::test_policy_rejects_a_horizon_shorter_than_the_deadline"
+  ],
+  [
+    "policy-derived-budget",
+    "plugins/plugin_utils/planning.py",
+    "object.__setattr__(self, \"acquisition_budget\", self.deadline - self.initial_delay)",
+    "object.__setattr__(self, \"acquisition_budget\", self.deadline)",
+    "tests/unit/test_device_schedule.py::test_default_policy_keeps_the_deadline_for_an_on_time_device"
+  ],
+  [
+    "policy-slot",
+    "plugins/plugin_utils/planning.py",
+    "return policy.initial_delay + policy.acquisition_budget + policy.read_timeout",
+    "return policy.initial_delay + policy.acquisition_budget",
+    "tests/unit/test_device_schedule.py::test_default_policy_keeps_the_deadline_for_an_on_time_device"
+  ],
+  [
+    "policy-budget-in-plan",
+    "plugins/plugin_utils/planning.py",
+    "            \"acquisition_budget\": self.acquisition_budget,\n",
+    "",
+    "tests/unit/test_seal_logic.py::test_sampling_policy_is_stored_in_the_digested_plan"
+  ],
+  [
+    "policy-horizon-in-plan",
+    "plugins/plugin_utils/planning.py",
+    "            \"overall_horizon\": self.overall_horizon,\n",
+    "",
+    "tests/unit/test_seal_logic.py::test_sampling_policy_is_stored_in_the_digested_plan"
+  ],
+  [
+    "seal-horizon-from-devices",
+    "plugins/plugin_utils/planning.py",
+    "overall_horizon=overall_horizon_for(plan.sampling_policy, len(plan.devices)),",
+    "overall_horizon=plan.sampling_policy.overall_horizon,",
+    "tests/unit/test_device_schedule.py::test_seal_sets_the_overall_horizon_from_the_device_count"
+  ],
+  [
+    "seal-horizon-one-slot-minimum",
+    "plugins/plugin_utils/planning.py",
+    "return max(device_count, 1) * slot",
+    "return device_count * slot",
+    "tests/unit/test_device_schedule.py::test_seal_of_a_plan_without_devices_keeps_one_slot"
+  ],
+  [
+    "horizon-error-text",
+    "plugins/plugin_utils/records.py",
+    "HORIZON_EXPIRED = \"observation horizon expired before converg finished reading the device\"",
+    "HORIZON_EXPIRED = \"observation deadline expired\"",
+    "tests/unit/test_device_schedule.py::test_horizon_cut_is_an_observation_failure_never_a_convergence_timeout"
+  ],
+  [
+    "spool-write-once-link",
+    "plugins/plugin_utils/spool.py",
+    "os.link(temporary, path)",
+    "os.rename(temporary, path)",
+    "tests/unit/test_device_schedule.py::test_write_once_holds_when_the_existence_check_is_passed"
   ]
 ]

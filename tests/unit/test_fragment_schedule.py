@@ -30,11 +30,14 @@ def reset_spool():
 def scheduled():
     _, plan, fragment = integrated("Idle", 5)
     plan["observation_started_at"] = 10
-    plan["sampling_policy"].update(initial_delay=5, interval=5, deadline=40)
+    # The budget is counted from the first read, so round 0 starts on time at 15
+    # and the device's reads must start before 15 + 35 = 50, as they did with the
+    # 40 second deadline from seal.
+    plan["sampling_policy"].update(initial_delay=5, interval=5, deadline=40, acquisition_budget=35)
     seal(plan)
     fragment["plan_digest"] = plan["digest"]
     for number, acquisition in enumerate(fragment["observations"][0]["rounds"]):
-        acquisition["timing"] = timing(16 + 7 * number, 18 + 7 * number)
+        acquisition["timing"] = timing(15 if number == 0 else 16 + 7 * number, 18 + 7 * number)
     assert deciding.reconcile(plan, [fragment]).codes == ["PRESERVATION_REFUTED"]
     return plan, fragment
 
@@ -135,7 +138,17 @@ def test_lengthening_final_window_never_strengthens_preservation():
     assert {"PRESERVED", "UNKNOWN", "REFUTED", "REESTABLISHED"} <= seen
 
 
-@pytest.mark.parametrize("queued,delay,interval,expected_rounds", [(0, 20, 1, 0), (9, 5, 1, 0),
+def test_initial_delay_longer_than_the_deadline_is_refused():
+    from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
+
+    with pytest.raises(observing.ObservationPlanError, match="acquisition_budget"):
+        observing.observe_device("ios-01", None, [], lambda *args: "", reads=[],
+                                 policy=SamplingPolicy(initial_delay=20, interval=1, deadline=10), started_at=0)
+
+
+# A device queued past seal plus its deadline now gets its own budget from its
+# first read at 9, so it reads twice before 9 + 5 = 14 instead of not at all.
+@pytest.mark.parametrize("queued,delay,interval,expected_rounds", [(9, 5, 1, 2),
                                                                   (0, 2, 9, 1), (0, 2, 1, 3)])
 def test_capped_sleeps_do_not_create_early_rounds(monkeypatch, queued, delay, interval, expected_rounds):
     from types import SimpleNamespace

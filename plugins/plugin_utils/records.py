@@ -19,6 +19,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cel
 
 SCHEMA_VERSION = "converg.v1"
 DEADLINE_EXPIRED = "observation deadline expired"
+HORIZON_EXPIRED = "observation horizon expired before converg finished reading the device"
 
 
 def _freeze(value: Any) -> Any:

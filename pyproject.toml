@@ -2,6 +2,7 @@
 testpaths = ["tests/unit", "tests/integration"]
 norecursedirs = [".collections", ".venv*", "docs", "lab"]
 addopts = "-q"
+markers = ["slow: takes minutes; part of the full gate"]
 
 [tool.ruff]
 exclude = ["docs/reference", ".collections", ".build"]

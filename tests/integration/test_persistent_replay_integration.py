@@ -24,6 +24,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -379,6 +380,7 @@ def assert_rpc_replay(run):
     assert plan["sampling_policy"] == {
         "initial_delay": 5.0, "interval": 5.0, "deadline": 120.0,
         "required_samples": 3, "read_timeout": 30.0, "clock_skew_bound_seconds": 1.0,
+        "acquisition_budget": 115.0, "overall_horizon": 150.0,
     }
 
 
@@ -545,3 +547,145 @@ def test_certified_day_capture_through_real_actions(replay):
     assert temporal[0]["status"] == "met"
     assert temporal[0]["evidence_scope"] == "interval"
     print(f"{run.root}: PASS, one IOS RPC read, temporal age_witness interval")
+
+
+def run_fleet(replay, *, vendor, count, read_delay=0.0, fixtures=None, timeout=900):
+    """Run one change over `count` devices and verify it from a localhost play.
+
+    The role is unchanged, so the devices are observed one after another. The
+    replay transport can slow every read and give chosen hosts another capture.
+    """
+    settings = dict(PLATFORMS[vendor])
+    root = replay.root / f"{vendor}-fleet-{count}"
+    root.mkdir()
+    devices = {}
+    for number in range(1, count + 1):
+        name = f"{vendor}-{number:02d}"
+        devices[name] = {
+            "ansible_connection": "capture_replay",
+            "ansible_network_os": settings["platform"],
+            "ansible_python_interpreter": sys.executable,
+            "converg_test_read_delay": read_delay,
+        }
+        if fixtures and name in fixtures:
+            devices[name]["converg_test_fixture"] = fixtures[name]
+    inventory = {"all": {
+        "hosts": {"localhost": {"ansible_connection": "local",
+                                "ansible_python_interpreter": sys.executable}},
+        "children": {"devices": {"hosts": devices}},
+    }}
+    playbook = [
+        {
+            "name": "Apply the change",
+            "hosts": "devices",
+            "gather_facts": False,
+            "tasks": [{
+                "name": "Configure captured BGP neighbor",
+                settings["module"]: {
+                    "config": {
+                        "as_number": settings["local_as"],
+                        settings["neighbors"]: [{
+                            "neighbor_address": settings["peer"],
+                            "remote_as": settings["remote_as"],
+                        }],
+                    },
+                    "state": "merged",
+                },
+            }],
+        },
+        {
+            "name": "Verify the captured change",
+            "hosts": "localhost",
+            "gather_facts": False,
+            "vars": {"converg_mode": "audit", "converg_artifact_dir": str(root / "evidence")},
+            "roles": [{"role": "converg.verify.run"}],
+        },
+    ]
+    for name, document in (("inventory.yml", inventory), ("playbook.yml", playbook)):
+        (root / name).write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    environment = dict(replay.environment)
+    environment.update({
+        "CONVERG_CAPTURE_DIR": str(root / "spool"),
+        "CONVERG_TEST_RPC_LOG": str(root / "rpc.jsonl"),
+    })
+    started = time.monotonic()
+    process = subprocess.run(
+        [str(ANSIBLE_PLAYBOOK), "-i", str(root / "inventory.yml"), str(root / "playbook.yml")],
+        cwd=root, env=environment, capture_output=True, text=True, timeout=timeout, check=False,
+    )
+    wall = time.monotonic() - started
+    (root / "stdout.txt").write_text(process.stdout, encoding="utf-8")
+    (root / "stderr.txt").write_text(process.stderr, encoding="utf-8")
+    runs = list((root / "spool").iterdir())
+    assert len(runs) == 1, process.stdout + process.stderr
+    run = runs[0]
+    plan = json.loads((run / "plan.json").read_text())
+    verdict = json.loads((run / "verdict.json").read_text())
+    evidence = json.loads(next((root / "evidence").glob("*.json")).read_bytes())
+    fragments = {
+        fragment["device"]: fragment
+        for fragment in (json.loads(path.read_text()) for path in run.glob("observations_*.json"))
+    }
+    # Timing comes from the stored evidence: S from the plan, F and the last read
+    # end from each fragment's own brackets.
+    start = plan["observation_started_at"]
+    timing = {}
+    for device, fragment in sorted(fragments.items()):
+        rounds = [item for record in fragment["observations"] for item in record["rounds"]]
+        firsts = [item["timing"]["read_started_monotonic"] for item in rounds if item["round"] == 0]
+        timing[device] = {
+            "first_read": min(firsts) - start if firsts else None,
+            "last_round_start": max(
+                (item["timing"]["read_started_monotonic"] for item in rounds), default=start) - start,
+            "last_read_end": max(
+                (item["timing"]["read_ended_monotonic"] for item in rounds), default=start) - start,
+            "error": fragment["observations"][0]["error"],
+        }
+    (root / "timing.json").write_text(json.dumps({"wall_seconds": wall, "devices": timing}, indent=2))
+    latest = max((entry["last_read_end"] for entry in timing.values()), default=0)
+    print(f"{vendor} fleet of {count}: {verdict['status']} {verdict['failure_codes']}, "
+          f"wall {wall:.0f} s, last read end S+{latest:.0f} s")
+    return SimpleNamespace(root=root, process=process, plan=plan, verdict=verdict,
+                           evidence=evidence, fragments=fragments, timing=timing,
+                           output=process.stdout + process.stderr)
+
+
+@pytest.mark.slow
+def test_serial_fleet_is_not_timed_out_by_queue_time(replay):
+    """Fifty devices read one after another all pass, although most are read after S + 120."""
+    fleet = run_fleet(replay, vendor="ios", count=50, read_delay=3)
+    assert fleet.process.returncode == 0, fleet.output
+    policy = fleet.plan["sampling_policy"]
+    assert policy["overall_horizon"] == 50 * 150
+    assert len(fleet.fragments) == 50
+    assert fleet.verdict["status"] == "PASS", fleet.verdict
+    assert "CONVERGENCE_TIMEOUT" not in fleet.verdict["failure_codes"]
+    assert all(entry["error"] is None for entry in fleet.timing.values())
+    # The discriminator: under the sealed-start deadline these devices would have
+    # expired before their first read. Fail loudly if the run was too fast to show it.
+    late = [device for device, entry in fleet.timing.items()
+            if entry["first_read"] >= policy["deadline"]]
+    assert late, fleet.timing
+    assert max(entry["last_read_end"] for entry in fleet.timing.values()) > policy["deadline"]
+
+
+@pytest.mark.slow
+def test_late_device_that_never_settles_times_out_on_its_own_budget(replay):
+    fleet = run_fleet(replay, vendor="eos", count=3, fixtures={"eos-03": "eos_bgp_summary_idle.json"})
+    assert fleet.process.returncode == 0, fleet.output
+    policy = fleet.plan["sampling_policy"]
+    assert fleet.verdict["status"] == "FAIL"
+    assert "CONVERGENCE_TIMEOUT" in fleet.verdict["failure_codes"]
+    assert "OBSERVATION_FAILED" not in fleet.verdict["failure_codes"]
+    late = fleet.timing["eos-03"]
+    assert late["error"] == "observation deadline expired"
+    # Its budget ran from its own first read, so it kept reading past S + 120 and
+    # stopped before F + 115.
+    assert late["first_read"] > policy["initial_delay"]
+    assert late["last_round_start"] > policy["deadline"]
+    assert late["last_read_end"] < late["first_read"] + policy["acquisition_budget"]
+    for finding in fleet.evidence["findings"]:
+        if finding["device"] == "eos-03":
+            assert finding["code"] == "CONVERGENCE_TIMEOUT"
+        else:
+            assert finding["status"] == "met" and finding["code"] is None, finding

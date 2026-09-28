@@ -400,8 +400,15 @@ def test_late_third_healthy_sample_fails_closed():
     assert "deadline expired" in result.summary
 
 
-@pytest.mark.parametrize("queued", [115, 120, 150])
-def test_queue_time_consumes_the_deadline(monkeypatch, queued):
+# Queue time consumes only the overall horizon (0 + 120 + 30 = 150 for one device),
+# never the device's own budget, which starts at its first read.
+@pytest.mark.parametrize("queued,expected_timeouts,expected_error", [
+    (115, [30, 30, 25], None),
+    (120, [30, 25, 20], None),
+    (145, [5], "observation horizon expired before converg finished reading the device"),
+    (150, [], "observation horizon expired before converg finished reading the device"),
+])
+def test_queue_time_consumes_only_the_overall_horizon(monkeypatch, queued, expected_timeouts, expected_error):
     from types import SimpleNamespace
 
     real = packs.for_platform("cisco.ios.ios")
@@ -416,8 +423,8 @@ def test_queue_time_consumes_the_deadline(monkeypatch, queued):
         reads=[bgp_read()], policy=planning.SamplingPolicy(initial_delay=0, interval=5), started_at=0,
         now=clock.now, sleep=clock.sleep,
     )
-    assert timeouts == ([5] if queued == 115 else [])
-    assert observed[0].error == "observation deadline expired"
+    assert timeouts == expected_timeouts
+    assert observed[0].error == expected_error
 
 
 def test_each_read_gets_only_the_remaining_budget(monkeypatch):
@@ -518,14 +525,21 @@ def test_observe_action_passes_the_sealed_queue_start(monkeypatch, tmp_path):
         spool.close_run()
 
 
-@pytest.mark.parametrize("initial_delay,interval", [(20, 0), (0, 20)])
-def test_waits_are_capped_by_the_remaining_budget(initial_delay, interval):
+# An initial delay longer than the deadline is now an invalid policy (its derived
+# budget is negative), so the initial wait is capped by the overall horizon instead.
+@pytest.mark.parametrize("initial_delay,interval,budget,horizon,error", [
+    (20, 0, 0, 10, "observation horizon expired before converg finished reading the device"),
+    (0, 20, None, None, "observation deadline expired"),
+])
+def test_waits_are_capped_by_the_remaining_budget(initial_delay, interval, budget, horizon, error):
     clock = Clock()
     observed, _ = observing.observe_device(
         "ios-01", packs.for_platform("cisco.ios.ios"), PLAN_OBLIGATIONS,
         lambda *args: ios_text("ios_bgp_summary_established.txt"),
-        reads=[bgp_read()], policy=planning.SamplingPolicy(initial_delay=initial_delay, interval=interval, deadline=10),
+        reads=[bgp_read()], policy=planning.SamplingPolicy(
+            initial_delay=initial_delay, interval=interval, deadline=10,
+            acquisition_budget=budget, overall_horizon=horizon),
         now=clock.now, sleep=clock.sleep,
     )
     assert clock.seconds == 10
-    assert observed[0].error == "observation deadline expired"
+    assert observed[0].error == error
