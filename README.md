@@ -17,20 +17,36 @@ verification specification.
 
 ## Current status
 
-The `0.1.0` design and product decisions are approved. Sprint 1 P1 is PASS and
-closed. Sprint 2 P2 is active. Production implementation remains blocked until
-P1 through P5 have all passed. P2 through P5 have not passed.
+converg 0.1.0 is in development. It has not been released.
 
-The authoritative design is
-[`docs/plans/converg-0.1.0-design.md`](docs/plans/converg-0.1.0-design.md).
-The canonical build plan is
-[`docs/plans/converg-0.1.0-implementation-plan.md`](docs/plans/converg-0.1.0-implementation-plan.md).
-The active sprint plan is
-[`docs/plans/converg-0.1.0-sprint-plan.md`](docs/plans/converg-0.1.0-sprint-plan.md).
+What it verifies today:
 
-## Planned collection interface
+- BGP neighbors configured with `cisco.ios.ios_bgp_global` on Cisco IOS-XE, read
+  back with `cisco.ios.ios_command`.
+- BGP neighbors configured with `arista.eos.eos_bgp_global` on Arista EOS, read
+  back with `arista.eos.eos_command`.
 
-The planned Galaxy collection is `converg.verify`.
+Five BGP scenarios ran against a real c8000v and a real cEOS on 2026-09-18 and
+passed. The record is in [`docs/proof/live-proof-2026-09-18.md`](docs/proof/live-proof-2026-09-18.md).
+It describes the code as it was on that date.
+
+In progress for 0.1.0, and not verified yet:
+
+- VRF
+- ACLs
+- OSPF
+- EtherChannel and LACP
+- OpenShift 4.22
+
+Until a domain is finished, converg does not claim it. Tasks for it stay visible
+as unclaimed coverage.
+
+The design is [`docs/plans/converg-collection-design.md`](docs/plans/converg-collection-design.md).
+The intent contract is [`docs/reference/intent-contract.md`](docs/reference/intent-contract.md).
+
+## Collection interface
+
+The Galaxy collection is `converg.verify`.
 
 The capture callback is `converg.verify.capture`. The final verification role
 is `converg.verify.run`.
@@ -114,6 +130,6 @@ booleans, so replacing them with `isinstance` can admit false verification evide
 Every ignore must explain the validation behavior it preserves. Fix all other
 sanity violations.
 
-Run the [mutation proof sweep](docs/proof/w0c-sanity.md) separately. It owns the
-working tree until it exits. Do not run tests, edit files or copy files into the
+Run the mutation proof sweep, `tests/guard_proofs/run.py`, separately. It owns
+the working tree until it exits. Do not run tests, edit files or copy files into the
 working tree during a sweep.
