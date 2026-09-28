@@ -264,3 +264,103 @@ What these captures certify:
 The IOS summary table from the same snapshot (`o6-ios_2.txt`, `show ip ospf neighbor`)
 prints the same 2WAY/DROTHER pair. It is not a fixture, because the parsers read the
 detail command.
+
+## Day 0 interface brief captures, 2026-09-27
+
+`ios_ip_interface_brief_day0.txt` and `eos_ip_interface_brief_day0.txt` are device output from
+the day 0 certification run (`.work/lab-cert-2026-09-27/` in the main tree, not shipped):
+ios-01 (c8000v, IOS-XE 17.06.05) `show ip interface brief` from `step1/hello-ios.txt`, read at
+21:45:21 UTC, and eos-01 (cEOS 4.32.0F) `show ip interface brief` from `r0-eos.txt`, read after
+`show clock` printed 21:38:37 UTC. The run kept each command's echo and converted CRLF to LF;
+the fixtures are the lines between the echo and the next prompt, byte for byte, trailing spaces
+and the EOS trailing blank line included. They certify only the canonical spellings
+`Loopback` (both platforms) and `Management` (EOS) in the interface name tables; no parser
+reads them.
+
+## Published VRF samples, 2026-09-27
+
+Every file named `published_*.txt` or `published_*.json` is a **published third-party
+sample, not a device capture from `converg-lab`**. No converg session produced them. They
+back the uncertified VRF draft parsers (`bindings/ios_vrf.py`, `bindings/eos_vrf.py`) only.
+They certify nothing, and none of them may ever be an admission's negative fixture
+(`test_vrf_fields.py` checks this). A VRF parser becomes certified only when it is re-run
+byte for byte on a lab capture with the envelope (VRF research section 5, schema section 8).
+
+Some sources are real device output published by a third party; others are test data that
+its authors may have edited. The table says which. Where a sample shows something no single
+device can hold (the Genie two-VRF sample lists `Gi0/0` in both VRFs), the tests treat it as
+hostile input, not as device behaviour.
+
+Every file is a byte-for-byte copy of the source file at the pinned commit, except the two
+`published_pyats_*` files, which are extracted from one console log as described below, and
+`published_genie_intf_abbreviations_generic.json`, which is one table of a source file
+converted to JSON as the table row says.
+
+| File | Source (repository, path, commit) | License | What it is |
+|---|---|---|---|
+| `published_genie_ios_vrf_detail_1.txt` | [genieparser `src/genie/libs/parser/iosxe/tests/ShowVrfDetail/cli/equal/golden_output1_output.txt`](https://github.com/CiscoTestAutomation/genieparser/blob/9a2df6a801c50bcf25e1ca49ffd82b2222da8695/src/genie/libs/parser/iosxe/tests/ShowVrfDetail/cli/equal/golden_output1_output.txt) at `9a2df6a` | Apache-2.0 | Parser test data, `show vrf detail Mgmt-intf`; platform and release not stated |
+| `published_genie_ios_vrf_detail_2.txt` | same directory, `golden_output2_output.txt` | Apache-2.0 | Test data; lists `vl110` (a vasileft interface) |
+| `published_genie_ios_vrf_detail_3.txt` | same directory, `golden_output_3_output.txt` | Apache-2.0 | Test data, unindented layout; lists `BD106`, `vr92`, `vr110` |
+| `published_genie_ios_vrf_detail_4.txt` | same directory, `golden_output_4_output.txt` | Apache-2.0 | Test data, a VRF being deleted with the `* Being deleted` footer |
+| `published_genie_ios_vrf_detail_5.txt` | same directory, `golden_output_5_output.txt` | Apache-2.0 | Test data, old CLI format, import and export route-maps; no final newline |
+| `published_genie_ios_vrf_detail_7.txt` | same directory, `golden_output_7_output.txt` | Apache-2.0 | Test data, `vnid` line, every address family inactive |
+| `published_genie_ios_vrf_detail_two_vrfs.txt` | same directory, `golden_output_output.txt` | Apache-2.0 | Test data, two VRFs both listing `Gi0/0` (edited; impossible on one device), global import and export maps, route limits |
+| `published_genie_ios_ipv6_route_vrf.txt` | [genieparser `.../iosxe/tests/ShowIpv6Route/cli/equal/golden_output9_output.txt`](https://github.com/CiscoTestAutomation/genieparser/blob/9a2df6a801c50bcf25e1ca49ffd82b2222da8695/src/genie/libs/parser/iosxe/tests/ShowIpv6Route/cli/equal/golden_output9_output.txt) at `9a2df6a` | Apache-2.0 | Test data, `show ipv6 route vrf h11` (unfiltered) |
+| `published_ntc_ios_ip_vrf_interfaces.txt` | [ntc-templates `tests/cisco_ios/show_ip_vrf_interfaces/cisco_ios_show_ip_vrf_interfaces_iosxe.raw`](https://github.com/networktocode/ntc-templates/blob/d86d09fa105ee2a432795022e7df04737c65dd28/tests/cisco_ios/show_ip_vrf_interfaces/cisco_ios_show_ip_vrf_interfaces_iosxe.raw) at `d86d09f` | Apache-2.0 | Test data labelled IOS-XE; one member `unassigned` |
+| `published_ntc_ios_ip_vrf_interfaces_empty.txt` | same directory, `cisco_ios_show_ip_vrf_interfaces_empty.raw` | Apache-2.0 | Test data, header only, no final newline |
+| `published_batfish_csr_route_vrf_connected.txt` | [batfish lab-validation `snapshots/iosxe_vrf_route_leaking_bgp_peering/show/d1_v12/show_ip_route_vrf_vrf1.txt`](https://github.com/batfish/lab-validation/blob/feb209c433d7c320d8a6ba3807e0533d04d36cf0/snapshots/iosxe_vrf_route_leaking_bgp_peering/show/d1_v12/show_ip_route_vrf_vrf1.txt) at `feb209c` | Apache-2.0 | Device output published by batfish, CSR1000V IOS XE 16.04.01 (the snapshot's `show_version.txt`), `show ip route vrf vrf1` unfiltered; only one connected route |
+| `published_batfish_csr_route_vrf_bgp.txt` | same snapshot, `show_ip_route_vrf_vrf2.txt` | Apache-2.0 | Device output, same device, C and L routes then BGP routes |
+| `published_batfish_csr_route_vrf_eigrp.txt` | `snapshots/iosxe_eigrp_neighbor/show/iosxe1/show_ip_route_vrf_vrf_100.txt` at `feb209c` | Apache-2.0 | Device output, CSR1000V 16.04.01, C and L routes, one EIGRP route |
+| `published_batfish_csr_route_vrf_missing.txt` | `snapshots/iosxe_vrf_route_leaking_classic_eigrp/show/d3_pe/show_ip_route_vrf_Gi1.txt` at `feb209c` | Apache-2.0 | Device output, CSR1000V 16.04.01: `% IP routing table vrf Gi1 does not exist`. The collector read `Gi1` from a `show vrf` continuation row as a VRF name, so this is the device's answer for a VRF that does not exist |
+| `published_batfish_ceos_vrf_default.json` | `snapshots/eos_ceos_ebgp/show/r1/show_vrf_\|_json.txt` at `feb209c` | Apache-2.0 | Device output, cEOSLab 4.36.0.1F (the snapshot's `show_version_\|_json.txt`), `show vrf \| json` |
+| `published_batfish_ceos_vrf_two.json` | `snapshots/eos_bgp_agg_vrf/show/c2/show_vrf_\|_json.txt` at `feb209c` | Apache-2.0 | Device output, cEOSLab 4.36.0.1F, default and `vxlan_public` |
+| `published_batfish_ceos_route_vrf_all.json` | `snapshots/eos_bgp_agg_vrf/show/c2/show_ip_route_vrf_all_\|_json.txt` at `feb209c` | Apache-2.0 | Device output, same device, `show ip route vrf all \| json` (unfiltered) |
+| `published_napalm_eos_vrf.json` | [napalm `test/eos/mocked_data/test_get_network_instances/normal/show_vrf.json`](https://github.com/napalm-automation/napalm/blob/820a06b2069eb1d7b0cbe8943ee2dea6e2949d1a/test/eos/mocked_data/test_get_network_instances/normal/show_vrf.json) at `820a06b` | Apache-2.0 | Test mock, EOS version not stated; VRF `bar` has IPv4 routing down |
+| `published_napalm_eos_ip_interface.json` | [napalm `test/eos/mocked_data/test_get_ntp_servers/details/show_ip_interface.json`](https://github.com/napalm-automation/napalm/blob/820a06b2069eb1d7b0cbe8943ee2dea6e2949d1a/test/eos/mocked_data/test_get_ntp_servers/details/show_ip_interface.json) at `820a06b` | Apache-2.0 | Test mock, `show ip interface \| json`, carries the `vrf` key |
+| `published_nautobot_eos_onboarding.json` | [nautobot-app-device-onboarding `nautobot_device_onboarding/tests/mock/arista_eos/command_getter_result_1.json`](https://github.com/nautobot/nautobot-app-device-onboarding/blob/8f9170363516c6a988dfbca7fd37d48a060646bf/nautobot_device_onboarding/tests/mock/arista_eos/command_getter_result_1.json) at `8f91703` | Apache-2.0 | Test mock holding several commands' JSON; the tests read its `show ip interface \| json` value (VRF `jeff`, an unaddressed member) |
+| `published_pyats_c8000v_vrf_detail.txt` | [oreilly-live-training-pyats `jul-25/02-exploring-genie/full_capture/routing_iosxe_cat8000v_console.txt`](https://github.com/dannywade/oreilly-live-training-pyats/blob/b684890e1eb07dbf6d843008de68af9845193dad/jul-25/02-exploring-genie/full_capture/routing_iosxe_cat8000v_console.txt) at `b684890` | MIT | Device output from a cat8000v published as a pyATS console log; release not stated |
+| `published_pyats_c8000v_route_vrf_empty.txt` | same console log | MIT | Device output, `show ip route vrf Mgmt-vrf` for a VRF with no routes |
+
+| `published_genie_intf_abbreviations_generic.json` | [genieparser `src/genie/libs/parser/utils/common.py`](https://github.com/CiscoTestAutomation/genieparser/blob/9a2df6a801c50bcf25e1ca49ffd82b2222da8695/src/genie/libs/parser/utils/common.py) at `9a2df6a`, lines 42 to 94 | Apache-2.0 | The `generic` key of `INTERFACE_ABBREVIATION_MAPPING_TABLE` (used by `Common.convert_intf_name`), converted from a Python dict literal to JSON with the same keys, values and order. The source of the IOS-XE interface name table |
+| `published_genie_ios_ip_interface.txt` | [genieparser `.../iosxe/tests/ShowIpInterface/cli/equal/golden_output_output.txt`](https://github.com/CiscoTestAutomation/genieparser/blob/9a2df6a801c50bcf25e1ca49ffd82b2222da8695/src/genie/libs/parser/iosxe/tests/ShowIpInterface/cli/equal/golden_output_output.txt) at `9a2df6a` | Apache-2.0 | Test data, `show ip interface`, mixed indentation; a VRF member, a secondary address, an interface with IP processing disabled |
+| `published_genie_ios_ip_interface_dhcp.txt` | same directory, `golden_output2_output.txt` | Apache-2.0 | Test data, one interface whose address will be negotiated using DHCP |
+| `published_ntc_ios_ip_interface_vrfs.txt` | [ntc-templates `tests/cisco_ios/show_ip_interface/cisco_ios_show_ip_interface.raw`](https://github.com/networktocode/ntc-templates/blob/d86d09fa105ee2a432795022e7df04737c65dd28/tests/cisco_ios/show_ip_interface/cisco_ios_show_ip_interface.raw) at `d86d09f` | Apache-2.0 | Test data, platform not stated; 83 interfaces, many VRFs, 15 deleted subinterfaces, vasileft and vasiright pairs; no final newline |
+| `published_ntc_ios_ip_interface_unnumbered.txt` | same directory, `cisco_ios_show_ip_interface2.raw` | Apache-2.0 | Test data, cut by its authors (the first blocks have no address line); an unnumbered tunnel and a secondary address |
+| `published_ntc_ios_ip_interface_ikev2.txt` | same directory, `cisco_ios_show_ip_interface5.raw` | Apache-2.0 | Test data, a tunnel whose address will be negotiated using IKEv2 Modeconfig |
+| `published_ntc_ios_ip_interface_downstream.txt` | same directory, `cisco_ios_show_ip_interface4.raw` | Apache-2.0 | Test data, a `Downstream VPN Routing/Forwarding` line and a cut Virtual-Access block |
+| `published_genie_ios_ipv6_interface.txt` | [genieparser `.../iosxe/tests/ShowIpv6Interface/cli/equal/golden_output_output.txt`](https://github.com/CiscoTestAutomation/genieparser/blob/9a2df6a801c50bcf25e1ca49ffd82b2222da8695/src/genie/libs/parser/iosxe/tests/ShowIpv6Interface/cli/equal/golden_output_output.txt) at `9a2df6a` | Apache-2.0 | Test data, `show ipv6 interface`; tentative and EUI addresses, an unnumbered interface |
+| `published_genie_ios_ipv6_interface_vrf.txt` | same directory, `golden_output1_output.txt` | Apache-2.0 | A csr1kv console capture published as test data, with its command echo kept; three VRF members |
+| `published_genie_ios_ipv6_interface_no_global.txt` | same directory, `golden_output_5_output.txt` | Apache-2.0 | Test data, one tentative interface with no global address; no final newline |
+
+The two `published_pyats_*` files are the lines between the command echo
+(`show vrf detail`, `show ip route vrf Mgmt-vrf`) and the next `cat8000v#` prompt in that
+console log, with each line's trailing carriage return removed. That is the same edit the
+converg lab captures make. Nothing inside the output was changed.
+
+What these samples settle and what they do not:
+
+- They give the parsers a grammar. They do not show the IOS-XE 17.06 or cEOS 4.32 layout,
+  which only the lab can.
+- IOS abbreviates member names in `show vrf detail` and `show ip vrf interfaces` (`Gi0/0`,
+  `Vl300`, `Lo239`) and prints lower-case `vl` and `vr` for vasileft and vasiright. The
+  interface name table reads `vl` as vasileft and `Vl` as Vlan (rulings 2026-09-28).
+- `show ip vrf interfaces` prints a member with no IPv4 address as `unassigned`
+  (ntc-templates sample) and prints no prefix length.
+- `show vrf detail` does not always print all four address families
+  (`published_genie_ios_vrf_detail_1.txt` prints one).
+- EOS `show vrf | json` uses `routingState` `up`/`down` and `vrfState` `up`, prints an unset
+  RD as the empty string, and has no description field.
+- An EOS connected route's via has only `interface`.
+
+Added 2026-09-28 (rulings 2026-09-28, VRF items 1 and 3):
+
+- `show ip interface` prints no `VPN Routing/Forwarding` line for an interface with IP
+  processing disabled, whatever its VRF (`published_ntc_ios_ip_interface_vrfs.txt`: none of
+  25), so that read never gives membership for an unaddressed interface.
+- Some published `show ip interface` samples are cut by their authors: a header with no
+  address line. The parser refuses such a block; it is never read as "no address".
+- Lines that mention a VPN table but are not the interface's own VRF exist
+  (`Tunnel VPN Routing/Forwarding "X"`, `Downstream VPN Routing/Forwarding`).
+- The genieparser table covers many IOS types converg had refused (`BDI`, `vasileft`,
+  `vasiright`, `FastEthernet`, `Ethernet`, `Serial` with a `:N` channel). Four of its keys
+  are other vendors' types and are not declared (`packs/ios_interfaces.py`, `EXCLUDED`).

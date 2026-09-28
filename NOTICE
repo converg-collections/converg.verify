@@ -9,3 +9,21 @@ No third-party source code has been copied into the current repository.
 Dependencies are separate works and retain their own licenses and notices.
 If third-party source code is copied later, this file must list each reused
 source file, source commit, license, attribution, and local change.
+
+Third-party test data
+
+The files tests/unit/fixtures/published_* are unmodified copies of published
+test data and device output from the projects below (two files are extracted
+from one console log, with carriage returns removed, and one file is the
+genieparser interface abbreviation table converted from a Python literal to
+JSON). They are test inputs only, are excluded from the collection build, and
+keep their original licenses.
+tests/unit/fixtures/CAPTURE-NOTES.md lists each file with its source path,
+commit and local change.
+
+- genieparser, Cisco Systems, Inc., Apache-2.0, commit 9a2df6a
+- ntc-templates, Network to Code, LLC, Apache-2.0, commit d86d09f
+- batfish lab-validation, the Batfish authors, Apache-2.0, commit feb209c
+- napalm, the NAPALM authors, Apache-2.0, commit 820a06b
+- nautobot-app-device-onboarding, Network to Code, LLC, Apache-2.0, commit 8f91703
+- oreilly-live-training-pyats, Dan Wade, MIT, commit b684890
