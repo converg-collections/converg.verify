@@ -1,0 +1,36 @@
+permit icmpv6 any any ?
+  address-unreachable           Address unreachable (1/3)
+  beyond-scope                  Beyond scope of source address (1/2)
+  dscp                          Match packets by DSCP value or name
+  echo-reply                    Echo reply (129)
+  echo-request                  Echo request (128)
+  erroneous-header              All erroneous header field encountered (4/0)
+  extended-echo-reply           Extended echo reply (161)
+  extended-echo-request         Extended echo request (160)
+  fragment-reassembly-exceeded  Fragment reassembly time exceeded (3/1)
+  hop-limit                     Match Hop Limit value
+  hop-limit-exceeded            Hop limit exceeded in transit (3/0)
+  log                           Log matches against this rule
+  mirror                        Mirror matches against this rule
+  neighbor-advertisement        Neighbor advertisement (136)
+  neighbor-solicitation         Neighbor solicitation (135)
+  no-admin                      Administration prohibited destination (1/1)
+  no-route                      No route to destination (1/0)
+  packet-too-big                Packet too big (2)
+  parameter-problem             Parameter problem (4)
+  port-unreachable              Port unreachable (1/4)
+  redirect-message              Redirect message (137)
+  reject-route                  Reject route to destination (1/6)
+  router-advertisement          Router advertisement (134)
+  router-solicitation           Router solicitation (133)
+  source-address-failed         Source address failed ingress/egress policy (1/5)
+  source-routing-error          Error in source routing header (1/7)
+  time-exceeded                 All time exceeded (3)
+  tracked                       Match packets in existing ICMP/UDP/TCP connections
+  unreachable                   All destination unreachables (1)
+  unrecognized-ipv6-option      Unrecognized IPv6 option encountered (4/2)
+  unrecognized-next-header      Unrecognized next header type encountered (4/1)
+  <0-255>                       Message type for ICMP packets
+  <cr>                          
+
+veos-probe(config-ipv6-acl-CV_TBL6)#permit icmpv6 any any 

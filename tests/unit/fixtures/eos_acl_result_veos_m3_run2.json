@@ -1,0 +1,6 @@
+{
+    "changed": false,
+    "exception": "(traceback unavailable)",
+    "failed": true,
+    "msg": "Task failed: b'20 permit tcp host 192.0.2.1 any eq ssh log\\r\\n% Error: Duplicate sequence number\\r\\nveos-probe(config-s-ansible_17-acl-CONVERG_ACL_V4)#'"
+}

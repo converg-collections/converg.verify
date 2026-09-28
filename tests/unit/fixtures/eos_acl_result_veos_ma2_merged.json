@@ -1,0 +1,30 @@
+{
+    "after": [
+        {
+            "name": "Ethernet1"
+        },
+        {
+            "name": "Ethernet2"
+        },
+        {
+            "name": "Management1"
+        }
+    ],
+    "before": [
+        {
+            "name": "Ethernet1"
+        },
+        {
+            "name": "Ethernet2"
+        },
+        {
+            "name": "Management1"
+        }
+    ],
+    "changed": true,
+    "commands": [
+        "interface Ethernet1",
+        "ipv6 access-group CONVERG_ACL_SAME out"
+    ],
+    "failed": false
+}

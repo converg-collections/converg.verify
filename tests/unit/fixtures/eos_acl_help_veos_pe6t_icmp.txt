@@ -1,0 +1,57 @@
+permit icmp any any ?
+  administratively-prohibited  Communication administratively prohibited (3/13)
+  alternate-address            Alternate host address (6)
+  conversion-error             Datagram conversion error (31)
+  dod-host-prohibited          Communication with host prohibited (3/10)
+  dod-net-prohibited           Communication with network prohibited (3/9)
+  dscp                         Match packets by DSCP value or name
+  echo                         Echo (8)
+  echo-reply                   Echo reply (0)
+  extended-echo-reply          Extended echo reply (43)
+  extended-echo-request        Extended echo request (42)
+  fragments                    Match non-head fragment packets
+  general-parameter-problem    General parameter problem (12/0)
+  host-isolated                Source host isolated (3/8)
+  host-precedence-unreachable  Host precedence violation (3/14)
+  host-redirect                Host redirect (5/1)
+  host-tos-redirect            Host and type of service redirect (5/3)
+  host-tos-unreachable         Host unreachable for type of service (3/12)
+  host-unknown                 Host unknown (3/7)
+  host-unreachable             Host unreachable (3/1)
+  information-reply            Information replies (16)
+  information-request          Information requests (15)
+  log                          Log matches against this rule
+  mask-reply                   Address mask replies (18)
+  mask-request                 Address mask request (17)
+  mirror                       Mirror matches against this rule
+  mobile-host-redirect         Mobile host redirect (32)
+  net-redirect                 Network redirect (5/0)
+  net-tos-redirect             Network and type of service redirect (5/2)
+  net-tos-unreachable          Network unreachable for type of service (3/11)
+  net-unreachable              Net unreachable (3/0)
+  network-unknown              Network unknown (3/6)
+  no-room-for-option           Bad length for parameter (12/2)
+  option-missing               Missing a required option (12/1)
+  packet-too-big               Fragmentation needed but DF was set (3/4)
+  parameter-problem            All parameter problems (12)
+  port-unreachable             Port unreachable (3/3)
+  precedence-unreachable       Precedence cutoff in effect (3/15)
+  protocol-unreachable         Protocol unreachable (3/2)
+  reassembly-timeout           Fragment reassembly time exceeded (11/1)
+  redirect                     All redirects (5)
+  router-advertisement         Router advertisement (9)
+  router-solicitation          Router solicitation (10)
+  source-quench                Source quench (4)
+  source-route-failed          Source route failed (3/5)
+  time-exceeded                All time exceeded messages (11)
+  timestamp-reply              Timestamp replies (14)
+  timestamp-request            Timestamp requests (13)
+  traceroute                   Traceroute (30)
+  tracked                      Match packets in existing ICMP/UDP/TCP connections
+  ttl                          Match TTL (Time-to-Live) value
+  ttl-exceeded                 Time to live exceeded in transit (11/0)
+  unreachable                  All destination unreachables (3)
+  <0-255>                      Message type for ICMP packets
+  <cr>                         
+
+veos-probe(config-acl-CV_TBL)#permit icmp any any 

@@ -1,0 +1,6 @@
+IPv6 access list CONVERG_ACL_V6
+    permit tcp any any eq 22 sequence 10
+    deny ipv6 2001:DB8::/32 any log sequence 20
+IPv6 access list CONVERG_ACL_V6W
+    permit ipv6 2001:DB8::/64 any sequence 10
+    permit ipv6 2001:DB8:0:1:: ::FFFF:FFFF:FFFF:FFFF any sequence 20

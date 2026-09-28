@@ -66,3 +66,14 @@ copies:
     CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The ACL files tests/unit/fixtures/*_acl_*_published_* are copies of published
+test data from the sources below. The genieparser files are byte-for-byte copies
+from the commit above. The ANTA files are Python literals written as JSON, and
+one file is an output example transcribed from a Cisco documentation page.
+CAPTURE-NOTES.md ("ACL published samples") lists each file with its source.
+
+- ANTA, commit 38cf343 (license and notice above)
+- cisco.ios, Ansible collection contributors, GPL-3.0-or-later, tag v11.4.2
+- arista.eos, Ansible collection contributors, GPL-3.0-or-later, tag v12.2.0
+- IP Access List Entry Sequence Numbering, IOS XE 16.12, Cisco Systems, Inc.

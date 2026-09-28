@@ -1,0 +1,69 @@
+{
+    "aclList": [
+        {
+            "type": "Ip4Acl",
+            "name": "$$arbgp-ttlSec-ip-vrf-default$$",
+            "readonly": false,
+            "standard": false,
+            "countersEnabled": false,
+            "countersIncomplete": false,
+            "dynamic": true,
+            "sequenceLength": 2,
+            "configuredIngressIntfs": [
+                {
+                    "name": "bgp",
+                    "vrf": "default"
+                }
+            ],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [
+                {
+                    "name": "bgp",
+                    "vrf": "default"
+                }
+            ],
+            "activeEgressIntfs": [],
+            "notFullySupportedByHardware": false
+        },
+        {
+            "type": "Ip4Acl",
+            "name": "CV_PROBE",
+            "readonly": false,
+            "standard": true,
+            "countersEnabled": false,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "sequenceLength": 1,
+            "configuredIngressIntfs": [],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [],
+            "activeEgressIntfs": [],
+            "notFullySupportedByHardware": false
+        },
+        {
+            "type": "Ip4Acl",
+            "name": "default-control-plane-acl",
+            "readonly": true,
+            "standard": false,
+            "countersEnabled": true,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "sequenceLength": 27,
+            "configuredIngressIntfs": [
+                {
+                    "name": "control-plane",
+                    "vrf": "default"
+                }
+            ],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [
+                {
+                    "name": "control-plane",
+                    "vrf": "default"
+                }
+            ],
+            "activeEgressIntfs": [],
+            "notFullySupportedByHardware": false
+        }
+    ]
+}

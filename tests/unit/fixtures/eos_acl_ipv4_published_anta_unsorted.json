@@ -1,0 +1,21 @@
+{
+  "aclList": [
+    {
+      "name": "default-control-plane-acl",
+      "sequence": [
+        {
+          "text": "permit icmp any any",
+          "sequenceNumber": 10
+        },
+        {
+          "text": "permit ip any any tracked",
+          "sequenceNumber": 40
+        },
+        {
+          "text": "permit tcp any any range 5900 5910",
+          "sequenceNumber": 30
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+{
+    "after": [
+        {
+            "access_groups": [
+                {
+                    "acls": [
+                        {
+                            "direction": "out",
+                            "name": "CONVERG_ACL_V4"
+                        }
+                    ],
+                    "afi": "ipv4"
+                }
+            ],
+            "name": "Loopback101"
+        },
+        {
+            "access_groups": [
+                {
+                    "acls": [
+                        {
+                            "direction": "in",
+                            "name": "CONVERG_ACL_UNDEFINED"
+                        }
+                    ],
+                    "afi": "ipv4"
+                }
+            ],
+            "name": "Loopback102"
+        },
+        {
+            "access_groups": [
+                {
+                    "acls": [
+                        {
+                            "direction": "in",
+                            "name": "CONVERG_ACL_V4"
+                        }
+                    ],
+                    "afi": "ipv4"
+                },
+                {
+                    "acls": [
+                        {
+                            "direction": "out",
+                            "name": "CONVERG_ACL_V6"
+                        }
+                    ],
+                    "afi": "ipv6"
+                }
+            ],
+            "name": "Loopback19"
+        }
+    ],
+    "before": [
+        {
+            "access_groups": [
+                {
+                    "acls": [
+                        {
+                            "direction": "in",
+                            "name": "CONVERG_ACL_ORD"
+                        },
+                        {
+                            "direction": "out",
+                            "name": "CONVERG_ACL_SAME"
+                        }
+                    ],
+                    "afi": "ipv4"
+                },
+                {
+                    "acls": [
+                        {
+                            "direction": "in",
+                            "name": "CONVERG_ACL_V6"
+                        }
+                    ],
+                    "afi": "ipv6"
+                }
+            ],
+            "name": "Loopback101"
+        },
+        {
+            "access_groups": [
+                {
+                    "acls": [
+                        {
+                            "direction": "in",
+                            "name": "CONVERG_ACL_UNDEFINED"
+                        }
+                    ],
+                    "afi": "ipv4"
+                }
+            ],
+            "name": "Loopback102"
+        },
+        {
+            "access_groups": [
+                {
+                    "acls": [
+                        {
+                            "direction": "in",
+                            "name": "CONVERG_ACL_V4"
+                        }
+                    ],
+                    "afi": "ipv4"
+                },
+                {
+                    "acls": [
+                        {
+                            "direction": "out",
+                            "name": "CONVERG_ACL_V6"
+                        }
+                    ],
+                    "afi": "ipv6"
+                }
+            ],
+            "name": "Loopback19"
+        }
+    ],
+    "changed": true,
+    "commands": [
+        "interface Loopback101",
+        "ip access-group CONVERG_ACL_V4 out",
+        "no ip access-group CONVERG_ACL_ORD in",
+        "no ipv6 traffic-filter CONVERG_ACL_V6 in"
+    ],
+    "deprecations": [
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_text' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "The `ansible.module_utils.common._collections_compat` module is deprecated.",
+            "version": "2.24"
+        }
+    ],
+    "failed": false,
+    "warnings": [
+        "ansible-pylibssh not installed, falling back to paramiko"
+    ]
+}

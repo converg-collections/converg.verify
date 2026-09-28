@@ -629,8 +629,8 @@ vEOS-lab 4.36.1F probe (`veos-probe`, one Ethernet pair with no peer) of the sam
 Method, as for the original fixtures above: a Paramiko interactive shell, `terminal length 0`
 (and `enable` first on EOS), the full session stream kept, then the command echo and the
 trailing prompt removed and CRLF converted to LF. Nothing inside the output was touched. Each
-fixture is a byte-for-byte copy of the raw source file kept with the lab records; the SHA-256 column is of the fixture, and `test_lag_fields.py` checks it. The UTC
-bracket is the controller clock from the send to the returned prompt, from the capture index
+fixture is a byte-for-byte copy of the raw source file kept with the lab records; the SHA-256
+column is of the fixture, and `test_lag_fields.py` checks it. The UTC bracket is the controller clock from the send to the returned prompt, from the capture index
 (`domain-captures-2026-09-28/lag/index.tsv`). The vEOS rows have no per-command index: they are
 from session 06 of the probe, which started at 00:29:59 UTC; session 07 started at 00:30:30.
 `ios_etherchannel_help.txt` is a context help capture (`show etherchannel ?`, then Ctrl-U):
@@ -730,6 +730,221 @@ What these captures settle:
    decode join refuses that round.
 7. No vEOS 4.36.1F JSON capture of the LAG reads exists yet. It needs a vEOS capture with
    a peer.
+
+## ACL published samples, 2026-09-27
+
+The `*_acl_*_published_*` fixtures are published samples, not lab captures. They back
+the uncertified ACL draft parsers only. None is a lab capture, none certifies a read,
+and none may be an admission's negative fixture. A draft parser is certified only when
+it is re-run byte for byte on an ios-01 or eos-01 capture with the envelope.
+
+Genie files are byte-for-byte copies of the raw files in CiscoTestAutomation/genieparser
+at commit `9a2df6a801c50bcf25e1ca49ffd82b2222da8695`, under
+`https://github.com/CiscoTestAutomation/genieparser/blob/9a2df6a801c50bcf25e1ca49ffd82b2222da8695/src/genie/libs/parser/iosxe/tests/`.
+They keep what the sample authors left in: command echo lines, `exec prompt timestamp`
+lines, a trailing prompt, trailing spaces and a missing final newline. The tests remove
+the named session lines in the test, never in the file.
+
+| File | Source (path under the Genie tests directory, or URL) | Notes |
+|---|---|---|
+| `ios_acl_ipv4_published_genie_extended.txt` | `ShowIpAccessLists/cli/equal/golden_ip_access_list_output_output.txt` | one extended list, `eq www`; echo and two timestamp lines first |
+| `ios_acl_ipv4_published_genie_standard.txt` | `ShowIpAccessLists/cli/equal/golden_output_customer_output.txt` | standard list 43: display form `, wildcard bits`, host without `host`, counters |
+| `ios_acl_ipv4_published_genie_role_based.txt` | `ShowIpAccessLists/cli/equal/golden_ip_access_list_output_1_output.txt` | a role-based list, refused |
+| `ios_acl_ipv4_published_genie_empty_list.txt` | `ShowAccessLists/cli/equal/golden_output_2_output.txt` | `show access-lists`; an empty extended list; trailing prompt |
+| `ios_acl_ipv4_published_genie_fqdn_and_system.txt` | `ShowAccessLists/cli/equal/golden_output_3_output.txt` | an FQDN list and an extended list with the same name; system lists; `bootps` and `bootpc` |
+| `ios_acl_mixed_published_genie_show_access_lists.txt` | `ShowAccessLists/cli/equal/golden_output_output.txt` | IPv4, IPv6 and MAC lists in one `show access-lists` output; option, dscp, precedence, ttl, multi-port `eq`, numeric ICMP type and code |
+| `ios_acl_ipv6_published_genie_outfilter.txt` | `ShowIpv6AccessLists/cli/equal/golden_ipv6_access_list_output_output.txt` | ICMPv6 names, `deny 103`, `log-input`, `dscp default`, counters |
+| `ios_acl_ipv6_published_genie_per_user.txt` | `ShowIpv6AccessLists/cli/equal/golden_ipv6_access_list_all_output_output.txt` | indented headers, a `(per-user)` list |
+| `ios_acl_ipv6_published_genie_time_range.txt` | `ShowIpv6AccessLists/cli/equal/golden_output_3_output.txt` | `time-range GO (active)` |
+| `ios_acl_ipv6_published_genie_fqdn.txt` | `ShowAccessLists/cli/equal/golden_output_4_output.txt` | an IPv6 FQDN list, refused |
+
+Other sources:
+
+| File | Source | Notes |
+|---|---|---|
+| `ios_acl_ipv4_published_cisco_resequenced.txt` | Cisco, IP Access List Entry Sequence Numbering, IOS XE 16.12, "Example: Resequencing Entries in an Access List", second output block: https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/sec_data_acl/configuration/xe-16-12/sec-data-acl-xe-16-12-book/sec-acl-seq-num.html | transcribed from the rendered page (the site refused a direct download), so whitespace is not guaranteed byte for byte. Shows sequence 10 displayed between 3 and 5, and a `Dynamic` entry |
+| `ios_acl_attach_published_cisco_ios_unit.txt` | cisco.ios `v11.4.2` (`214d77e5`), `tests/unit/modules/network/ios/test_ios_acl_interfaces.py` lines 45 to 52, the `dedent` input of `test_ios_acl_interfaces_merged`, dedented by twelve spaces: https://github.com/ansible-collections/cisco.ios/blob/v11.4.2/tests/unit/modules/network/ios/test_ios_acl_interfaces.py | the output shape of the attachment read, as the module's own tests model it |
+| `eos_acl_attach_published_arista_eos_unit.txt` | arista.eos `v12.2.0` (`b0137236`), `tests/unit/modules/network/eos/fixtures/eos_acl_interfaces_config.cfg`, byte for byte: https://github.com/ansible-collections/arista.eos/blob/v12.2.0/tests/unit/modules/network/eos/fixtures/eos_acl_interfaces_config.cfg | column-zero attachment lines (EOS indents three spaces) and a `monitor session ... ip access-group` line the read's filter also matches |
+| `eos_acl_config_published_arista_eos_unit.txt` | same tag, `tests/unit/modules/network/eos/fixtures/eos_acls_config.cfg`, byte for byte | EOS rule text for the grammar |
+| `eos_acl_config_published_arista_eos_unit_idempotent.txt` | same tag, `tests/unit/modules/network/eos/fixtures/eos_acls_idempotent.cfg`, byte for byte | numbered remarks, `eq https` |
+| `eos_acl_ipv4_published_anta_success.json` | aristanetworks/anta at `38cf3432de2394d1573b28a9afd187c4a85447ce`, `tests/units/anta_tests/test_security.py` lines 649 to 666, `eos_data[0]` of `(VerifyIPv4ACL, "success")`: https://github.com/aristanetworks/anta/blob/38cf3432de2394d1573b28a9afd187c4a85447ce/tests/units/anta_tests/test_security.py | the Python literal written as JSON with `json.dumps(indent=2)`; values and key order unchanged. ANTA's test data carries only `name`, `sequence`, `sequenceNumber` and `text` |
+| `eos_acl_ipv4_published_anta_unsorted.json` | same file, lines 810 to 823, `(VerifyIPv4ACL, "failure-all-type")` | sequence 40 listed before 30 |
+| `eos_acl_ipv4_published_anta_empty.json` | same file, line 686, `(VerifyIPv4ACL, "failure-no-acl-list")` | `{"aclList": []}` |
+
+What these samples could not settle is now answered by the 2026-09-28 lab captures in the
+last section of this file (port, ICMP and protocol names on both vendors, the EOS JSON keys,
+IPv6 JSON, list types, empty and numbered lists, the attachment reads). Still open: the IOS
+FQDN list rendering (c8000v 17.06 refuses an FQDN entry without an object group), the IOS
+`(N matches)` counter, the IOS `log` cookie and lock-and-key forms (17.06 refuses both), and a
+role-based list (the lab has no TrustSec). The published samples stay the only fixtures for
+those forms.
+
+## ACL and interface-block lab captures, 2026-09-27
+
+Real device output from the day 0 lab window (lab run log, 2026-09-27). Same devices
+and session method as the first section: eos-01 is cEOS `4.32.0F-36401836.4320F`, ios-01
+is c8000v IOS-XE 17.06.05. Files are byte for byte; LF line ends.
+
+| File | Device | Command | Capture | Notes |
+|---|---|---|---|---|
+| `eos_acl_ipv4_pe9.json` | eos-01 | `show ip access-lists \| json` | P-E9, 23:32 UTC, `probe/pe9-acl.json` (equal to the output in `probe/pe9-eos-apply.txt`) | three lists: the dynamic `$$arbgp-ttlSec-ip-vrf-default$$`, the standard `CV_PROBE` the probe configured (`10 permit host 10.100.255.9`), and the read-only `default-control-plane-acl` with 27 rules. Certifies the list keys (`type`, `standard`, `readonly`, `dynamic`), the rule keys (`action`, `log`, `ruleFilter`) and every EOS port and protocol name the control-plane list prints |
+| `eos_acl_ipv4_summary_pe9.json` | eos-01 | `show ip access-lists summary \| json` | P-E9, same session, `probe/pe9-acl-summary.json` | configured and active ingress and egress binding points per list, each `{name, vrf}`: `bgp` and `control-plane`. cEOS refused `ip access-group` on a loopback (`% Invalid input`), so no interface entry is certified yet |
+| `ios_interfaces_running_config_excerpt.txt` | ios-01 | `show running-config` | the read-only LAG baseline, 23:33 UTC, `probe/lag-ios-before.txt` lines 186 to 235 | the interface blocks only, cut at their first and last line; nothing inside changed. It is not the `\| section ^interface` output: that read's framing is P-I9 |
+| `eos_interfaces_running_config_excerpt.txt` | eos-01 | `show running-config` | P-E9, `probe/pe9-eos-after.txt` lines 27 to 56 | the interface blocks only, including empty blocks (`interface Ethernet2` then `!`). The `section ^interface` framing waits for its eos-01 capture |
+
+## ACL lab captures, 2026-09-28 (vEOS-lab 4.36.1F and ios-01)
+
+Real device output. Sources are relative to the raw capture tree kept with the lab records;
+`acl-eos-captures-2026-09-28/index.md` and `domain-captures-2026-09-28/acl-ios/index.md` map
+every step to its configuration, session stream and restore check. Every file is a
+byte-for-byte copy (checked with `cmp`); LF line ends.
+
+Method, both devices: a Paramiko interactive shell, `terminal length 0` (`enable` first on
+EOS), the command echo and the trailing prompt removed, CRLF to LF, nothing else edited. It is
+the method of the first section. The UTC bracket is the controller clock at the send and at
+the returned prompt, from each step's `timing.tsv` (EOS) or `index.tsv` (IOS).
+
+### vEOS-lab 4.36.1F (`4.36.1F-48405728.4361F`), 2026-09-28
+
+The probe `converg-veos-probe` on the lab host, SSH 127.0.0.1:46019, lab window 00:37 to 01:46 UTC.
+Every change was removed; `show running-config` after each removal is byte-identical to the
+named prior state (`index.md`).
+
+| File | Source | Command | UTC |
+|---|---|---|---|
+| `eos_acl_ipv4_veos_pe1.json` | `acl-eos-captures-2026-09-28/captures/P-E1/ip-acl.json` | `show ip access-lists \| json` | 00:42:17 to 00:42:28 |
+| `eos_acl_ipv4_veos_pe2.json` | `acl-eos-captures-2026-09-28/captures/P-E2/ip-acl.json` | `show ip access-lists \| json` | 00:40:29 to 00:40:39 |
+| `eos_acl_ipv4_veos_pe3.json` | `acl-eos-captures-2026-09-28/captures/P-E3/ip-acl.json` | `show ip access-lists \| json` | 00:43:30 to 00:43:40 |
+| `eos_acl_ipv4_summary_veos_pe3_after_removal.json` | `acl-eos-captures-2026-09-28/captures/P-E3/after-removal/ip-acl-summary.json` | `show ip access-lists summary \| json` | 00:44:55 to 00:45:06 |
+| `eos_acl_ipv4_veos_pe4.json` | `acl-eos-captures-2026-09-28/captures/P-E4/ip-acl.json` | `show ip access-lists \| json` | 00:45:24 to 00:45:34 |
+| `eos_acl_ipv4_veos_pe5.json` | `acl-eos-captures-2026-09-28/captures/P-E5/ip-acl.json` | `show ip access-lists \| json` | 00:52:14 to 00:52:24 |
+| `eos_acl_ipv4_summary_veos_pe5_after_removal.json` | `acl-eos-captures-2026-09-28/captures/P-E5/after-removal/ip-acl-summary.json` | `show ip access-lists summary \| json` | 00:53:27 to 00:53:37 |
+| `eos_acl_ipv4_veos_pe5b.json` | `acl-eos-captures-2026-09-28/captures/P-E5b/ip-acl-v4.json` | `show ip access-lists CONVERG_ACL_V4 \| json` | 01:38:34 to 01:38:35 |
+| `eos_acl_ipv4_veos_pe6.json` | `acl-eos-captures-2026-09-28/captures/P-E6/ip-acl.json` | `show ip access-lists \| json` | 00:53:57 to 00:54:07 |
+| `eos_acl_ipv4_veos_pe6r_cv_e6.json` | `acl-eos-captures-2026-09-28/captures/P-E6r/cv-e6.json` | `show ip access-lists CV_E6 \| json` | 01:24:44 to 01:24:44 |
+| `eos_acl_ipv6_veos_pe6r_cv_e8.json` | `acl-eos-captures-2026-09-28/captures/P-E6r/cv-e8.json` | `show ipv6 access-lists CV_E8 \| json` | 01:24:44 to 01:24:45 |
+| `eos_acl_ipv4_veos_pe6n_num_tcp.json` | `acl-eos-captures-2026-09-28/captures/P-E6n/num-tcp.json` | `show ip access-lists CV_NUM_TCP \| json` | 01:42:00 to 01:42:00 |
+| `eos_acl_ipv4_veos_pe6n_num_udp.json` | `acl-eos-captures-2026-09-28/captures/P-E6n/num-udp.json` | `show ip access-lists CV_NUM_UDP \| json` | 01:42:00 to 01:42:01 |
+| `eos_acl_ipv4_veos_pe6n_num_icmp.json` | `acl-eos-captures-2026-09-28/captures/P-E6n/num-icmp.json` | `show ip access-lists CV_NUM_ICMP \| json` | 01:42:01 to 01:42:01 |
+| `eos_acl_ipv4_veos_pe6n_num_proto.json` | `acl-eos-captures-2026-09-28/captures/P-E6n/num-proto.json` | `show ip access-lists CV_NUM_PROTO \| json` | 01:42:01 to 01:42:01 |
+| `eos_acl_ipv6_veos_pe6n_num_icmp6.json` | `acl-eos-captures-2026-09-28/captures/P-E6n/num-icmp6.json` | `show ipv6 access-lists CV_NUM_ICMP6 \| json` | 01:42:01 to 01:42:02 |
+| `eos_acl_ipv6_veos_pe6n_num_proto6.json` | `acl-eos-captures-2026-09-28/captures/P-E6n/num-proto6.json` | `show ipv6 access-lists CV_NUM_PROTO6 \| json` | 01:42:02 to 01:42:02 |
+| `eos_acl_help_veos_pe6t_tcp_eq.txt` | `acl-eos-captures-2026-09-28/captures/P-E6t/help-tcp-eq.txt` | `permit tcp any any eq ?` | 01:25:24 to 01:25:25 |
+| `eos_acl_help_veos_pe6t_udp_eq.txt` | `acl-eos-captures-2026-09-28/captures/P-E6t/help-udp-eq.txt` | `permit udp any any eq ?` | 01:25:27 to 01:25:28 |
+| `eos_acl_help_veos_pe6t_icmp.txt` | `acl-eos-captures-2026-09-28/captures/P-E6t/help-icmp.txt` | `permit icmp any any ?` | 01:25:29 to 01:25:31 |
+| `eos_acl_help_veos_pe6t_icmpv6.txt` | `acl-eos-captures-2026-09-28/captures/P-E6t/help-icmpv6.txt` | `permit icmpv6 any any ?` | 01:25:38 to 01:25:40 |
+| `eos_acl_ipv4_veos_pe7.json` | `acl-eos-captures-2026-09-28/captures/P-E7/ip-acl.json` | `show ip access-lists \| json` | 00:55:40 to 00:55:50 |
+| `eos_acl_ipv6_veos_pe8.json` | `acl-eos-captures-2026-09-28/captures/P-E8/ipv6-acl.json` | `show ipv6 access-lists \| json` | 01:01:42 to 01:01:53 |
+| `eos_acl_ipv6_veos_base.json` | `acl-eos-captures-2026-09-28/captures/BASE/ipv6-acl.json` | `show ipv6 access-lists \| json` | 00:39:07 to 00:39:17 |
+| `eos_interfaces_section_veos_base.txt` | `acl-eos-captures-2026-09-28/captures/BASE/rc-section-interface-anchored.txt` | `show running-config section ^interface` | 00:39:50 to 00:39:50 |
+| `eos_acl_ipv4_summary_veos_pe9.json` | `acl-eos-captures-2026-09-28/captures/P-E9/ip-acl-summary.json` | `show ip access-lists summary \| json` | 01:11:51 to 01:12:01 |
+| `eos_acl_ipv6_summary_veos_pe9.json` | `acl-eos-captures-2026-09-28/captures/P-E9/ipv6-acl-summary.json` | `show ipv6 access-lists summary \| json` | 01:12:01 to 01:12:11 |
+| `eos_acl_ipv4_veos_pe9.json` | `acl-eos-captures-2026-09-28/captures/P-E9/ip-acl.json` | `show ip access-lists \| json` | 01:11:09 to 01:11:20 |
+| `eos_interfaces_section_veos_pe9.txt` | `acl-eos-captures-2026-09-28/captures/P-E9/rc-section-interface-anchored.txt` | `show running-config section ^interface` | 01:12:13 to 01:12:14 |
+| `eos_acl_ipv4_summary_veos_pe9u.json` | `acl-eos-captures-2026-09-28/captures/P-E9u/ip-acl-summary.json` | `show ip access-lists summary \| json` | 01:20:25 to 01:20:35 |
+| `eos_acl_ipv6_summary_veos_pe9u.json` | `acl-eos-captures-2026-09-28/captures/P-E9u/ipv6-acl-summary.json` | `show ipv6 access-lists summary \| json` | 01:20:35 to 01:20:45 |
+| `eos_acl_ipv4_veos_pe9u.json` | `acl-eos-captures-2026-09-28/captures/P-E9u/ip-acl.json` | `show ip access-lists \| json` | 01:19:43 to 01:19:54 |
+| `eos_acl_ipv6_veos_pe9u.json` | `acl-eos-captures-2026-09-28/captures/P-E9u/ipv6-acl.json` | `show ipv6 access-lists \| json` | 01:20:04 to 01:20:14 |
+| `eos_interfaces_section_veos_pe9u.txt` | `acl-eos-captures-2026-09-28/captures/P-E9u/rc-section-interface-anchored.txt` | `show running-config section ^interface` | 01:20:47 to 01:20:47 |
+| `eos_acl_ipv4_summary_veos_pe9s.json` | `acl-eos-captures-2026-09-28/captures/P-E9s/ip-acl-summary.json` | `show ip access-lists summary \| json` | 01:22:07 to 01:22:17 |
+| `eos_acl_ipv4_veos_ne1.json` | `acl-eos-captures-2026-09-28/captures/N-E1/ip-acl.json` | `show ip access-lists \| json` | 01:04:18 to 01:04:28 |
+| `eos_acl_ipv4_veos_ne2.json` | `acl-eos-captures-2026-09-28/captures/N-E2/ip-acl.json` | `show ip access-lists \| json` | 00:59:03 to 00:59:13 |
+| `eos_acl_ipv4_summary_veos_ne2_after_removal.json` | `acl-eos-captures-2026-09-28/captures/N-E2/after-removal/ip-acl-summary.json` | `show ip access-lists summary \| json` | 01:00:15 to 01:00:26 |
+| `eos_acl_ipv4_veos_ne7.json` | `acl-eos-captures-2026-09-28/captures/N-E7/ip-acl.json` | `show ip access-lists \| json` | 01:05:59 to 01:06:10 |
+| `eos_acl_ipv4_veos_m2_before.json` | `acl-eos-captures-2026-09-28/captures/M2/before/ip-acl.json` | `show ip access-lists \| json` | 01:34:05 to 01:34:16 |
+| `eos_acl_ipv4_veos_m2_after.json` | `acl-eos-captures-2026-09-28/captures/M2/after/ip-acl.json` | `show ip access-lists \| json` | 01:35:33 to 01:35:43 |
+| `eos_acl_ipv4_veos_m3_after.json` | `acl-eos-captures-2026-09-28/captures/M3/after/ip-acl.json` | `show ip access-lists \| json` | 01:29:07 to 01:29:17 |
+| `eos_acl_ipv4_veos_m4_after.json` | `acl-eos-captures-2026-09-28/captures/M4/after/ip-acl.json` | `show ip access-lists \| json` | 01:27:41 to 01:27:51 |
+| `eos_acl_ipv4_summary_veos_ma_before.json` | `acl-eos-captures-2026-09-28/captures/MA/before/ip-acl-summary.json` | `show ip access-lists summary \| json` | 01:31:36 to 01:31:46 |
+| `eos_acl_ipv6_summary_veos_ma_before.json` | `acl-eos-captures-2026-09-28/captures/MA/before/ipv6-acl-summary.json` | `show ipv6 access-lists summary \| json` | 01:31:46 to 01:31:57 |
+| `eos_interfaces_section_veos_ma_before.txt` | `acl-eos-captures-2026-09-28/captures/MA/before/rc-section-interface-anchored.txt` | `show running-config section ^interface` | 01:31:58 to 01:31:58 |
+| `eos_interfaces_section_veos_ma_after.txt` | `acl-eos-captures-2026-09-28/captures/MA/after/rc-section-interface-anchored.txt` | `show running-config section ^interface` | 01:33:23 to 01:33:23 |
+| `eos_interfaces_section_veos_vxlan.txt` | `acl-eos-captures-2026-09-28/vxlan/applied/rc-section-interface-anchored.txt` | `show running-config section ^interface` | 01:43:25 to 01:43:25 |
+
+Module results: the registered Ansible result (ansible-core 2.20.8, arista.eos 12.2.0,
+netcommon 8.7.1). They are fixtures for the module-defect tests, never for a parser. The UTC
+bracket lies between the reads before and after the run.
+
+| File | Source | Task | UTC |
+|---|---|---|---|
+| `eos_acl_result_veos_m2_run1.json`, `eos_acl_result_veos_m2_run2.json` | `acl-eos-captures-2026-09-28/captures/M2/M2-run1.json`, `M2-run2.json` | `eos_acls` `replaced`, CONVERG_ACL_ORD reversed, no sequences (`tools/ansible/M2.yml`) | 01:35:09 to 01:35:32 |
+| `eos_acl_result_veos_m3_run1.json`, `eos_acl_result_veos_m3_run2.json` | `captures/M3/M3-run1.json`, `M3-run2.json` | `eos_acls` `merged`, `{sequence: 20, log: true}` (`M3.yml`) | 01:28:45 to 01:29:06 |
+| `eos_acl_result_veos_m4_deleted.json` | `captures/M4/M4-deleted-with-entry.json` | `eos_acls` `deleted` with entry 20 listed (`M4.yml`) | 01:27:16 to 01:27:40 |
+| `eos_acl_result_veos_ma1_gathered.json`, `eos_acl_result_veos_ma2_merged.json` | `captures/MA/MA1-eos_acl_interfaces-gathered.json`, `MA2-eos_acl_interfaces-merged.json` | `eos_acl_interfaces` `gathered`, then `merged` ipv6 CONVERG_ACL_SAME out on Ethernet1 (`MA.yml`) | 01:31:59 to 01:32:19 |
+
+Derived tables, not device output: computed from the P-E6n JSON and the P-E6t help streams
+above. `test_eos_acl_tables.py` regenerates each one from those fixtures and requires a
+byte-for-byte match, and `bindings/eos_acl_tables.py` must equal them.
+
+| File | Source |
+|---|---|
+| `eos_acl_names_tcp.tsv` | `acl-eos-captures-2026-09-28/derived/eos-port-names-tcp.tsv` |
+| `eos_acl_names_udp.tsv` | `acl-eos-captures-2026-09-28/derived/eos-port-names-udp.tsv` |
+| `eos_acl_names_icmp.tsv` | `acl-eos-captures-2026-09-28/derived/eos-icmp-names.tsv` |
+| `eos_acl_names_icmpv6.tsv` | `acl-eos-captures-2026-09-28/derived/eos-icmpv6-names.tsv` |
+| `eos_acl_names_protocols.tsv` | `acl-eos-captures-2026-09-28/derived/eos-protocol-numbers.tsv` |
+
+The after-removal fixtures are the summary read, because those steps read only the summary
+and the configuration after the removal; `sequenceLength` shows the restored size. The TCP and
+UDP tables hold 166 and 129 names, as many as the help streams list (an earlier count said
+165 and 128).
+
+### ios-01 (c8000v, `Cisco IOS XE Software, Version 17.06.05`), 2026-09-28
+
+Lab window 02:04 to 02:21 UTC. Configuration transcripts and every device reply are in
+`domain-captures-2026-09-28/acl-ios/config-log.md`; the configuration was removed at the end
+(`rest-diff-ios.txt`).
+
+| File | Source | Command | UTC |
+|---|---|---|---|
+| `ios_acl_ipv4_pi6.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI6__ios__003__PI6-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:05:29 to 02:05:30 |
+| `ios_time_range_pi6.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI6__ios__014__PI6-12-show-time-range.txt` | `show time-range` | 02:05:33 to 02:05:33 |
+| `ios_acl_ipv4_pi8b.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI8b__ios__003__PI8b-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:08:05 to 02:08:05 |
+| `ios_acl_ipv6_pi8b.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI8b__ios__004__PI8b-02-show-ipv6-access-list.txt` | `show ipv6 access-list` | 02:08:05 to 02:08:06 |
+| `ios_acl_config_pi8b.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI8b__ios__007__PI8b-05-show-running-config-section-access-list.txt` | `show running-config \| section access-list` | 02:08:06 to 02:08:07 |
+| `ios_interfaces_section_pi9.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI9__ios__012__PI9-10-show-running-config-section-interface.txt` | `show running-config \| section ^interface` | 02:08:18 to 02:08:19 |
+| `ios_interfaces_include_pi9.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI9__ios__008__PI9-06-show-running-config-include-interface-ip-access-group-ipv6-t.txt` | `show running-config \| include ^interface\|ip access-group\|ipv6 traffic-filter` | 02:08:17 to 02:08:17 |
+| `ios_acl_ipv4_pi9.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI9__ios__003__PI9-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:08:15 to 02:08:16 |
+| `ios_acl_ipv4_pi10r.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI10r__ios__003__PI10r-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:08:35 to 02:08:36 |
+| `ios_acl_ipv6_pi10r.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI10r__ios__004__PI10r-02-show-ipv6-access-list.txt` | `show ipv6 access-list` | 02:08:36 to 02:08:36 |
+| `ios_acl_all_pi10r.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI10r__ios__005__PI10r-03-show-access-lists.txt` | `show access-lists` | 02:08:36 to 02:08:36 |
+| `ios_acl_config_pi10r.txt` | `domain-captures-2026-09-28/acl-ios/captures/PI10r__ios__007__PI10r-05-show-running-config-section-access-list.txt` | `show running-config \| section access-list` | 02:08:36 to 02:08:37 |
+| `ios_acl_ipv4_ni1.txt` | `domain-captures-2026-09-28/acl-ios/captures/NI1__ios__003__NI1-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:08:44 to 02:08:45 |
+| `ios_acl_ipv4_ni2.txt` | `domain-captures-2026-09-28/acl-ios/captures/NI2__ios__003__NI2-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:08:54 to 02:08:55 |
+| `ios_acl_ipv4_ni2_restored.txt` | `domain-captures-2026-09-28/acl-ios/captures/NI2__ios__013__NI2-restored-00-show-ip-access-lists.txt` | `show ip access-lists` | 02:08:58 to 02:08:59 |
+| `ios_interfaces_section_ni6.txt` | `domain-captures-2026-09-28/acl-ios/captures/NI6__ios__012__NI6-10-show-running-config-section-interface.txt` | `show running-config \| section ^interface` | 02:09:39 to 02:09:40 |
+| `ios_acl_ipv4_ni7.txt` | `domain-captures-2026-09-28/acl-ios/captures/NI7__ios__003__NI7-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:09:47 to 02:09:47 |
+| `ios_acl_ipv4_m1a.txt` | `domain-captures-2026-09-28/acl-ios/captures/M1a__ios__003__M1a-ios_acls-merged-unsequenced-run1-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:10:10 to 02:10:10 |
+| `ios_acl_ipv4_m1b.txt` | `domain-captures-2026-09-28/acl-ios/captures/M1b__ios__003__M1b-ios_acls-merged-unsequenced-run2-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:10:31 to 02:10:32 |
+| `ios_acl_ipv4_m5.txt` | `domain-captures-2026-09-28/acl-ios/captures/M5__ios__003__M5-ios_acls-replaced-V4-no-sequences-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:19:50 to 02:19:51 |
+| `ios_interfaces_section_m6a.txt` | `domain-captures-2026-09-28/acl-ios/captures/M6a__ios__012__M6a-ios_acl_interfaces-merged-lo101-10-show-running-config-section-interface.txt` | `show running-config \| section ^interface` | 02:20:10 to 02:20:11 |
+| `ios_interfaces_section_m6b.txt` | `domain-captures-2026-09-28/acl-ios/captures/M6b__ios__012__M6b-ios_acl_interfaces-replaced-lo101-10-show-running-config-section-interface.txt` | `show running-config \| section ^interface` | 02:20:28 to 02:20:29 |
+
+Module results: the registered Ansible result (cisco.ios over network_cli). Fixtures for the
+module tests only. The UTC bracket lies between the end of the previous step's reads and the
+start of this step's reads.
+
+| File | Source | Task | UTC |
+|---|---|---|---|
+| `ios_acl_result_m1a.json`, `ios_acl_result_m1b.json` | `domain-captures-2026-09-28/acl-ios/ansible/M1a__ios_acls-merged-unsequenced-run1.result.json`, `M1b__ios_acls-merged-unsequenced-run2.result.json` | `ios_acls` `merged`, CONVERG_ACL_M1 with two unsequenced entries, run twice | 02:09:52 to 02:10:10; 02:10:14 to 02:10:31 |
+| `ios_acl_result_m5.json` | `acl-ios/ansible/M5__ios_acls-replaced-V4-no-sequences.result.json` | `ios_acls` `replaced`, CONVERG_ACL_V4 with three entries, no sequences | 02:10:35 to 02:19:50 |
+| `ios_acl_result_m6a.json` | `acl-ios/ansible/M6a__ios_acl_interfaces-merged-lo101.result.json` | `ios_acl_interfaces` `merged`, CONVERG_ACL_ORD in on Loopback101 | 02:19:54 to 02:20:07 |
+| `ios_acl_result_m6b.json` | `acl-ios/ansible/M6b__ios_acl_interfaces-replaced-lo101.result.json` | `ios_acl_interfaces` `replaced`, CONVERG_ACL_V4 out on Loopback101 | 02:20:11 to 02:20:25 |
+
+Facts these captures show that the parser design did not state:
+
+1. On 17.06, `sequence 20 remark v6 fixture` followed by a rule at `sequence 20` leaves no
+   remark: neither `show ipv6 access-list` nor the configuration prints it
+   (`ios_acl_config_pi8b.txt` and the P-I7 transcript). An IPv6 remark holds its own sequence,
+   so the IPv4 join rule (a remark joins the entry with its sequence) is uncertified for IPv6.
+2. `ruleFilter.standard` is true for a standard list's rule on cEOS 4.32 (P-E9) and false on
+   vEOS 4.36 (P-E2). The parser reads the list's own `standard` flag only.
+3. vEOS prints `implicitRule` as one rule (`deny ip any any`, `deny ipv6 any any`, `deny any`);
+   cEOS 4.32 prints an empty array.
+4. The vEOS IPv6 default control-plane list prints `permit rsvp any any` with protocol 46.
+   P-E6n did not enter 46 for IPv6, so that row certifies `rsvp` on IPv6.
+5. `mobile_redirect` in the eos_acls argspec is not a word vEOS accepts; the device name for
+   type 32 is `mobile-host-redirect`.
 
 ## EOS BGP administrative shutdown, 2026-09-27 day 0
 

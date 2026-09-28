@@ -1,0 +1,14 @@
+Device# show access-list 150
+
+Extended IP access list 150
+    1 permit ip host 10.3.3.3 host 172.16.5.34
+    3 permit icmp any any
+    10 permit tcp any any eq 22 log 
+    5 permit tcp any host 10.3.3.3
+    7 permit ip host 10.4.4.4 any
+    9 Dynamic test permit ip any any
+    11 permit ip host 172.16.2.2 host 10.3.3.12
+    13 permit ip host 10.3.3.3 any log
+    15 permit tcp host 10.3.3.3 host 10.1.2.2
+    17 permit ip host 10.3.3.3 any
+    19 permit ip any any

@@ -1,0 +1,903 @@
+{
+    "after": [
+        {
+            "acls": [
+                {
+                    "aces": [
+                        {
+                            "grant": "permit",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "standard",
+                    "name": "1300"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "2000"
+                },
+                {
+                    "aces": [
+                        {
+                            "grant": "permit",
+                            "sequence": 10,
+                            "source": {
+                                "address": "192.0.2.0",
+                                "wildcard_bits": "0.0.0.255"
+                            }
+                        },
+                        {
+                            "grant": "deny",
+                            "sequence": 30,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "standard",
+                    "name": "88"
+                },
+                {
+                    "aces": [
+                        {
+                            "grant": "permit",
+                            "sequence": 10,
+                            "source": {
+                                "host": "192.0.2.5"
+                            }
+                        }
+                    ],
+                    "acl_type": "standard",
+                    "name": "89"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_DYN"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_EMPTY"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "8080"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "8081"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 20,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_M1"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "host": "192.0.2.1"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 20,
+                            "source": {
+                                "address": "192.0.2.0",
+                                "wildcard_bits": "0.0.0.255"
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_ORD"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_SAME"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "22"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "remarks": [
+                                "converg fixture first"
+                            ],
+                            "sequence": 10,
+                            "source": {
+                                "host": "192.0.2.1"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "log": {
+                                "set": true
+                            },
+                            "protocol": "ip",
+                            "sequence": 20,
+                            "source": {
+                                "address": "198.51.100.0",
+                                "wildcard_bits": "0.0.0.255"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "domain"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "udp",
+                            "sequence": 30,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "icmp",
+                            "protocol_options": {
+                                "icmp": {
+                                    "echo": true
+                                }
+                            },
+                            "sequence": 40,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "443"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 50,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "www"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 60,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "bgp"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 70,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "8443"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 80,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 90,
+                            "source": {
+                                "address": "192.0.2.0",
+                                "wildcard_bits": "0.0.0.255"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 100,
+                            "source": {
+                                "host": "192.0.2.7"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "igmp",
+                            "protocol_options": {
+                                "igmp": {
+                                    "host_report": true
+                                }
+                            },
+                            "sequence": 110,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "bootps"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "udp",
+                            "sequence": 120,
+                            "source": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "bootpc"
+                                }
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 130,
+                            "source": {
+                                "any": true
+                            },
+                            "time_range": "CV_TR"
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_V4"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CV/SLASH"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CV_EMPTY"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CV_FQDN"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "meraki-fqdn-dns"
+                }
+            ],
+            "afi": "ipv4"
+        },
+        {
+            "acls": [
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "22"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "log": {
+                                "set": true
+                            },
+                            "protocol": "ipv6",
+                            "sequence": 20,
+                            "source": {
+                                "address": "2001:DB8::/32"
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_V6"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ipv6",
+                            "sequence": 10,
+                            "source": {
+                                "address": "2001:DB8::/64"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ipv6",
+                            "sequence": 20,
+                            "source": {
+                                "address": "2001:DB8:0:1::",
+                                "wildcard_bits": "::FFFF:FFFF:FFFF:FFFF"
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_V6W"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "source": {
+                                "host": "0000.1111.2222"
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CV_MAC"
+                }
+            ],
+            "afi": "ipv6"
+        }
+    ],
+    "before": [
+        {
+            "acls": [
+                {
+                    "aces": [
+                        {
+                            "grant": "permit",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "standard",
+                    "name": "1300"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "2000"
+                },
+                {
+                    "aces": [
+                        {
+                            "grant": "permit",
+                            "sequence": 10,
+                            "source": {
+                                "address": "192.0.2.0",
+                                "wildcard_bits": "0.0.0.255"
+                            }
+                        },
+                        {
+                            "grant": "deny",
+                            "sequence": 30,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "standard",
+                    "name": "88"
+                },
+                {
+                    "aces": [
+                        {
+                            "grant": "permit",
+                            "sequence": 10,
+                            "source": {
+                                "host": "192.0.2.5"
+                            }
+                        }
+                    ],
+                    "acl_type": "standard",
+                    "name": "89"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_DYN"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_EMPTY"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "host": "192.0.2.1"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 20,
+                            "source": {
+                                "address": "192.0.2.0",
+                                "wildcard_bits": "0.0.0.255"
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_ORD"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_SAME"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "22"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "remarks": [
+                                "converg fixture first"
+                            ],
+                            "sequence": 10,
+                            "source": {
+                                "host": "192.0.2.1"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "log": {
+                                "set": true
+                            },
+                            "protocol": "ip",
+                            "sequence": 20,
+                            "source": {
+                                "address": "198.51.100.0",
+                                "wildcard_bits": "0.0.0.255"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "domain"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "udp",
+                            "sequence": 30,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "icmp",
+                            "protocol_options": {
+                                "icmp": {
+                                    "echo": true
+                                }
+                            },
+                            "sequence": 40,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "443"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 50,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "www"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 60,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "bgp"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 70,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "8443"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 80,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 90,
+                            "source": {
+                                "address": "192.0.2.0",
+                                "wildcard_bits": "0.0.0.255"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 100,
+                            "source": {
+                                "host": "192.0.2.7"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "igmp",
+                            "protocol_options": {
+                                "igmp": {
+                                    "host_report": true
+                                }
+                            },
+                            "sequence": 110,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "bootps"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "udp",
+                            "sequence": 120,
+                            "source": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "bootpc"
+                                }
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 130,
+                            "source": {
+                                "any": true
+                            },
+                            "time_range": "CV_TR"
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CONVERG_ACL_V4"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CV/SLASH"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CV_EMPTY"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "CV_FQDN"
+                },
+                {
+                    "acl_type": "extended",
+                    "name": "meraki-fqdn-dns"
+                }
+            ],
+            "afi": "ipv4"
+        },
+        {
+            "acls": [
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "22"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "log": {
+                                "set": true
+                            },
+                            "protocol": "ipv6",
+                            "sequence": 20,
+                            "source": {
+                                "address": "2001:DB8::/32"
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_V6"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ipv6",
+                            "sequence": 10,
+                            "source": {
+                                "address": "2001:DB8::/64"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ipv6",
+                            "sequence": 20,
+                            "source": {
+                                "address": "2001:DB8:0:1::",
+                                "wildcard_bits": "::FFFF:FFFF:FFFF:FFFF"
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_V6W"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "source": {
+                                "host": "0000.1111.2222"
+                            }
+                        }
+                    ],
+                    "acl_type": "extended",
+                    "name": "CV_MAC"
+                }
+            ],
+            "afi": "ipv6"
+        }
+    ],
+    "changed": true,
+    "commands": [
+        "ip access-list extended CONVERG_ACL_M1",
+        "permit tcp any any eq 8080",
+        "permit tcp any any eq 8081"
+    ],
+    "deprecations": [
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_text' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "The `ansible.module_utils.common._collections_compat` module is deprecated.",
+            "version": "2.24"
+        }
+    ],
+    "failed": false,
+    "warnings": [
+        "ansible-pylibssh not installed, falling back to paramiko"
+    ]
+}

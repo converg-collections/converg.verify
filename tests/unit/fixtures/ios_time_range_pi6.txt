@@ -1,0 +1,3 @@
+time-range entry: CV_TR (inactive)
+   periodic Sunday 0:00 to 0:01
+   used in: IP ACL entry

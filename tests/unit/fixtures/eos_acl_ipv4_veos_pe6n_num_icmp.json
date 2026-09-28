@@ -1,0 +1,4450 @@
+{
+    "aclList": [
+        {
+            "type": "Ip4Acl",
+            "name": "CV_NUM_ICMP",
+            "readonly": false,
+            "standard": false,
+            "countersEnabled": false,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "permitResponse": "unused",
+            "staleCounters": false,
+            "chipName": "",
+            "sequenceLength": 46,
+            "configuredIngressIntfs": [],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [],
+            "activeEgressIntfs": [],
+            "dot1x": {
+                "perMacAclMode": [],
+                "interfaceAclMode": []
+            },
+            "activeFieldset": [],
+            "notFullySupportedByHardware": false,
+            "sequence": [
+                {
+                    "text": "permit icmp any any echo-reply",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 0,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 10
+                },
+                {
+                    "text": "permit icmp any any unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 20
+                },
+                {
+                    "text": "permit icmp any any net-unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 0
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 30
+                },
+                {
+                    "text": "permit icmp any any host-unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 1
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 40
+                },
+                {
+                    "text": "permit icmp any any protocol-unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 2
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 50
+                },
+                {
+                    "text": "permit icmp any any port-unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 3
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 60
+                },
+                {
+                    "text": "permit icmp any any packet-too-big",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 4
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 70
+                },
+                {
+                    "text": "permit icmp any any source-route-failed",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 5
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 80
+                },
+                {
+                    "text": "permit icmp any any network-unknown",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 6
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 90
+                },
+                {
+                    "text": "permit icmp any any host-unknown",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 7
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 100
+                },
+                {
+                    "text": "permit icmp any any host-isolated",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 8
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 110
+                },
+                {
+                    "text": "permit icmp any any dod-net-prohibited",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 9
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 120
+                },
+                {
+                    "text": "permit icmp any any dod-host-prohibited",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 10
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 130
+                },
+                {
+                    "text": "permit icmp any any net-tos-unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 11
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 140
+                },
+                {
+                    "text": "permit icmp any any host-tos-unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 12
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 150
+                },
+                {
+                    "text": "permit icmp any any administratively-prohibited",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 13
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 160
+                },
+                {
+                    "text": "permit icmp any any host-precedence-unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 14
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 170
+                },
+                {
+                    "text": "permit icmp any any precedence-unreachable",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 3,
+                            "code": 15
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 180
+                },
+                {
+                    "text": "permit icmp any any source-quench",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 4,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 190
+                },
+                {
+                    "text": "permit icmp any any redirect",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 5,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 200
+                },
+                {
+                    "text": "permit icmp any any net-redirect",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 5,
+                            "code": 0
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 210
+                },
+                {
+                    "text": "permit icmp any any host-redirect",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 5,
+                            "code": 1
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 220
+                },
+                {
+                    "text": "permit icmp any any net-tos-redirect",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 5,
+                            "code": 2
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 230
+                },
+                {
+                    "text": "permit icmp any any host-tos-redirect",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 5,
+                            "code": 3
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 240
+                },
+                {
+                    "text": "permit icmp any any alternate-address",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 6,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 250
+                },
+                {
+                    "text": "permit icmp any any echo",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 8,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 260
+                },
+                {
+                    "text": "permit icmp any any router-advertisement",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 9,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 270
+                },
+                {
+                    "text": "permit icmp any any router-solicitation",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 10,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 280
+                },
+                {
+                    "text": "permit icmp any any time-exceeded",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 11,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 290
+                },
+                {
+                    "text": "permit icmp any any ttl-exceeded",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 11,
+                            "code": 0
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 300
+                },
+                {
+                    "text": "permit icmp any any reassembly-timeout",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 11,
+                            "code": 1
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 310
+                },
+                {
+                    "text": "permit icmp any any parameter-problem",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 12,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 320
+                },
+                {
+                    "text": "permit icmp any any general-parameter-problem",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 12,
+                            "code": 0
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 330
+                },
+                {
+                    "text": "permit icmp any any option-missing",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 12,
+                            "code": 1
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 340
+                },
+                {
+                    "text": "permit icmp any any no-room-for-option",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 12,
+                            "code": 2
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 350
+                },
+                {
+                    "text": "permit icmp any any timestamp-request",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 13,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 360
+                },
+                {
+                    "text": "permit icmp any any timestamp-reply",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 14,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 370
+                },
+                {
+                    "text": "permit icmp any any information-request",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 15,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 380
+                },
+                {
+                    "text": "permit icmp any any information-reply",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 16,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 390
+                },
+                {
+                    "text": "permit icmp any any mask-request",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 17,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 400
+                },
+                {
+                    "text": "permit icmp any any mask-reply",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 18,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 410
+                },
+                {
+                    "text": "permit icmp any any traceroute",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 30,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 420
+                },
+                {
+                    "text": "permit icmp any any conversion-error",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 31,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 430
+                },
+                {
+                    "text": "permit icmp any any mobile-host-redirect",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 32,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 440
+                },
+                {
+                    "text": "permit icmp any any extended-echo-request",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 42,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 450
+                },
+                {
+                    "text": "permit icmp any any extended-echo-reply",
+                    "action": "permit",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 1,
+                        "protoMask": 255,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 43,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 460
+                }
+            ],
+            "implicitRule": [
+                {
+                    "text": "deny ip any any",
+                    "action": "deny",
+                    "mirrorSession": "",
+                    "log": false,
+                    "convertSymbols": true,
+                    "counterData": {},
+                    "ruleFilter": {
+                        "standard": false,
+                        "protocol": 0,
+                        "protoMask": 0,
+                        "innerProtocol": 0,
+                        "ttl": {
+                            "value": 0,
+                            "oper": "any"
+                        },
+                        "srcPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "dstPort": {
+                            "oper": "any",
+                            "ports": [],
+                            "maxPorts": 10
+                        },
+                        "ipLen": {
+                            "oper": "any",
+                            "ipLens": []
+                        },
+                        "tracked": false,
+                        "tcpFlags": 0,
+                        "established": false,
+                        "icmp": {
+                            "type": 65535,
+                            "code": 65535
+                        },
+                        "dscp": {
+                            "value": 0,
+                            "mask": 0,
+                            "match": false
+                        },
+                        "ecn": {
+                            "name": "dontCare",
+                            "match": false
+                        },
+                        "vlan": {
+                            "id": 0,
+                            "mask": 0,
+                            "innerId": 0,
+                            "innerMask": 0
+                        },
+                        "userL4": {
+                            "pattern": 0,
+                            "patternMask": 0
+                        },
+                        "nvgre": {
+                            "tni": 0,
+                            "tniMask": 0,
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gre": {
+                            "protocol": 0,
+                            "protoMask": 0
+                        },
+                        "gtp": {
+                            "protocol": "gtp_c",
+                            "teid": 0,
+                            "teidMask": 0
+                        },
+                        "vxlan": {
+                            "vxlanValid": false,
+                            "vni": 0,
+                            "vniMask": 0
+                        },
+                        "nexthopGroup": "",
+                        "source": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "destination": {
+                            "ip": "0.0.0.0",
+                            "mask": 0
+                        },
+                        "fragments": false
+                    },
+                    "payload": {
+                        "headerStart": false,
+                        "headerType": "l3Header",
+                        "payload": []
+                    },
+                    "sequenceNumber": 0
+                }
+            ]
+        }
+    ],
+    "phoneAclBypass": false
+}

@@ -1,0 +1,101 @@
+{
+    "aclList": [
+        {
+            "type": "Ip4Acl",
+            "name": "CONVERG_ACL_SAME",
+            "readonly": false,
+            "standard": false,
+            "countersEnabled": false,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "permitResponse": "unused",
+            "staleCounters": false,
+            "chipName": "",
+            "sequenceLength": 1,
+            "configuredIngressIntfs": [],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [],
+            "activeEgressIntfs": [],
+            "dot1x": {
+                "perMacAclMode": [],
+                "interfaceAclMode": []
+            },
+            "activeFieldset": [],
+            "notFullySupportedByHardware": false,
+            "sequence": [],
+            "implicitRule": []
+        },
+        {
+            "type": "Ip4Acl",
+            "name": "CONVERG_ACL_V4",
+            "readonly": false,
+            "standard": false,
+            "countersEnabled": false,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "permitResponse": "unused",
+            "staleCounters": false,
+            "chipName": "",
+            "sequenceLength": 5,
+            "configuredIngressIntfs": [
+                {
+                    "name": "Ethernet2"
+                }
+            ],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [
+                {
+                    "name": "Ethernet2"
+                }
+            ],
+            "activeEgressIntfs": [],
+            "dot1x": {
+                "perMacAclMode": [],
+                "interfaceAclMode": []
+            },
+            "activeFieldset": [],
+            "notFullySupportedByHardware": true,
+            "sequence": [],
+            "implicitRule": []
+        },
+        {
+            "type": "Ip4Acl",
+            "name": "default-control-plane-acl",
+            "readonly": true,
+            "standard": false,
+            "countersEnabled": true,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "permitResponse": "unused",
+            "staleCounters": true,
+            "chipName": "",
+            "sequenceLength": 27,
+            "configuredIngressIntfs": [
+                {
+                    "name": "control-plane",
+                    "vrf": "default"
+                }
+            ],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [
+                {
+                    "name": "control-plane",
+                    "vrf": "default"
+                }
+            ],
+            "activeEgressIntfs": [],
+            "dot1x": {
+                "perMacAclMode": [],
+                "interfaceAclMode": []
+            },
+            "activeFieldset": [],
+            "notFullySupportedByHardware": false,
+            "sequence": [],
+            "implicitRule": []
+        }
+    ],
+    "phoneAclBypass": false,
+    "warnings": [
+        "Warning: ACL CONVERG_ACL_V4 contains rules not supported in data-plane.\nUnsupported options will be ignored by hardware.\nlogging not supported"
+    ]
+}

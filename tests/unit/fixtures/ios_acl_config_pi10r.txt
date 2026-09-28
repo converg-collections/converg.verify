@@ -1,0 +1,42 @@
+mac access-list extended CV_MAC
+ permit host 0000.1111.2222 any
+ip access-list extended CONVERG_ACL_DYN
+ip access-list extended CONVERG_ACL_EMPTY
+ip access-list extended CONVERG_ACL_ORD
+ 10 deny   ip host 192.0.2.1 any
+ 20 permit ip 192.0.2.0 0.0.0.255 any
+ip access-list extended CONVERG_ACL_SAME
+ 10 permit ip any any
+ip access-list extended CONVERG_ACL_V4
+ 10 remark converg fixture first
+ 10 permit tcp host 192.0.2.1 any eq 22
+ 20 deny   ip 198.51.100.0 0.0.0.255 any log
+ 30 permit udp any any eq domain
+ 40 permit icmp any any echo
+ 50 permit tcp any any eq 443
+ 70 permit tcp any any eq www
+ 80 permit tcp any any eq bgp
+ 90 permit tcp any any eq 8443
+ 100 permit ip 192.0.2.0 0.0.0.255 any
+ 110 permit ip host 192.0.2.7 any
+ 120 permit igmp any any 2
+ 130 permit udp any eq bootpc any eq bootps
+ 140 permit ip any any time-range CV_TR
+ip access-list extended CV/SLASH
+ip access-list extended CV_EMPTY
+ip access-list extended CV_FQDN
+ip access-list standard 88
+ 10 permit 192.0.2.0 0.0.0.255
+ 30 deny   any
+ip access-list standard 89
+ 10 permit 192.0.2.5
+ip access-list standard 1300
+ 10 permit any
+ip access-list extended 2000
+ 10 permit ip any any
+ipv6 access-list CONVERG_ACL_V6
+ sequence 10 permit tcp any any eq 22
+ sequence 20 deny ipv6 2001:DB8::/32 any log
+ipv6 access-list CONVERG_ACL_V6W
+ sequence 10 permit ipv6 2001:DB8::/64 any
+ sequence 20 permit ipv6 2001:DB8:0:1:: ::FFFF:FFFF:FFFF:FFFF any

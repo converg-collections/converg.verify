@@ -1,0 +1,10 @@
+interface Ethernet1
+   no switchport
+   ip address 192.0.2.1/30
+   ipv6 address 2001:db8:19::1/64
+   ip access-group CONVERG_ACL_V4 in
+   ip access-group CONVERG_ACL_SAME out
+   ipv6 access-group CONVERG_ACL_V6 in
+interface Ethernet2
+interface Management1
+   ip address 10.0.0.15/24

@@ -1,0 +1,7 @@
+interface Ethernet1
+   no switchport
+   ip address 192.0.2.1/30
+   ipv6 address 2001:db8:19::1/64
+interface Ethernet2
+interface Management1
+   ip address 10.0.0.15/24

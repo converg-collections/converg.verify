@@ -1,0 +1,78 @@
+{
+    "aclList": [
+        {
+            "type": "Ip6Acl",
+            "name": "CONVERG_ACL_SAME",
+            "readonly": false,
+            "standard": false,
+            "countersEnabled": false,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "permitResponse": "unused",
+            "sequenceLength": 1,
+            "configuredIngressIntfs": [],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [],
+            "activeEgressIntfs": [],
+            "dot1x": {
+                "perMacAclMode": [],
+                "interfaceAclMode": []
+            },
+            "activeFieldset": [],
+            "notFullySupportedByHardware": false
+        },
+        {
+            "type": "Ip6Acl",
+            "name": "CONVERG_ACL_V6",
+            "readonly": false,
+            "standard": false,
+            "countersEnabled": false,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "permitResponse": "unused",
+            "sequenceLength": 3,
+            "configuredIngressIntfs": [],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [],
+            "activeEgressIntfs": [],
+            "dot1x": {
+                "perMacAclMode": [],
+                "interfaceAclMode": []
+            },
+            "activeFieldset": [],
+            "notFullySupportedByHardware": false
+        },
+        {
+            "type": "Ip6Acl",
+            "name": "default-control-plane-acl",
+            "readonly": true,
+            "standard": false,
+            "countersEnabled": true,
+            "countersIncomplete": false,
+            "dynamic": false,
+            "permitResponse": "unused",
+            "sequenceLength": 27,
+            "configuredIngressIntfs": [
+                {
+                    "name": "control-plane",
+                    "vrf": "default"
+                }
+            ],
+            "configuredEgressIntfs": [],
+            "activeIngressIntfs": [
+                {
+                    "name": "control-plane",
+                    "vrf": "default"
+                }
+            ],
+            "activeEgressIntfs": [],
+            "dot1x": {
+                "perMacAclMode": [],
+                "interfaceAclMode": []
+            },
+            "activeFieldset": [],
+            "notFullySupportedByHardware": false
+        }
+    ],
+    "phoneAclBypass": false
+}

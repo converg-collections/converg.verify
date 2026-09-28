@@ -1,0 +1,77 @@
+{
+    "after": [
+        {
+            "acls": [
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "host": "192.0.2.1"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 20,
+                            "source": {
+                                "subnet_address": "192.0.2.0/24"
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_ORD"
+                }
+            ],
+            "afi": "ipv4"
+        }
+    ],
+    "before": [
+        {
+            "acls": [
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "host": "192.0.2.1"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 20,
+                            "source": {
+                                "subnet_address": "192.0.2.0/24"
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_ORD"
+                }
+            ],
+            "afi": "ipv4"
+        }
+    ],
+    "changed": true,
+    "commands": [
+        "ip access-list CONVERG_ACL_ORD",
+        "permit ip 192.0.2.0/24 any",
+        "deny ip host 192.0.2.1 any"
+    ],
+    "failed": false
+}

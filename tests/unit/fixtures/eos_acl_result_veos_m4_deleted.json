@@ -1,0 +1,152 @@
+{
+    "before": [
+        {
+            "acls": [
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ip",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_SAME"
+                },
+                {
+                    "aces": [
+                        {
+                            "remark": "converg fixture first",
+                            "sequence": 10
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "ssh"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 20,
+                            "source": {
+                                "host": "192.0.2.1"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "log": true,
+                            "protocol": "ip",
+                            "sequence": 30,
+                            "source": {
+                                "subnet_address": "198.51.100.0/24"
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "domain"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "udp",
+                            "sequence": 40,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "icmp",
+                            "protocol_options": {
+                                "icmp": {
+                                    "echo": true
+                                }
+                            },
+                            "sequence": 50,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_V4"
+                }
+            ],
+            "afi": "ipv4"
+        },
+        {
+            "acls": [
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "permit",
+                            "protocol": "ipv6",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_SAME"
+                },
+                {
+                    "aces": [
+                        {
+                            "destination": {
+                                "any": true,
+                                "port_protocol": {
+                                    "eq": "ssh"
+                                }
+                            },
+                            "grant": "permit",
+                            "protocol": "tcp",
+                            "sequence": 10,
+                            "source": {
+                                "any": true
+                            }
+                        },
+                        {
+                            "remark": "v6 fixture",
+                            "sequence": 20
+                        },
+                        {
+                            "destination": {
+                                "any": true
+                            },
+                            "grant": "deny",
+                            "log": true,
+                            "protocol": "ipv6",
+                            "sequence": 30,
+                            "source": {
+                                "subnet_address": "2001:db8::/32"
+                            }
+                        }
+                    ],
+                    "name": "CONVERG_ACL_V6"
+                }
+            ],
+            "afi": "ipv6"
+        }
+    ],
+    "changed": false,
+    "commands": [],
+    "failed": false,
+    "warnings": [
+        "Deleted operation allows deletion of access-list only and not the entries !!"
+    ]
+}

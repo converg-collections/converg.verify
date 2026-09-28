@@ -1,0 +1,15 @@
+{
+    "changed": false,
+    "failed": false,
+    "gathered": [
+        {
+            "name": "Ethernet1"
+        },
+        {
+            "name": "Ethernet2"
+        },
+        {
+            "name": "Management1"
+        }
+    ]
+}

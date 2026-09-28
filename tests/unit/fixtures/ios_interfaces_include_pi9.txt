@@ -1,0 +1,18 @@
+interface Loopback0
+interface Loopback1
+interface Loopback2
+interface Loopback9
+interface Loopback19
+ ip access-group CONVERG_ACL_V4 in
+ ipv6 traffic-filter CONVERG_ACL_V6 out
+interface Loopback101
+ ip access-group CONVERG_ACL_V4 in
+ ip access-group CONVERG_ACL_SAME out
+ ipv6 traffic-filter CONVERG_ACL_V6 in
+interface Loopback102
+ ip access-group CONVERG_ACL_UNDEFINED in
+interface GigabitEthernet1
+interface GigabitEthernet2
+interface GigabitEthernet3
+interface GigabitEthernet4
+interface GigabitEthernet5
