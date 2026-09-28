@@ -24,6 +24,7 @@ Copy it to a dated file and fill it only from actual execution records.
 - EOS data interface and baseline inbound ACL: <fill>
 - Baseline routing and IPv4 unicast activation checks: <fill>
 - Baseline neighbor absence and reset commands, if needed: <fill>
+- Bystanders present (hold marker text and before/after bystander reads, or none): <fill>
 - SSH shell preflight command, exit status, and output file: <fill>
 - Durable evidence and complete transcript location: <fill>
 - Unresolved limitations or deviations: <fill>

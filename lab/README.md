@@ -8,7 +8,9 @@ The lab host has ansible-core 2.16.16, which is outside the collection contract.
 Keep `meta/runtime.yml` unchanged. Use the SSH tunnel in [RUNBOOK.md](RUNBOOK.md).
 
 `topology.clab.yml` and `configs/*.cfg` are REAL EXPORTS, copied from
-`lab-host:~/converg-lab/` on 2026-09-18. An earlier revision of this
+`lab-host:~/converg-lab/` on 2026-09-18. `topology.clab.yml` and
+`configs/eos-02.cfg` were copied again on 2026-09-27, after the third node was
+added (the lab host keeps it as `ceos/eos-02.cfg`). An earlier revision of this
 file described them as reconstructions, which was true when the builder had no
 lab access and is no longer true. The lab host remains authoritative; these are a
 point-in-time copy.
@@ -23,6 +25,29 @@ signatures, and the cEOS box needs `no switchport`, `ip routing`, and a local
 | --- | --- | --- | --- | --- |
 | ios-01 | Cisco c8000v IOS-XE 17.06.05 | 65001 | 10.100.0.1/30 | 127.0.0.1:46011 |
 | eos-01 | Arista cEOS 4.32.0F | 65002 | 10.100.0.2/30 | 127.0.0.1:46012 |
+| eos-02 | Arista cEOS 4.32.0F | no BGP | none at rest | 127.0.0.1:46013 |
+
+eos-02 was added on 2026-09-27. It is a third OSPF speaker on a shared broadcast
+segment, the host bridge `convergbr0`, with ios-01 Gi5 and eos-01 Ethernet4. It
+is not in `inventory.yml` because no scenario uses it; add it there, and its port
+to the tunnel, when an OSPF live proof needs it.
+
+The bridge is host state. Create it before the first deploy on a host and after
+every host reboot, or the deploy has no segment:
+`sudo ip link add convergbr0 type bridge && sudo ip link set convergbr0 up`.
+
+ios-01 is a VM inside its container, and its NIC count is fixed when the VM
+starts. A new ios-01 link therefore needs a full destroy and deploy of the lab.
+A partial deploy would drop ios-01's links to eos-01, including the fixture link.
+
+## Bystander hold
+
+The lab can be in a declared hold: extra BGP sessions between loopbacks, held
+for days to measure device age renderings. The lab host then carries
+`~/converg-lab/NOT-AT-REST.txt`, which gives the dates, the bystander sessions
+and the commands that would end the hold. Read it before any lab work. Live
+proofs may still run during a hold, but only by the rules in
+[RUNBOOK.md](RUNBOOK.md) step 0.
 
 Both devices use `admin/admin`. EOS requires enable without a password.
 IOS is already privilege 15. The inventory records these supplied facts.
@@ -50,8 +75,6 @@ Still open:
   configuration or add unsupported address-family tasks to the captured run.
 - The full post-deploy command for the reported `iptables -P INPUT ACCEPT`
   workaround. The brief reports a missing `ip_tables` kernel facility.
-- Whether an EOS ingress ACL will block traffic to the local BGP process in
-  this cEOS deployment. The runbook requires a live check before accepting it.
 - Whether EOS accepts the scenario 4 SSH exec request `show version` on this
   image. Check it before the proof. The controller also needs `sshpass`, which
   was not found on the builder's PATH. Obtain it through the operator's normal
@@ -71,7 +94,8 @@ unknown with a guessed image, interface name, or command result.
 Cisco uses `neighbors`. Arista uses `neighbor`. Both use `state: merged`.
 
 `scenario-1-pass.yml` imports that playbook. Scenarios 2 and 3 run it again after
-an operator changes an EOS ingress ACL outside the captured playbook.
+an operator changes an ingress ACL on ios-01 GigabitEthernet2 outside the captured
+playbook.
 
 `scenario-4-unsupported.yml` runs a shell task associated with inventory host
 `eos-01`. Only that task uses a local connection. Its shell runs SSH to the real

@@ -1,25 +1,34 @@
-# converg two-vendor BGP fixture: one Cisco IOS-XE + one Arista EOS, one direct link.
+# converg lab: one Cisco IOS-XE, two Arista EOS.
+#   Before the first deploy on a host (and after a host reboot), create the segment bridge:
+#     sudo ip link add convergbr0 type bridge && sudo ip link set convergbr0 up
 #   Deploy  ON the lab host: sudo containerlab deploy  -t topology.clab.yml --runtime podman
 #   Destroy ON the lab host: sudo containerlab destroy -t topology.clab.yml --runtime podman
 # containerlab runs on podman here; the docker socket is disabled, so --runtime podman is required.
 #
-# The fixture starts UNPEERED on purpose. Each device carries a BGP process with its own local AS
-# and router-id and ZERO configured neighbors. converg's test automation adds the neighbor on both
-# ends and then verifies the session reaches Established. Do not add a neighbor here.
+# The fixture starts UNPEERED on purpose. Each BGP router carries a BGP process with its own local
+# AS and router-id and ZERO configured neighbors in its startup config. converg's test automation
+# adds the neighbor on both ends and then verifies the session reaches Established. Do not add a
+# neighbor here. During a declared hold, running config may carry loopback bystander sessions;
+# see ~/converg-lab/NOT-AT-REST.txt and lab/RUNBOOK.md.
 #
 # Nodes:
 #   ios-01  Cisco c8000v  AS 65001  router-id 10.100.255.1  Loopback0 10.100.255.1/32
 #   eos-01  Arista cEOS   AS 65002  router-id 10.100.255.2  Loopback0 10.100.255.2/32
+#   eos-02  Arista cEOS   no BGP    router-id 10.100.255.3  Loopback0 10.100.255.3/32   NEW
 # Links:
 #   ios-01:Gi2 (10.100.0.1/30) <-> eos-01:eth1 (10.100.0.2/30)   BGP fixture link. Do not reuse.
 #   ios-01:Gi3 <-> eos-01:eth2   spare, unaddressed
 #   ios-01:Gi4 <-> eos-01:eth3   spare, unaddressed
+#   ios-01:Gi5, eos-01:eth4, eos-02:eth1 on bridge convergbr0   OSPF broadcast segment   NEW
 #
 # The two spare links exist so a two-member LACP bundle can be built and one member deliberately
 # broken while the other stays healthy. The fixture link cannot carry that measurement because it
 # is addressed and load bearing. Leave the spares unaddressed and unbundled at rest.
+# The segment exists so three routers share one broadcast network: with two of them at OSPF
+# priority 0 it holds a DROther to DROther adjacency in 2WAY. Unaddressed at rest.   NEW
 #
 # The c8000v is a full VM inside its container and needs roughly 3 minutes before SSH answers.
+# Its NIC count is fixed when the VM starts, so any new ios-01 link means a full redeploy.   NEW
 name: converg-lab
 
 mgmt:
@@ -52,7 +61,22 @@ topology:
         - iptables -P INPUT ACCEPT
         - iptables -P OUTPUT ACCEPT
 
+    eos-02:
+      kind: arista_ceos
+      mgmt-ipv4: 172.30.32.13
+      startup-config: ceos/eos-02.cfg
+      ports: ["127.0.0.1:46013:22"]
+      exec:
+        - iptables -P INPUT ACCEPT
+        - iptables -P OUTPUT ACCEPT
+
+    convergbr0:
+      kind: bridge
+
   links:
     - endpoints: ["ios-01:Gi2", "eos-01:eth1"]   # 10.100.0.0/30, BGP fixture link
     - endpoints: ["ios-01:Gi3", "eos-01:eth2"]   # spare for bundle member 1
     - endpoints: ["ios-01:Gi4", "eos-01:eth3"]   # spare for bundle member 2
+    - endpoints: ["ios-01:Gi5", "convergbr0:cvg-ios01"]    # OSPF segment
+    - endpoints: ["eos-01:eth4", "convergbr0:cvg-eos01"]   # OSPF segment
+    - endpoints: ["eos-02:eth1", "convergbr0:cvg-eos02"]   # OSPF segment

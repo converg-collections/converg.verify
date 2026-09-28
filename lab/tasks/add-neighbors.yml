@@ -1,4 +1,9 @@
 ---
+# The state is merged on purpose. During a bystander hold (lab/RUNBOOK.md step 0) the
+# routers carry loopback BGP neighbors that are not part of this change. replaced,
+# overridden and deleted would remove them. Do not add ios_command or eos_command reads
+# here: converg classifies them as unsupported tasks on a network host and the scenario
+# result changes.
 - name: Add the neighbor on IOS
   cisco.ios.ios_bgp_global:
     config:
