@@ -15,7 +15,12 @@ from dataclasses import fields as dataclass_fields
 from types import MappingProxyType
 from typing import Any
 
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, Row, SubjectKey
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    Cell,
+    ParseResult,
+    Row,
+    SubjectKey,
+)
 
 SCHEMA_VERSION = "converg.v1"
 DEADLINE_EXPIRED = "observation deadline expired"
@@ -31,7 +36,10 @@ def _freeze(value: Any) -> Any:
 
 
 def _freeze_mapping(value: Mapping[str, Any]) -> Mapping[str, Any]:
-    return _freeze(deepcopy(dict(value)))
+    frozen = _freeze(deepcopy(dict(value)))
+    if isinstance(value, ParseResult):
+        return ParseResult(frozen, value.unreadable)
+    return frozen
 
 
 def _plain(value: Any) -> Any:

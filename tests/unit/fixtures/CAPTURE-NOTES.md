@@ -455,3 +455,20 @@ What the samples carry that our own captures will not:
    `reasonUnconfigured` and `timeBecameInactive`: no `lacpMode`, no `protocol`.
 6. No published `show lacp sys-id | json` was found. EOS `lag.sys_id` has no parser until
    the step 0 capture.
+
+## EOS BGP administrative shutdown, 2026-09-27 day 0
+
+Copied byte for byte from `.work/lab-cert-2026-09-27/day0/`. The lab report
+`.work/lanes/lab/day0-report.md`, item 3, identifies eos-01 and the comparison.
+Command: `show ip bgp summary vrf default | json`. EOS 4.32.0F.
+The peer is 10.100.253.1, local AS 65002 and remote AS 65001.
+
+The local-shutdown capture prints `peerState: Idle` and
+`peerStateIdleReason: Admin`. The remote-only shutdown prints `peerState: Active`
+and no idle-reason key. The other peer stays Established in both captures.
+These are summary-state fixtures; they do not certify the EOS epoch clock.
+
+| Fixture | Source | SHA-256 |
+|---|---|---|
+| `eos_bgp_summary_admin_down.json` | `c-eos-local_0.txt` | `50f743e856a3aa15ab6b4cf23acc15b90d2d4f6250f9eabf0508216550c016f0` |
+| `eos_bgp_summary_remote_shutdown.json` | `c-eos-remote2_0.txt` | `bedb8ad3e349176ac42ed1b5b1e9bc02f84f146fa21e84680893a68cd9077308` |

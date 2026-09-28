@@ -1,0 +1,27 @@
+{
+  "field": {
+    "key": "10.100.0.2",
+    "fields": [
+      "state"
+    ],
+    "reason": "unknown_word",
+    "text": "state opaque",
+    "closes": "P-probe"
+  },
+  "whole": {
+    "key": "10.100.0.2",
+    "fields": null,
+    "reason": "unmodelled_kind",
+    "text": "peer opaque block",
+    "closes": "W1c-9"
+  },
+  "untouched": {
+    "key": "10.100.0.3",
+    "fields": [
+      "state"
+    ],
+    "reason": "unknown_word",
+    "text": "another opaque state",
+    "closes": "P-other"
+  }
+}

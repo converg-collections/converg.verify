@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from inspect import Parameter, signature
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings, categories
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import FamilyFacts, Read
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    FactRecord,
+    FamilyFacts,
+    Read,
+    SubjectKey,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     Observation,
@@ -46,11 +52,64 @@ class FactIndex:
                 try:
                     values = {self.reads[record.read].read_id: record.rounds[number].value
                               for record in records}
-                    family = categories.get(name).decode(device, values, cell)
+                    unreadable = {read_id: getattr(value, "unreadable", ())
+                                  for read_id, value in values.items()}
+                    values = {read_id: getattr(value, "value", value)
+                              for read_id, value in values.items()}
+                    category = categories.get(name)
+                    consumed = any(parts and not read_id.startswith(name + ".")
+                                   for read_id, parts in unreadable.items())
+                    parameters = signature(category.decode).parameters
+                    accepts_parts = ("unreadable" in parameters or any(
+                        p.kind is Parameter.VAR_KEYWORD for p in parameters.values()))
+                    if consumed and not accepts_parts:
+                        raise TypeError("consumed partial read needs an unreadable-aware decoder")
+                    family = (category.decode(device, values, cell, unreadable=unreadable)
+                              if accepts_parts else category.decode(device, values, cell))
+                    family = self._attach(family, category, device, cell, unreadable)
                     history.append(CellFacts(family))
                 except Exception as error:  # noqa: BLE001
                     history.append(CellFacts(None, error))
             self._cells[(device, name, cell)] = tuple(history)
+
+    @staticmethod
+    def _attach(family, category, device, cell, unreadable):
+        records = {fact.subject: fact for fact in family.records}
+        for read_id, parts in unreadable.items():
+            if not read_id.startswith(category.name + "."):
+                continue
+            for part in parts:
+                subject = SubjectKey(device, cell, part.key)
+                fact = records.get(subject)
+                if fact is None:
+                    fact = FactRecord(subject, category.fields,
+                                      {field.name: (part.key if field.name == "key" else True)
+                                       for field in category.fields if field.name in {"key", "present"}},
+                                      frozenset({"*"}))
+                records[subject] = replace(fact, unreadable=fact.unreadable | (
+                    part.fields if part.fields is not None else frozenset({"*"})))
+        return replace(family, records=tuple(records.values()))
+
+    def unreadable_parts(self):
+        for reference, record in self.observations.items():
+            if reference not in self.reads:
+                continue
+            read = self.reads[reference]
+            for acquisition in record.rounds:
+                for part in getattr(acquisition.value, "unreadable", ()):
+                    yield read, part
+
+    def unreadable_summary(self):
+        return "; ".join(dict.fromkeys(
+            f"{read.read_id} on {read.device}: {part.key} unreadable "
+            f"({part.reason}; {part.text}; closes {part.closes})"
+            for read, part in self.unreadable_parts()))
+
+    def unreadable_detail(self, subject):
+        return "; ".join(dict.fromkeys(
+            f"{part.reason}: {part.text}; closes {part.closes}"
+            for read, part in self.unreadable_parts()
+            if read.device == subject.device and read.cell == subject.cell))
 
     def records_for(self, obligation: Obligation) -> tuple[Observation, ...]:
         if not obligation.reads or any(read not in self.observations for read in obligation.reads):

@@ -147,7 +147,19 @@ def observe_device(
             sleep(min(policy.interval, max(0.0, expires - now())))
     if error == DEADLINE_EXPIRED:
         error = cause
-    return records(), count
+    result = records()
+    # Parts have no wire representation until W1c-9. A touched part must not
+    # become proof when serialization retains only its normalized value.
+    touched = any("EVIDENCE_UNAVAILABLE" in licence_for(item, index, policy).failures
+                  for item in obligations)
+    if touched and index.unreadable_summary():
+        from dataclasses import replace
+        diagnostic = sanitize_message(
+            "partial read cannot be replayed before W1c-9: " + index.unreadable_summary())
+        result = [replace(record, error=diagnostic) if any(
+            getattr(acquisition.value, "unreadable", ()) for acquisition in record.rounds)
+            else record for record in result]
+    return result, count
 
 
 def _read_once(

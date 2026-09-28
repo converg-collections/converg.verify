@@ -210,13 +210,15 @@ class FactRecord:
     subject: SubjectKey
     fields: tuple[FactField, ...]
     values: Mapping[str, Any]
+    unreadable: frozenset[str] = frozenset()
 
     def __post_init__(self):
         schema = {f.name: f for f in self.fields}
         if set(self.values) - set(schema):
             raise ValueError("untyped fact field")
         for name, spec in schema.items():
-            if name not in self.values and spec.optional:
+            if name not in self.values and (spec.optional or name in self.unreadable
+                                            or "*" in self.unreadable):
                 continue
             if name not in self.values or not spec.domain(self.values[name]):
                 raise ValueError(f"invalid fact field {name}: {self.values.get(name)!r}")
@@ -237,15 +239,68 @@ class FamilyFacts:
 
 
 @dataclass(frozen=True)
+class Unreadable:
+    key: str
+    fields: frozenset[str] | None
+    reason: str
+    text: str
+    closes: str
+
+
+@dataclass(frozen=True, eq=False)
+class ParseResult(Mapping):
+    """A normalized value with parts the parser could place but could not read.
+
+    Mapping access preserves existing callers of normalize. Serialization still
+    records only value until the evidence contract admits parts.
+    """
+    value: Mapping
+    unreadable: tuple[Unreadable, ...] = ()
+
+    def __getitem__(self, key):
+        return self.value[key]
+
+    def __iter__(self):
+        return iter(self.value)
+
+    def __len__(self):
+        return len(self.value)
+
+
+@dataclass(frozen=True)
 class Read:
     read_id: str
     cell: Cell
     command: str
-    parse: Callable[[str], Mapping]
+    parse: Callable[[str], Mapping | ParseResult]
     certified: bool
     witnesses: tuple[str, ...] = ()
     availability_reason: str = "no_certified_age_witness"
     enumerates: bool = True
+    key_domain: Callable[[str], bool] | None = None
+
+    def __post_init__(self):
+        from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
+
+        if getattr(self.parse, "_partial_domain", object()) is self.key_domain:
+            return
+        parser = getattr(self.parse, "_partial_parser", self.parse)
+
+        def parse(raw):
+            result = parser(raw)
+            if not isinstance(result, ParseResult):
+                result = ParseResult(result)
+            if not isinstance(result.value, Mapping):
+                raise PackError("parser did not return a mapping")
+            for part in result.unreadable:
+                if (not isinstance(part.key, str) or not part.key or self.key_domain is None
+                        or not self.key_domain(part.key)):
+                    raise PackError("unreadable part has no key in the read domain")
+            return result
+
+        parse._partial_domain = self.key_domain
+        parse._partial_parser = parser
+        object.__setattr__(self, "parse", parse)
 
 
 class _Expectation:
@@ -340,6 +395,7 @@ class RowStatus(StrEnum):
 
 
 ROW_REASONS = frozenset({"value_differs", "subject_missing", "condition_unmet", "field_missing"})
+ROW_REASONS |= frozenset({"field_unreadable"})
 
 
 @dataclass(frozen=True)
@@ -351,7 +407,7 @@ class RowOutcome:
     def __post_init__(self):
         object.__setattr__(self, "status", RowStatus(self.status))
         allowed = {RowStatus.PROVEN: {None}, RowStatus.REFUTED: {"value_differs", "subject_missing"},
-                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing"}}
+                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing", "field_unreadable"}}
         if self.reason not in allowed[self.status]:
             raise ValueError("reason does not match row status")
 

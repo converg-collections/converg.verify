@@ -397,5 +397,68 @@
     "code, detail, witness=witness, missing_code=code)",
     "code, detail, witness=witness, missing_code=\"STATE_MISMATCH\")",
     "tests/unit/test_row_outcomes.py::test_bgp_retained_absence_preserves_session_diagnostic"
+  ],
+  [
+    "unreadable-field-never-proves",
+    "plugins/plugin_utils/engine.py",
+    "if row.field != \"present\" and (row.field in fact.unreadable or \"*\" in fact.unreadable):",
+    "if False:",
+    "tests/unit/test_partial_reads.py::test_unreadable_field_never_proves"
+  ],
+  [
+    "unreadable-key-carried",
+    "plugins/plugin_utils/facts.py",
+    "family = self._attach(family, category, device, cell, unreadable)",
+    "family = family",
+    "tests/unit/test_partial_reads.py::test_unreadable_key_carried_and_presence_proven"
+  ],
+  [
+    "unreadable-needs-key",
+    "plugins/plugin_utils/contract.py",
+    "if (not isinstance(part.key, str) or not part.key or self.key_domain is None\n                        or not self.key_domain(part.key)):",
+    "if False:",
+    "tests/unit/test_partial_reads.py::test_unreadable_needs_key"
+  ],
+  [
+    "parse-result-bgp-identical",
+    "plugins/plugin_utils/contract.py",
+    "result = ParseResult(result)",
+    "result = ParseResult({**result, \"local_as\": 0})",
+    "tests/unit/test_partial_reads.py::test_parse_result_bgp_identical"
+  ],
+  [
+    "unreadable-replay-never-passes",
+    "plugins/plugin_utils/observing.py",
+    "if touched and index.unreadable_summary():",
+    "if False:",
+    "tests/unit/test_partial_reads.py::test_touched_part_never_passes_before_or_after_replay"
+  ],
+  [
+    "unreadable-condition-never-proves",
+    "plugins/plugin_utils/engine.py",
+    "if fact is not None and (condition.field in fact.unreadable or \"*\" in fact.unreadable):",
+    "if False:",
+    "tests/unit/test_partial_reads.py::test_unreadable_condition_cannot_choose_proving_alternative"
+  ],
+  [
+    "unreadable-summary-includes-untouched",
+    "plugins/plugin_utils/verdict.py",
+    "if unreadable:\n            from dataclasses import replace",
+    "if False:\n            from dataclasses import replace",
+    "tests/unit/test_partial_reads.py::test_untouched_parts_are_in_summary_without_changing_verdict"
+  ],
+  [
+    "unreadable-consumed-parts-delivered",
+    "plugins/plugin_utils/facts.py",
+    "category.decode(device, values, cell, unreadable=unreadable)",
+    "category.decode(device, values, cell, unreadable={})",
+    "tests/unit/test_partial_reads.py::test_consumed_parts_are_delivered_to_decoder"
+  ],
+  [
+    "unreadable-retained-part-never-proves",
+    "plugins/plugin_utils/verdict.py",
+    "if \"field_unreadable\" in failures.get(\"EVIDENCE_UNAVAILABLE\", \"\"):",
+    "if False:",
+    "tests/unit/test_partial_reads.py::test_retained_unreadable_part_cannot_be_overruled_by_later_samples"
   ]
 ]

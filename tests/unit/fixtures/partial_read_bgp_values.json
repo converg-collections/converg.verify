@@ -1,0 +1,82 @@
+{
+  "eos_established": {
+    "local_as": 65002,
+    "neighbors": {
+      "10.100.0.1": {
+        "age": {
+          "basis": "eos_epoch_without_clock",
+          "certified": false,
+          "granularity_seconds": null,
+          "seconds": null,
+          "semantics": "established_duration",
+          "transition_epoch": 1789589180.540305
+        },
+        "prefixes": 0,
+        "remote_as": 65001,
+        "state": "Established"
+      }
+    }
+  },
+  "eos_idle": {
+    "local_as": 65002,
+    "neighbors": {
+      "10.100.0.1": {
+        "age": {
+          "basis": "eos_epoch_without_clock",
+          "certified": false,
+          "granularity_seconds": null,
+          "seconds": null,
+          "semantics": "since_last_established",
+          "transition_epoch": 1789589339.329144
+        },
+        "prefixes": null,
+        "remote_as": 65001,
+        "state": "Idle"
+      }
+    }
+  },
+  "eos_no_neighbors": {
+    "local_as": 65002,
+    "neighbors": {}
+  },
+  "ios_established": {
+    "local_as": 65001,
+    "neighbors": {
+      "10.100.0.2": {
+        "age": {
+          "basis": "ios_duration",
+          "certified": true,
+          "granularity_seconds": 1,
+          "seconds": 117,
+          "semantics": "established_duration",
+          "transition_epoch": null
+        },
+        "prefixes": 0,
+        "remote_as": 65002,
+        "state": "Established"
+      }
+    }
+  },
+  "ios_idle": {
+    "local_as": 65001,
+    "neighbors": {
+      "10.100.0.2": {
+        "age": {
+          "basis": "ios_duration",
+          "certified": false,
+          "granularity_seconds": null,
+          "seconds": null,
+          "semantics": "never_established",
+          "transition_epoch": null
+        },
+        "prefixes": null,
+        "remote_as": 65002,
+        "state": "Idle"
+      }
+    }
+  },
+  "ios_no_neighbors": {
+    "local_as": null,
+    "neighbors": {}
+  }
+}

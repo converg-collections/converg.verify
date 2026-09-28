@@ -18,7 +18,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PL
 BGP_SUMMARY = "bgp.summary"
 
 
-def _summary(raw: str) -> dict:
+def _summary(raw: str) -> dict | c.ParseResult:
     try:
         payload = json.loads(raw, object_pairs_hook=_unique_object)
     except (TypeError, ValueError) as error:
@@ -60,7 +60,15 @@ def _summary(raw: str) -> dict:
         for peer, data in peers.items()
         if is_canonical_ipv4(peer)
     }
-    return {"local_as": local_as, "neighbors": neighbors}
+    unreadable = tuple(
+        c.Unreadable(peer, frozenset({"state"}), "unknown_word",
+                     data["peerStateIdleReason"][:200], "P-E-BGP-idle-reason")
+        for peer, data in peers.items()
+        if peer in neighbors and "peerStateIdleReason" in data
+        and data["peerStateIdleReason"] != "Admin"
+    )
+    value = {"local_as": local_as, "neighbors": neighbors}
+    return c.ParseResult(value, unreadable) if unreadable else value
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
@@ -107,6 +115,10 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
             f"neighbor {peer} has an invalid peerState"
         )
 
+    if "peerStateIdleReason" in data and (
+            not isinstance(data["peerStateIdleReason"], str) or not data["peerStateIdleReason"]):
+        raise PackError(f"{pack_name} neighbor {peer} has an invalid peerStateIdleReason")
+
     if state == "Established":
         try:
             prefixes = data["prefixAccepted"]
@@ -122,7 +134,8 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
             )
         normalized_state = "Established"
     else:
-        normalized_state = "Idle"
+        normalized_state = ("Idle (Admin)" if state == "Idle" and data.get("peerStateIdleReason") == "Admin"
+                            else "Idle")
         prefixes = None
 
     return {
@@ -136,7 +149,7 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
 READS = (
     c.Read("bgp.summary", CELL, "show ip bgp summary vrf default | json",
            _summary, True, (),
-           "uncertified_clock_basis", enumerates=True),
+           "uncertified_clock_basis", enumerates=True, key_domain=is_canonical_ipv4),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope"

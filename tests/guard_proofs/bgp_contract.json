@@ -68,5 +68,47 @@
     "temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN, SESSION_NOT_ESTABLISHED}),",
     "temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN}),",
     "tests/unit/test_evidence_hardening.py::test_not_established_gets_sealed_temporal_requirement"
+  ],
+  [
+    "eos-admin-shutdown-proven",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "normalized_state = (\"Idle (Admin)\" if state == \"Idle\" and data.get(\"peerStateIdleReason\") == \"Admin\"",
+    "normalized_state = (\"Idle\" if state == \"Idle\" and data.get(\"peerStateIdleReason\") == \"Admin\"",
+    "tests/unit/test_eos_admin_shutdown.py::test_eos_shutdown_capture_reconciles_and_enforces[eos_bgp_summary_admin_down.json-Idle (Admin)-PASS]"
+  ],
+  [
+    "eos-remote-shutdown-not-admin",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "else \"Idle\")",
+    "else \"Idle (Admin)\")",
+    "tests/unit/test_eos_admin_shutdown.py::test_eos_shutdown_capture_reconciles_and_enforces[eos_bgp_summary_remote_shutdown.json-Idle-FAIL]"
+  ],
+  [
+    "eos-unknown-idle-reason-unreadable",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "return c.ParseResult(value, unreadable) if unreadable else value",
+    "return value",
+    "tests/unit/test_eos_admin_shutdown.py::test_eos_unknown_idle_reason_is_unreadable"
+  ],
+  [
+    "eos-admin-reason-needs-idle",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "if state == \"Idle\" and data.get(\"peerStateIdleReason\") == \"Admin\"",
+    "if data.get(\"peerStateIdleReason\") == \"Admin\"",
+    "tests/unit/test_eos_admin_shutdown.py::test_eos_admin_reason_requires_idle_state"
+  ],
+  [
+    "unreadable-diagnostic-sanitized",
+    "plugins/plugin_utils/observing.py",
+    "diagnostic = sanitize_message(\n            \"partial read cannot be replayed before W1c-9: \" + index.unreadable_summary())",
+    "diagnostic = \"partial read cannot be replayed before W1c-9: \" + index.unreadable_summary()",
+    "tests/unit/test_eos_admin_shutdown.py::test_eos_unreadable_diagnostic_keeps_existing_storage_sanitization"
+  ],
+  [
+    "unreadable-summary-sanitized",
+    "plugins/plugin_utils/verdict.py",
+    "summary=base + \"; \" + sanitize_message(unreadable)",
+    "summary=base + \"; \" + unreadable",
+    "tests/unit/test_eos_admin_shutdown.py::test_eos_unreadable_live_summary_keeps_existing_sanitization"
   ]
 ]

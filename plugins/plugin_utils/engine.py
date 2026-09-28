@@ -119,6 +119,9 @@ def validate_admission(category, binding, admission):
 
 def evaluate_row(row, fact):
     """Evaluate a sealed expectation within its subject and evidence ceiling."""
+    if (row.polarity is Polarity.ABSENT and row.field == "present" and fact is not None
+            and row.subject == fact.subject):
+        return RowOutcome(RowStatus.REFUTED, "value_differs")
     if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT}:
         raise ValueError("absence assertions are not executable")
     if fact is None:
@@ -129,6 +132,8 @@ def evaluate_row(row, fact):
     levels = {"point": 0, "points": 1, "interval": 2}
     if row.ceiling not in levels or levels[row.ceiling] > levels[ceiling]:
         raise ValueError("row exceeds its field role evidence ceiling")
+    if row.field != "present" and (row.field in fact.unreadable or "*" in fact.unreadable):
+        return RowOutcome(RowStatus.UNKNOWN, "field_unreadable")
     if row.field not in fact.values:
         if not fact.field(row.field).optional:
             raise ValueError("required fact field is missing")
@@ -145,6 +150,8 @@ def evaluate_expectation(expected, actual, fact=None):
     if isinstance(expected, Conditional):
         for number, (condition, alternative) in enumerate(expected.alternatives):
             if condition is not None:
+                if fact is not None and (condition.field in fact.unreadable or "*" in fact.unreadable):
+                    return RowOutcome(RowStatus.UNKNOWN, "field_unreadable")
                 if fact is None or condition.field not in fact.values:
                     continue
                 matched = evaluate_expectation(OneOf(condition.accepted),

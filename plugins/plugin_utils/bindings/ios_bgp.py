@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
@@ -71,7 +72,7 @@ def _summary(raw: str) -> dict:
 
 READS = (
     c.Read("bgp.summary", CELL, "show bgp ipv4 unicast summary",
-           _summary, True, ("age",), enumerates=True),
+           _summary, True, ("age",), enumerates=True, key_domain=is_canonical_ipv4),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-ios-ipv4-default: bgp default ipv4-unicast is on"

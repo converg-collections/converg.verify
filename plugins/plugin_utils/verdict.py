@@ -271,6 +271,11 @@ def decide(
         coverage_record.validate(sealed)
         decision = _decide(list(obligations), index, problems, deepcopy(sealed), policy=policy)
         coverage_record.validate_decision(decision, obligations, sealed)
+        unreadable = index.unreadable_summary()
+        if unreadable:
+            from dataclasses import replace
+            base = decision.summary.split("; scope: ", 1)[0]
+            decision = replace(decision, summary=base + "; " + sanitize_message(unreadable))
         return decision
     except Exception as error:  # noqa: BLE001
         detail = f"internal verdict failure: {type(error).__name__}"
@@ -405,6 +410,8 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
         failures = _row_failures(obligation, entry, index)
         if "INTEGRITY_FAILED" in failures:
             return Licence(failures=failures)
+        if "field_unreadable" in failures.get("EVIDENCE_UNAVAILABLE", ""):
+            return Licence(failures=failures)
     if not records or error or not history:
         detail = error or "no observation was returned"
         missing = get(obligation.category).vocabulary.get(obligation.kind, obligation.kind)
@@ -456,6 +463,9 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 failures["EVIDENCE_UNAVAILABLE"] = (
                     f"{row.subject.key} / {row.field}: {outcome.reason}; "
                     f"evidence needed from {row.human_read} to evaluate {row.expected.to_dict()['kind']}")
+                if outcome.reason == "field_unreadable":
+                    failures["EVIDENCE_UNAVAILABLE"] += (
+                        f" on {row.subject.device}; {index.unreadable_detail(row.subject)}")
             elif outcome.status is RowStatus.REFUTED:
                 if outcome.reason == "subject_missing":
                     if row.missing_code == "STATE_MISMATCH" and not all(
