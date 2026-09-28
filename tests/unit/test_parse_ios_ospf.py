@@ -9,6 +9,7 @@ import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_ospf
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.ospf_fields import (
     UnknownWord,
+    UnreadText,
     neighbor_key,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -487,3 +488,239 @@ def test_synthetic_two_trailer_lines_are_refused():
     with pytest.raises(PackError):
         ios_ospf.parse_neighbor_detail(
             EXSTART + "    Link State retransmission due in 4697 msec\n")
+
+
+# A line that opens like a line the parser reads but breaks its grammar is refused
+# by name. Before this rule, such a line was skipped whenever a well-formed copy
+# stood beside it, or read as absent when it stood alone.
+FOUR_DAY = read("ios_ospf_neighbor_detail_4d.txt")
+
+
+def test_synthetic_malformed_second_state_line_is_refused_not_skipped():
+    # The review probe: a damaged second state statement with an unknown word must
+    # not leave the good FULL line standing as the record's state.
+    raw = FOUR_DAY.replace(
+        "    DR is",
+        "    Neighbor priority is 1, State is BROKEN, 7 state changes (new rendering)\n"
+        "    DR is")
+    with pytest.raises(PackError, match="malformed priority and state line"):
+        ios_ospf.parse_neighbor_detail(raw)
+
+
+def test_synthetic_well_formed_second_state_line_with_an_unknown_word_is_refused():
+    raw = FOUR_DAY.replace(
+        "    DR is", "    Neighbor priority is 1, State is BROKEN, 7 state changes\n    DR is")
+    with pytest.raises(PackError, match="repeats the priority and state line"):
+        ios_ospf.parse_neighbor_detail(raw)
+
+
+@pytest.mark.parametrize(("name", "line"), [
+    ("neighbor start", "Neighbor 10.100.255.3, interface address 10.100.1.3 (new rendering)"),
+    ("neighbor start", "Neighbor 10.100.255.3, interface addr"),
+    ("area and interface", "In the area 0 via interface GigabitEthernet2 (new rendering)"),
+    ("priority and state", "Neighbor priority is 1, State is FULL"),
+    ("priority and state", "neighbor priority is 1, state is BROKEN, 7 state changes"),
+    ("DR and BDR", "DR is 10.100.0.9 BDR is 10.100.0.2 (new rendering)"),
+    ("uptime", "Neighbor is up for 4d22h (new rendering)"),
+    ("retransmission scan time", "Last retransmission scan time is NEVER"),
+    ("link state retransmission", "Link State retransmission due in NEVER"),
+])
+def test_synthetic_malformed_extra_neighbor_line_is_refused_not_skipped(name, line):
+    # Inserted beside the good lines, mid-block, where no count or tail check sees it.
+    raw = FULL.replace("    DR is", f"    {line}\n    DR is")
+    with pytest.raises(PackError, match=f"malformed {name} line"):
+        ios_ospf.parse_neighbor_detail(raw)
+
+
+@pytest.mark.parametrize(("good", "bad", "name"), [
+    ("In the area 0 via interface GigabitEthernet2",
+     "In the area 0 via interface GigabitEthernet2 (new rendering)", "area and interface"),
+    ("6 state changes", "6 state changes (new rendering)", "priority and state"),
+    ("DR is 10.100.0.1 BDR is 10.100.0.2", "DR is 10.100.0.1", "DR and BDR"),
+    ("Neighbor is up for 00:02:09", "Neighbor is up for", "uptime"),
+])
+def test_synthetic_sole_malformed_neighbor_line_is_named_as_malformed(good, bad, name):
+    with pytest.raises(PackError, match=f"malformed {name} line"):
+        ios_ospf.parse_neighbor_detail(FULL.replace(good, bad))
+
+
+def test_synthetic_unknown_hello_timer_is_refused_not_read_as_not_passive():
+    # The review probe: any token used to count as a running hello timer.
+    raw = INTERFACE.replace("Hello due in 00:00:02", "Hello due in NEVER")
+    with pytest.raises(PackError, match="malformed hello due line 'Hello due in NEVER'"):
+        ios_ospf.parse_interface(raw)
+
+
+@pytest.mark.parametrize("rendering", [
+    "Hello due in 333 msec", "Hello due in 0:00:02", "Hello due in 00:00:61",
+    "Hello due in 00:00:02 (new rendering)", "Hello due in", "Hello due NEVER",
+])
+def test_synthetic_uncaptured_hello_timer_rendering_is_refused(rendering):
+    with pytest.raises(PackError, match="malformed hello due line"):
+        ios_ospf.parse_interface(INTERFACE.replace("Hello due in 00:00:02", rendering))
+
+
+@pytest.mark.parametrize(("name", "line"), [
+    ("interface start", "GigabitEthernet3 is up, line protocol is up"),
+    ("internet address and area", "Internet Address 10.100.9.1/30, Area 0"),
+    ("process and router id", "Process ID 1, Router ID 10.100.255.9, Network Type BROADCAST"),
+    ("state and priority", "Transmit Delay is 1 sec, State BROKEN"),
+    ("designated router", "Designated Router (ID) 10.100.255.9"),
+    ("backup designated router", "Backup Designated router (ID) 10.100.255.9"),
+    ("neighbor count", "Neighbor Count is 2"),
+    ("neighbor adjacency", "Adjacent with neighbors 10.100.255.9"),
+    ("neighbor adjacency", "Adjacent with neighbor"),
+    ("suppress hello", "Suppress hello for all neighbors"),
+    ("stub host", "Loopback interface is treated as a stub Host (new rendering)"),
+])
+def test_synthetic_malformed_extra_interface_line_is_refused_not_skipped(name, line):
+    raw = INTERFACE.replace("  Designated Router", f"  {line}\n  Designated Router")
+    with pytest.raises(PackError, match=f"malformed {name} line"):
+        ios_ospf.parse_interface(raw)
+
+
+def test_synthetic_malformed_dr_line_on_a_drother_interface_is_not_read_as_no_dr():
+    # A DROTHER role agrees with no DR, so a skipped DR line used to pass as None.
+    raw = SEGMENT.replace("Designated Router (ID) 10.100.255.2, Interface address 10.100.1.2",
+                          "Designated Router (ID) 10.100.255.2")
+    with pytest.raises(PackError, match="GigabitEthernet5 has a malformed designated router"):
+        ios_ospf.parse_interface(raw)
+
+
+def test_synthetic_malformed_bdr_line_on_a_dr_interface_is_not_read_as_no_bdr():
+    raw = INTERFACE.replace("Backup Designated router (ID) 10.100.255.2, Interface address "
+                            "10.100.0.2", "Backup Designated router (ID) 10.100.255.2")
+    with pytest.raises(PackError, match="malformed backup designated router line"):
+        ios_ospf.parse_interface(raw)
+
+
+def test_synthetic_malformed_second_adjacency_line_is_refused_beside_a_good_one():
+    # The count check alone passed: one good line against a stated count of one.
+    raw = INTERFACE.replace(
+        "  Suppress hello",
+        "    Adjacent with neighbor 10.100.255.9, (Designated Router)\n  Suppress hello")
+    with pytest.raises(PackError):
+        ios_ospf.parse_interface(raw)
+    raw = INTERFACE.replace(
+        "  Suppress hello", "    Adjacent with neighbors 10.100.255.9\n  Suppress hello")
+    with pytest.raises(PackError, match="malformed neighbor adjacency line"):
+        ios_ospf.parse_interface(raw)
+
+
+@pytest.mark.parametrize(("line", "match"), [
+    ("Adjacent with neighbor 10.100.255.2", "LOOPBACK block with a neighbor adjacency line"),
+    ("Hello due NEVER", "LOOPBACK block with a hello due line"),
+    ("Internet Address 10.100.251.1/32", "malformed internet address and area line"),
+    ("Loopback interface is a stub", "malformed stub host line"),
+])
+def test_synthetic_extra_line_in_a_loopback_block_is_refused(line, match):
+    raw = SEGMENT.replace("  Enabled by interface config, including secondary ip addresses\n"
+                          "  Loopback interface",
+                          "  Enabled by interface config, including secondary ip addresses\n"
+                          f"  {line}\n  Loopback interface")
+    assert raw != SEGMENT
+    with pytest.raises(PackError, match=match):
+        ios_ospf.parse_interface(raw)
+
+
+# Each read line is read to its end. Text after the last field is refused by name
+# (UnreadText), never dropped, because it may carry a claim the parser never read.
+
+
+def test_synthetic_trailing_text_after_the_interface_priority_is_refused_by_name():
+    raw = INTERFACE.replace("State DR, Priority 1", "State DR, Priority 1, BFD enabled")
+    with pytest.raises(UnreadText, match="unread trailing text ', BFD enabled'") as caught:
+        ios_ospf.parse_interface(raw)
+    assert (caught.value.line, caught.value.text) == ("state and priority", ", BFD enabled")
+
+
+@pytest.mark.parametrize(("line", "name"), [
+    ("In the area 0 via interface GigabitEthernet2", "area and interface"),
+    ("Neighbor priority is 1, State is FULL, 6 state changes", "priority and state"),
+    ("DR is 10.100.0.1 BDR is 10.100.0.2", "DR and BDR"),
+    ("Neighbor is up for 00:02:09", "uptime"),
+])
+def test_synthetic_trailing_text_on_a_neighbor_line_is_refused_by_name(line, name):
+    with pytest.raises(UnreadText) as caught:
+        ios_ospf.parse_neighbor_detail(FULL.replace(line, f"{line}, extra"))
+    assert (caught.value.line, caught.value.text) == (name, ", extra")
+
+
+@pytest.mark.parametrize(("line", "name"), [
+    ("Internet Address 10.100.0.1/30, Interface ID 8, Area 0", "internet address and area"),
+    ("Process ID 1, Router ID 10.100.255.1, Network Type BROADCAST, Cost: 1",
+     "process and router id"),
+    ("Designated Router (ID) 10.100.255.1, Interface address 10.100.0.1",
+     "designated router"),
+    ("Backup Designated router (ID) 10.100.255.2, Interface address 10.100.0.2",
+     "backup designated router"),
+    ("Neighbor Count is 1, Adjacent neighbor count is 1", "neighbor count"),
+    ("Adjacent with neighbor 10.100.255.2  (Backup Designated Router)", "neighbor adjacency"),
+    ("Hello due in 00:00:02", "hello due"),
+])
+def test_synthetic_trailing_text_on_an_interface_line_is_refused_by_name(line, name):
+    with pytest.raises(UnreadText) as caught:
+        ios_ospf.parse_interface(INTERFACE.replace(line, f"{line}, extra"))
+    assert (caught.value.line, caught.value.text) == (name, ", extra")
+
+
+def test_the_captured_down_header_words_are_read():
+    raw = INTERFACE.replace("is up, line protocol is up",
+                            "is administratively down, line protocol is down")
+    assert ios_ospf.parse_interface(raw)["GigabitEthernet2"] == interface(
+        line_status="administratively down", line_protocol="down")
+
+
+@pytest.mark.parametrize(("header", "field", "word"), [
+    ("is testing, line protocol is up", "line status", "testing"),
+    ("is up, line protocol is dormant", "line protocol", "dormant"),
+])
+def test_synthetic_uncaptured_header_word_is_refused_by_name(header, field, word):
+    with pytest.raises(UnknownWord) as caught:
+        ios_ospf.parse_interface(INTERFACE.replace("is up, line protocol is up", header))
+    assert (caught.value.field, caught.value.word) == (field, word)
+
+
+def test_synthetic_header_with_trailing_text_is_refused():
+    raw = INTERFACE.replace("line protocol is up", "line protocol is up (looped)")
+    with pytest.raises(PackError, match="unrecognized line"):
+        ios_ospf.parse_interface(raw)
+
+
+def test_synthetic_adjacency_line_without_its_role_is_refused():
+    raw = INTERFACE.replace("10.100.255.2  (Backup Designated Router)", "10.100.255.2")
+    with pytest.raises(PackError, match="malformed neighbor adjacency line"):
+        ios_ospf.parse_interface(raw)
+
+
+def test_synthetic_uncaptured_adjacency_role_word_is_refused_by_name():
+    raw = INTERFACE.replace("(Backup Designated Router)", "(Designated Router Other)")
+    with pytest.raises(UnknownWord) as caught:
+        ios_ospf.parse_interface(raw)
+    assert (caught.value.field, caught.value.word) == (
+        "adjacent neighbor role", "Designated Router Other")
+
+
+def test_synthetic_adjacency_role_that_contradicts_the_dr_line_is_refused():
+    raw = INTERFACE.replace("(Backup Designated Router)", "(Designated Router)")
+    with pytest.raises(PackError, match="as Designated Router but the DR is 10.100.255.1"):
+        ios_ospf.parse_interface(raw)
+
+
+@pytest.mark.parametrize(("line", "label"), [
+    ("Interface address 10.100.0.1", "DR interface address"),
+    ("Interface address 10.100.0.2", "BDR interface address"),
+])
+def test_synthetic_invalid_elected_router_interface_address_is_refused(line, label):
+    with pytest.raises(PackError, match=f"invalid {label} 'fe80::1'"):
+        ios_ospf.parse_interface(INTERFACE.replace(line, "Interface address fe80::1"))
+
+
+@pytest.mark.parametrize(("rendering", "match"), [
+    ("NEVER", "malformed uptime line"), ("never", "malformed uptime line"),
+    ("1d", "malformed uptime line"), ("25:00:00", "unreadable uptime '25:00:00'"),
+    ("0d05h", "unreadable uptime '0d05h'"),
+])
+def test_synthetic_unreadable_uptime_is_refused_not_kept_as_unknown(rendering, match):
+    with pytest.raises(PackError, match=match):
+        ios_ospf.parse_neighbor_detail(FULL.replace("up for 00:02:09", f"up for {rendering}"))

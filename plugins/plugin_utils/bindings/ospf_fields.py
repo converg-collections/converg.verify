@@ -37,6 +37,23 @@ class UnknownWord(PackError):
         super().__init__(f"{where} has an unknown OSPF {field} {word!r}")
 
 
+class UnreadText(PackError):
+    """Device text after the last field of a line the parser reads.
+
+    Each read line is read to its end. Text after the last field, in a rendering no
+    capture shows, may carry a claim the parser never read, so it is never dropped.
+    Until the contract carries partial reads, the whole read is refused and this
+    error names the line and the text. When partial reads exist, it maps to an
+    unreadable field, as UnknownWord does.
+    """
+
+    def __init__(self, where: str, line: str, text: str) -> None:
+        self.line = line
+        self.text = text
+        super().__init__(
+            f"{where} has a malformed {line} line with unread trailing text {text!r}")
+
+
 def word(raw: Any, table: dict[str, str], where: str, field: str) -> str:
     """Map one device word through its admitted table, or refuse it by name.
 
