@@ -1,0 +1,7 @@
+---
+release_summary: >-
+  First release of converg.verify. converg checks that network automation reached
+  the state it asked for. It reads the tasks a playbook actually ran, derives the
+  intended state from them, and reads the affected devices after the change. The
+  result is a scoped PASS or FAIL with an evidence file. converg does not apply
+  configuration, and users do not write a separate verification specification.

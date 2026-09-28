@@ -44,21 +44,70 @@ count and a visible warning in the same summary line. Coverage is limited to
 sessions present in the read cell. Deletions, other cells and untouched devices
 remain open. Read the [result contract and limits](docs/reference/preservation.md).
 
+## Compatibility
+
+converg is tested on these ansible-core and controller Python pairs:
+
+| ansible-core | Python |
+| --- | --- |
+| 2.19 | 3.11, 3.12, 3.13 |
+| 2.20 | 3.12, 3.13, 3.14 |
+
+It is tested with these vendor collection versions, lowest and newest:
+
+| Collection | Lowest tested | Newest tested |
+| --- | --- | --- |
+| `ansible.netcommon` | 8.6.0 | 8.7.1 |
+| `ansible.utils` | 6.0.3 | 6.1.1 |
+| `cisco.ios` | 11.4.2 | 11.6.0 |
+| `arista.eos` | 12.2.0 | 12.3.0 |
+
+The collection declares `ansible.netcommon` 8.6.0 or later. `arista.eos` 12.2.0
+declares 8.5.2 or later but needs 8.6.0, so an older netcommon breaks
+`arista.eos.eos_command`.
+
+ansible-core 2.18 and earlier are not supported. The capture callback reads the
+task result through an interface that ansible-core added in 2.19. ansible-core 2.21
+is not supported yet. It no longer adds the `invocation` key to task results by
+default, and the capture callback reads task arguments from that key.
+
+The lab in `lab/` uses Cisco c8000v IOS-XE 17.06.05 and Arista cEOS 4.32.0F.
+
+## Tests
+
+- `tests/unit` holds pytest unit tests. They need no device and no network.
+- `tests/integration` holds pytest integration tests. They run real
+  `ansible-playbook` with the capture callback and the `run` role. A local test
+  connection replays recorded device output, so they need no device and no
+  network.
+- `tests/sanity` holds the `ansible-test sanity` ignore files, one per supported
+  ansible-core version.
+
+The collection has no `ansible-test integration` targets. The unit and
+integration tests stay in the repository and do not ship in the tarball. Only
+`tests/sanity` ships, so a downstream `ansible-test sanity` run uses the same
+reviewed ignores. Live device checks use the lab in `lab/` and are not part of CI.
+
 ## Development checks
 
-Use `.venv-dev` with ansible-core 2.20, pytest and Ruff installed. Run:
+See [CONTRIBUTING.md](CONTRIBUTING.md) to set up `.venv-dev` and install the
+vendor collections. Then run:
 
 ```sh
-./scripts/sanity.sh
-.venv-dev/bin/python -m ruff check .
+.venv-dev/bin/ruff check .
 .venv-dev/bin/python -m pytest tests/unit tests/integration
+.venv-dev/bin/python scripts/check_vendor_imports.py
+./scripts/sanity.sh
 ```
+
+CI in `.github/workflows/ci.yml` runs these checks on every supported ansible-core
+and Python pair, with the lowest tested vendor collections. It also runs the tests
+with the newest vendor collections on each pull request and once a week.
 
 The sanity script builds the tarball and installs it into a fresh real collection
 path. It runs every default sanity check on the development environment's Python
 version and removes the temporary installation on exit. The first run may download
-ansible-test dependencies. The tarball includes the reviewed sanity ignore file;
-unit tests, integration tests and local work files stay in the repository.
+ansible-test dependencies.
 
 `unidiomatic-typecheck` is deliberately ignored. Exact integer checks reject
 booleans, so replacing them with `isinstance` can admit false verification evidence.

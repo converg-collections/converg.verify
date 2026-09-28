@@ -1,0 +1,15 @@
+---
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Lowest vendor collection versions that converg is tested against.
+# ansible.netcommon 8.6.0 is the floor: arista.eos 12.2.0 imports a
+# function that netcommon added in 8.6.0, although arista.eos declares
+# netcommon >=8.5.2.
+collections:
+  - name: ansible.netcommon
+    version: "8.6.0"
+  - name: ansible.utils
+    version: "6.0.3"
+  - name: cisco.ios
+    version: "11.4.2"
+  - name: arista.eos
+    version: "12.2.0"

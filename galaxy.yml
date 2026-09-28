@@ -14,7 +14,10 @@ tags:
   - networking
   - infrastructure
   - validation
-repository: https://github.com/ostinato-forge/converg
+repository: https://github.com/coverg/converg
+issues: https://github.com/coverg/converg/issues
+dependencies:
+  ansible.netcommon: ">=8.6.0"
 build_ignore:
   - .collections
   - .mypy_cache
@@ -23,6 +26,7 @@ build_ignore:
   - .work
   - .converg
   - .git
+  - .github
   - .gitignore
   - docs
   - docs/plans
@@ -32,6 +36,7 @@ build_ignore:
   - pyproject.toml
   - scripts
   - tests/conftest.py
+  - tests/requirements
   - tests/unit
   - tests/integration
   - tests/guard_proofs

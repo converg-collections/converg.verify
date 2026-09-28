@@ -1,0 +1,10 @@
+---
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Newest released vendor collections. CI installs these on every run and on
+# a weekly schedule, so a vendor release that breaks converg shows up the
+# week it appears.
+collections:
+  - name: ansible.netcommon
+  - name: ansible.utils
+  - name: cisco.ios
+  - name: arista.eos

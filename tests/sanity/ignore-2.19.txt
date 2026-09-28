@@ -1,0 +1,5 @@
+plugins/action/seal.py pylint:unidiomatic-typecheck # Preserve the exact bool-only preservation policy contract, consistent with the numeric guards below.
+plugins/plugin_utils/categories/bgp.py pylint:unidiomatic-typecheck # Exact int checks reject bool AS numbers, prefix counts and witness granularity; exact bool checks preserve shutdown validation.
+plugins/plugin_utils/coverage.py pylint:unidiomatic-typecheck # Coverage sequence numbers must reject bool; isinstance(True, int) would accept True as task 1.
+plugins/plugin_utils/planning.py pylint:unidiomatic-typecheck # Preserve the exact bool-only sealed preservation policy contract.
+plugins/plugin_utils/preservation.py pylint:unidiomatic-typecheck # Preserve exact boolean policy and scope-membership evidence checks.

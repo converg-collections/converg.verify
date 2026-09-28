@@ -1,0 +1,83 @@
+---
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Lint, tests and ansible-test sanity across the tested support window.
+# ansible-test sanity also lints the changelog fragments.
+# The window matches requires_ansible in meta/runtime.yml. Change both together.
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, so a new vendor collection release is tested even without a push.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ruff==0.16.8
+      - run: ruff check .
+
+  test:
+    name: core ${{ matrix.ansible-core }}, py ${{ matrix.python }}, ${{ matrix.collections }} collections
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ansible-core: ["2.19", "2.20"]
+        python: ["3.11", "3.12", "3.13", "3.14"]
+        collections: [floor, newest]
+        exclude:
+          # ansible-core 2.19 supports Python 3.11 to 3.13 on the controller.
+          - ansible-core: "2.19"
+            python: "3.14"
+          # ansible-core 2.20 supports Python 3.12 to 3.14 on the controller.
+          - ansible-core: "2.20"
+            python: "3.11"
+          # The newest vendor collections run on each core's newest Python only.
+          - collections: newest
+            python: "3.11"
+          - collections: newest
+            python: "3.12"
+          - ansible-core: "2.20"
+            collections: newest
+            python: "3.13"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      # The integration tests and scripts/sanity.sh run Ansible from .venv-dev.
+      - name: Create .venv-dev
+        run: |
+          python -m venv .venv-dev
+          .venv-dev/bin/python -m pip install --upgrade pip
+          .venv-dev/bin/python -m pip install "ansible-core~=${{ matrix.ansible-core }}.0" pytest==9.1.1
+      - name: Install vendor collections
+        run: |
+          .venv-dev/bin/ansible-galaxy collection install \
+            -r tests/requirements/collections-${{ matrix.collections }}.yml \
+            -p ~/.ansible/collections
+          .venv-dev/bin/ansible-galaxy collection list -p ~/.ansible/collections
+      - name: Import vendor plugins
+        run: .venv-dev/bin/python scripts/check_vendor_imports.py ~/.ansible/collections
+      - name: Unit and integration tests
+        run: .venv-dev/bin/python -m pytest tests/unit tests/integration -rs
+      - name: ansible-test sanity
+        if: matrix.collections == 'floor'
+        run: ./scripts/sanity.sh

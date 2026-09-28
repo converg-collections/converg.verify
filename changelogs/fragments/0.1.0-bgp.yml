@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - converg verifies BGP neighbors configured with ``cisco.ios.ios_bgp_global`` on
+    Cisco IOS-XE, read back with ``cisco.ios.ios_command``.
+  - converg verifies BGP neighbors configured with ``arista.eos.eos_bgp_global`` on
+    Arista EOS, read back with ``arista.eos.eos_command``.

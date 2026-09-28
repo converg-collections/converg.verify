@@ -1,0 +1,17 @@
+---
+minor_changes:
+  - The capture callback records every task the playbook runs into a private run spool.
+    Argument values are stored only for fields that a converg adapter claims.
+  - The run role seals the capture, reads each affected device over its own connection,
+    and publishes a scoped PASS or FAIL with an evidence file on the controller.
+  - The run role option ``converg_mode`` selects ``enforce``, which fails the play on a
+    failed verdict, or ``audit``, which reports the verdict of a completed verification
+    without failing. A verification that cannot complete fails in both modes.
+  - A PASS always states what was proven and over which domain.
+    A refuted claim fails. An empty verification scope cannot pass.
+  - Tasks and fields that converg cannot verify stay visible as
+    unclaimed coverage. They do not block a PASS when every sealed obligation is proven.
+  - Preservation is on by default. converg checks that sessions outside the change's
+    intent, present in the same read, are still healthy. REFUTED blocks enforcement.
+    UNKNOWN is shown and does not block. Set ``converg_preservation`` to ``false``
+    to turn it off.
