@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""OSPF read parsers for EOS.
+
+Pure functions over command JSON. Nothing here is registered yet.
+
+Certified shapes, all from cEOS 4.32.0F captures in tests/unit/fixtures:
+- `show ip ospf neighbor detail | json`: adjacencyState `full`, `2Ways`, `init`
+  and `exchStart`; drState `DR`, `BDR`, `DROTHER` and null (no role printed);
+  the empty entry list.
+- `show ip ospf interface | json`: broadcast interfaces in state `dr`,
+  `backupDr` and `drOther`, and a loopback, which EOS prints as a broadcast
+  interface in state `dr`.
+The cell is (vrf, instance); the JSON nests entries under vrfs.<vrf>.instList.<id>.
+"""
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Mapping
+from typing import Any
+
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ospf_fields as f
+from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
+from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PLATFORM
+
+_NEIGHBOR_WHERE = f"{PLATFORM.pack_name} {f.NEIGHBOR_READ}"
+_INTERFACE_WHERE = f"{PLATFORM.pack_name} {f.INTERFACE_READ}"
+
+# Words are admitted only once a capture shows them, and any other word refuses
+# the read by name (UnknownWord). A role is None only when the device printed no
+# role: drState null, seen in init, exchStart and a first full sample, always with
+# DR 0.0.0.0. None selects the strict FULL expectation, never the 2-Way allowance.
+_NEIGHBOR_ROLES = {"DR": "DR", "BDR": "BDR", "DROTHER": "DROTHER"}
+_LOCAL_ROLES = {"dr": "DR", "backupDr": "BDR", "drOther": "DROTHER"}
+# EOS has no loopback network type: a loopback prints interfaceType broadcast.
+_NETWORK_TYPES = {"broadcast": "broadcast"}
+# EOS state spellings that are not RFC names, each printed by a capture.
+_STATE_ALIASES = {"2Ways": "2WAY", "exchStart": "EXSTART"}
+
+
+def parse_neighbor_detail(raw: str, *, vrf: str = "default",
+                          process: str = "1") -> Mapping[str, dict]:
+    """Parse one (vrf, instance) cell of `show ip ospf neighbor detail | json`.
+
+    Records are keyed `<router id>/<interface>`: one router seen on two interfaces
+    is two adjacencies and two records, and the same router seen twice on one
+    interface is refused. An empty ospfNeighborEntries list is a valid empty result. A missing VRF or
+    instance is refused: it is not measured whether EOS omits an instance that
+    has no neighbors, so its absence cannot stand for zero neighbors.
+    """
+    instance = _instance(raw, vrf, process, _NEIGHBOR_WHERE)
+    entries = _field(instance, "ospfNeighborEntries", _NEIGHBOR_WHERE)
+    if not isinstance(entries, list):
+        raise PackError(f"{_NEIGHBOR_WHERE}: ospfNeighborEntries is not a list")
+    neighbors: dict[str, dict] = {}
+    for entry in entries:
+        record = _neighbor(entry)
+        key = f.neighbor_key(record["router_id"], record["interface"])
+        if key in neighbors:
+            raise f.duplicate_neighbor(record["router_id"], record["interface"],
+                                       _NEIGHBOR_WHERE)
+        neighbors[key] = record
+    return neighbors
+
+
+def parse_interface(raw: str, *, vrf: str = "default",
+                    process: str = "1") -> Mapping[str, dict]:
+    """Parse one (vrf, instance) cell of `show ip ospf interface | json`.
+
+    EOS lists no adjacent router ids, only neighborCount. That count is the
+    completeness data for the neighbor read on the same interface.
+    """
+    instance = _instance(raw, vrf, process, _INTERFACE_WHERE)
+    interfaces = _field(instance, "interfaces", _INTERFACE_WHERE)
+    if not isinstance(interfaces, dict):
+        raise PackError(f"{_INTERFACE_WHERE}: interfaces is not an object")
+    return {name: _interface(name, data, process) for name, data in interfaces.items()}
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise PackError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+def _instance(raw: str, vrf: str, process: str, where: str) -> dict:
+    try:
+        payload = json.loads(raw, object_pairs_hook=_unique_object)
+    except (TypeError, ValueError) as error:
+        raise PackError(f"{where}: the device did not return valid JSON") from error
+    except PackError as error:
+        raise PackError(f"{where}: {error}") from error
+    node: Any = payload
+    for key, label in (("vrfs", "vrfs"), (vrf, f"VRF {vrf}"), ("instList", "instList"),
+                       (process, f"instance {process}")):
+        if not isinstance(node, dict) or key not in node:
+            raise PackError(f"{where}: the JSON has no {label} section")
+        node = node[key]
+    if not isinstance(node, dict):
+        raise PackError(f"{where}: instance {process} in VRF {vrf} is not an object")
+    return node
+
+
+def _field(data: Any, key: str, where: str) -> Any:
+    if not isinstance(data, dict):
+        raise PackError(f"{where} is not an object")
+    if key not in data:
+        raise PackError(f"{where} has no {key} field")
+    return data[key]
+
+
+def _text(data: Any, key: str, where: str) -> str:
+    value = _field(data, key, where)
+    if not isinstance(value, str) or not value:
+        raise PackError(f"{where} has an invalid {key} {value!r}")
+    return value
+
+
+def _optional_ipv4(data: dict, key: str, where: str) -> str | None:
+    return None if data.get(key) is None else f.ipv4(data[key], where, key)
+
+
+def _neighbor(entry: Any) -> dict:
+    router_id = f.ipv4(_field(entry, "routerId", _NEIGHBOR_WHERE), _NEIGHBOR_WHERE,
+                       "neighbor router id")
+    where = f"{_NEIGHBOR_WHERE} neighbor {router_id}"
+    details = _field(entry, "details", where)
+    raw_state = _field(entry, "adjacencyState", where)
+    raw_role = _field(entry, "drState", where)
+    raw_area = _field(details, "areaId", f"{where} details")
+    address = f.ipv4(_field(entry, "interfaceAddress", where), where, "interfaceAddress")
+    dr = _optional_ipv4(details, "designatedRouter", where)
+    bdr = _optional_ipv4(details, "backupDesignatedRouter", where)
+    role = None if raw_role is None else f.word(raw_role, _NEIGHBOR_ROLES, where, "drState")
+    f.check_role(role, address, dr, bdr, where, f"drState {raw_role!r}")
+    priority = entry.get("priority")
+    state = f.state(raw_state, where, _STATE_ALIASES)
+    return {
+        "router_id": router_id,
+        "interface": _text(entry, "interfaceName", where),
+        "address": address,
+        "area": f.area(raw_area, where),
+        "raw_area": raw_area,
+        "state": state,
+        "raw_state": raw_state,
+        "neighbor_role": role,
+        "raw_role": raw_role,
+        "priority": None if priority is None else f.counter(priority, where, "priority"),
+        "dr_address": dr,
+        "bdr_address": bdr,
+        "uptime": _uptime(_field(details, "stateTime", f"{where} details"), where),
+        "state_changes": f.counter(_field(details, "numberOfStateChanges", f"{where} details"),
+                                   where, "numberOfStateChanges"),
+    }
+
+
+def _uptime(epoch: Any, where: str) -> dict:
+    """Keep stateTime raw. It is a device epoch and no device clock read is certified."""
+    if isinstance(epoch, bool) or not isinstance(epoch, (int, float)) or not (
+            math.isfinite(epoch) and epoch >= 0):
+        raise PackError(f"{where} has an invalid stateTime {epoch!r}")
+    return {
+        "seconds": None, "semantics": "since_last_state_change", "granularity_seconds": None,
+        "certified": False, "basis": "eos_epoch_without_clock", "transition_epoch": epoch,
+    }
+
+
+def _interface(name: str, data: Any, process: str) -> dict:
+    where = f"{_INTERFACE_WHERE} interface {name}"
+    raw_state = _text(data, "state", where)
+    raw_area = _field(data, "area", where)
+    mask = _field(data, "interfaceMask", where)
+    if isinstance(mask, bool) or not isinstance(mask, int) or not 0 <= mask <= 32:
+        raise PackError(f"{where} has an invalid interfaceMask {mask!r}")
+    priority, cost = data.get("priority"), data.get("cost")
+    passive = data.get("passive")
+    if passive is not None and not isinstance(passive, bool):
+        raise PackError(f"{where} has an invalid passive {passive!r}")
+    network = _text(data, "interfaceType", where)
+    return {
+        "interface": name,
+        "area": f.area(raw_area, where),
+        "raw_area": raw_area,
+        "local_role": f.word(raw_state, _LOCAL_ROLES, where, "interface state"),
+        "raw_local_state": raw_state,
+        "address": f.ipv4(_field(data, "interfaceAddress", where), where, "interfaceAddress"),
+        "prefix_length": mask,
+        "process": process,
+        "router_id": None,
+        "network_type": f.word(network, _NETWORK_TYPES, where, "network type"),
+        "raw_network_type": network,
+        "passive": passive,
+        "priority": None if priority is None else f.counter(priority, where, "priority"),
+        "cost": None if cost is None else f.counter(cost, where, "cost"),
+        "dr_router_id": _optional_ipv4(data, "designatedRouter", where),
+        "bdr_router_id": _optional_ipv4(data, "backupDesignatedRouter", where),
+        "neighbor_count": f.counter(_field(data, "neighborCount", where), where,
+                                    "neighborCount"),
+        "adjacent_count": None,
+        "adjacent_neighbors": None,
+        "line_status": None,
+        "line_protocol": None,
+    }

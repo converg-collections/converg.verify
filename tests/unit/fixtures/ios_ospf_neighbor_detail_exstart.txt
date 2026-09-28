@@ -1,0 +1,36 @@
+ Neighbor 10.100.255.2, interface address 10.100.1.2
+    In the area 0 via interface GigabitEthernet5
+    Neighbor priority is 1, State is EXSTART, 7 state changes
+    DR is 10.100.1.2 BDR is 0.0.0.0
+    Options is 0x2 in Hello (E-bit)
+    Options is 0x42 in DBD (E-bit, O-bit)
+    Dead timer due in 00:00:36
+    Neighbor is up for 00:38:17
+    Index 0/0/0, retransmission queue length 0, number of retransmission 0
+    First 0x0(0)/0x0(0)/0x0(0) Next 0x0(0)/0x0(0)/0x0(0)
+    Last retransmission scan length is 0, maximum is 0
+    Last retransmission scan time is 0 msec, maximum is 0 msec
+ Neighbor 10.100.255.3, interface address 10.100.1.3
+    In the area 0 via interface GigabitEthernet5
+    Neighbor priority is 0, State is 2WAY, 2 state changes
+    DR is 10.100.1.2 BDR is 0.0.0.0
+    Options is 0x2 in Hello (E-bit)
+    Dead timer due in 00:00:33
+    Neighbor is up for 00:38:16
+    Index 0/0/0, retransmission queue length 0, number of retransmission 0
+    First 0x0(0)/0x0(0)/0x0(0) Next 0x0(0)/0x0(0)/0x0(0)
+    Last retransmission scan length is 0, maximum is 0
+    Last retransmission scan time is 0 msec, maximum is 0 msec
+ Neighbor 10.100.255.2, interface address 10.100.0.2
+    In the area 0 via interface GigabitEthernet2
+    Neighbor priority is 1, State is FULL, 10 state changes
+    DR is 10.100.0.2 BDR is 10.100.0.1
+    Options is 0x2 in Hello (E-bit)
+    Options is 0x42 in DBD (E-bit, O-bit)
+    Dead timer due in 00:00:39
+    Neighbor is up for 00:38:19
+    Index 1/1/1, retransmission queue length 1, number of retransmission 0
+    First 0x0(0)/0x7F5BF823CB50(19)/0x0(0) Next 0x0(0)/0x7F5BF823CB50(19)/0x0(0)
+    Last retransmission scan length is 0, maximum is 0
+    Last retransmission scan time is 0 msec, maximum is 0 msec
+    Link State retransmission due in 4697 msec

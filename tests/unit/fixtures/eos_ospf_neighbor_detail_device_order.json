@@ -1,0 +1,45 @@
+{
+    "vrfs": {
+        "default": {
+            "instList": {
+                "1": {
+                    "ospfNeighborEntries": [
+                        {
+                            "routerId": "10.100.255.1",
+                            "interfaceAddress": "10.100.0.1",
+                            "interfaceName": "Ethernet1",
+                            "priority": 1,
+                            "adjacencyState": "full",
+                            "drState": "DR",
+                            "options": {
+                                "multitopologyCapability": false,
+                                "externalRoutingCapability": true,
+                                "multicastCapability": false,
+                                "nssaCapability": false,
+                                "linkLocalSignaling": false,
+                                "demandCircuitsSupport": false,
+                                "opaqueLsaSupport": false,
+                                "doNotUseInRouteCalc": false
+                            },
+                            "inactivity": 1790543015.356544,
+                            "details": {
+                                "areaId": "0.0.0.0",
+                                "designatedRouter": "10.100.0.1",
+                                "backupDesignatedRouter": "10.100.0.2",
+                                "numberOfStateChanges": 6,
+                                "stateTime": 1790118069.35659,
+                                "inactivityDefers": 0,
+                                "retransmissionCount": 0,
+                                "bfdState": "adminDown",
+                                "bfdRequestSent": false,
+                                "grHelperTimer": null,
+                                "grNumAttempts": 0,
+                                "grLastRestartTime": null
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}
