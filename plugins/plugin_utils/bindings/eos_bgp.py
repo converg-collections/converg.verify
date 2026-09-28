@@ -136,7 +136,7 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
 READS = (
     c.Read("bgp.summary", CELL, "show ip bgp summary vrf default | json",
            _summary, True, (),
-           "uncertified_clock_basis"),
+           "uncertified_clock_basis", enumerates=True),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope"

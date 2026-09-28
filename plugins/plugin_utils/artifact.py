@@ -456,7 +456,7 @@ def _validate_decision(decision: Any) -> None:
         if finding_code is not None and finding_code not in CODE_PRECEDENCE:
             raise ArtifactError(f"{label}.code is invalid")
         _safe_message(finding_detail, f"{label}.detail", allow_empty=True)
-        if finding_status == "met" and (finding_code is not None or finding_detail):
+        if finding_status == "met" and finding_code is not None:
             raise ArtifactError(f"{label} carries failure data for a met obligation")
         if finding_status == "failed" and (finding_code is None or not finding_detail):
             raise ArtifactError(f"{label} has no complete failure")
@@ -600,6 +600,9 @@ def _public_fields(decision: Any, vendors: tuple[str, ...]) -> dict[str, Any]:
         "summary": decision.summary,
         "scope": decision.scope,
         "failure_codes": list(decision.codes),
+        **({"proof_details": [{"obligation_id": f.obligation_id, "detail": f.detail}
+                              for f in decision.findings if f.status == "met" and f.detail]}
+           if any(f.status == "met" and f.detail for f in decision.findings) else {}),
         **({"preservation": decision.preservation} if decision.preservation is not None else {}),
         "affected_devices": devices,
         "vendors": list(vendors),

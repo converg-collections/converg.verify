@@ -11,13 +11,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     get,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, Role, RowStatus
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     counted,
     sanitize_message,
@@ -43,6 +44,7 @@ CODE_PRECEDENCE = (
     "INTENT_CONFLICT",
     "PLATFORM_UNSUPPORTED",
     "OBSERVATION_FAILED",
+    "EVIDENCE_UNAVAILABLE",
     "STATE_MISMATCH",
     "CONVERGENCE_TIMEOUT",
     "PRESERVATION_REFUTED",
@@ -375,6 +377,7 @@ class Licence:
     basis: str = "none"
     scope: str = "none"
     failures: Mapping[str, str] = field(default_factory=dict)
+    detail: str = ""
 
     @property
     def licensed(self) -> bool:
@@ -390,7 +393,7 @@ def _evaluate(obligation: Obligation, index: FactIndex, policy: SamplingPolicy) 
     if not licence.licensed:
         return _failed(obligation, dict(licence.failures))
     return (Finding(obligation.obligation_id, obligation.device, "met",
-                    evidence_basis=licence.basis, evidence_scope=licence.scope), set())
+                    detail=licence.detail, evidence_basis=licence.basis, evidence_scope=licence.scope), set())
 
 
 def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy) -> Licence:
@@ -399,7 +402,7 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
     error = next((record.error for record in records if record.error), None)
     history = index.history(obligation)
     for entry in history:
-        failures = _row_failures(obligation, entry)
+        failures = _row_failures(obligation, entry, index)
         if "INTEGRITY_FAILED" in failures:
             return Licence(failures=failures)
     if not records or error or not history:
@@ -410,30 +413,34 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
             f"{missing} was not observed: {detail}"})
 
     final = history[-1]
-    failures = _row_failures(obligation, final)
+    failures = _row_failures(obligation, final, index)
+    detail = _proven_details(obligation, final) if not failures else ""
     required = obligation.required_samples
     if required is None:
-        return Licence("point", "point", failures)
+        return Licence("point", "point", failures, detail)
     if isinstance(required, bool) or not isinstance(required, int) or required < 1:
         return Licence(failures={**failures, "INTEGRITY_FAILED":
                        f"obligation {obligation.obligation_id} has invalid required_samples {required!r}"})
 
+    counter_failures = _counter_failures(obligation, index, policy)
+    if counter_failures:
+        return Licence(failures={**failures, **counter_failures})
     if (not failures and index.witness_carrying(obligation)
             and _age_licensed(obligation, final, policy, index)):
-        return Licence("age_witness", "interval")
+        return Licence("age_witness", "interval", detail=detail)
     actual = 0
     for entry in history:
-        actual = actual + 1 if not _row_failures(obligation, entry) else 0
+        actual = actual + 1 if not _row_failures(obligation, entry, index) else 0
     sampling = {}
     if actual < required:
         sampling["CONVERGENCE_TIMEOUT"] = (
             f"{obligation.kind} required {required} consecutive healthy samples, "
             f"but the retained sample values prove {actual}"
         )
-    return Licence("samples", "points", {**sampling, **failures})
+    return Licence("samples", "points", {**sampling, **failures}, detail if not sampling else "")
 
 
-def _row_failures(obligation: Obligation, entry: CellFacts) -> dict[str, str]:
+def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) -> dict[str, str]:
     failures: dict[str, str] = {}
     try:
         category = get(obligation.category)
@@ -444,13 +451,71 @@ def _row_failures(obligation: Obligation, entry: CellFacts) -> dict[str, str]:
             return {"INTEGRITY_FAILED": str(entry.error)}
         for row in canonical:
             fact = entry.family.get(row.subject)
-            if not engine.evaluate_row(row, fact):
-                failures[row.failure_code] = (
-                    row.missing_detail if fact is None and row.missing_detail else row.detail
-                )
+            outcome = engine.evaluate_row(row, fact)
+            if outcome.status is RowStatus.UNKNOWN:
+                failures["EVIDENCE_UNAVAILABLE"] = (
+                    f"{row.subject.key} / {row.field}: {outcome.reason}; "
+                    f"evidence needed from {row.human_read} to evaluate {row.expected.to_dict()['kind']}")
+            elif outcome.status is RowStatus.REFUTED:
+                if outcome.reason == "subject_missing":
+                    if row.missing_code == "STATE_MISMATCH" and not all(
+                            index.read_for(obligation, ref).enumerates for ref in obligation.reads):
+                        raise ValueError("subject absence needs an enumerating read")
+                    failures[row.missing_code] = row.missing_detail or row.detail
+                else:
+                    failures[row.failure_code] = row.detail
     except (ValueError, KeyError, TypeError) as error:
         failures["INTEGRITY_FAILED"] = str(error)
     return failures
+
+
+def _proven_details(obligation, entry):
+    details = []
+    for row in get(obligation.category).rows(obligation):
+        outcome = engine.evaluate_row(row, entry.family.get(row.subject))
+        if outcome.status is RowStatus.PROVEN and outcome.detail:
+            details.append(f"{row.subject.key} / {row.field}: {outcome.detail}")
+    return sanitize_message("; ".join(details)) if details else ""
+
+
+def _counter_failures(obligation, index, policy):
+    """A counter increase refutes stability only inside one witnessed incarnation."""
+    category = get(obligation.category)
+    stable = [row for row in category.rows(obligation) if row.temporal == "stable"]
+    counters = [field.name for field in category.fields
+                if field.role is Role.COUNTER and field.refutes_stability]
+    if not stable or not counters or not index.witness_carrying(obligation):
+        return {}
+    history, records = index.history(obligation), index.records_for(obligation)
+    for number, (before, after) in enumerate(pairwise(history)):
+        for row in stable:
+            first, last = before.family.get(row.subject), after.family.get(row.subject)
+            if first is None or last is None:
+                continue
+            low = category.witness.bounds(first, policy.clock_skew_bound_seconds)
+            high = category.witness.bounds(last, policy.clock_skew_bound_seconds)
+            if low is None or high is None:
+                continue
+            start0 = min(r.rounds[number].timing["read_started_monotonic"] for r in records)
+            end0 = max(r.rounds[number].timing["read_ended_monotonic"] for r in records)
+            start1 = min(r.rounds[number + 1].timing["read_started_monotonic"] for r in records)
+            end1 = max(r.rounds[number + 1].timing["read_ended_monotonic"] for r in records)
+            # The later age must predate the older read, and the possible start intervals overlap.
+            same_incarnation = (high[0] > end1 - start0
+                                and max(start0 - low[1], start1 - high[1])
+                                <= min(end0 - low[0], end1 - high[0]))
+            if not same_incarnation:
+                continue
+            for name in counters:
+                old, new = first.values.get(name), last.values.get(name)
+                if not all(isinstance(value, int) and not isinstance(value, bool)
+                           for value in (old, new)):
+                    continue
+                delta = new - old
+                if delta > 0:
+                    return {row.failure_code: f"{row.subject.key} / {name}: counter increased by {delta} "
+                            f"between rounds {number} and {number + 1} without a witness reset"}
+    return {}
 
 
 def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPolicy,
@@ -473,7 +538,7 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
             inside = all(lower <= record.rounds[number].timing["read_started_monotonic"]
                          and record.rounds[number].timing["read_ended_monotonic"] <= final_start
                          for record in records)
-            if inside and _row_failures(obligation, retained):
+            if inside and _row_failures(obligation, retained, index):
                 return False
     return True
 

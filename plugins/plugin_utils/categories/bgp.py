@@ -287,13 +287,13 @@ def rows_for(obligation):
     subject = obligation.subject
     expected = obligation.expected
     peer = subject.key
-    command = "show bgp ipv4 unicast summary / show ip bgp summary vrf default | json"
+    read_id = "bgp.summary"
 
     def row(field, value, *, code="STATE_MISMATCH", detail="obligation is false",
             temporal="point", witness=None):
-        return c.Row(subject, field, "eq", value, c.Polarity.ASSERTED, temporal,
-                     c.evidence_ceiling(FIELDS, field, witness=witness), f"{command} / {field}",
-                     code, detail, witness=witness)
+        return c.Row(subject, field, c.Equals(value), c.Polarity.ASSERTED, temporal,
+                     c.evidence_ceiling(FIELDS, field, witness=witness), f"{read_id} / {field}",
+                     code, detail, witness=witness, missing_code=code)
     from dataclasses import replace
 
     remote = replace(row("remote_as", expected.get("remote_as"),
@@ -327,7 +327,7 @@ def rows_for(obligation):
         raise ValueError(f"converg has no evaluation rule for obligation kind {obligation.kind!r}")
     result = rules[obligation.kind]
     for item in result:
-        if item.field in {"local_as", "remote_as"} and not _asn(item.expected):
+        if item.field in {"local_as", "remote_as"} and not _asn(item.expected.value):
             raise ValueError(f"obligation {obligation.obligation_id} has no valid {item.field} expectation")
     return result
 
@@ -345,7 +345,7 @@ def describe_preservation(cell, count=None):
 
 
 CATEGORY = c.Category("bgp", ("vrf", "afi", "safi"), ATTRIBUTES, FIELDS,
-                      c.Health("state", "Established"), c.Witness("age", witness_bounds),
+                      c.Health("state", c.Equals("Established")), c.Witness("age", witness_bounds),
                       omega, decode, creatable=True, rows=rows_for,
                       temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN, SESSION_NOT_ESTABLISHED}),
                       ceiling_notes={"enabled": " (Established); points "

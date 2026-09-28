@@ -71,7 +71,7 @@ def _summary(raw: str) -> dict:
 
 READS = (
     c.Read("bgp.summary", CELL, "show bgp ipv4 unicast summary",
-           _summary, True, ("age",)),
+           _summary, True, ("age",), enumerates=True),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-ios-ipv4-default: bgp default ipv4-unicast is on"

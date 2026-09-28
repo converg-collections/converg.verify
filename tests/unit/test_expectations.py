@@ -1,0 +1,82 @@
+"""Sealed predicates preserve types, order and composition across JSON."""
+import json
+from dataclasses import replace
+
+import pytest
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils import engine
+from test_contract import declaration, fact, probe_binding, row, subject
+
+
+@pytest.mark.parametrize('expected,actual,holds', [
+    (c.Equals(True), True, True), (c.Equals(True), 1, False),
+    (c.Equals(1), True, False), (c.Equals(1), 1.0, False),
+    (c.Equals('up'), 'down', False),
+    (c.OneOf(frozenset({'up', 'ready'})), 'ready', True),
+    (c.OneOf(frozenset({True})), 1, False),
+    (c.OneOf(frozenset({1})), True, False),
+    (c.OneOf(frozenset()), 'up', False),
+    (c.OrderedEquals(('a', 'b')), ('a', 'b'), True),
+    (c.OrderedEquals(('a', 'b')), ('b', 'a'), False),
+    (c.OrderedEquals(('a', 'a')), ('a',), False),
+    (c.OrderedEquals((True,)), (1,), False),
+    (c.OrderedEquals(()), (), True),
+    (c.OrderedSubsequence(('a', 'c')), ('a', 'b', 'c'), True),
+    (c.OrderedSubsequence(('a', 'c')), ('c', 'a'), False),
+    (c.OrderedSubsequence(('a', 'a')), ('a',), False),
+    (c.OrderedSubsequence((True,)), (1,), False),
+    (c.OrderedSubsequence(()), (), True),
+    (c.OrderedSubsequence(('a',)), 'a', False),
+])
+def test_typed_expectations(expected, actual, holds):
+    assert engine.evaluate_expectation(expected, actual).status is (
+        c.RowStatus.PROVEN if holds else c.RowStatus.REFUTED)
+
+
+@pytest.mark.parametrize('expected', [
+    c.Equals(True), c.Equals(1), c.Equals(None), c.Equals(frozenset()),
+    c.Equals({'nested': (1, True), 'set': frozenset({'x', 'y'})}),
+    c.OneOf(frozenset({1, 'one', None})),
+    c.OrderedEquals(({'sequence': 10, 'permit': True}, {'sequence': 20})),
+    c.OrderedSubsequence(('a', 'a', 'c')),
+])
+def test_expectation_and_row_json_round_trip(expected):
+    payload = json.loads(json.dumps(expected.to_dict()))
+    assert type(expected).from_dict(payload) == expected
+    sealed = row(expected=expected)
+    assert c.Row.from_dict(json.loads(json.dumps(sealed.to_dict()))) == sealed
+    assert 'comparator' not in sealed.to_dict()
+    assert 'condition' not in sealed.to_dict()
+
+
+def test_unknown_and_mismatched_expectation_tags_are_refused():
+    with pytest.raises(ValueError):
+        c.expectation_from_dict({'kind': 'guess'})
+    with pytest.raises(TypeError):
+        c.Equals.from_dict(c.OneOf(frozenset({True})).to_dict())
+
+
+def test_health_uses_the_typed_predicate():
+    assert c.Health('healthy', c.OneOf(frozenset({True}))).holds(fact())
+    assert not c.Health('healthy', c.Equals(1)).holds(fact())
+    assert not c.Health('far_end', c.Equals(None)).holds(fact())
+
+
+def test_map_and_sequence_composition_preserves_silence_order_and_duplicates():
+    category = replace(declaration(), attributes=(
+        c.Attribute('settings', c.Kind.MAP, lambda v: isinstance(v, dict), 'map'),
+        c.Attribute('entries', c.Kind.SEQUENCE, lambda v: isinstance(v, (list, tuple)), 'sequence'),
+    ))
+    binding = replace(probe_binding(), admissions=tuple(
+        replace(probe_binding().admissions[0], attribute=a.name) for a in category.attributes))
+    values = [
+        {'settings': {'keep': 1, 'replace': 2}, 'entries': ['b', 'a']},
+        {'settings': {'replace': 3, 'new': 4}, 'entries': ['a', 'c']},
+        {},
+    ]
+    items = [engine.assert_named(category, binding, subject(), value, sources=(i,))
+             for i, value in enumerate(values)]
+    result, = engine.compose(category, items, {'platform': binding})
+    assert result.get('settings') == {'keep': 1, 'replace': 3, 'new': 4}
+    assert result.get('entries') == ('b', 'a', 'a', 'c')
+    assert result.sources == (0, 1, 2)

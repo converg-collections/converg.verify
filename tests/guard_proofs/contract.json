@@ -53,35 +53,28 @@
     "plugins/plugin_utils/engine.py",
     "if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT}:",
     "if False:",
-    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+    "tests/unit/test_contract.py::test_row_roles_subject_expectation_and_missing_evidence"
   ],
   [
     "row-subject",
     "plugins/plugin_utils/engine.py",
     "if row.subject != fact.subject:",
     "if False:",
-    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+    "tests/unit/test_contract.py::test_row_roles_subject_expectation_and_missing_evidence"
   ],
   [
     "row-ceiling",
     "plugins/plugin_utils/engine.py",
     "if row.ceiling not in levels or levels[row.ceiling] > levels[ceiling]:",
     "if row.ceiling not in levels:",
-    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
-  ],
-  [
-    "relational-condition",
-    "plugins/plugin_utils/engine.py",
-    "if row.condition is not None and row.condition not in conditions:",
-    "if False:",
-    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+    "tests/unit/test_contract.py::test_row_roles_subject_expectation_and_missing_evidence"
   ],
   [
     "equality-refutation",
     "plugins/plugin_utils/engine.py",
-    "type(actual) is type(row.expected) and actual == row.expected",
+    "type(actual) is type(expected.value) and actual == expected.value",
     "True",
-    "tests/unit/test_contract.py::test_row_roles_subject_comparator_and_missing_evidence"
+    "tests/unit/test_contract.py::test_row_roles_subject_expectation_and_missing_evidence"
   ],
   [
     "admission-justification",
@@ -240,8 +233,8 @@
   [
     "binding-admission-platform",
     "plugins/plugin_utils/contract.py",
-    "    witness: str | None = None\n    condition: str | None = None",
-    "    witness: str | None = None\n    condition: str | None = None\n    platform: str = \"stray\"",
+    "class Admission:\n    attribute: str",
+    "class Admission:\n    platform: str\n    attribute: str",
     "tests/unit/test_binding_registry.py::test_platform_is_owned_by_the_binding[Admission]"
   ],
   [
@@ -334,5 +327,75 @@
     "                   for binding in registry.values()):",
     "                   for binding in [next(candidate for candidate in registry.values() if candidate.platform == platform)]):",
     "tests/unit/test_read_authority.py::test_registry_allows_shared_commands_and_separate_platforms[True]"
+  ],
+  [
+    "equals-type-strict",
+    "plugins/plugin_utils/engine.py",
+    "type(actual) is type(expected.value) and actual == expected.value",
+    "actual == expected.value",
+    "tests/unit/test_expectations.py::test_typed_expectations"
+  ],
+  [
+    "oneof-type-strict",
+    "plugins/plugin_utils/engine.py",
+    "type(actual) is type(value) and actual == value",
+    "actual == value",
+    "tests/unit/test_expectations.py::test_typed_expectations"
+  ],
+  [
+    "evidence-unavailable-in-scope",
+    "plugins/plugin_utils/verdict.py",
+    "if outcome.status is RowStatus.UNKNOWN:",
+    "if False:",
+    "tests/unit/test_row_outcomes.py::test_unmet_condition_stays_in_scope_through_reconcile_and_enforce"
+  ],
+  [
+    "row-reason-disjoint-from-availability",
+    "plugins/plugin_utils/contract.py",
+    "ROW_REASONS = frozenset({\"value_differs\", \"subject_missing\", \"condition_unmet\", \"field_missing\"})",
+    "ROW_REASONS = frozenset({\"value_differs\", \"subject_missing\", \"condition_unmet\", \"field_missing\", \"no_subject_in_scope\"})",
+    "tests/unit/test_row_outcomes.py::test_row_reason_disjoint_from_availability"
+  ],
+  [
+    "absence-needs-enumeration",
+    "plugins/plugin_utils/verdict.py",
+    "if row.missing_code == \"STATE_MISMATCH\" and not all(",
+    "if False and not all(",
+    "tests/unit/test_row_outcomes.py::test_absence_needs_enumeration_through_reconcile_and_enforce"
+  ],
+  [
+    "counter-delta-refutes",
+    "plugins/plugin_utils/verdict.py",
+    "if delta > 0:",
+    "if False:",
+    "tests/unit/test_row_outcomes.py::test_counter_delta_refutes_through_reconcile_and_enforce"
+  ],
+  [
+    "conditional-detail-names-alternative",
+    "plugins/plugin_utils/engine.py",
+    "return replace(outcome, detail=detail)",
+    "return outcome",
+    "tests/unit/test_row_outcomes.py::test_conditional_detail_names_alternative_through_reconcile_and_enforce"
+  ],
+  [
+    "counter-refutation-needs-declaration",
+    "plugins/plugin_utils/verdict.py",
+    "if field.role is Role.COUNTER and field.refutes_stability]",
+    "if field.role is Role.COUNTER]",
+    "tests/unit/test_row_outcomes.py::test_bgp_prefix_growth_does_not_refute_session_stability"
+  ],
+  [
+    "counter-delta-needs-incarnation",
+    "plugins/plugin_utils/verdict.py",
+    "if not same_incarnation:",
+    "if False:",
+    "tests/unit/test_row_outcomes.py::test_counter_delta_requires_a_positive_delta_in_one_incarnation"
+  ],
+  [
+    "bgp-absence-code-compatible",
+    "plugins/plugin_utils/categories/bgp.py",
+    "code, detail, witness=witness, missing_code=code)",
+    "code, detail, witness=witness, missing_code=\"STATE_MISMATCH\")",
+    "tests/unit/test_row_outcomes.py::test_bgp_retained_absence_preserves_session_diagnostic"
   ]
 ]

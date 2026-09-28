@@ -4,8 +4,8 @@ The category registry is keyed by subject category. Module spellings only extrac
 assertions. Composition groups them by category and `(device, cell, key)`.
 BGP uses `(vrf, afi, safi)` as its cell and the peer address as its key.
 
-The engine owns scalar and set composition, default fill, role ceilings, row
-comparison, population subtraction, and preservation decisions. BGP declares
+The engine owns scalar, set, map and sequence composition, default fill, role
+ceilings, typed row evaluation, population subtraction and preservation decisions. BGP declares
 its fields, domains, read cells, health state, witness, and obligation rows.
 The existing AS conflict guard is an admission restriction. It refuses a
 transcript that changes an AS identity parameter instead of guessing its result.
@@ -37,8 +37,36 @@ A config echo does not gain an interval from a nearby timer. Each session group
 contains a point remote-AS row and a temporal state row. The group's legacy
 `interval` label refers to the state row. Administrative shutdown remains
 sampled evidence. An Established timer cannot prove administrative shutdown.
-No relational claim is admitted for BGP. The engine requires a named and
-established condition before a relational field can license a claim.
+The unused relational field role has been removed. A Conditional expectation
+selects the first alternative whose condition holds on a sibling field of the
+same record. It does not license a claim about another device.
+
+## Typed expectations and row outcomes
+
+Rows seal Equals, OneOf, OrderedEquals, OrderedSubsequence or Conditional with a
+kind tag. Equals and OneOf distinguish bool from int. Ordered predicates preserve
+order and repeated items. Map composition keeps unexpressed keys and replaces
+expressed keys; sequence composition appends expressed items in order.
+
+A row returns PROVEN, REFUTED or UNKNOWN. Refutation names `value_differs` or
+`subject_missing`. UNKNOWN names `condition_unmet` or `field_missing`; it becomes
+`EVIDENCE_UNAVAILABLE` inside the sealed scope. These reasons are distinct from
+classification and preservation availability reasons. Preservation retains its own
+UNKNOWN handling.
+
+A missing subject uses the row's `missing_code`, defaulting to `STATE_MISMATCH`.
+That default requires an enumerating read. A non-enumerating read cannot refute
+presence from absence and produces `INTEGRITY_FAILED` at this backstop. Missing
+optional fields on a present subject remain UNKNOWN. Both BGP summary reads enumerate.
+
+A proven Conditional names its zero-based alternative index, condition and
+expectation in the finding detail. Public `proof_details` carries these details
+when present. The enforcement replay recomputes the same projection.
+
+Counters can license point claims. A positive counter delta can refute stability
+only when its FactField declares `refutes_stability=True` and witness bounds show
+one incarnation across the samples. The default is False, so ordinary BGP prefix
+learning does not refute session stability. An unchanged counter never grants a licence.
 
 ## Named assumptions for admission
 

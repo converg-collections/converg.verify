@@ -16,8 +16,8 @@
   [
     "licence-age-needs-witness-carrying",
     "plugins/plugin_utils/verdict.py",
-    "index.witness_carrying(obligation)",
-    "True",
+    "if (not failures and index.witness_carrying(obligation)",
+    "if (not failures and True",
     "tests/unit/test_fact_index.py::test_licence_age_requires_a_witness_carrying_read"
   ],
   [
@@ -30,8 +30,8 @@
   [
     "licence-streak-trailing",
     "plugins/plugin_utils/verdict.py",
-    "actual = actual + 1 if not _row_failures(obligation, entry) else 0",
-    "actual = actual + 1 if not _row_failures(obligation, entry) else actual",
+    "actual = actual + 1 if not _row_failures(obligation, entry, index) else 0",
+    "actual = actual + 1 if not _row_failures(obligation, entry, index) else actual",
     "tests/unit/test_fact_index.py::test_licence_counts_only_trailing_healthy_rounds"
   ],
   [
@@ -212,7 +212,7 @@
   [
     "age-licence-respects-retained-rounds",
     "plugins/plugin_utils/verdict.py",
-    "if inside and _row_failures(obligation, retained):",
+    "if inside and _row_failures(obligation, retained, index):",
     "if False:",
     "tests/unit/test_evidence_hardening.py::test_age_licence_respects_retained_rounds[1-samples-Idle]"
   ],

@@ -1,0 +1,7 @@
+{
+  "conditional_unmet": {"enumerates": true, "samples": [[100, 5]]},
+  "conditional_proven": {"enumerates": true, "samples": [[100, 5]]},
+  "optional_missing": {"enumerates": true, "samples": [[100, 5]]},
+  "lookup_absent": {"enumerates": false, "absent": true, "samples": [[100, 5]]},
+  "counter_delta": {"enumerates": true, "samples": [[100, 5], [105, 6], [110, 6]]}
+}

@@ -265,7 +265,7 @@ def hsrp_category(monkeypatch):
     fields = (c.FactField('active', c.Role.CONFIG, boolean),)
 
     def rows(item):
-        return (c.Row(item.subject, 'active', 'eq', item.expected['active'], c.Polarity.ASSERTED,
+        return (c.Row(item.subject, 'active', c.Equals(item.expected['active']), c.Polarity.ASSERTED,
                       'point', 'point', 'show hsrp / active'),)
 
     def omega(intents):
@@ -280,7 +280,7 @@ def hsrp_category(monkeypatch):
 
     category = c.Category(
         'hsrp', ('vlan',), (c.Attribute('enabled', c.Kind.SCALAR, boolean, 'boolean'),), fields,
-        c.Health('active', True), c.Witness('unused', lambda fact, skew: None),
+        c.Health('active', c.Equals(True)), c.Witness('unused', lambda fact, skew: None),
         omega, decode, rows=rows,
         describe=lambda cell: f'hsrp groups on vlan {cell.to_dict()["vlan"]}',
         preservation=lambda cell, count: (

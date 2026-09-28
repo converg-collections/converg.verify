@@ -10,14 +10,14 @@ def declaration():
     fields = (c.FactField("configured", c.Role.CONFIG, boolean),
               c.FactField("healthy", c.Role.STATE, boolean),
               c.FactField("age", c.Role.WITNESS, lambda value: type(value) is int),
-              c.FactField("far_end", c.Role.RELATIONAL, boolean, optional=True),
+              c.FactField("far_end", c.Role.STATE, boolean, optional=True),
               c.FactField("count", c.Role.COUNTER, lambda value: True, optional=True))
     attributes = (c.Attribute("enabled", c.Kind.SCALAR, boolean, "boolean"),
                   c.Attribute("members", c.Kind.SET, lambda v: isinstance(v, frozenset), "set"),
                   c.Attribute("present", c.Kind.PRESENCE, boolean, "boolean"))
     return c.Category(
         "probe", ("partition",), attributes, fields,
-        c.Health("healthy", True), c.Witness("age", lambda fact, skew: (97, 103)),
+        c.Health("healthy", c.Equals(True)), c.Witness("age", lambda fact, skew: (97, 103)),
         lambda assertions: (), lambda value: (), creatable=True,
     )
 
@@ -36,7 +36,7 @@ def subject(partition="one"):
 
 
 def row(**changes):
-    return replace(c.Row(subject(), "configured", "eq", True, c.Polarity.ASSERTED,
+    return replace(c.Row(subject(), "configured", c.Equals(True), c.Polarity.ASSERTED,
                          "point", "point", "show probe / configured"), **changes)
 
 
@@ -95,18 +95,17 @@ def test_default_fill_is_platform_scoped_and_does_not_override_expression():
     assert not engine.fill_defaults(category, probe_binding(), replace(empty, platform="other")).assertions
 
 
-def test_row_roles_subject_comparator_and_missing_evidence():
-    assert engine.evaluate_row(row(), fact())
-    assert not engine.evaluate_row(row(), fact(configured=False))
-    assert not engine.evaluate_row(row(comparator="ne"), None)
+def test_row_roles_subject_expectation_and_missing_evidence():
+    assert engine.evaluate_row(row(), fact()).status is c.RowStatus.PROVEN
+    assert engine.evaluate_row(row(), fact(configured=False)).status is c.RowStatus.REFUTED
+    assert engine.evaluate_row(row(), None) == c.RowOutcome(c.RowStatus.REFUTED, "subject_missing")
     for change in ({"ceiling": "interval"}, {"subject": subject("two")},
-                   {"field": "count"}, {"polarity": c.Polarity.ABSENT},
-                   {"comparator": "guess"}, {"field": "far_end", "condition": "lemma"}):
+                   {"polarity": c.Polarity.ABSENT},
+                   {"expected": "guess"}):
         with pytest.raises((ValueError, KeyError)):
             engine.evaluate_row(row(**change), fact())
-    assert not engine.evaluate_row(row(field="far_end", condition="lemma"), fact(),
-                                   conditions={"lemma"})
-    assert engine.evaluate_row(row(field="healthy", ceiling="interval", witness="age"), fact())
+    assert engine.evaluate_row(row(field="far_end"), fact()) == c.RowOutcome(c.RowStatus.UNKNOWN, "field_missing")
+    assert engine.evaluate_row(row(field="healthy", ceiling="interval", witness="age"), fact()).status is c.RowStatus.PROVEN
     with pytest.raises(ValueError):
         engine.evaluate_row(row(field="healthy", ceiling="interval", witness="configured"), fact())
 

@@ -79,8 +79,8 @@
   [
     "finding-scope",
     "plugins/plugin_utils/verdict.py",
-    "return Licence(\"samples\", \"points\", {**sampling, **failures})",
-    "return Licence(\"samples\", \"interval\", {**sampling, **failures})",
+    "return Licence(\"samples\", \"points\", {**sampling, **failures}, detail if not sampling else \"\")",
+    "return Licence(\"samples\", \"interval\", {**sampling, **failures}, detail if not sampling else \"\")",
     "tests/unit/test_age_witness.py::test_unavailable_short_or_uncertified_age_uses_three_samples"
   ],
   [
@@ -114,7 +114,7 @@
   [
     "retained-predicate",
     "plugins/plugin_utils/verdict.py",
-    "actual = actual + 1 if not _row_failures(obligation, entry) else 0",
+    "actual = actual + 1 if not _row_failures(obligation, entry, index) else 0",
     "actual = actual + 1",
     "tests/unit/test_verdict.py::test_forged_streak_is_recomputed_from_full_sample_predicates"
   ],

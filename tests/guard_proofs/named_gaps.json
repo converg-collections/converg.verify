@@ -128,8 +128,8 @@
   [
     "missing-row-diagnostic",
     "plugins/plugin_utils/verdict.py",
-    "if fact is None and row.missing_detail else row.detail",
-    "if False else row.detail",
+    "failures[row.missing_code] = row.missing_detail or row.detail",
+    "failures[row.missing_code] = row.detail",
     "tests/unit/test_named_gaps.py::test_missing_neighbor_diagnostic_distinguishes_absence_from_wrong_as"
   ],
   [

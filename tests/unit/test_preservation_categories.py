@@ -47,7 +47,7 @@ def probe(monkeypatch):
         return (elapsed - 3, elapsed + 3) if type(elapsed) is int else None
 
     category = replace(
-        base, fields=fields, health=c.Health('healthy', True), witness=c.Witness('elapsed', bounds),
+        base, fields=fields, health=c.Health('healthy', c.Equals(True)), witness=c.Witness('elapsed', bounds),
         decode=decode,
         preservation=lambda cell, count: (
             f"{'subjects' if count is None else str(count) + ' subjects'} present at read "

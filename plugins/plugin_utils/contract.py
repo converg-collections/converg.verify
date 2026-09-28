@@ -47,6 +47,8 @@ class Kind(StrEnum):
     SCALAR = "scalar"
     SET = "set"
     PRESENCE = "presence"
+    MAP = "map"
+    SEQUENCE = "sequence"
 
 
 class Role(StrEnum):
@@ -54,7 +56,6 @@ class Role(StrEnum):
     CONFIG = "config-echo"
     STATE = "state"
     WITNESS = "witness"
-    RELATIONAL = "relational"
     COUNTER = "counter"
 
 
@@ -127,7 +128,9 @@ class Attribute:
 
     @property
     def composition(self):
-        return "merged union; replaced assign" if self.kind == Kind.SET else "last expressing writer"
+        return {Kind.SET: "merged union; replaced assign",
+                Kind.MAP: "last expressing writer per key",
+                Kind.SEQUENCE: "ordered concatenation"}.get(self.kind, "last expressing writer")
 
 
 @dataclass(frozen=True)
@@ -137,8 +140,10 @@ class Assertion:
     polarity: Polarity = Polarity.ASSERTED
 
     def __post_init__(self):
-        if isinstance(self.value, (set, list)):
+        if isinstance(self.value, set):
             object.__setattr__(self, "value", frozenset(self.value))
+        elif isinstance(self.value, list):
+            object.__setattr__(self, "value", tuple(self.value))
         object.__setattr__(self, "polarity", Polarity(self.polarity))
 
     def to_dict(self):
@@ -193,6 +198,11 @@ class FactField:
     role: Role
     domain: Callable[[Any], bool]
     optional: bool = False
+    refutes_stability: bool = False
+
+    def __post_init__(self):
+        if self.refutes_stability and self.role is not Role.COUNTER:
+            raise ValueError("only a counter can declare stability refutation")
 
 
 @dataclass(frozen=True)
@@ -235,15 +245,180 @@ class Read:
     certified: bool
     witnesses: tuple[str, ...] = ()
     availability_reason: str = "no_certified_age_witness"
+    enumerates: bool = True
+
+
+class _Expectation:
+    @classmethod
+    def from_dict(cls, value):
+        result = expectation_from_dict(value)
+        if not isinstance(result, cls):
+            raise TypeError("expectation kind differs from requested variant")
+        return result
+
+
+@dataclass(frozen=True)
+class Equals(_Expectation):
+    value: Any
+
+    def __post_init__(self):
+        object.__setattr__(self, "value", _freeze(self.value))
+
+    def to_dict(self):
+        return {"kind": "equals", "value": _encode_value(self.value)}
+
+
+@dataclass(frozen=True)
+class OneOf(_Expectation):
+    values: frozenset
+
+    def __post_init__(self):
+        object.__setattr__(self, "values", frozenset(self.values))
+
+    def to_dict(self):
+        return {"kind": "one_of", "values": _sorted_values(self.values)}
+
+
+@dataclass(frozen=True)
+class OrderedEquals(_Expectation):
+    items: tuple
+
+    def __post_init__(self):
+        object.__setattr__(self, "items", _freeze(tuple(self.items)))
+
+    def to_dict(self):
+        return {"kind": "ordered_equals", "items": [_encode_value(v) for v in self.items]}
+
+
+@dataclass(frozen=True)
+class OrderedSubsequence(_Expectation):
+    items: tuple
+
+    def __post_init__(self):
+        object.__setattr__(self, "items", _freeze(tuple(self.items)))
+
+    def to_dict(self):
+        return {"kind": "ordered_subsequence", "items": [_encode_value(v) for v in self.items]}
+
+
+@dataclass(frozen=True)
+class FieldIn:
+    field: str
+    accepted: frozenset
+
+    def __post_init__(self):
+        object.__setattr__(self, "accepted", frozenset(self.accepted))
+
+    def to_dict(self):
+        return {"field": self.field, "accepted": _sorted_values(self.accepted)}
+
+    @classmethod
+    def from_dict(cls, value):
+        return cls(value["field"], frozenset(_decode_value(v) for v in value["accepted"]))
+
+
+@dataclass(frozen=True)
+class Conditional(_Expectation):
+    alternatives: tuple[tuple[FieldIn | None, Expectation], ...]
+
+    def __post_init__(self):
+        object.__setattr__(self, "alternatives", tuple(tuple(pair) for pair in self.alternatives))
+
+    def to_dict(self):
+        return {"kind": "conditional", "alternatives": [
+            [condition.to_dict() if condition is not None else None, expected.to_dict()]
+            for condition, expected in self.alternatives]}
+
+
+Expectation = Equals | OneOf | OrderedEquals | OrderedSubsequence | Conditional
+
+
+class RowStatus(StrEnum):
+    PROVEN = "PROVEN"
+    REFUTED = "REFUTED"
+    UNKNOWN = "UNKNOWN"
+
+
+ROW_REASONS = frozenset({"value_differs", "subject_missing", "condition_unmet", "field_missing"})
+
+
+@dataclass(frozen=True)
+class RowOutcome:
+    status: RowStatus
+    reason: str | None = None
+    detail: str | None = None
+
+    def __post_init__(self):
+        object.__setattr__(self, "status", RowStatus(self.status))
+        allowed = {RowStatus.PROVEN: {None}, RowStatus.REFUTED: {"value_differs", "subject_missing"},
+                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing"}}
+        if self.reason not in allowed[self.status]:
+            raise ValueError("reason does not match row status")
+
+    def __bool__(self):
+        raise TypeError("inspect RowOutcome.status explicitly")
+
+
+def expectation_from_dict(value):
+    kind = value["kind"]
+    if kind == "conditional" and set(value) == {"kind", "alternatives"}:
+        return Conditional(tuple((FieldIn.from_dict(condition) if condition is not None else None,
+                                  expectation_from_dict(expected))
+                                 for condition, expected in value["alternatives"]))
+    if kind == "equals" and set(value) == {"kind", "value"}:
+        return Equals(_decode_value(value["value"]))
+    if kind == "one_of" and set(value) == {"kind", "values"}:
+        return OneOf(frozenset(_decode_value(v) for v in value["values"]))
+    if kind in {"ordered_equals", "ordered_subsequence"} and set(value) == {"kind", "items"}:
+        variant = OrderedEquals if kind == "ordered_equals" else OrderedSubsequence
+        return variant(tuple(_decode_value(v) for v in value["items"]))
+    raise ValueError("unknown or malformed expectation")
+
+
+def _sorted_values(values):
+    import json
+
+    return sorted((_encode_value(v) for v in values), key=lambda v: json.dumps(v, sort_keys=True))
+
+
+def _encode_value(value):
+    # Tag containers too: an empty set and an empty sequence must survive JSON distinctly.
+    if isinstance(value, Mapping):
+        return {"container": "map", "items": {k: _encode_value(v) for k, v in value.items()}}
+    if isinstance(value, (tuple, frozenset)):
+        return {"container": "set" if isinstance(value, frozenset) else "sequence",
+                "items": _sorted_values(value) if isinstance(value, frozenset)
+                else [_encode_value(v) for v in value]}
+    if value is None or type(value) in {str, bool, int, float}:
+        return value
+    raise ValueError("expectation value is not sealable")
+
+
+def _decode_value(value):
+    if not isinstance(value, dict):
+        return value
+    if set(value) != {"container", "items"}:
+        raise ValueError("malformed expectation container")
+    if value["container"] == "map":
+        return {k: _decode_value(v) for k, v in value["items"].items()}
+    if value["container"] in {"set", "sequence"}:
+        items = (_decode_value(v) for v in value["items"])
+        return frozenset(items) if value["container"] == "set" else tuple(items)
+    raise ValueError("unknown expectation container")
 
 
 @dataclass(frozen=True)
 class Health:
     field: str
-    expected: Any
+    expected: Expectation
 
     def holds(self, fact: FactRecord):
-        return fact.values.get(self.field) == self.expected
+        from ansible_collections.converg.verify.plugins.plugin_utils.engine import (
+            evaluate_expectation,
+        )
+
+        return self.field in fact.values and evaluate_expectation(
+            self.expected, fact.values[self.field], fact).status is RowStatus.PROVEN
 
 
 @dataclass(frozen=True)
@@ -260,32 +435,37 @@ class Admission:
     negative_fixture: str
     human_read: str
     witness: str | None = None
-    condition: str | None = None
 
 
 @dataclass(frozen=True)
 class Row:
     subject: SubjectKey
     field: str
-    comparator: str
-    expected: Any
+    expected: Expectation
     polarity: Polarity
     temporal: str
     ceiling: str
     human_read: str
     failure_code: str = "STATE_MISMATCH"
     detail: str = "obligation is false"
-    condition: str | None = None
     witness: str | None = None
     missing_detail: str | None = None
+    missing_code: str = "STATE_MISMATCH"
 
     def to_dict(self):
-        return {**self.__dict__, "subject": self.subject.to_dict(), "polarity": self.polarity.value}
+        result = {**self.__dict__, "subject": self.subject.to_dict(), "polarity": self.polarity.value,
+                  "expected": self.expected.to_dict()}
+        # An omitted wire code inherits failure_code, as rows did before absence was separate.
+        if self.missing_code == self.failure_code:
+            result.pop("missing_code")
+        return result
 
     @classmethod
     def from_dict(cls, value):
         return cls(**{**value, "subject": SubjectKey.from_dict(value["subject"]),
-                      "polarity": Polarity(value["polarity"])})
+                      "polarity": Polarity(value["polarity"]),
+                      "expected": expectation_from_dict(value["expected"]),
+                      "missing_code": value.get("missing_code", value.get("failure_code", "STATE_MISMATCH"))})
 
 
 class ReadUnavailableError(ValueError):
@@ -335,18 +515,16 @@ class Category:
             raise ValueError(f"unadmitted attribute {name}") from error
 
 
-def evidence_ceiling(fields, field_name, *, witness=None, condition=None):
+def evidence_ceiling(fields, field_name, *, witness=None):
     """Roles bound evidence. A role never grants an unconditioned far-end claim."""
     schema = {f.name: f for f in fields}
     role = schema[field_name].role
-    if role == Role.CONFIG:
+    if role in {Role.CONFIG, Role.COUNTER}:
         return "point"
     if role == Role.STATE:
         if witness is not None and schema[witness].role == Role.WITNESS:
             return "interval"
         return "points"
-    if role == Role.RELATIONAL and condition:
-        return "point"
     raise ValueError("field role cannot license a claim")
 
 

@@ -8,9 +8,16 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     STATE_SEMANTICS,
     Assertion,
     AssertionSet,
+    Conditional,
+    Equals,
     Kind,
+    OneOf,
+    OrderedEquals,
+    OrderedSubsequence,
     Polarity,
     ReadUnavailableError,
+    RowOutcome,
+    RowStatus,
     evidence_ceiling,
 )
 
@@ -62,6 +69,10 @@ def compose(category, assertion_sets, bindings_by_platform):
                 )
             if old is not None and spec.kind == Kind.SET:
                 assertion = replace(assertion, value=frozenset(old.value) | frozenset(assertion.value))
+            if old is not None and spec.kind == Kind.MAP:
+                assertion = replace(assertion, value={**old.value, **assertion.value})
+            if old is not None and spec.kind == Kind.SEQUENCE:
+                assertion = replace(assertion, value=tuple(old.value) + tuple(assertion.value))
             values[assertion.attribute] = assertion
             source_by_attribute.setdefault((item.subject, assertion.attribute),
                                            item.sources[0] if item.sources else 0)
@@ -103,36 +114,80 @@ def validate_admission(category, binding, admission):
         raise ValueError("incomplete admission evidence")
     if admission.witness and not read.witnesses:
         raise ValueError("point-only platform cannot admit an interval")
-    return evidence_ceiling(category.fields, admission.field, witness=admission.witness,
-                            condition=admission.condition)
+    return evidence_ceiling(category.fields, admission.field, witness=admission.witness)
 
 
-def evaluate_row(row, fact, *, conditions=frozenset()):
-    """Missing values and unsupported polarities are failures, including inequality."""
+def evaluate_row(row, fact):
+    """Evaluate a sealed expectation within its subject and evidence ceiling."""
     if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT}:
         raise ValueError("absence assertions are not executable")
     if fact is None:
-        return False
+        return RowOutcome(RowStatus.REFUTED, "subject_missing")
     if row.subject != fact.subject:
         raise ValueError("fact belongs to a different subject or cell")
-    ceiling = evidence_ceiling(fact.fields, row.field, witness=row.witness,
-                               condition=row.condition)
+    ceiling = evidence_ceiling(fact.fields, row.field, witness=row.witness)
     levels = {"point": 0, "points": 1, "interval": 2}
     if row.ceiling not in levels or levels[row.ceiling] > levels[ceiling]:
         raise ValueError("row exceeds its field role evidence ceiling")
-    if row.condition is not None and row.condition not in conditions:
-        raise ValueError("relational evidence condition is not established")
     if row.field not in fact.values:
-        return False
-    actual = fact.values[row.field]
-    comparisons = {
-        "eq": lambda: type(actual) is type(row.expected) and actual == row.expected,
-        "ne": lambda: type(actual) is type(row.expected) and actual != row.expected,
-        "contains": lambda: set(row.expected) <= set(actual),
-    }
-    if row.comparator not in comparisons:
-        raise ValueError("unknown comparator")
-    return comparisons[row.comparator]()
+        if not fact.field(row.field).optional:
+            raise ValueError("required fact field is missing")
+        return RowOutcome(RowStatus.UNKNOWN, "field_missing")
+    return evaluate_expectation(row.expected, fact.values[row.field], fact)
+
+
+def _comparison(holds):
+    return RowOutcome(RowStatus.PROVEN) if holds else RowOutcome(RowStatus.REFUTED, "value_differs")
+
+
+def evaluate_expectation(expected, actual, fact=None):
+    """Evaluate a sealed predicate, retaining unknowns and the selected alternative."""
+    if isinstance(expected, Conditional):
+        for number, (condition, alternative) in enumerate(expected.alternatives):
+            if condition is not None:
+                if fact is None or condition.field not in fact.values:
+                    continue
+                matched = evaluate_expectation(OneOf(condition.accepted),
+                                               fact.values[condition.field], fact)
+                if matched.status is not RowStatus.PROVEN:
+                    continue
+            outcome = evaluate_expectation(alternative, actual, fact)
+            if outcome.status is RowStatus.PROVEN:
+                when = ("otherwise" if condition is None else
+                        f"{condition.field} in {sorted(condition.accepted, key=repr)!r}")
+                detail = f"alternative {number}: {when}; {_expectation_text(alternative)}"
+                if outcome.detail:
+                    detail += f"; {outcome.detail}"
+                return replace(outcome, detail=detail)
+            return outcome
+        return RowOutcome(RowStatus.UNKNOWN, "condition_unmet")
+    if isinstance(expected, Equals):
+        return _comparison(type(actual) is type(expected.value) and actual == expected.value)
+    if isinstance(expected, OneOf):
+        return _comparison(any(type(actual) is type(value) and actual == value for value in expected.values))
+    if isinstance(expected, OrderedEquals):
+        return _comparison(isinstance(actual, (tuple, list)) and len(actual) == len(expected.items) and all(
+            evaluate_expectation(Equals(value), found, fact).status is RowStatus.PROVEN
+            for value, found in zip(expected.items, actual)))
+    if isinstance(expected, OrderedSubsequence):
+        if not isinstance(actual, (tuple, list)):
+            return _comparison(False)
+        remaining = iter(actual)
+        return _comparison(all(any(evaluate_expectation(Equals(value), found, fact).status is RowStatus.PROVEN
+                                   for found in remaining) for value in expected.items))
+    raise ValueError("unknown expectation")
+
+
+def _expectation_text(expected):
+    if isinstance(expected, Equals):
+        return f"equals {expected.value!r}"
+    if isinstance(expected, OneOf):
+        return f"one of {sorted(expected.values, key=repr)!r}"
+    if isinstance(expected, OrderedEquals):
+        return f"ordered equals {expected.items!r}"
+    if isinstance(expected, OrderedSubsequence):
+        return f"ordered subsequence {expected.items!r}"
+    return "conditional alternative"
 
 
 def preservation_population(facts, named_subjects):
