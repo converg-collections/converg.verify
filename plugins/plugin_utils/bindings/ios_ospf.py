@@ -10,18 +10,28 @@ Certified shapes, all from IOS-XE 17.06.05 captures in tests/unit/fixtures:
   and the empty output.
 - `show ip ospf interface`: broadcast interfaces in states DR, BDR and DROTHER,
   with and without a BDR, and a loopback block (network type LOOPBACK, no state).
-Any other block shape is refused with a named reason rather than guessed. A body
-line that opens like a line the parser reads but breaks that line's grammar is
-refused by name, never skipped, so a damaged copy cannot hide beside a good one.
+Both parsers return a ParseResult. A record whose key the header rule read in
+full, but one of whose lines or words is not certified, keeps its readable
+fields, and the fields it could not read become an unreadable part on its key:
+an unknown word (reason unknown_word) or a line that opens like a line the
+parser reads but breaks its grammar (reason unplaceable_line). Every other
+record still reads. A block whose network type is not read has no certified
+shape, so only its header and process line are read.
+
+Structural breaks refuse the whole read by name, never skipped: text before the
+first block, a cut block, a damaged block start inside a block, a header that
+does not match in full, a duplicate key, a count that disagrees with its list, a
+damaged line that carries the key or a count, and a damaged copy of a line
+beside another copy.
 """
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from typing import NamedTuple
 
 from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ospf_fields as f
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PLATFORM
 
@@ -81,62 +91,116 @@ _I_HELLO_DUE = re.compile(r"Hello due in (?P<due>\d{2}:[0-5]\d:[0-5]\d)")
 class _Claim(NamedTuple):
     """A line the parser reads, found by its opening words and read by its grammar.
 
-    Every line that opens with `prefix` claims to be this line. If it breaks
-    `grammar`, the read is refused: a damaged or unfamiliar rendering of a line the
-    parser reads must never be skipped while a well-formed copy, or nothing, stands
-    in for it. A None grammar marks a line that must never appear in a block body.
-    Prefixes are compared without case and are disjoint within one read.
+    Every line that opens with `prefix` claims to be this line. A damaged or
+    unfamiliar rendering of a line the parser reads is never skipped while a
+    well-formed copy, or nothing, stands in for it. When a line breaks `grammar`
+    and it is the only copy in its block, `fields` names the record fields it
+    carries, and those fields become an unreadable part. A None `fields` marks a
+    line whose damage is structural (it carries the key, a count or the block
+    end), so a damaged copy refuses the read. A None grammar marks a line that
+    must never appear in a block body. Prefixes are compared without case and are
+    disjoint within one read.
     """
 
     name: str
     prefix: re.Pattern
     grammar: re.Pattern | None
+    fields: tuple[str, ...] | None = None
 
 
-def _claim(name: str, prefix: str, grammar: re.Pattern | None) -> _Claim:
-    return _Claim(name, re.compile(prefix, re.IGNORECASE), grammar)
+def _claim(name: str, prefix: str, grammar: re.Pattern | None,
+           fields: tuple[str, ...] | None = None) -> _Claim:
+    return _Claim(name, re.compile(prefix, re.IGNORECASE), grammar, fields)
+
+
+class _Broken(NamedTuple):
+    """A line that opens like a claimed line but breaks its grammar."""
+
+    claim: _Claim
+    text: str
+    # The text after the last field when the grammar matched the line's start.
+    trailing: str | None
+
+    def refusal(self, where: str) -> PackError:
+        if self.trailing is not None:
+            return f.UnreadText(where, self.claim.name, self.trailing)
+        return PackError(f"{where} has a malformed {self.claim.name} line {self.text!r}")
+
+    def unread(self, record: f.Record) -> object:
+        """Make the claim's fields a part on `record` and return UNREAD."""
+        shown = self.trailing if self.trailing is not None else self.text
+        return record.add(self.claim.fields, f.UNPLACEABLE_LINE, f"{self.claim.name}: {shown}",
+                          f.closes_line(self.claim.name))
 
 
 # Every line each read consumes. The tail and trailer lines are placed by _tail;
 # a start line never belongs in a block body, so any body line opening like one is
 # a damaged start and is refused.
 _N_START_LINE = _claim("neighbor start", r"Neighbor\b(?! priority\b| is up\b)", None)
+# The area line carries the interface half of the record key, so it is never a part.
 _N_AREA_LINE = _claim("area and interface", r"In the area\b", _N_AREA)
-_N_STATE_LINE = _claim("priority and state", r"Neighbor priority\b", _N_STATE)
-_N_ROLES_LINE = _claim("DR and BDR", r"DR is\b", _N_ROLES)
-_N_UP_LINE = _claim("uptime", r"Neighbor is up\b", _N_UP)
+_N_STATE_LINE = _claim("priority and state", r"Neighbor priority\b", _N_STATE,
+                       ("priority", "state", "raw_state", "state_changes"))
+_N_ROLES_LINE = _claim("DR and BDR", r"DR is\b", _N_ROLES,
+                       ("dr_address", "bdr_address", "neighbor_role", "raw_role"))
+_N_UP_LINE = _claim("uptime", r"Neighbor is up\b", _N_UP, ("uptime",))
 _N_LINES = (
     _N_START_LINE, _N_AREA_LINE, _N_STATE_LINE, _N_ROLES_LINE, _N_UP_LINE,
     _claim("retransmission scan time", r"Last retransmission scan time\b", _N_TAIL),
     _claim("link state retransmission", r"Link State retransmission\b", _N_TRAILER),
 )
 
-_I_ADDRESS_LINE = _claim("internet address and area", r"Internet Address\b", _I_ADDRESS)
-_I_PROCESS_LINE = _claim("process and router id", r"Process ID\b", _I_PROCESS)
-_I_STATE_LINE = _claim("state and priority", r"Transmit Delay\b", _I_STATE)
-_I_DR_LINE = _claim("designated router", r"Designated Router\b", _I_DR)
-_I_BDR_LINE = _claim("backup designated router", r"Backup Designated router\b", _I_BDR)
+# The fields a block's network type governs: which lines the block prints, which
+# are required and which line ends it all depend on the type. A block whose type
+# is not read has no certified shape, so none of these fields is read.
+_SHAPED = (
+    "area", "raw_area", "address", "prefix_length", "local_role", "raw_local_state",
+    "passive", "priority", "dr_router_id", "bdr_router_id", "neighbor_count",
+    "adjacent_count", "adjacent_neighbors",
+)
+_I_START_LINE = _claim("interface start", r".*\bline protocol is\b", None)
+_I_ADDRESS_LINE = _claim("internet address and area", r"Internet Address\b", _I_ADDRESS,
+                         ("address", "prefix_length", "area", "raw_area"))
+_I_PROCESS_LINE = _claim("process and router id", r"Process ID\b", _I_PROCESS,
+                         ("process", "router_id", "network_type", "raw_network_type", "cost",
+                          *_SHAPED))
+_I_STATE_LINE = _claim("state and priority", r"Transmit Delay\b", _I_STATE,
+                       ("local_role", "raw_local_state", "priority"))
+# The local role and the adjacency roles are checked against the elected routers,
+# so an elected router line that is not read leaves both unchecked and unread.
+_I_DR_LINE = _claim("designated router", r"Designated Router\b", _I_DR,
+                    ("dr_router_id", "local_role", "adjacent_neighbors"))
+_I_BDR_LINE = _claim("backup designated router", r"Backup Designated router\b", _I_BDR,
+                     ("bdr_router_id", "local_role", "adjacent_neighbors"))
+# The count line feeds the adjacency count check, so it is never a part.
 _I_COUNTS_LINE = _claim("neighbor count", r"Neighbor Count\b", _I_COUNTS)
-_I_ADJACENT_LINE = _claim("neighbor adjacency", r"Adjacent with\b", _I_ADJACENT)
+_I_ADJACENT_LINE = _claim("neighbor adjacency", r"Adjacent with\b", _I_ADJACENT,
+                          ("adjacent_neighbors",))
 _I_TAIL_LINE = _claim("suppress hello", r"Suppress hello\b", _I_TAIL)
-_I_HELLO_DUE_LINE = _claim("hello due", r"Hello due\b", _I_HELLO_DUE)
+_I_HELLO_DUE_LINE = _claim("hello due", r"Hello due\b", _I_HELLO_DUE, ("passive",))
 _I_LINES = (
-    _claim("interface start", r".*\bline protocol is\b", None),
+    _I_START_LINE,
     _I_ADDRESS_LINE, _I_PROCESS_LINE, _I_STATE_LINE, _I_DR_LINE, _I_BDR_LINE,
     _I_COUNTS_LINE, _I_ADJACENT_LINE, _I_TAIL_LINE, _I_HELLO_DUE_LINE,
     _claim("stub host", r"Loopback interface\b", _I_LOOPBACK_TAIL),
 )
 
-# Words are admitted only once a capture shows them, and any other word refuses the
-# read by name (UnknownWord). The local role is None only for a loopback block,
-# which prints no state line at all.
+# Words are admitted only once a capture shows them. Any other word is an
+# unreadable part on its record (reason unknown_word), never a guess. The local
+# role is None only for a loopback block, which prints no state line at all.
 _LOCAL_ROLES = {"DR": "DR", "BDR": "BDR", "DROTHER": "DROTHER"}
 _ADJACENT_ROLES = {"Designated Router": "DR", "Backup Designated Router": "BDR"}
 # The interface header is shared with `show interfaces` and `show ip interface`.
-# OSPF captures print up/up; the IOS captures of 2026-09-28 print the same header
-# as `administratively down` and `down`, with protocol `down`.
-_LINE_STATUS = {"up": "up", "down": "down", "administratively down": "administratively down"}
-_LINE_PROTOCOL = {"up": "up", "down": "down"}
+# OSPF captures print only up/up. The IOS captures of 2026-09-28 print the same
+# header as `administratively down` and `down`, with protocol `down`, but no OSPF
+# read of a shut interface is captured yet, so those words stay parts until the
+# OSPF capture of a shut interface certifies them.
+_LINE_STATUS = {"up": "up"}
+_LINE_PROTOCOL = {"up": "up"}
+_SHUT_CAPTURE = ("a capture of the OSPF interface read with one OSPF interface shut, "
+                 "which certifies the word for this read")
+_LINE_STATUS_CLOSES = {"down": _SHUT_CAPTURE, "administratively down": _SHUT_CAPTURE}
+_LINE_PROTOCOL_CLOSES = {"down": _SHUT_CAPTURE}
 _NETWORK_TYPES = {"BROADCAST": "broadcast", "LOOPBACK": "loopback"}
 _LOOPBACK = "LOOPBACK"
 # Lines a loopback block never prints. Any of them in a LOOPBACK block is a shape
@@ -147,42 +211,47 @@ _NOT_IN_LOOPBACK = (
 )
 
 
-def parse_neighbor_detail(raw: str) -> Mapping[str, dict]:
+def parse_neighbor_detail(raw: str) -> ParseResult:
     """Parse `show ip ospf neighbor detail` into records keyed `<router id>/<interface>`.
 
     One router seen on two interfaces is two adjacencies (parallel links) and two
-    records. The same router seen twice on one interface is refused. Empty output is the device's own rendering of zero neighbors and returns an
-    empty mapping. Every block must carry each required line once and end on the
-    retransmission scan time line, or on the one link state retransmission line
-    that may follow it, so a cut tail is refused, not skipped.
+    records. The same router seen twice on one interface is refused. Empty output
+    is the device's own rendering of zero neighbors and returns an empty mapping.
+    Every block must carry each required line once and end on the retransmission
+    scan time line, or on the one link state retransmission line that may follow
+    it, so a cut tail is refused, not skipped. The key domain is
+    `ospf_fields.is_neighbor_key`.
     """
     neighbors: dict[str, dict] = {}
+    parts = []
     for start, lines in _blocks(raw, _N_START, indented_start=False, where=_NEIGHBOR_WHERE):
-        record = _neighbor(start, lines)
-        key = f.neighbor_key(record["router_id"], record["interface"])
+        key, record, found = _neighbor(start, lines)
         if key in neighbors:
             raise f.duplicate_neighbor(record["router_id"], record["interface"],
                                        _NEIGHBOR_WHERE)
         neighbors[key] = record
-    return neighbors
+        parts.extend(found)
+    return f.result(neighbors, parts)
 
 
-def parse_interface(raw: str) -> Mapping[str, dict]:
+def parse_interface(raw: str) -> ParseResult:
     """Parse `show ip ospf interface` into records keyed by interface name.
 
     Each block must end on the suppress hello line (a LOOPBACK block on the stub
-    host line), and its adjacent neighbor
-    list must hold exactly the adjacent count the block states. That list is the
-    completeness data for the neighbor read: every router id in it should have a
-    neighbor record on the same interface.
+    host line), and its adjacent neighbor list must hold exactly the adjacent
+    count the block states. That list is the completeness data for the neighbor
+    read: every router id in it should have a neighbor record on the same
+    interface. The key domain is `ospf_fields.is_interface_key`.
     """
     interfaces: dict[str, dict] = {}
+    parts = []
     for start, lines in _blocks(raw, _I_START, indented_start=True, where=_INTERFACE_WHERE):
-        record = _interface(start, lines)
+        record, found = _interface(start, lines)
         if record["interface"] in interfaces:
             raise PackError(f"{_INTERFACE_WHERE}: duplicate interface {record['interface']}")
         interfaces[record["interface"]] = record
-    return interfaces
+        parts.extend(found)
+    return f.result(interfaces, parts)
 
 
 def _blocks(raw, start_pattern, *, indented_start, where):
@@ -212,40 +281,65 @@ def _blocks(raw, start_pattern, *, indented_start, where):
     return blocks
 
 
+def _claimed(lines, claim: _Claim) -> list[re.Match | _Broken]:
+    """Return every line that opens with the claim's prefix, read or broken."""
+    found: list[re.Match | _Broken] = []
+    for text in lines:
+        if claim.prefix.match(text) is None:
+            continue
+        match = None if claim.grammar is None else claim.grammar.fullmatch(text)
+        if match is not None:
+            found.append(match)
+            continue
+        head = None if claim.grammar is None else claim.grammar.match(text)
+        found.append(_Broken(claim, text, None if head is None else text[head.end():]))
+    return found
+
+
 def _read(lines, claim: _Claim, where) -> list[re.Match]:
     """Return the matches of every line that opens with the claim's prefix.
 
     A line that opens with the prefix but breaks the grammar is refused by name,
     so it can neither vanish beside a well-formed copy nor pass for a missing line.
     """
-    found = []
-    for text in lines:
-        if claim.prefix.match(text) is None:
-            continue
-        match = None if claim.grammar is None else claim.grammar.fullmatch(text)
-        if match is None:
-            head = None if claim.grammar is None else claim.grammar.match(text)
-            if head is not None:
-                raise f.UnreadText(where, claim.name, text[head.end():])
-            raise PackError(f"{where} has a malformed {claim.name} line {text!r}")
-        found.append(match)
+    found = _claimed(lines, claim)
+    for item in found:
+        if isinstance(item, _Broken):
+            raise item.refusal(where)
     return found
 
 
 def _screen(lines, claims, where) -> None:
-    """Refuse the block if any line opens like a line the read consumes but breaks it."""
+    """Refuse the block if a line whose damage is structural breaks its grammar.
+
+    A broken line that may be a part is left to `_one` or the adjacency reader,
+    which see whether it stands alone.
+    """
     for claim in claims:
-        _read(lines, claim, where)
+        if claim.fields is None:
+            _read(lines, claim, where)
 
 
-def _one(lines, claim: _Claim, where, *, required=True):
-    found = _read(lines, claim, where)
+def _one(lines, claim: _Claim, where, record: f.Record | None = None, *, required=True):
+    """Return the one line of a claim, None when an optional line is absent.
+
+    A broken line that is the only copy, of a claim that names its fields, is an
+    unreadable part on `record` and returns UNREAD. A broken line beside another
+    copy is refused by name: the device printed the line twice, and neither copy
+    can be chosen.
+    """
+    found = _claimed(lines, claim)
+    broken = [item for item in found if isinstance(item, _Broken)]
+    if broken and (len(found) > 1 or claim.fields is None or record is None):
+        raise broken[0].refusal(where)
     if len(found) > 1:
         raise PackError(f"{where} repeats the {claim.name} line")
     if not found:
         if required:
             raise PackError(f"{where} has no {claim.name} line")
         return None
+    if broken:
+        return broken[0].unread(record)
     return found[0]
 
 
@@ -266,36 +360,47 @@ def _tail(lines, pattern, where, trailer=None):
         raise PackError(f"{where} repeats its last line")
 
 
-def _neighbor(start: re.Match, lines: list[str]) -> dict:
+def _neighbor(start: re.Match, lines: list[str]) -> tuple[str, dict, list]:
     router_id = f.ipv4(start["router_id"], _NEIGHBOR_WHERE, "neighbor router id")
     where = f"{_NEIGHBOR_WHERE} neighbor {router_id}"
     address = f.ipv4(start["address"], where, "interface address")
     _tail(lines, _N_TAIL, where, _N_TRAILER)
     _screen(lines, _N_LINES, where)
     located = _one(lines, _N_AREA_LINE, where)
-    status = _one(lines, _N_STATE_LINE, where)
-    roles = _one(lines, _N_ROLES_LINE, where)
-    up = _one(lines, _N_UP_LINE, where)
+    key = f.neighbor_key(router_id, located["interface"])
+    record = f.Record(key)
+    status = _one(lines, _N_STATE_LINE, where, record)
+    roles = _one(lines, _N_ROLES_LINE, where, record)
+    up = _one(lines, _N_UP_LINE, where, record)
 
-    dr = f.ipv4(roles["dr"], where, "DR address")
-    bdr = f.ipv4(roles["bdr"], where, "BDR address")
-    state = f.state(status["state"], where)
-    return {
+    state = raw_state = priority = changes = f.UNREAD
+    if status is not f.UNREAD:
+        raw_state, priority, changes = (status["state"], int(status["priority"]),
+                                        int(status["changes"]))
+        state = record.state(raw_state, where)
+    dr = bdr = role = raw_role = f.UNREAD
+    if roles is not f.UNREAD:
+        dr = f.ipv4(roles["dr"], where, "DR address")
+        bdr = f.ipv4(roles["bdr"], where, "BDR address")
+        role, raw_role = _neighbor_role(address, dr, bdr), roles.group(0)
+    uptime = f.UNREAD if up is f.UNREAD else _uptime(up, state == "FULL", record)
+    values = record.values({
         "router_id": router_id,
         "interface": located["interface"],
         "address": address,
         "area": f.area(located["area"], where),
         "raw_area": located["area"],
         "state": state,
-        "raw_state": status["state"],
-        "neighbor_role": _neighbor_role(address, dr, bdr),
-        "raw_role": roles.group(0),
-        "priority": int(status["priority"]),
+        "raw_state": raw_state,
+        "neighbor_role": role,
+        "raw_role": raw_role,
+        "priority": priority,
         "dr_address": dr,
         "bdr_address": bdr,
-        "uptime": _uptime(up["uptime"], state, where),
-        "state_changes": int(status["changes"]),
-    }
+        "uptime": uptime,
+        "state_changes": changes,
+    }, where)
+    return key, values, record.parts
 
 
 def _neighbor_role(address: str, dr: str, bdr: str) -> str | None:
@@ -314,13 +419,15 @@ def _neighbor_role(address: str, dr: str, bdr: str) -> str | None:
     return "DROTHER"
 
 
-def _uptime(rendering: str, state: str, where: str) -> dict:
+def _uptime(up: re.Match, full: bool, record: f.Record):
     """Read the neighbor uptime with the shared IOS duration grammar.
 
     The hh:mm:ss and NdHHh renderings of this line were measured on OSPF on
     2026-09-23/24 (no 24:00:00; NdHHh truncates to the hour). ios_age holds that
     grammar and certifies it for its Established branch, so it is asked for that
-    branch here. Certification then holds only for FULL.
+    branch here. Certification then holds only for a state read as FULL; a state
+    that is not read leaves the uptime uncertified. A shape match with an out of
+    range value, such as 25:00:00, makes the uptime an unreadable part.
 
     The 2026-09-27 clears showed what the clock counts: it kept counting through
     FULL, EXSTART, FULL caused by the far end, and reset only when the local
@@ -328,87 +435,147 @@ def _uptime(rendering: str, state: str, where: str) -> dict:
     FULL. The semantics word belongs to the shared age vocabulary, which renames
     it to `neighbor_record_age`; this parser keeps the current word until then.
     """
-    age = dict(ios_age(rendering, "Established"))
+    age = dict(ios_age(up["uptime"], "Established"))
     if age["seconds"] is None:
-        # The shape matched but the value is out of range, such as 25:00:00.
-        raise PackError(f"{where} has an unreadable uptime {rendering!r}")
+        return _Broken(_N_UP_LINE, up.group(0), None).unread(record)
     age["semantics"] = "neighbor_up_duration"
-    age["certified"] = age["certified"] and state == "FULL"
+    age["certified"] = age["certified"] and full
     return age
 
 
-def _interface(start: re.Match, lines: list[str]) -> dict:
+def _interface(start: re.Match, lines: list[str]) -> tuple[dict, list]:
     name = start["interface"]
     where = f"{_INTERFACE_WHERE} interface {name}"
-    process = _one(lines, _I_PROCESS_LINE, where)
+    record = f.Record(name)
+    header = {
+        "interface": name,
+        "line_status": record.word(start["status"], _LINE_STATUS, where, "line status",
+                                   ("line_status",), _LINE_STATUS_CLOSES),
+        "line_protocol": record.word(start["protocol"], _LINE_PROTOCOL, where, "line protocol",
+                                     ("line_protocol",), _LINE_PROTOCOL_CLOSES),
+    }
+    process = _one(lines, _I_PROCESS_LINE, where, record)
+    if process is f.UNREAD:
+        return _unshaped(record, header, None, lines, where)
     raw_network = process["network_type"]
-    network = f.word(raw_network, _NETWORK_TYPES, where, "network type")
+    network = record.word(raw_network, _NETWORK_TYPES, where, "network type",
+                          ("network_type", *_SHAPED), {raw_network: (
+                              f"a capture of an OSPF interface of network type {raw_network!r}, "
+                              "which adds the word to the word table and certifies its block "
+                              "shape")})
+    if network is f.UNREAD:
+        return _unshaped(record, header, process, lines, where)
     if raw_network == _LOOPBACK:
-        return _loopback(start, lines, process, where)
+        return _loopback(record, header, lines, process, where)
     _tail(lines, _I_TAIL, where)
     _screen(lines, _I_LINES, where)
-    addressed = _one(lines, _I_ADDRESS_LINE, where)
-    status = _one(lines, _I_STATE_LINE, where)
+    addressed = _one(lines, _I_ADDRESS_LINE, where, record)
+    status = _one(lines, _I_STATE_LINE, where, record)
     counts = _one(lines, _I_COUNTS_LINE, where)
-    dr = _one(lines, _I_DR_LINE, where, required=False)
-    bdr = _one(lines, _I_BDR_LINE, where, required=False)
-    hello_due = _one(lines, _I_HELLO_DUE_LINE, where, required=False)
+    dr = _one(lines, _I_DR_LINE, where, record, required=False)
+    bdr = _one(lines, _I_BDR_LINE, where, record, required=False)
+    hello_due = _one(lines, _I_HELLO_DUE_LINE, where, record, required=False)
 
-    listed = _read(lines, _I_ADJACENT_LINE, where)
-    adjacent = tuple(f.ipv4(match["router_id"], where, "adjacent neighbor router id")
-                     for match in listed)
+    listed = _claimed(lines, _I_ADJACENT_LINE)
     neighbor_count, adjacent_count = int(counts["count"]), int(counts["adjacent"])
-    if len(adjacent) != adjacent_count or adjacent_count > neighbor_count:
+    if len(listed) != adjacent_count or adjacent_count > neighbor_count:
+        broken = next((item for item in listed if isinstance(item, _Broken)), None)
+        if broken is not None:
+            raise broken.refusal(where)
         raise PackError(
-            f"{where} lists {len(adjacent)} adjacent neighbors against a stated "
+            f"{where} lists {len(listed)} adjacent neighbors against a stated "
             f"adjacent count of {adjacent_count} of {neighbor_count}"
         )
+    readable = []
+    for item in listed:
+        if isinstance(item, _Broken):
+            item.unread(record)
+        else:
+            readable.append(item)
+    adjacent = tuple(f.ipv4(match["router_id"], where, "adjacent neighbor router id")
+                     for match in readable)
     if len(set(adjacent)) != len(adjacent):
         raise PackError(f"{where} lists an adjacent neighbor twice")
 
-    local_state = status["state"]
-    local_role = f.word(local_state, _LOCAL_ROLES, where, "interface state")
+    local_role = raw_local_state = priority = f.UNREAD
+    if status is not f.UNREAD:
+        raw_local_state, priority = status["state"], int(status["priority"])
+        local_role = record.word(raw_local_state, _LOCAL_ROLES, where, "interface state",
+                                 ("local_role",))
     router_id = f.ipv4(process["router_id"], where, "router id")
-    dr_id = None if dr is None else f.ipv4(dr["router_id"], where, "DR id")
-    bdr_id = None if bdr is None else f.ipv4(bdr["router_id"], where, "BDR id")
-    for elected, label in ((dr, "DR interface address"), (bdr, "BDR interface address")):
-        if elected is not None:
-            f.ipv4(elected["address"], where, label)
-    f.check_role(local_role, router_id, dr_id, bdr_id, where, f"State {local_state}")
-    _check_adjacent_roles(listed, dr_id, bdr_id, where)
-    return {
-        **_common(start, addressed, process, where),
+    dr_id = _elected(dr, where, "DR")
+    bdr_id = _elected(bdr, where, "BDR")
+    if f.UNREAD not in (local_role, dr_id, bdr_id):
+        f.check_role(local_role, router_id, dr_id, bdr_id, where, f"State {raw_local_state}")
+    if f.UNREAD not in (dr_id, bdr_id):
+        _check_adjacent_roles(readable, dr_id, bdr_id, where, record)
+    values = record.values({
+        **header,
+        **_common(addressed, process, where),
         "local_role": local_role,
-        "raw_local_state": local_state,
+        "raw_local_state": raw_local_state,
         "network_type": network,
-        "passive": _passive(hello_due),
-        "priority": int(status["priority"]),
+        "passive": f.UNREAD if hello_due is f.UNREAD else _passive(hello_due),
+        "priority": priority,
         "dr_router_id": dr_id,
         "bdr_router_id": bdr_id,
         "neighbor_count": neighbor_count,
         "adjacent_count": adjacent_count,
         "adjacent_neighbors": adjacent,
-    }
+    }, where)
+    return values, record.parts
 
 
-def _check_adjacent_roles(listed, dr_id, bdr_id, where) -> None:
+def _elected(line, where: str, label: str):
+    """Read one elected router line: its id, None when the line is absent, or UNREAD."""
+    if line is None or line is f.UNREAD:
+        return line
+    f.ipv4(line["address"], where, f"{label} interface address")
+    return f.ipv4(line["router_id"], where, f"{label} id")
+
+
+def _check_adjacent_roles(listed, dr_id, bdr_id, where, record: f.Record) -> None:
     """Read the role each adjacency line prints and refuse one the DR lines deny.
 
     The role in parentheses is device text like any other, so it is read, not
-    dropped: a word no capture shows is an UnknownWord, and a DR or BDR role that
-    names a router other than the elected one is refused.
+    dropped: a word no capture shows makes the adjacency list an unreadable part,
+    and a DR or BDR role that names a router other than the elected one is refused.
     """
     elected = {"DR": dr_id, "BDR": bdr_id}
     for match in listed:
-        role = f.word(match["role"], _ADJACENT_ROLES, where, "adjacent neighbor role")
-        if match["router_id"] != elected[role]:
+        role = record.word(match["role"], _ADJACENT_ROLES, where, "adjacent neighbor role",
+                           ("adjacent_neighbors",))
+        if role is not f.UNREAD and match["router_id"] != elected[role]:
             raise PackError(
                 f"{where} lists {match['router_id']} as {match['role']} but the "
                 f"{role} is {elected[role]}"
             )
 
 
-def _loopback(start: re.Match, lines: list[str], process: re.Match, where: str) -> dict:
+def _unshaped(record: f.Record, header: dict, process: re.Match | None, lines: list[str],
+              where: str) -> tuple[dict, list]:
+    """Read a block whose network type is not read: its header and process line only.
+
+    The network type selects the block's shape (its lines, its required lines and
+    its last line), and no capture shows the shape of an unread type. The body is
+    therefore not read, and the part already names every field it governs. The
+    block is still bounded by the next header, and a damaged header inside it is
+    still refused, because that would hide a record.
+    """
+    _read(lines, _I_START_LINE, where)
+    values = dict.fromkeys(_I_PROCESS_LINE.fields, f.UNREAD)
+    if process is not None:
+        values.update({
+            "process": process["process"],
+            "router_id": f.ipv4(process["router_id"], where, "router id"),
+            "raw_network_type": process["network_type"],
+            "cost": int(process["cost"]),
+        })
+    return record.values({**header, **values}, where), record.parts
+
+
+def _loopback(record: f.Record, header: dict, lines: list[str], process: re.Match,
+              where: str) -> tuple[dict, list]:
     """Read a LOOPBACK block, which ends on the stub host line and prints no state.
 
     The device prints no role, priority, DR, neighbor count or hello timer for a
@@ -420,9 +587,10 @@ def _loopback(start: re.Match, lines: list[str], process: re.Match, where: str) 
         if any(claim.prefix.match(line) for line in lines):
             raise PackError(f"{where} is a LOOPBACK block with a {claim.name} line")
     _screen(lines, _I_LINES, where)
-    addressed = _one(lines, _I_ADDRESS_LINE, where)
-    return {
-        **_common(start, addressed, process, where),
+    addressed = _one(lines, _I_ADDRESS_LINE, where, record)
+    values = record.values({
+        **header,
+        **_common(addressed, process, where),
         "local_role": None,
         "raw_local_state": None,
         "network_type": "loopback",
@@ -433,22 +601,25 @@ def _loopback(start: re.Match, lines: list[str], process: re.Match, where: str) 
         "neighbor_count": None,
         "adjacent_count": None,
         "adjacent_neighbors": None,
-    }
+    }, where)
+    return values, record.parts
 
 
-def _common(start: re.Match, addressed: re.Match, process: re.Match, where: str) -> dict:
+def _common(addressed, process: re.Match, where: str) -> dict:
+    address = dict.fromkeys(("area", "raw_area", "address", "prefix_length"), f.UNREAD)
+    if addressed is not f.UNREAD:
+        address = {
+            "area": f.area(addressed["area"], where),
+            "raw_area": addressed["area"],
+            "address": f.ipv4(addressed["address"], where, "interface address"),
+            "prefix_length": int(addressed["length"]),
+        }
     return {
-        "interface": start["interface"],
-        "area": f.area(addressed["area"], where),
-        "raw_area": addressed["area"],
-        "address": f.ipv4(addressed["address"], where, "interface address"),
-        "prefix_length": int(addressed["length"]),
+        **address,
         "process": process["process"],
         "router_id": f.ipv4(process["router_id"], where, "router id"),
         "raw_network_type": process["network_type"],
         "cost": int(process["cost"]),
-        "line_status": f.word(start["status"], _LINE_STATUS, where, "line status"),
-        "line_protocol": f.word(start["protocol"], _LINE_PROTOCOL, where, "line protocol"),
     }
 
 

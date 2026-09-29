@@ -8,8 +8,11 @@ from pathlib import Path
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_ospf
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.ospf_fields import (
-    UnknownWord,
+    UNKNOWN_WORD,
+    UNPLACEABLE_LINE,
     UnreadText,
+    is_interface_key,
+    is_neighbor_key,
     neighbor_key,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -42,6 +45,30 @@ def neighbor(**changes):
 
 FULL = read("ios_ospf_neighbor_detail_full.txt")
 INTERFACE = read("ios_ospf_interface_dr.txt")
+
+
+def edit_block(raw: str, header: str, old: str, new: str) -> str:
+    """Return a SYNTHETIC copy of `raw` with one edit inside the block `header` starts."""
+    at = raw.index(header)
+    ends = [raw.find(start, at + len(header)) for start in ("\n Neighbor ", "\nGigabit", "\nLoopback")]
+    end = min((i + 1 for i in ends if i != -1), default=len(raw))
+    block = raw[at:end]
+    assert old in block
+    return raw[:at] + block.replace(old, new, 1) + raw[end:]
+
+
+def assert_one_part(parsed, expected, key, fields, reason, text, **changes):
+    """The read keeps every record; the one part names exactly the fields its record lacks."""
+    [part] = parsed.unreadable
+    assert (part.key, part.fields, part.reason, part.text) == (key, frozenset(fields), reason, text)
+    assert part.closes and "capture" in part.closes
+    assert is_neighbor_key(key) or is_interface_key(key)
+    want = {name: dict(record) for name, record in expected.items()}
+    want[key].update(changes)
+    for name in fields:
+        del want[key][name]
+    assert dict(parsed) == want
+    return part
 
 
 @pytest.mark.parametrize(("name", "age"), [
@@ -155,10 +182,29 @@ def test_synthetic_full_edited_to_2way_is_reported_as_2way_not_dropped():
                                                 uptime=uptime(129, 1, certified=False))}
 
 
-@pytest.mark.parametrize("word", ["Full/BDR", "FULLY", "2-WAY", ""])
-def test_synthetic_unknown_state_word_is_refused(word):
-    with pytest.raises(PackError):
-        ios_ospf.parse_neighbor_detail(FULL.replace("State is FULL", f"State is {word}"))
+@pytest.mark.parametrize("word", ["Full/BDR", "FULLY", "2-WAY"])
+def test_synthetic_unknown_state_word_is_an_unreadable_state(word):
+    # The word is never guessed: the state is unread on that record, the printed word
+    # stays in raw_state, and the other two neighbors still read.
+    raw = edit_block(TWO_WAY, " Neighbor 10.100.255.3", "State is 2WAY", f"State is {word}")
+    assert_one_part(ios_ospf.parse_neighbor_detail(raw), two_way(), "10.100.255.3/GigabitEthernet5",
+                    ["state"], UNKNOWN_WORD, f"state: {word}", raw_state=word)
+
+
+def test_synthetic_unknown_state_word_on_a_full_neighbor_leaves_its_uptime_uncertified():
+    # The uptime is certified only for a state read as FULL.
+    raw = edit_block(TWO_WAY, " Neighbor 10.100.255.2, interface address 10.100.0.2",
+                     "State is FULL", "State is FULLY")
+    parsed = ios_ospf.parse_neighbor_detail(raw)
+    assert_one_part(parsed, two_way(), "10.100.255.2/GigabitEthernet2", ["state"], UNKNOWN_WORD,
+                    "state: FULLY", raw_state="FULLY", uptime=uptime(2071, 1, certified=False))
+
+
+def test_synthetic_empty_state_word_is_an_unreadable_state_line():
+    raw = edit_block(TWO_WAY, " Neighbor 10.100.255.3", "State is 2WAY", "State is ")
+    assert_one_part(ios_ospf.parse_neighbor_detail(raw), two_way(), "10.100.255.3/GigabitEthernet5",
+                    ["priority", "state", "raw_state", "state_changes"], UNPLACEABLE_LINE,
+                    "priority and state: Neighbor priority is 0, State is , 2 state changes")
 
 
 @pytest.mark.parametrize("prefix", [
@@ -265,18 +311,64 @@ def test_synthetic_interface_missing_required_line_is_refused(prefix):
 
 
 @pytest.mark.parametrize("word", ["POINT_TO_POINT", "WAITING", "DOWN", "dr", "Dr"])
-def test_synthetic_uncaptured_local_state_word_refuses_the_read_by_name(word):
+def test_synthetic_uncaptured_local_state_word_is_an_unreadable_role(word):
     # An unknown word is never read as None: None means the device printed no role.
-    with pytest.raises(UnknownWord, match=f"unknown OSPF interface state '{word}'") as caught:
-        ios_ospf.parse_interface(INTERFACE.replace("State DR,", f"State {word},"))
-    assert (caught.value.field, caught.value.word) == ("interface state", word)
+    # The role check against the DR lines cannot run on an unread role.
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "State DROTHER,", f"State {word},")
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5", ["local_role"],
+                    UNKNOWN_WORD, f"interface state: {word}", raw_local_state=word)
+
+
+SHAPED = ("area", "raw_area", "address", "prefix_length", "local_role", "raw_local_state",
+          "passive", "priority", "dr_router_id", "bdr_router_id", "neighbor_count",
+          "adjacent_count", "adjacent_neighbors")
 
 
 @pytest.mark.parametrize("word", ["POINT_TO_POINT", "NON_BROADCAST", "Broadcast"])
-def test_synthetic_uncaptured_network_type_word_refuses_the_read_by_name(word):
-    with pytest.raises(UnknownWord, match=f"unknown OSPF network type '{word}'") as caught:
-        ios_ospf.parse_interface(INTERFACE.replace("Type BROADCAST", f"Type {word}"))
-    assert (caught.value.field, caught.value.word) == ("network type", word)
+def test_synthetic_uncaptured_network_type_word_leaves_only_the_block_body_unread(word):
+    # The type selects the block's shape, so the body of an uncaptured type is not
+    # read. The header and the process line are, and the other blocks still read.
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "Type BROADCAST", f"Type {word}")
+    part = assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5",
+                           ["network_type", *SHAPED], UNKNOWN_WORD, f"network type: {word}",
+                           raw_network_type=word)
+    assert "block shape" in part.closes
+
+
+def test_synthetic_point_to_point_block_reads_its_header_and_process_line():
+    # The shape IOS prints for a point-to-point interface: no priority on the state
+    # line, no DR lines, and no role on the adjacency line. None of it is read.
+    block = edit_block(SEGMENT, "GigabitEthernet5 is up", "Type BROADCAST", "Type POINT_TO_POINT")
+    block = (block.replace("State DROTHER, Priority 0", "State POINT_TO_POINT")
+             .replace("  Designated Router (ID) 10.100.255.2, Interface address 10.100.1.2\n", "")
+             .replace("  No backup designated router on this network\n", "")
+             .replace("Neighbor Count is 2, Adjacent neighbor count is 1",
+                      "Neighbor Count is 1, Adjacent neighbor count is 1")
+             .replace("10.100.255.2  (Designated Router)\n  Suppress hello for 0 neighbor(s)\n"
+                      "GigabitEthernet2", "10.100.255.2\n  Suppress hello for 0 neighbor(s)\n"
+                      "GigabitEthernet2"))
+    parsed = ios_ospf.parse_interface(block)
+    assert parsed["GigabitEthernet5"] == {
+        "interface": "GigabitEthernet5", "line_status": "up", "line_protocol": "up",
+        "process": "1", "router_id": "10.100.255.1", "raw_network_type": "POINT_TO_POINT",
+        "cost": 1}
+    assert parsed["GigabitEthernet2"] == segment()["GigabitEthernet2"]
+
+
+def test_synthetic_damaged_process_line_leaves_the_block_body_unread():
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "Network Type BROADCAST, Cost: 1",
+                     "Network Type BROADCAST, Cost: 1, extra")
+    fields = ["process", "router_id", "network_type", "raw_network_type", "cost", *SHAPED]
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5", fields,
+                    UNPLACEABLE_LINE, "process and router id: , extra")
+
+
+def test_synthetic_damaged_header_inside_an_unshaped_block_is_refused():
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "Type BROADCAST", "Type POINT_TO_POINT")
+    raw = raw.replace("  Enabled by interface config", "  Gi7 is up, line protocol is up\n"
+                      "  Enabled by interface config", 1)
+    with pytest.raises(PackError, match="malformed interface start line"):
+        ios_ospf.parse_interface(raw)
 
 
 @pytest.mark.parametrize("word", ["BDR", "DROTHER"])
@@ -345,8 +437,8 @@ def segment_neighbor(router_id, interface_name, address, dr, bdr, **changes):
     return record
 
 
-def test_the_segment_interface_capture_reads_drother_bdr_and_the_loopback_block():
-    assert ios_ospf.parse_interface(SEGMENT) == {
+def segment():
+    return {
         "GigabitEthernet5": interface(
             interface="GigabitEthernet5", local_role="DROTHER", raw_local_state="DROTHER",
             address="10.100.1.1", prefix_length=29, priority=0,
@@ -364,6 +456,12 @@ def test_the_segment_interface_capture_reads_drother_bdr_and_the_loopback_block(
             "line_status": "up", "line_protocol": "up",
         },
     }
+
+
+def test_the_segment_interface_capture_reads_drother_bdr_and_the_loopback_block():
+    parsed = ios_ospf.parse_interface(SEGMENT)
+    assert parsed == segment()
+    assert parsed.unreadable == ()
 
 
 def test_the_loopback_role_is_none_because_the_device_prints_no_state_line():
@@ -407,10 +505,8 @@ def test_synthetic_loopback_block_ending_on_the_suppress_hello_line_is_refused()
         ios_ospf.parse_interface(raw)
 
 
-def test_the_2way_capture_reads_the_drother_pair_and_one_router_on_two_interfaces():
-    # The rule-1 branch from the device: ios-01 (DROTHER on Gi5) and 10.100.255.3
-    # (DROTHER) stop at 2WAY. eos-01 is on Gi5 and on Gi2: two adjacencies, two records.
-    assert ios_ospf.parse_neighbor_detail(TWO_WAY) == {
+def two_way():
+    return {
         "10.100.255.2/GigabitEthernet5": segment_neighbor(
             "10.100.255.2", "GigabitEthernet5", "10.100.1.2", "10.100.1.2", "0.0.0.0",
             neighbor_role="DR", uptime=uptime(118, 1)),
@@ -422,6 +518,14 @@ def test_the_2way_capture_reads_the_drother_pair_and_one_router_on_two_interface
             "10.100.255.2", "GigabitEthernet2", "10.100.0.2", "10.100.0.2", "10.100.0.1",
             neighbor_role="DR", uptime=uptime(2071, 1)),
     }
+
+
+def test_the_2way_capture_reads_the_drother_pair_and_one_router_on_two_interfaces():
+    # The rule-1 branch from the device: ios-01 (DROTHER on Gi5) and 10.100.255.3
+    # (DROTHER) stop at 2WAY. eos-01 is on Gi5 and on Gi2: two adjacencies, two records.
+    parsed = ios_ospf.parse_neighbor_detail(TWO_WAY)
+    assert parsed == two_way()
+    assert parsed.unreadable == ()
 
 
 def test_the_segment_reads_of_one_snapshot_join_on_the_adjacent_list():
@@ -490,9 +594,10 @@ def test_synthetic_two_trailer_lines_are_refused():
             EXSTART + "    Link State retransmission due in 4697 msec\n")
 
 
-# A line that opens like a line the parser reads but breaks its grammar is refused
-# by name. Before this rule, such a line was skipped whenever a well-formed copy
-# stood beside it, or read as absent when it stood alone.
+# A line that opens like a line the parser reads but breaks its grammar is never
+# skipped. Beside a well-formed copy, or on a line that carries the key, a count
+# or the block end, it refuses the read by name. Alone, on a line whose fields
+# belong to one record, it makes those fields an unreadable part.
 FOUR_DAY = read("ios_ospf_neighbor_detail_4d.txt")
 
 
@@ -532,32 +637,61 @@ def test_synthetic_malformed_extra_neighbor_line_is_refused_not_skipped(name, li
         ios_ospf.parse_neighbor_detail(raw)
 
 
-@pytest.mark.parametrize(("good", "bad", "name"), [
-    ("In the area 0 via interface GigabitEthernet2",
-     "In the area 0 via interface GigabitEthernet2 (new rendering)", "area and interface"),
-    ("6 state changes", "6 state changes (new rendering)", "priority and state"),
-    ("DR is 10.100.0.1 BDR is 10.100.0.2", "DR is 10.100.0.1", "DR and BDR"),
-    ("Neighbor is up for 00:02:09", "Neighbor is up for", "uptime"),
+# A state that is not read leaves the FULL neighbor's uptime uncertified.
+UNCERTIFIED = {"uptime": uptime(2071, 1, certified=False)}
+
+
+@pytest.mark.parametrize(("good", "bad", "fields", "text", "changes"), [
+    ("6 state changes", "6 state changes (new rendering)",
+     ["priority", "state", "raw_state", "state_changes"], "priority and state:  (new rendering)",
+     UNCERTIFIED),
+    ("DR is 10.100.0.2 BDR is 10.100.0.1", "DR is 10.100.0.2",
+     ["dr_address", "bdr_address", "neighbor_role", "raw_role"],
+     "DR and BDR: DR is 10.100.0.2", {}),
+    ("Neighbor is up for 00:34:31", "Neighbor is up for", ["uptime"],
+     "uptime: Neighbor is up for", {}),
 ])
-def test_synthetic_sole_malformed_neighbor_line_is_named_as_malformed(good, bad, name):
-    with pytest.raises(PackError, match=f"malformed {name} line"):
-        ios_ospf.parse_neighbor_detail(FULL.replace(good, bad))
+def test_synthetic_sole_malformed_neighbor_line_is_an_unreadable_part(good, bad, fields, text,
+                                                                      changes):
+    raw = edit_block(TWO_WAY, " Neighbor 10.100.255.2, interface address 10.100.0.2", good, bad)
+    assert_one_part(ios_ospf.parse_neighbor_detail(raw), two_way(),
+                    "10.100.255.2/GigabitEthernet2", fields, UNPLACEABLE_LINE, text, **changes)
 
 
-def test_synthetic_unknown_hello_timer_is_refused_not_read_as_not_passive():
+def test_synthetic_sole_malformed_area_line_is_refused_because_it_carries_the_key():
+    raw = FULL.replace("In the area 0 via interface GigabitEthernet2",
+                       "In the area 0 via interface GigabitEthernet2 (new rendering)")
+    with pytest.raises(PackError, match="malformed area and interface line"):
+        ios_ospf.parse_neighbor_detail(raw)
+    with pytest.raises(UnreadText, match="area and interface"):
+        ios_ospf.parse_neighbor_detail(raw.replace(" (new rendering)", ", extra"))
+
+
+def test_synthetic_unknown_hello_timer_is_unread_not_read_as_not_passive():
     # The review probe: any token used to count as a running hello timer.
-    raw = INTERFACE.replace("Hello due in 00:00:02", "Hello due in NEVER")
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "Hello due in 00:00:05", "Hello due in NEVER")
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5", ["passive"],
+                    UNPLACEABLE_LINE, "hello due: Hello due in NEVER")
+
+
+@pytest.mark.parametrize(("rendering", "text"), [
+    ("Hello due in 333 msec", "Hello due in 333 msec"),
+    ("Hello due in 0:00:02", "Hello due in 0:00:02"),
+    ("Hello due in 00:00:61", "Hello due in 00:00:61"),
+    ("Hello due in 00:00:02 (new rendering)", " (new rendering)"),
+    ("Hello due in", "Hello due in"), ("Hello due NEVER", "Hello due NEVER"),
+])
+def test_synthetic_uncaptured_hello_timer_rendering_leaves_passive_unread(rendering, text):
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "Hello due in 00:00:05", rendering)
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5", ["passive"],
+                    UNPLACEABLE_LINE, f"hello due: {text}")
+
+
+def test_synthetic_damaged_hello_timer_beside_a_good_one_is_refused():
+    raw = INTERFACE.replace("    Hello due in 00:00:02",
+                            "    Hello due in NEVER\n    Hello due in 00:00:02")
     with pytest.raises(PackError, match="malformed hello due line 'Hello due in NEVER'"):
         ios_ospf.parse_interface(raw)
-
-
-@pytest.mark.parametrize("rendering", [
-    "Hello due in 333 msec", "Hello due in 0:00:02", "Hello due in 00:00:61",
-    "Hello due in 00:00:02 (new rendering)", "Hello due in", "Hello due NEVER",
-])
-def test_synthetic_uncaptured_hello_timer_rendering_is_refused(rendering):
-    with pytest.raises(PackError, match="malformed hello due line"):
-        ios_ospf.parse_interface(INTERFACE.replace("Hello due in 00:00:02", rendering))
 
 
 @pytest.mark.parametrize(("name", "line"), [
@@ -581,17 +715,21 @@ def test_synthetic_malformed_extra_interface_line_is_refused_not_skipped(name, l
 
 def test_synthetic_malformed_dr_line_on_a_drother_interface_is_not_read_as_no_dr():
     # A DROTHER role agrees with no DR, so a skipped DR line used to pass as None.
+    # Unread, it leaves the role and the adjacency roles unchecked, so they are unread too.
     raw = SEGMENT.replace("Designated Router (ID) 10.100.255.2, Interface address 10.100.1.2",
                           "Designated Router (ID) 10.100.255.2")
-    with pytest.raises(PackError, match="GigabitEthernet5 has a malformed designated router"):
-        ios_ospf.parse_interface(raw)
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5",
+                    ["dr_router_id", "local_role", "adjacent_neighbors"], UNPLACEABLE_LINE,
+                    "designated router: Designated Router (ID) 10.100.255.2")
 
 
 def test_synthetic_malformed_bdr_line_on_a_dr_interface_is_not_read_as_no_bdr():
-    raw = INTERFACE.replace("Backup Designated router (ID) 10.100.255.2, Interface address "
-                            "10.100.0.2", "Backup Designated router (ID) 10.100.255.2")
-    with pytest.raises(PackError, match="malformed backup designated router line"):
-        ios_ospf.parse_interface(raw)
+    raw = edit_block(SEGMENT, "GigabitEthernet2 is up",
+                     "Backup Designated router (ID) 10.100.255.1, Interface address 10.100.0.1",
+                     "Backup Designated router (ID) 10.100.255.1")
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet2",
+                    ["bdr_router_id", "local_role", "adjacent_neighbors"], UNPLACEABLE_LINE,
+                    "backup designated router: Backup Designated router (ID) 10.100.255.1")
 
 
 def test_synthetic_malformed_second_adjacency_line_is_refused_beside_a_good_one():
@@ -623,62 +761,110 @@ def test_synthetic_extra_line_in_a_loopback_block_is_refused(line, match):
         ios_ospf.parse_interface(raw)
 
 
-# Each read line is read to its end. Text after the last field is refused by name
-# (UnreadText), never dropped, because it may carry a claim the parser never read.
+# Each read line is read to its end. Text after the last field is never dropped,
+# because it may carry a claim the parser never read: it makes the line's fields
+# an unreadable part, or refuses the read by name (UnreadText) where the line
+# carries the key or a count.
 
 
-def test_synthetic_trailing_text_after_the_interface_priority_is_refused_by_name():
-    raw = INTERFACE.replace("State DR, Priority 1", "State DR, Priority 1, BFD enabled")
-    with pytest.raises(UnreadText, match="unread trailing text ', BFD enabled'") as caught:
-        ios_ospf.parse_interface(raw)
-    assert (caught.value.line, caught.value.text) == ("state and priority", ", BFD enabled")
+def test_synthetic_trailing_text_after_the_interface_priority_is_an_unreadable_part():
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "State DROTHER, Priority 0",
+                     "State DROTHER, Priority 0, BFD enabled")
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5",
+                    ["local_role", "raw_local_state", "priority"], UNPLACEABLE_LINE,
+                    "state and priority: , BFD enabled")
 
 
-@pytest.mark.parametrize(("line", "name"), [
-    ("In the area 0 via interface GigabitEthernet2", "area and interface"),
-    ("Neighbor priority is 1, State is FULL, 6 state changes", "priority and state"),
-    ("DR is 10.100.0.1 BDR is 10.100.0.2", "DR and BDR"),
-    ("Neighbor is up for 00:02:09", "uptime"),
+@pytest.mark.parametrize(("line", "fields", "name", "changes"), [
+    ("Neighbor priority is 1, State is FULL, 6 state changes",
+     ["priority", "state", "raw_state", "state_changes"], "priority and state",
+     {"uptime": uptime(118, 1, certified=False)}),
+    ("DR is 10.100.1.2 BDR is 0.0.0.0", ["dr_address", "bdr_address", "neighbor_role", "raw_role"],
+     "DR and BDR", {}),
+    ("Neighbor is up for 00:01:58", ["uptime"], "uptime", {}),
 ])
-def test_synthetic_trailing_text_on_a_neighbor_line_is_refused_by_name(line, name):
+def test_synthetic_trailing_text_on_a_neighbor_line_is_an_unreadable_part(line, fields, name,
+                                                                          changes):
+    raw = edit_block(TWO_WAY, " Neighbor 10.100.255.2, interface address 10.100.1.2",
+                     line, f"{line}, extra")
+    assert_one_part(ios_ospf.parse_neighbor_detail(raw), two_way(),
+                    "10.100.255.2/GigabitEthernet5", fields, UNPLACEABLE_LINE, f"{name}: , extra",
+                    **changes)
+
+
+def test_synthetic_trailing_text_on_a_line_beside_its_copy_is_refused_by_name():
+    raw = FULL.replace("    DR is", "    Neighbor is up for 00:02:09, extra\n    DR is")
     with pytest.raises(UnreadText) as caught:
-        ios_ospf.parse_neighbor_detail(FULL.replace(line, f"{line}, extra"))
-    assert (caught.value.line, caught.value.text) == (name, ", extra")
+        ios_ospf.parse_neighbor_detail(raw)
+    assert (caught.value.line, caught.value.text) == ("uptime", ", extra")
 
 
-@pytest.mark.parametrize(("line", "name"), [
-    ("Internet Address 10.100.0.1/30, Interface ID 8, Area 0", "internet address and area"),
-    ("Process ID 1, Router ID 10.100.255.1, Network Type BROADCAST, Cost: 1",
-     "process and router id"),
-    ("Designated Router (ID) 10.100.255.1, Interface address 10.100.0.1",
-     "designated router"),
-    ("Backup Designated router (ID) 10.100.255.2, Interface address 10.100.0.2",
-     "backup designated router"),
-    ("Neighbor Count is 1, Adjacent neighbor count is 1", "neighbor count"),
-    ("Adjacent with neighbor 10.100.255.2  (Backup Designated Router)", "neighbor adjacency"),
-    ("Hello due in 00:00:02", "hello due"),
+@pytest.mark.parametrize(("line", "fields", "name"), [
+    ("Internet Address 10.100.1.1/29, Interface ID 11, Area 0",
+     ["address", "prefix_length", "area", "raw_area"], "internet address and area"),
+    ("Designated Router (ID) 10.100.255.2, Interface address 10.100.1.2",
+     ["dr_router_id", "local_role", "adjacent_neighbors"], "designated router"),
+    ("Adjacent with neighbor 10.100.255.2  (Designated Router)", ["adjacent_neighbors"],
+     "neighbor adjacency"),
+    ("Hello due in 00:00:05", ["passive"], "hello due"),
 ])
-def test_synthetic_trailing_text_on_an_interface_line_is_refused_by_name(line, name):
+def test_synthetic_trailing_text_on_an_interface_line_is_an_unreadable_part(line, fields, name):
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", line, f"{line}, extra")
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5", fields,
+                    UNPLACEABLE_LINE, f"{name}: , extra")
+
+
+def test_synthetic_trailing_text_on_the_backup_designated_router_line_is_an_unreadable_part():
+    line = "Backup Designated router (ID) 10.100.255.2, Interface address 10.100.0.2"
+    assert_one_part(ios_ospf.parse_interface(INTERFACE.replace(line, f"{line}, extra")),
+                    {"GigabitEthernet2": interface()}, "GigabitEthernet2",
+                    ["bdr_router_id", "local_role", "adjacent_neighbors"], UNPLACEABLE_LINE,
+                    "backup designated router: , extra")
+
+
+def test_synthetic_trailing_text_on_the_count_line_is_refused_by_name():
+    # The count line feeds the adjacency count check, so it is never a part.
+    line = "Neighbor Count is 1, Adjacent neighbor count is 1"
     with pytest.raises(UnreadText) as caught:
         ios_ospf.parse_interface(INTERFACE.replace(line, f"{line}, extra"))
-    assert (caught.value.line, caught.value.text) == (name, ", extra")
+    assert (caught.value.line, caught.value.text) == ("neighbor count", ", extra")
 
 
-def test_the_captured_down_header_words_are_read():
-    raw = INTERFACE.replace("is up, line protocol is up",
-                            "is administratively down, line protocol is down")
-    assert ios_ospf.parse_interface(raw)["GigabitEthernet2"] == interface(
-        line_status="administratively down", line_protocol="down")
+def test_synthetic_trailing_text_on_the_loopback_address_line_is_an_unreadable_part():
+    line = "Internet Address 10.100.251.1/32, Interface ID 16, Area 1"
+    assert_one_part(ios_ospf.parse_interface(SEGMENT.replace(line, f"{line}, extra")), segment(),
+                    "Loopback9", ["address", "prefix_length", "area", "raw_area"],
+                    UNPLACEABLE_LINE, "internet address and area: , extra")
 
 
-@pytest.mark.parametrize(("header", "field", "word"), [
-    ("is testing, line protocol is up", "line status", "testing"),
-    ("is up, line protocol is dormant", "line protocol", "dormant"),
+@pytest.mark.parametrize(("header", "parts"), [
+    ("is administratively down, line protocol is down", [
+        ("line_status", "line status: administratively down"),
+        ("line_protocol", "line protocol: down")]),
+    ("is down, line protocol is down", [
+        ("line_status", "line status: down"), ("line_protocol", "line protocol: down")]),
 ])
-def test_synthetic_uncaptured_header_word_is_refused_by_name(header, field, word):
-    with pytest.raises(UnknownWord) as caught:
-        ios_ospf.parse_interface(INTERFACE.replace("is up, line protocol is up", header))
-    assert (caught.value.field, caught.value.word) == (field, word)
+def test_the_down_header_words_are_parts_until_an_ospf_capture_of_a_shut_interface(header, parts):
+    # Captured on this header in other IOS reads, never yet in an OSPF read.
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "is up, line protocol is up", header)
+    parsed = ios_ospf.parse_interface(raw)
+    assert [(p.key, p.fields, p.reason, p.text) for p in parsed.unreadable] == [
+        ("GigabitEthernet5", frozenset({field}), UNKNOWN_WORD, text) for field, text in parts]
+    assert all("shut" in p.closes for p in parsed.unreadable)
+    want = segment()
+    for field, _ in parts:
+        del want["GigabitEthernet5"][field]
+    assert dict(parsed) == want
+
+
+@pytest.mark.parametrize(("header", "field", "text"), [
+    ("is testing, line protocol is up", "line_status", "line status: testing"),
+    ("is up, line protocol is dormant", "line_protocol", "line protocol: dormant"),
+])
+def test_synthetic_uncaptured_header_word_is_an_unreadable_part(header, field, text):
+    raw = edit_block(SEGMENT, "GigabitEthernet5 is up", "is up, line protocol is up", header)
+    assert_one_part(ios_ospf.parse_interface(raw), segment(), "GigabitEthernet5", [field],
+                    UNKNOWN_WORD, text)
 
 
 def test_synthetic_header_with_trailing_text_is_refused():
@@ -687,18 +873,26 @@ def test_synthetic_header_with_trailing_text_is_refused():
         ios_ospf.parse_interface(raw)
 
 
-def test_synthetic_adjacency_line_without_its_role_is_refused():
+def test_synthetic_adjacency_line_without_its_role_is_an_unreadable_list():
+    # The line still counts against the stated adjacent count, which holds.
     raw = INTERFACE.replace("10.100.255.2  (Backup Designated Router)", "10.100.255.2")
+    assert_one_part(ios_ospf.parse_interface(raw), {"GigabitEthernet2": interface()},
+                    "GigabitEthernet2", ["adjacent_neighbors"], UNPLACEABLE_LINE,
+                    "neighbor adjacency: Adjacent with neighbor 10.100.255.2")
+
+
+def test_synthetic_adjacency_line_without_its_role_against_a_wrong_count_is_refused():
+    raw = INTERFACE.replace("10.100.255.2  (Backup Designated Router)", "10.100.255.2").replace(
+        "Adjacent neighbor count is 1", "Adjacent neighbor count is 0")
     with pytest.raises(PackError, match="malformed neighbor adjacency line"):
         ios_ospf.parse_interface(raw)
 
 
-def test_synthetic_uncaptured_adjacency_role_word_is_refused_by_name():
+def test_synthetic_uncaptured_adjacency_role_word_is_an_unreadable_list():
     raw = INTERFACE.replace("(Backup Designated Router)", "(Designated Router Other)")
-    with pytest.raises(UnknownWord) as caught:
-        ios_ospf.parse_interface(raw)
-    assert (caught.value.field, caught.value.word) == (
-        "adjacent neighbor role", "Designated Router Other")
+    assert_one_part(ios_ospf.parse_interface(raw), {"GigabitEthernet2": interface()},
+                    "GigabitEthernet2", ["adjacent_neighbors"], UNKNOWN_WORD,
+                    "adjacent neighbor role: Designated Router Other")
 
 
 def test_synthetic_adjacency_role_that_contradicts_the_dr_line_is_refused():
@@ -716,11 +910,8 @@ def test_synthetic_invalid_elected_router_interface_address_is_refused(line, lab
         ios_ospf.parse_interface(INTERFACE.replace(line, "Interface address fe80::1"))
 
 
-@pytest.mark.parametrize(("rendering", "match"), [
-    ("NEVER", "malformed uptime line"), ("never", "malformed uptime line"),
-    ("1d", "malformed uptime line"), ("25:00:00", "unreadable uptime '25:00:00'"),
-    ("0d05h", "unreadable uptime '0d05h'"),
-])
-def test_synthetic_unreadable_uptime_is_refused_not_kept_as_unknown(rendering, match):
-    with pytest.raises(PackError, match=match):
-        ios_ospf.parse_neighbor_detail(FULL.replace("up for 00:02:09", f"up for {rendering}"))
+@pytest.mark.parametrize("rendering", ["NEVER", "never", "1d", "25:00:00", "0d05h"])
+def test_synthetic_unreadable_uptime_is_an_unreadable_part_not_kept_as_unknown(rendering):
+    raw = edit_block(TWO_WAY, " Neighbor 10.100.255.3", "up for 00:02:07", f"up for {rendering}")
+    assert_one_part(ios_ospf.parse_neighbor_detail(raw), two_way(), "10.100.255.3/GigabitEthernet5",
+                    ["uptime"], UNPLACEABLE_LINE, f"uptime: Neighbor is up for {rendering}")

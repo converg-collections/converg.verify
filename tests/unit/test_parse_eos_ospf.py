@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_ospf, ios_ospf
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.ospf_fields import (
-    UnknownWord,
+    UNKNOWN_WORD,
+    is_interface_key,
+    is_neighbor_key,
     neighbor_key,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -25,6 +27,31 @@ def read(name: str) -> str:
 
 FULL = read("eos_ospf_neighbor_detail_device_order.json")
 INTERFACE = read("eos_ospf_interface_bdr.json")
+# Real captures with several records, for partial reads: three neighbors of eos-01,
+# and its three interfaces, one of them a loopback.
+NEIGHBORS = read("eos_ospf_neighbor_detail_bdr_drother.json")
+INTERFACES = read("eos_ospf_interface_loopback_dr.json")
+
+
+def edit_entry(raw: str, section: str, pick, **changes) -> str:
+    """Return a SYNTHETIC copy of `raw` with one entry of `section` updated."""
+    payload = json.loads(raw)
+    found = payload["vrfs"]["default"]["instList"]["1"][section]
+    found[pick].update(changes)
+    return json.dumps(payload)
+
+
+def assert_one_word_part(parsed, original, key, field, label, word, **changes):
+    """Every record reads; the one part leaves exactly `field` out of its record."""
+    [part] = parsed.unreadable
+    assert (part.key, part.fields, part.reason, part.text) == (
+        key, frozenset({field}), UNKNOWN_WORD, f"{label}: {word}")
+    assert "capture" in part.closes and repr(word) in part.closes
+    assert is_neighbor_key(key) or is_interface_key(key)
+    want = {name: dict(record) for name, record in original.items()}
+    want[key].update(changes)
+    del want[key][field]
+    assert dict(parsed) == want
 
 
 def neighbor(epoch, **changes):
@@ -116,12 +143,12 @@ def test_synthetic_full_edited_to_2ways_is_reported_as_2way_not_dropped():
 
 
 @pytest.mark.parametrize("word", ["fullAdj", "2ways", "2WAYS", "exchstart", "ExchStart"])
-def test_synthetic_unknown_state_word_is_refused_by_name(word):
+def test_synthetic_unknown_state_word_is_an_unreadable_state(word):
     # The EOS spellings that are not RFC names are admitted exactly as captured.
-    with pytest.raises(UnknownWord, match=f"unknown OSPF state '{word}'") as caught:
-        eos_ospf.parse_neighbor_detail(
-            edited(lambda found: found[0].update(adjacencyState=word)))
-    assert (caught.value.field, caught.value.word) == ("state", word)
+    raw = edit_entry(NEIGHBORS, "ospfNeighborEntries", 1, adjacencyState=word)
+    assert_one_word_part(eos_ospf.parse_neighbor_detail(raw),
+                         eos_ospf.parse_neighbor_detail(NEIGHBORS), "10.100.255.3/Ethernet4",
+                         "state", "state", word, raw_state=word)
 
 
 @pytest.mark.parametrize("value", ["", None, 8])
@@ -188,12 +215,14 @@ def test_synthetic_role_word_that_contradicts_the_addresses_is_refused(word, dr)
 
 
 @pytest.mark.parametrize("word", ["drOther", "Dr", "p2p", "BACKUP"])
-def test_synthetic_uncaptured_role_word_refuses_the_read_by_name(word):
+def test_synthetic_uncaptured_role_word_is_an_unreadable_role(word):
     # An unknown word is never read as None: None means the device printed no role,
-    # which demands FULL, while an unknown word must stay unreadable.
-    with pytest.raises(UnknownWord, match=f"unknown OSPF drState '{word}'") as caught:
-        eos_ospf.parse_neighbor_detail(edited(lambda found: found[0].update(drState=word)))
-    assert (caught.value.field, caught.value.word) == ("drState", word)
+    # which demands FULL, while an unknown word stays unreadable. The role check
+    # against the addresses cannot run on an unread role.
+    raw = edit_entry(NEIGHBORS, "ospfNeighborEntries", 0, drState=word)
+    assert_one_word_part(eos_ospf.parse_neighbor_detail(raw),
+                         eos_ospf.parse_neighbor_detail(NEIGHBORS), "10.100.255.1/Ethernet1",
+                         "neighbor_role", "drState", word, raw_role=word)
 
 
 @pytest.mark.parametrize("value", ["", 1, True])
@@ -255,19 +284,36 @@ def test_synthetic_interface_missing_required_field_is_refused(key):
 
 
 @pytest.mark.parametrize("word", ["pointToPoint", "waiting", "down", "DR", "bdr"])
-def test_synthetic_uncaptured_local_state_word_refuses_the_read_by_name(word):
-    with pytest.raises(UnknownWord, match=f"unknown OSPF interface state '{word}'") as caught:
-        eos_ospf.parse_interface(
-            interface_edited(lambda found: found["Ethernet1"].update(state=word)))
-    assert (caught.value.field, caught.value.word) == ("interface state", word)
+def test_synthetic_uncaptured_local_state_word_is_an_unreadable_role(word):
+    raw = edit_entry(INTERFACES, "interfaces", "Ethernet4", state=word)
+    assert_one_word_part(eos_ospf.parse_interface(raw), eos_ospf.parse_interface(INTERFACES),
+                         "Ethernet4", "local_role", "interface state", word,
+                         raw_local_state=word)
 
 
 @pytest.mark.parametrize("word", ["pointToPoint", "loopback", "nonBroadcast"])
-def test_synthetic_uncaptured_network_type_word_refuses_the_read_by_name(word):
-    with pytest.raises(UnknownWord, match=f"unknown OSPF network type '{word}'") as caught:
-        eos_ospf.parse_interface(
-            interface_edited(lambda found: found["Ethernet1"].update(interfaceType=word)))
-    assert (caught.value.field, caught.value.word) == ("network type", word)
+def test_synthetic_uncaptured_network_type_word_is_an_unreadable_type(word):
+    # Each field is its own JSON key, so the other fields of the entry still read.
+    raw = edit_entry(INTERFACES, "interfaces", "Ethernet4", interfaceType=word)
+    assert_one_word_part(eos_ospf.parse_interface(raw), eos_ospf.parse_interface(INTERFACES),
+                         "Ethernet4", "network_type", "network type", word,
+                         raw_network_type=word)
+
+
+def test_synthetic_unknown_words_on_two_records_are_two_parts():
+    raw = edit_entry(INTERFACES, "interfaces", "Ethernet4", interfaceType="pointToPoint")
+    raw = edit_entry(raw, "interfaces", "Loopback9", state="loopback")
+    parsed = eos_ospf.parse_interface(raw)
+    assert {(p.key, p.fields) for p in parsed.unreadable} == {
+        ("Ethernet4", frozenset({"network_type"})), ("Loopback9", frozenset({"local_role"}))}
+    assert parsed["Ethernet1"] == eos_ospf.parse_interface(INTERFACES)["Ethernet1"]
+
+
+@pytest.mark.parametrize("value", [["broadcast"], 1, ""])
+def test_synthetic_json_type_error_in_a_word_field_is_still_refused(value):
+    with pytest.raises(PackError, match="invalid interfaceType"):
+        eos_ospf.parse_interface(edit_entry(INTERFACES, "interfaces", "Ethernet4",
+                                            interfaceType=value))
 
 
 def test_synthetic_passive_true_is_read_and_a_missing_passive_is_undetermined():

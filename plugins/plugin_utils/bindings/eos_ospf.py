@@ -11,25 +11,32 @@ Certified shapes, all from cEOS 4.32.0F captures in tests/unit/fixtures:
   `backupDr` and `drOther`, and a loopback, which EOS prints as a broadcast
   interface in state `dr`.
 The cell is (vrf, instance); the JSON nests entries under vrfs.<vrf>.instList.<id>.
+
+Both parsers return a ParseResult. A role, state or network type word no capture
+shows is an unreadable part on its record (reason unknown_word), and every other
+field and record still reads. Each field is its own JSON key, so an unknown word
+leaves the other fields of the entry readable. A JSON type error, a missing
+field, a duplicate key and a missing cell stay whole-read refusals.
 """
 from __future__ import annotations
 
 import json
 import math
-from collections.abc import Mapping
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ospf_fields as f
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PLATFORM
 
 _NEIGHBOR_WHERE = f"{PLATFORM.pack_name} {f.NEIGHBOR_READ}"
 _INTERFACE_WHERE = f"{PLATFORM.pack_name} {f.INTERFACE_READ}"
 
-# Words are admitted only once a capture shows them, and any other word refuses
-# the read by name (UnknownWord). A role is None only when the device printed no
-# role: drState null, seen in init, exchStart and a first full sample, always with
-# DR 0.0.0.0. None selects the strict FULL expectation, never the 2-Way allowance.
+# Words are admitted only once a capture shows them, and any other word is an
+# unreadable part on its record (unknown_word). A role is None only when the
+# device printed no role: drState null, seen in init, exchStart and a first full
+# sample, always with DR 0.0.0.0. None selects the strict FULL expectation, never
+# the 2-Way allowance.
 _NEIGHBOR_ROLES = {"DR": "DR", "BDR": "BDR", "DROTHER": "DROTHER"}
 _LOCAL_ROLES = {"dr": "DR", "backupDr": "BDR", "drOther": "DROTHER"}
 # EOS has no loopback network type: a loopback prints interfaceType broadcast.
@@ -39,42 +46,49 @@ _STATE_ALIASES = {"2Ways": "2WAY", "exchStart": "EXSTART"}
 
 
 def parse_neighbor_detail(raw: str, *, vrf: str = "default",
-                          process: str = "1") -> Mapping[str, dict]:
+                          process: str = "1") -> ParseResult:
     """Parse one (vrf, instance) cell of `show ip ospf neighbor detail | json`.
 
     Records are keyed `<router id>/<interface>`: one router seen on two interfaces
     is two adjacencies and two records, and the same router seen twice on one
     interface is refused. An empty ospfNeighborEntries list is a valid empty result. A missing VRF or
     instance is refused: it is not measured whether EOS omits an instance that
-    has no neighbors, so its absence cannot stand for zero neighbors.
+    has no neighbors, so its absence cannot stand for zero neighbors. The key
+    domain is `ospf_fields.is_neighbor_key`.
     """
     instance = _instance(raw, vrf, process, _NEIGHBOR_WHERE)
     entries = _field(instance, "ospfNeighborEntries", _NEIGHBOR_WHERE)
     if not isinstance(entries, list):
         raise PackError(f"{_NEIGHBOR_WHERE}: ospfNeighborEntries is not a list")
     neighbors: dict[str, dict] = {}
+    parts = []
     for entry in entries:
-        record = _neighbor(entry)
-        key = f.neighbor_key(record["router_id"], record["interface"])
+        key, record, found = _neighbor(entry)
         if key in neighbors:
             raise f.duplicate_neighbor(record["router_id"], record["interface"],
                                        _NEIGHBOR_WHERE)
         neighbors[key] = record
-    return neighbors
+        parts.extend(found)
+    return f.result(neighbors, parts)
 
 
 def parse_interface(raw: str, *, vrf: str = "default",
-                    process: str = "1") -> Mapping[str, dict]:
+                    process: str = "1") -> ParseResult:
     """Parse one (vrf, instance) cell of `show ip ospf interface | json`.
 
     EOS lists no adjacent router ids, only neighborCount. That count is the
-    completeness data for the neighbor read on the same interface.
+    completeness data for the neighbor read on the same interface. The key
+    domain is `ospf_fields.is_interface_key`.
     """
     instance = _instance(raw, vrf, process, _INTERFACE_WHERE)
     interfaces = _field(instance, "interfaces", _INTERFACE_WHERE)
     if not isinstance(interfaces, dict):
         raise PackError(f"{_INTERFACE_WHERE}: interfaces is not an object")
-    return {name: _interface(name, data, process) for name, data in interfaces.items()}
+    records, parts = {}, []
+    for name, data in interfaces.items():
+        records[name], found = _interface(name, data, process)
+        parts.extend(found)
+    return f.result(records, parts)
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
@@ -123,10 +137,13 @@ def _optional_ipv4(data: dict, key: str, where: str) -> str | None:
     return None if data.get(key) is None else f.ipv4(data[key], where, key)
 
 
-def _neighbor(entry: Any) -> dict:
+def _neighbor(entry: Any) -> tuple[str, dict, list]:
     router_id = f.ipv4(_field(entry, "routerId", _NEIGHBOR_WHERE), _NEIGHBOR_WHERE,
                        "neighbor router id")
     where = f"{_NEIGHBOR_WHERE} neighbor {router_id}"
+    interface = _text(entry, "interfaceName", where)
+    key = f.neighbor_key(router_id, interface)
+    record = f.Record(key)
     details = _field(entry, "details", where)
     raw_state = _field(entry, "adjacencyState", where)
     raw_role = _field(entry, "drState", where)
@@ -134,13 +151,15 @@ def _neighbor(entry: Any) -> dict:
     address = f.ipv4(_field(entry, "interfaceAddress", where), where, "interfaceAddress")
     dr = _optional_ipv4(details, "designatedRouter", where)
     bdr = _optional_ipv4(details, "backupDesignatedRouter", where)
-    role = None if raw_role is None else f.word(raw_role, _NEIGHBOR_ROLES, where, "drState")
-    f.check_role(role, address, dr, bdr, where, f"drState {raw_role!r}")
+    role = None if raw_role is None else record.word(raw_role, _NEIGHBOR_ROLES, where,
+                                                     "drState", ("neighbor_role",))
+    if role is not f.UNREAD:
+        f.check_role(role, address, dr, bdr, where, f"drState {raw_role!r}")
     priority = entry.get("priority")
-    state = f.state(raw_state, where, _STATE_ALIASES)
-    return {
+    state = record.state(raw_state, where, _STATE_ALIASES)
+    return key, record.values({
         "router_id": router_id,
-        "interface": _text(entry, "interfaceName", where),
+        "interface": interface,
         "address": address,
         "area": f.area(raw_area, where),
         "raw_area": raw_area,
@@ -154,7 +173,7 @@ def _neighbor(entry: Any) -> dict:
         "uptime": _uptime(_field(details, "stateTime", f"{where} details"), where),
         "state_changes": f.counter(_field(details, "numberOfStateChanges", f"{where} details"),
                                    where, "numberOfStateChanges"),
-    }
+    }, where), record.parts
 
 
 def _uptime(epoch: Any, where: str) -> dict:
@@ -168,8 +187,9 @@ def _uptime(epoch: Any, where: str) -> dict:
     }
 
 
-def _interface(name: str, data: Any, process: str) -> dict:
+def _interface(name: str, data: Any, process: str) -> tuple[dict, list]:
     where = f"{_INTERFACE_WHERE} interface {name}"
+    record = f.Record(name)
     raw_state = _text(data, "state", where)
     raw_area = _field(data, "area", where)
     mask = _field(data, "interfaceMask", where)
@@ -180,17 +200,19 @@ def _interface(name: str, data: Any, process: str) -> dict:
     if passive is not None and not isinstance(passive, bool):
         raise PackError(f"{where} has an invalid passive {passive!r}")
     network = _text(data, "interfaceType", where)
-    return {
+    return record.values({
         "interface": name,
         "area": f.area(raw_area, where),
         "raw_area": raw_area,
-        "local_role": f.word(raw_state, _LOCAL_ROLES, where, "interface state"),
+        "local_role": record.word(raw_state, _LOCAL_ROLES, where, "interface state",
+                                  ("local_role",)),
         "raw_local_state": raw_state,
         "address": f.ipv4(_field(data, "interfaceAddress", where), where, "interfaceAddress"),
         "prefix_length": mask,
         "process": process,
         "router_id": None,
-        "network_type": f.word(network, _NETWORK_TYPES, where, "network type"),
+        "network_type": record.word(network, _NETWORK_TYPES, where, "network type",
+                                    ("network_type",)),
         "raw_network_type": network,
         "passive": passive,
         "priority": None if priority is None else f.counter(priority, where, "priority"),
@@ -203,4 +225,4 @@ def _interface(name: str, data: Any, process: str) -> dict:
         "adjacent_neighbors": None,
         "line_status": None,
         "line_protocol": None,
-    }
+    }, where), record.parts
