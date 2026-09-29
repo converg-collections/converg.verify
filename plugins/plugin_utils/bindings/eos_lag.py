@@ -16,10 +16,18 @@ Records are keyed by interface name; EOS prints canonical names, and a key
 that is not canonical is refused.
 
 Each parser fails closed: invalid JSON, a device refusal, a duplicate JSON
-key, a missing section, a member listed twice, or a field of the wrong type is
-refused. Keys the parser does not read are ignored, as for BGP. A word outside
-its table is an unknown word on that member (`lag_fields.UnknownWord`); until
-LAG reads carry unreadable parts it refuses the read.
+key, a missing section, a member listed twice, a pair of known words that
+disagree, or a field of the wrong type (a word printed as a number, a null or
+an object included) refuses the whole read. Keys the parser does not read are
+ignored, as for BGP. A string outside its table (`actorPortStatus`,
+`lacpMode`, `protocol`) is not a refusal: it is an unreadable part on that
+member (`lag_fields.UnknownWord`), the member object bounds it, and the
+parser returns a `ParseResult` with every other field and member read as
+usual. A member key that is a well-formed name of an interface type the
+table does not hold is a whole-record part (`uncertified_name`) keyed on the
+name as printed: its object is still checked, none of its fields is kept, and
+its bundle's member fields are a part too. A read with no part returns the
+plain mapping, as before. Bundle keys must be canonical Port-Channel names.
 """
 from __future__ import annotations
 
@@ -30,10 +38,13 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import lag_fields as f
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PLATFORM
 
 _PLATFORM = PLATFORM.platform
+# The key domain every EOS LAG read declares: canonical interface names.
+KEY_DOMAIN = f.key_domain(_PLATFORM)
 _SUMMARY_WHERE = f"{PLATFORM.pack_name} {f.SUMMARY_READ}"
 _INTERNAL_WHERE = f"{PLATFORM.pack_name} {f.LACP_INTERNAL_READ}"
 _NEIGHBOR_WHERE = f"{PLATFORM.pack_name} {f.LACP_NEIGHBOR_READ}"
@@ -57,7 +68,7 @@ _PARTNER_FIELDS = ("partner_system", "partner_port", "partner_oper_key",
                    "partner_port_priority", "partner_state")
 
 
-def parse_port_channel(raw: str) -> Mapping[str, object]:
+def parse_port_channel(raw: str) -> Mapping[str, object] | ParseResult:
     """Parse `show port-channel detailed | json` (`show port-channel | json` too).
 
     Returns `bundles` and `members`. A bundle with no member is kept, with an
@@ -68,7 +79,12 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
     An active port prints `lacpMode` and `protocol` together; `summary_mode`
     is the mode they mean (`lag_fields.eos_summary_mode`: `off` with `static`
     is `on`). An inactive port prints neither (certified), so its
-    `summary_mode` is None and the mode comes from another source.
+    `summary_mode` is None and the mode comes from another source. A
+    `lacpMode` or `protocol` string outside the tables is an unreadable part
+    on that member (`mode` and `mode_source`): the record keeps both raw words
+    and has no `summary_mode` key at all, which is how the decode join tells
+    "unreadable" (a part names it) from None, "not printed". A known pair that
+    disagrees (`off` with `lacp`) still refuses the read.
     `reasonUnconfigured` is free text, sometimes empty: it is kept as
     `raw_reason` and never carries a claim. `timeBecameInactive: 0.0` means
     never (`eos_port_channel_detailed_never_inactive.json`). A non-empty
@@ -77,8 +93,10 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
     payload = _load(raw, _SUMMARY_WHERE)
     channels = _object(_required(payload, "portChannels", _SUMMARY_WHERE),
                        _SUMMARY_WHERE, "portChannels")
+    parts: list = []
     bundles: dict[str, dict] = {}
     members: dict[str, dict] = {}
+    seen: dict[str, str] = {}  # every member key printed, with where it was listed
     for name, data in channels.items():
         where = f"{_SUMMARY_WHERE} {name}"
         _canonical_key(name, _SUMMARY_WHERE)
@@ -94,12 +112,19 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
             list_name = "active" if key == "activePorts" else "inactive"
             ports = _object(data[key], where, key)
             for member, detail in ports.items():
-                _canonical_key(member, where)
-                if member in members:
+                certified = _member_key(member, where)
+                if member in seen:
                     raise PackError(
-                        f"{where}: member {member} is also listed under "
-                        f"{members[member]['bundle']} {members[member]['listed']}")
-                members[member] = _port_channel_member(name, list_name, member, detail)
+                        f"{where}: member {member} is also listed under {seen[member]}")
+                seen[member] = f"{name} {list_name}"
+                record = _port_channel_member(name, list_name, member, detail,
+                                              parts if certified else [])
+                if not certified:
+                    f.uncertified_member(parts, member, json.dumps(member), where)
+                    f.members_unlisted(parts, name, ("members", "active_members"),
+                                       json.dumps(member))
+                    continue
+                members[member] = record
                 listed.append(member)
         bundles[name] = {
             "members": tuple(listed),
@@ -110,22 +135,29 @@ def parse_port_channel(raw: str) -> Mapping[str, object]:
             "current_weight": _optional_count(data, "currWeight", where),
             "max_weight": _optional_count(data, "maxWeight", where),
         }
-    return {"bundles": bundles, "members": members}
+    return f.parse_result({"bundles": bundles, "members": members}, parts)
 
 
-def _port_channel_member(bundle: str, listed: str, member: str, detail: Any) -> dict:
+def _port_channel_member(bundle: str, listed: str, member: str, detail: Any,
+                         parts: list) -> dict:
     where = f"{_SUMMARY_WHERE} {bundle} member {member}"
     detail = _object(detail, where, member)
     printed = [key for key in ("lacpMode", "protocol") if key in detail]
     if len(printed) == 1:
         raise PackError(f"{where} prints {printed[0]} without "
                         f"{'protocol' if printed[0] == 'lacpMode' else 'lacpMode'}")
-    return {
-        "bundle": bundle,
-        "listed": listed,
-        # A printed null is a word the table does not hold, not an absent key.
-        "summary_mode": (f.eos_summary_mode(detail["lacpMode"], detail["protocol"], where,
-                                            key=member) if printed else None),
+    record: dict[str, Any] = {"bundle": bundle, "listed": listed}
+    if not printed:
+        record["summary_mode"] = None
+    else:
+        for key in printed:
+            _word(detail[key], where, key)
+        try:
+            record["summary_mode"] = f.eos_summary_mode(detail["lacpMode"], detail["protocol"],
+                                                        where, key=member)
+        except f.UnknownWord as word:
+            parts.append(word.part())
+    return record | {
         "raw_lacp_mode": detail.get("lacpMode"),
         "raw_protocol": detail.get("protocol"),
         "raw_reason": _optional_text(detail, "reasonUnconfigured", where, empty=True),
@@ -134,7 +166,7 @@ def _port_channel_member(bundle: str, listed: str, member: str, detail: Any) -> 
     }
 
 
-def parse_lacp_interface(raw: str) -> Mapping[str, dict]:
+def parse_lacp_interface(raw: str) -> Mapping[str, dict] | ParseResult:
     """Parse `show lacp interface detailed | json`, the `lag.lacp_internal` read.
 
     One read carries actor and partner: the actor port
@@ -145,20 +177,23 @@ def parse_lacp_interface(raw: str) -> Mapping[str, dict]:
     every member it lists, so each is required. cEOS lists only members in
     sync: a static member is absent, and a bundle whose members are not in
     sync prints `interfaces: {}` (`eos_lacp_interface_detailed_empty.json`).
-    `orphanPorts` must be empty: no capture shows a non-empty one.
+    `orphanPorts` must be empty: no capture shows a non-empty one. An
+    `actorPortStatus` word outside the table is an unreadable part on that
+    member (`_actor_port_status`).
     """
     payload = _load(raw, _INTERNAL_WHERE)
-    records = _per_member(payload, _INTERNAL_WHERE, _lacp_interface_member)
+    records, parts = _per_member(payload, _INTERNAL_WHERE, _lacp_interface_member)
     _no_orphans(payload, _INTERNAL_WHERE)
-    return records
+    return f.parse_result(records, parts)
 
 
-def _lacp_interface_member(bundle: str, member: str, detail: dict, where: str) -> dict:
+def _lacp_interface_member(bundle: str, member: str, detail: dict, where: str,
+                           parts: list) -> dict:
     details = _object(_required(detail, "details", where), where, "details")
     system = _required(detail, "partnerSysId", where)
     return {
         "bundle": bundle,
-        "actor_port_status": _actor_port_status(detail, member, where),
+        **_actor_port_status(detail, member, where, parts),
         "actor_state": f.state_from_booleans(
             _required(detail, "actorPortState", where), f"{where} actorPortState"),
         "actor_port": _json_count(_required(detail, "actorPortId", where), where, "actorPortId"),
@@ -182,7 +217,7 @@ def _lacp_interface_member(bundle: str, member: str, detail: dict, where: str) -
     }
 
 
-def parse_lacp_peer(raw: str) -> Mapping[str, dict]:
+def parse_lacp_peer(raw: str) -> Mapping[str, dict] | ParseResult:
     """Parse `show lacp peer detailed | json`, the `lag.lacp_neighbor` read.
 
     Partner records keyed by member. The read has no age field (the silent-partner captures), so
@@ -190,21 +225,23 @@ def parse_lacp_peer(raw: str) -> Mapping[str, dict]:
     its partner expires (`eos_lacp_peer_detailed_expired.json`), which is
     half of EOS `partner_fresh`. The published NANOG 77
     `show lacp neighbor | json` sample has the same member shape without
-    `details`; that command no longer exists on cEOS 4.32.
+    `details`; that command no longer exists on cEOS 4.32. An
+    `actorPortStatus` word outside the table is an unreadable part on that
+    member (`_actor_port_status`).
     """
     payload = _load(raw, _NEIGHBOR_WHERE)
-    records = _per_member(payload, _NEIGHBOR_WHERE, _peer_member)
+    records, parts = _per_member(payload, _NEIGHBOR_WHERE, _peer_member)
     _no_orphans(payload, _NEIGHBOR_WHERE)
-    return records
+    return f.parse_result(records, parts)
 
 
-def _peer_member(bundle: str, member: str, detail: dict, where: str) -> dict:
+def _peer_member(bundle: str, member: str, detail: dict, where: str, parts: list) -> dict:
     system = _required(detail, "partnerSystemId", where)
     if "details" in detail:
         _object(detail["details"], where, "details")
     return {
         "bundle": bundle,
-        "actor_port_status": _actor_port_status(detail, member, where),
+        **_actor_port_status(detail, member, where, parts),
         "partner_system": f.system_id(system, "eos", where),
         "raw_partner_system": system,
         "partner_oper_key": f.hex_number(_required(detail, "partnerOperKey", where),
@@ -222,7 +259,8 @@ def partner_reads_agree(interface_records: Mapping[str, dict],
                         peer_records: Mapping[str, dict]) -> None:
     """Refuse a member whose partner fields differ between the two LACP reads.
 
-    The decode join calls this. A member in only one of
+    The decode join calls this, with the two parsed values (a
+    `ParseResult` is a mapping of its value). A member in only one of
     the two reads is not a disagreement: the reads are taken moments apart and
     cEOS drops an expired member from each at its own time. It is the
     presence rule of `lag_fields.eos_partner_fresh` that uses that.
@@ -263,21 +301,22 @@ def parse_sys_id(raw: str) -> Mapping[str, object]:
     return {"system_priority": priority, "system_mac": mac, "raw": system}
 
 
-def parse_counters(raw: str) -> Mapping[str, dict]:
+def parse_counters(raw: str) -> Mapping[str, dict] | ParseResult:
     """Parse `show lacp counters all-ports | json` into COUNTER records keyed by member.
 
     `all-ports` lists members that are not bundled too, so this read prints
     every `actorPortStatus` word cEOS uses: `bundled`, `negotiation` and
-    `mismatchAgg` are certified. Every count is required.
+    `mismatchAgg` are certified. Every count is required. A word outside the
+    table is an unreadable part on that member; its counts are still read.
     """
     payload = _load(raw, _COUNTERS_WHERE)
-    records = _per_member(payload, _COUNTERS_WHERE, _counters_member)
+    records, parts = _per_member(payload, _COUNTERS_WHERE, _counters_member)
     _no_orphans(payload, _COUNTERS_WHERE)
-    return records
+    return f.parse_result(records, parts)
 
 
-def _counters_member(bundle: str, member: str, detail: dict, where: str) -> dict:
-    record = {"bundle": bundle, "actor_port_status": _actor_port_status(detail, member, where)}
+def _counters_member(bundle: str, member: str, detail: dict, where: str, parts: list) -> dict:
+    record = {"bundle": bundle, **_actor_port_status(detail, member, where, parts)}
     for key, field in _COUNTERS.items():
         value = _required(detail, key, where)
         if isinstance(value, bool) or not isinstance(value, int):
@@ -286,15 +325,35 @@ def _counters_member(bundle: str, member: str, detail: dict, where: str) -> dict
     return record
 
 
-def _actor_port_status(detail: dict, member: str, where: str) -> str:
-    word = _required(detail, "actorPortStatus", where)
-    f.eos_actor_port_status(word, where, key=member)
-    return word
+def _actor_port_status(detail: dict, member: str, where: str, parts: list) -> dict:
+    """`{"actor_port_status": word}`, or `{}` and one part for a word outside the table.
+
+    The part leaves `member_state` unread on that member: the word is the
+    device's own LACP statement about it, and `eos_member_state` cross-checks
+    the port-channel listing against it. With the word unread the decode join
+    has no cross-check, so no member state is claimed from the listing alone.
+    """
+    word = _word(_required(detail, "actorPortStatus", where), where, "actorPortStatus")
+    try:
+        f.eos_actor_port_status(word, where, key=member)
+    except f.UnknownWord as unknown:
+        parts.append(unknown.part())
+        return {}
+    return {"actor_port_status": word}
 
 
-def _per_member(payload: dict, where: str, build: Callable) -> dict[str, dict]:
+def _word(value: Any, where: str, key: str) -> str:
+    """A vocabulary word must be printed as a string; any other JSON type is refused."""
+    if not isinstance(value, str):
+        raise PackError(f"{where} has an invalid {key} {value!r}: not a string")
+    return value
+
+
+def _per_member(payload: dict, where: str, build: Callable) -> tuple[dict[str, dict], list]:
     channels = _object(_required(payload, "portChannels", where), where, "portChannels")
+    parts: list = []
     records: dict[str, dict] = {}
+    seen: dict[str, str] = {}  # every member key printed, with its bundle
     for bundle, data in channels.items():
         _canonical_key(bundle, where)
         bundle_where = f"{where} {bundle}"
@@ -302,15 +361,19 @@ def _per_member(payload: dict, where: str, build: Callable) -> dict[str, dict]:
         interfaces = _object(_required(data, "interfaces", bundle_where), bundle_where,
                              "interfaces")
         for member, detail in interfaces.items():
-            _canonical_key(member, bundle_where)
-            if member in records:
+            certified = _member_key(member, bundle_where)
+            if member in seen:
                 raise PackError(
-                    f"{bundle_where}: member {member} is also listed under "
-                    f"{records[member]['bundle']}")
+                    f"{bundle_where}: member {member} is also listed under {seen[member]}")
+            seen[member] = bundle
             member_where = f"{bundle_where} member {member}"
-            records[member] = build(bundle, member, _object(detail, member_where, member),
-                                    member_where)
-    return records
+            record = build(bundle, member, _object(detail, member_where, member),
+                           member_where, parts if certified else [])
+            if certified:
+                records[member] = record
+            else:
+                f.uncertified_member(parts, member, json.dumps(member), bundle_where)
+    return records, parts
 
 
 def _no_orphans(payload: dict, where: str) -> None:
@@ -322,6 +385,20 @@ def _no_orphans(payload: dict, where: str) -> None:
 def _canonical_key(name: Any, where: str) -> None:
     if f.interface_name(_PLATFORM, name, where) != name:
         raise PackError(f"{where}: the device key {name!r} is not in canonical form")
+
+
+def _member_key(name: Any, where: str) -> bool:
+    """True for a canonical member key, False for a well-formed name of an unknown type.
+
+    A known type in another form (`Et3`) and a malformed name refuse the read:
+    EOS prints canonical names, so either is a rendering no capture shows.
+    """
+    canonical = f.interface_key(_PLATFORM, name, where)
+    if canonical is None:
+        return False
+    if canonical != name:
+        raise PackError(f"{where}: the device key {name!r} is not in canonical form")
+    return True
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
@@ -420,7 +497,8 @@ def _optional_epoch(data: dict, key: str, where: str) -> dict | None:
     return {"epoch": float(value), "never": False}
 
 
-# Parsers keyed by their read ids. Not a registry.
+# Parsers keyed by their read ids. Not a registry. Each binding declares
+# `key_domain=KEY_DOMAIN` beside the parser.
 PARSERS: Mapping[str, Callable[[str], Mapping]] = {
     f.SUMMARY_READ: parse_port_channel,
     f.LACP_INTERNAL_READ: parse_lacp_interface,

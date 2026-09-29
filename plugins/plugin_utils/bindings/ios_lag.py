@@ -14,8 +14,17 @@ Records are keyed by canonical interface name (`GigabitEthernet3`,
 `Port-channel5`); the name as printed stays on the record as `raw_name`.
 
 Each parser fails closed: a device refusal (`% ...`), a line the grammar
-cannot place, a duplicate key, a cut block, or a flag that disagrees with its
-own state byte is refused.
+cannot place, a duplicate key, a cut block, a count that disagrees with the
+table, or a flag that disagrees with its own state byte refuses the whole
+read. A word outside its table on a subject whose key was read (a member
+token, a Port-channel flag pair, an `LACP Mode:` word, an `Age` rendering) is
+not a refusal: the parser returns a `ParseResult` whose unreadable part names
+that subject, the fields the word leaves unread, the device line and the
+capture that closes it, and reads every other record as usual. A member whose
+name is well formed but of an interface type the table does not hold is a
+whole-record part (`uncertified_name`) keyed on the name as printed: every
+check of its block still runs, and none of its fields is kept. A read with no
+part returns the plain mapping, as before.
 """
 from __future__ import annotations
 
@@ -23,10 +32,13 @@ import re
 from collections.abc import Callable, Mapping
 
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import lag_fields as f
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PLATFORM
 
 _PLATFORM = PLATFORM.platform
+# The key domain every IOS LAG read declares: canonical interface names.
+KEY_DOMAIN = f.key_domain(_PLATFORM)
 _SUMMARY_WHERE = f"{PLATFORM.pack_name} {f.SUMMARY_READ}"
 _INTERNAL_WHERE = f"{PLATFORM.pack_name} {f.LACP_INTERNAL_READ}"
 _NEIGHBOR_WHERE = f"{PLATFORM.pack_name} {f.LACP_NEIGHBOR_READ}"
@@ -145,7 +157,7 @@ _R_RESETS = re.compile(
 _R_CLEARING = re.compile(r'\s+Last clearing of "show interface" counters (?P<when>\S+)\s*')
 
 
-def parse_summary(raw: str) -> Mapping[str, object]:
+def parse_summary(raw: str) -> Mapping[str, object] | ParseResult:
     """Parse `show etherchannel summary`.
 
     Returns `bundles` and `members` keyed by canonical name, and the two
@@ -158,11 +170,19 @@ def parse_summary(raw: str) -> Mapping[str, object]:
     cut table or a hidden group, and neither is evidence. A blank count claims
     nothing.
 
-    An unknown member token or Port-channel flag is an unknown word on that
-    member or bundle (`lag_fields.UnknownWord`); until LAG reads carry unreadable
-    parts it refuses the read.
+    An unknown member token is an unreadable part on that member: the record
+    keeps `raw_name`, `bundle`, `group` and `raw_member_state` and has no
+    `member_state`. An unknown Port-channel flag pair is an unreadable part on
+    that bundle: the record keeps everything but `layer` and `oper_up`, and
+    its members are read as usual. A member of unknown interface type is a
+    whole-record part keyed on its printed name, and its bundle's `members`
+    field is a part too (the set cannot be stated in canonical names); the
+    bundle's other fields and every other member are read. Neither word is used by the count check,
+    the duplicate checks or the trailer, so every whole-read check still
+    holds (`lag_fields.UnknownWord`).
     """
     lines = _lines(raw, _SUMMARY_WHERE)
+    parts: list = []
     in_use = aggregators = None
     seen_header = False
     table_started = False
@@ -181,7 +201,7 @@ def parse_summary(raw: str) -> Mapping[str, object]:
             trailer = 1
             continue
         if table_started:
-            current = _summary_table_line(line, text, current, bundles, members)
+            current = _summary_table_line(line, text, current, bundles, members, parts)
             continue
         if _S_RULE.fullmatch(text):
             if not seen_header:
@@ -206,12 +226,12 @@ def parse_summary(raw: str) -> Mapping[str, object]:
         raise PackError(
             f"{_SUMMARY_WHERE}: the header states {groups_in_use} channel-groups in use "
             f"but the table lists {len(bundles)}")
-    return {
+    return f.parse_result({
         "groups_in_use": groups_in_use,
         "aggregators": aggregators,
         "bundles": bundles,
         "members": members,
-    }
+    }, parts)
 
 
 def _trailer_line(line: str, read: int) -> int:
@@ -224,7 +244,7 @@ def _trailer_line(line: str, read: int) -> int:
     return read + 1
 
 
-def _summary_table_line(line, text, current, bundles, members):
+def _summary_table_line(line, text, current, bundles, members, parts):
     if not line[:1].isspace():
         row = _S_ROW.fullmatch(text)
         if row is None:
@@ -236,57 +256,66 @@ def _summary_table_line(line, text, current, bundles, members):
         group = int(row["group"])
         if any(bundle["group"] == group for bundle in bundles.values()):
             raise PackError(f"{_SUMMARY_WHERE}: duplicate channel group {group}")
-        flags = _S_BUNDLE_FLAGS.fullmatch(row["flags"])
-        if flags is None:
-            raise f.UnknownWord(
-                f"{_SUMMARY_WHERE} {name}", key=name, fields=("layer", "oper_up"),
-                what="Port-channel flags", word=row["flags"], text=text,
-                closes="a lab capture that prints the flags, added to the table")
         bundles[name] = {
             "raw_name": printed,
             "group": group,
-            "layer": "l3" if flags["layer"] == "R" else "l2",
-            "oper_up": flags["state"] == "U",
+            **_bundle_flags(row["flags"], name, text, parts),
             "raw_flags": row["flags"],
             "protocol": _PROTOCOLS[row["protocol"]],
             "raw_protocol": row["protocol"] or "",
             "members": (),
         }
-        _summary_members((row["members"] or "").split(), name, bundles, members, text)
+        _summary_members((row["members"] or "").split(), name, bundles, members, text, parts)
         return name
     if current is None:
         raise PackError(f"{_SUMMARY_WHERE}: continuation line before any group {text!r}")
     if not bundles[current]["raw_protocol"]:
         raise PackError(f"{_SUMMARY_WHERE} {current}: members continue a row that "
                         "prints no protocol")
-    _summary_members(text.split(), current, bundles, members, text)
+    _summary_members(text.split(), current, bundles, members, text, parts)
     return current
 
 
-def _summary_members(tokens, bundle, bundles, members, text):
+def _bundle_flags(raw_flags: str, name: str, text: str, parts: list) -> dict:
+    """`layer` and `oper_up` from the Port-channel flags, or none and one part."""
+    flags = _S_BUNDLE_FLAGS.fullmatch(raw_flags)
+    if flags is None:
+        parts.append(f.UnknownWord(
+            f"{_SUMMARY_WHERE} {name}", key=name, fields=("layer", "oper_up"),
+            what="Port-channel flags", word=raw_flags, text=text,
+            closes="a lab capture that prints the flags, added to the table").part())
+        return {}
+    return {"layer": "l3" if flags["layer"] == "R" else "l2", "oper_up": flags["state"] == "U"}
+
+
+def _summary_members(tokens, bundle, bundles, members, text, parts):
     where = f"{_SUMMARY_WHERE} {bundle}"
     for token in tokens:
         match = _S_MEMBER.fullmatch(token)
         if match is None:
             raise PackError(f"{where} has an unrecognized member entry {token!r}")
-        name = f.interface_name(_PLATFORM, match["name"], where)
+        name = f.interface_key(_PLATFORM, match["name"], where)
+        if name is None:
+            f.uncertified_member(parts, match["name"], text, where)
+            f.members_unlisted(parts, bundle, ("members",), text)
+            continue
         if name in members:
             other = members[name]["bundle"]
             raise PackError(
                 f"{where}: duplicate member {name}" if other == bundle
                 else f"{where}: member {name} is also listed under {other}")
-        members[name] = {
-            "raw_name": match["name"],
-            "bundle": bundle,
-            "group": bundles[bundle]["group"],
-            "member_state": f.ios_member_state(match["token"], f"{where} member {name}",
-                                               key=name, text=text),
-            "raw_member_state": match["token"],
-        }
+        record = {"raw_name": match["name"], "bundle": bundle,
+                  "group": bundles[bundle]["group"]}
+        try:
+            record["member_state"] = f.ios_member_state(
+                match["token"], f"{where} member {name}", key=name, text=text)
+        except f.UnknownWord as word:
+            parts.append(word.part())
+        members[name] = record | {"raw_member_state": match["token"]}
         bundles[bundle]["members"] = (*bundles[bundle]["members"], name)
 
 
-def parse_lacp_internal(raw: str) -> Mapping[str, dict]:
+def parse_lacp_internal(raw: str) -> Mapping[str, dict] | ParseResult:
     """Parse the plain `show lacp internal` into actor records keyed by member.
 
     Not the declared read (that is `show lacp internal detail`, below); the
@@ -299,6 +328,7 @@ def parse_lacp_internal(raw: str) -> Mapping[str, dict]:
     the Timeout bit.
     """
     lines = _lines(raw, _INTERNAL_WHERE, empty_is_zero=True)
+    parts: list = []
     records: dict[str, dict] = {}
     groups: set[int] = set()
     group: int | None = None
@@ -320,10 +350,14 @@ def parse_lacp_internal(raw: str) -> Mapping[str, dict]:
         elif expected == "header 2" and _I_HEADER_2.fullmatch(text):
             expected = "row"
         elif expected == "row" and (match := _I_ROW.fullmatch(text)) is not None:
-            name = f.interface_name(_PLATFORM, match["port"], _INTERNAL_WHERE)
+            name = f.interface_key(_PLATFORM, match["port"], _INTERNAL_WHERE)
             if name in records:
                 raise PackError(f"{_INTERNAL_WHERE}: duplicate member {name}")
-            records[name] = _internal_row(match, name, group)
+            record = _internal_row(match, name or match["port"], group)
+            if name is None:
+                f.uncertified_member(parts, match["port"], text, _INTERNAL_WHERE)
+            else:
+                records[name] = record
         elif expected is None and _LEGEND.fullmatch(text):
             continue
         else:
@@ -331,7 +365,7 @@ def parse_lacp_internal(raw: str) -> Mapping[str, dict]:
     if expected is not None and expected != "row":
         raise PackError(f"{_INTERNAL_WHERE} channel group {group} is truncated")
     _some_group(lines, groups, _INTERNAL_WHERE)
-    return records
+    return f.parse_result(records, parts)
 
 
 def _internal_row(match, name, group) -> dict:
@@ -362,7 +396,7 @@ def _flags_agree(flags: str, state: dict, where: str) -> None:
             f"(activity {state['activity']}, timeout {state['timeout']})")
 
 
-def parse_lacp_internal_detail(raw: str) -> Mapping[str, dict]:
+def parse_lacp_internal_detail(raw: str) -> Mapping[str, dict] | ParseResult:
     """Parse `show lacp internal detail`, the declared `lag.lacp_internal` read.
 
     Actor records keyed by member: the actor system id, port number, `Age`,
@@ -370,14 +404,17 @@ def parse_lacp_internal_detail(raw: str) -> Mapping[str, dict]:
     carry all eleven lines in order. The decode rows are placed by shape and
     not valued; the Flags column must agree with the state byte on the
     Activity and Timeout bits. No LACP group prints nothing at all, which is
-    zero members (`ios_lacp_internal_detail_empty.txt`).
+    zero members (`ios_lacp_internal_detail_empty.txt`). An `Age` rendering
+    other than whole seconds is an unreadable part on that member, field
+    `actor_age` (the actor's own age, which no partner claim uses); the
+    member's other fields are read.
     """
     records = _parse_detail(raw, _INTERNAL_WHERE, _ID_GROUP, _ID_INFORMATION, _ACTOR_BLOCK,
                             _store_actor)
     return records
 
 
-def parse_lacp_neighbor_detail(raw: str) -> Mapping[str, dict]:
+def parse_lacp_neighbor_detail(raw: str) -> Mapping[str, dict] | ParseResult:
     """Parse `show lacp neighbor detail` into partner records keyed by member.
 
     Every member block must carry all eleven lines in order. The decode rows
@@ -388,7 +425,10 @@ def parse_lacp_neighbor_detail(raw: str) -> Mapping[str, dict]:
     `00000,0000.0000.0000` and keeps counting `Age`: that record has
     `partner_system` None and `partner_cleared` True, and is never fresh.
     No LACP group prints nothing at all, which is zero
-    members (`ios_lacp_neighbor_detail_empty.txt`).
+    members (`ios_lacp_neighbor_detail_empty.txt`). An `Age` rendering other
+    than whole seconds is an unreadable part on that member: `partner_age` and
+    `partner_fresh`, or `partner_age` alone for a cleared partner, which is
+    never fresh whatever its age. The member's other fields are read.
     """
     return _parse_detail(raw, _NEIGHBOR_WHERE, _N_GROUP, _N_INFORMATION, _PARTNER_BLOCK,
                          _store_partner)
@@ -396,6 +436,7 @@ def parse_lacp_neighbor_detail(raw: str) -> Mapping[str, dict]:
 
 def _parse_detail(raw, where, group_line, information_line, block_lines, store) -> dict:
     lines = _lines(raw, where, empty_is_zero=True)
+    parts: list = []
     records: dict[str, dict] = {}
     groups: set[int] = set()
     group: int | None = None
@@ -415,7 +456,7 @@ def _parse_detail(raw, where, group_line, information_line, block_lines, store) 
             block.append(match)
             position += 1
             if position == len(block_lines):
-                store(block, group, records, where)
+                store(block, group, records, where, parts)
                 block = []
             continue
         if (match := group_line.fullmatch(text)) is not None:
@@ -437,7 +478,7 @@ def _parse_detail(raw, where, group_line, information_line, block_lines, store) 
     if phase == "information":
         raise PackError(f"{where} channel group {group} is truncated")
     _some_group(lines, groups, where)
-    return records
+    return f.parse_result(records, parts)
 
 
 def _some_group(lines: list[str], groups: set[int], where: str) -> None:
@@ -452,24 +493,41 @@ def _some_group(lines: list[str], groups: set[int], where: str) -> None:
                         "device prints nothing, so this is a truncated table")
 
 
-def _block_fields(block: list[re.Match], records: dict, where: str):
+def _block_fields(block: list[re.Match], records: dict, where: str, parts: list):
+    """Check one member block and name its member; the caller builds the record.
+
+    The name is None for a member of unknown interface type: the block is
+    still checked in full, reported as a whole-record part, and not stored.
+    The age is None for an `Age` rendering other than whole seconds.
+    """
     row, values = block[2], block[5]
-    name = f.interface_name(_PLATFORM, row["port"], where)
-    member_where = f"{where} member {name}"
+    name = f.interface_key(_PLATFORM, row["port"], where)
+    member_where = f"{where} member {name or row['port']}"
     if name in records:
         raise PackError(f"{where}: duplicate member {name}")
     age = _AGE.fullmatch(row["age"])
-    if age is None:
-        raise PackError(f"{member_where} has an unknown age {row['age']!r}")
     port_state = f.state_byte(values["port_state"], member_where)
     state = f.decode_state(port_state, member_where)
     _flags_agree(row["flags"], state, member_where)
-    return name, member_where, row, values, int(age["seconds"]), state
+    if name is None:
+        f.uncertified_member(parts, row["port"], row.string, where)
+    return name, member_where, row, values, None if age is None else int(age["seconds"]), state
 
 
-def _store_actor(block: list[re.Match], group, records: dict, where: str) -> None:
-    name, member_where, row, values, age, state = _block_fields(block, records, where)
-    records[name] = {
+def _keep(records: dict, parts: list, name, record: dict, age_field: str,
+          unread: tuple[str, ...], row: re.Match, where: str) -> None:
+    """Store a member record, or report its unknown `Age` rendering as a part first."""
+    if name is None:
+        return
+    if record[age_field] is None:
+        f.unknown_age(parts, name, unread, row["age"], row.string, where)
+        del record[age_field]
+    records[name] = record
+
+
+def _store_actor(block: list[re.Match], group, records: dict, where: str, parts: list) -> None:
+    name, member_where, row, values, age, state = _block_fields(block, records, where, parts)
+    _keep(records, parts, name, {
         "raw_name": row["port"],
         "group": group,
         "actor_system": f.system_id(row["system"], "ios", member_where),
@@ -484,14 +542,14 @@ def _store_actor(block: list[re.Match], group, records: dict, where: str) -> Non
         "oper_key": f.hex_number(values["oper_key"], member_where, "oper key"),
         "state": state,
         "raw_port_state": values["port_state"],
-    }
+    }, "actor_age", ("actor_age",), row, member_where)
 
 
-def _store_partner(block: list[re.Match], group, records: dict, where: str) -> None:
-    name, member_where, row, values, age, state = _block_fields(block, records, where)
+def _store_partner(block: list[re.Match], group, records: dict, where: str, parts: list) -> None:
+    name, member_where, row, values, age, state = _block_fields(block, records, where, parts)
     system = f.system_id(row["system"], "ios", member_where)
     cleared = system == f.ZERO_SYSTEM
-    records[name] = {
+    _keep(records, parts, name, {
         "raw_name": row["port"],
         "group": group,
         "partner_system": None if cleared else system,
@@ -506,29 +564,40 @@ def _store_partner(block: list[re.Match], group, records: dict, where: str) -> N
         "partner_oper_key": f.hex_number(values["oper_key"], member_where, "partner oper key"),
         "partner_state": state,
         "raw_partner_port_state": values["port_state"],
-    }
+    }, "partner_age", ("partner_age",) if cleared else ("partner_age", "partner_fresh"), row,
+        member_where)
 
 
 def lacp_internal_covers_summary(summary: Mapping, internal: Mapping) -> None:
-    """Refuse an empty actor read beside a summary that lists an LACP group.
+    """Refuse an actor read that omits an LACP member the summary lists.
 
-    c8000v prints nothing for the LACP reads when no LACP group exists. The
-    same empty `lag.lacp_internal` output beside a summary that lists an LACP
-    group with members is two reads that disagree, `INTEGRITY_FAILED` at
-    decode. This is the check the decode join calls.
+    c8000v prints nothing for the LACP reads when no LACP group exists, and
+    lists every member of an LACP group in the actor read whatever its state:
+    bundled, suspended, hot standby and down alike (every paired round of the
+    2026-09-28 captures). So an empty `lag.lacp_internal` beside a summary
+    that lists an LACP group with members, or an actor read that omits one
+    of those members, is two reads that disagree, `INTEGRITY_FAILED` at
+    decode. This is the check the decode join calls. A member whose summary
+    token was an unreadable part is still listed, so it is still required.
 
     It applies to the actor read only. The partner read legitimately prints
     nothing beside an LACP group whose members have never heard a partner:
     c8000v did so with both members down (`ios_etherchannel_summary_members_down.txt`,
     `ios_lacp_internal_plain_members_down.txt` and
-    `ios_lacp_neighbor_detail_no_partner.txt`, one round). Those members'
-    partner rows have no record, so no partner is fresh.
+    `ios_lacp_neighbor_detail_no_partner.txt`, one round). A member with no
+    partner record has learned no partner, which is a value
+    (`lag_fields.ios_member_partner`).
     """
     lacp = sorted(name for name, bundle in summary["bundles"].items()
                   if bundle["protocol"] == "lacp" and bundle["members"])
     if lacp and not internal:
         raise PackError(f"{_INTERNAL_WHERE}: the read lists no LACP member but "
                         f"{f.SUMMARY_READ} lists LACP group {', '.join(lacp)}")
+    missing = sorted(member for name in lacp for member in summary["bundles"][name]["members"]
+                     if member not in internal)
+    if missing:
+        raise PackError(f"{_INTERNAL_WHERE}: the read omits LACP member "
+                        f"{', '.join(missing)} that {f.SUMMARY_READ} lists")
 
 
 def parse_sys_id(raw: str) -> Mapping[str, object]:
@@ -543,7 +612,7 @@ def parse_sys_id(raw: str) -> Mapping[str, object]:
     return {"system_priority": priority, "system_mac": mac, "raw": lines[0]}
 
 
-def parse_counters(raw: str) -> Mapping[str, dict]:
+def parse_counters(raw: str) -> Mapping[str, dict] | ParseResult:
     """Parse `show lacp counters` into COUNTER records keyed by member.
 
     The all-groups form is the declared read; `show lacp N counters` prints
@@ -553,6 +622,7 @@ def parse_counters(raw: str) -> Mapping[str, dict]:
     uses deltas, never a value, as evidence.
     """
     lines = _lines(raw, _COUNTERS_WHERE, empty_is_zero=True)
+    parts: list = []
     records: dict[str, dict] = {}
     groups: set[int] = set()
     group: int | None = None
@@ -574,22 +644,26 @@ def parse_counters(raw: str) -> Mapping[str, dict]:
             groups.add(group)
         elif phase == "rows" and group is not None \
                 and (match := _C_ROW.fullmatch(text)) is not None:
-            name = f.interface_name(_PLATFORM, match["port"], _COUNTERS_WHERE)
+            name = f.interface_key(_PLATFORM, match["port"], _COUNTERS_WHERE)
             if name in records:
                 raise PackError(f"{_COUNTERS_WHERE}: duplicate member {name}")
-            where = f"{_COUNTERS_WHERE} member {name}"
-            records[name] = {"raw_name": match["port"], "group": group} | {
+            where = f"{_COUNTERS_WHERE} member {name or match['port']}"
+            record = {"raw_name": match["port"], "group": group} | {
                 field: f.unsigned(match[field], where, field, limit=_COUNTER_LIMIT)
                 for field in _C_FIELDS}
+            if name is None:
+                f.uncertified_member(parts, match["port"], text, _COUNTERS_WHERE)
+            else:
+                records[name] = record
         else:
             raise PackError(f"{_COUNTERS_WHERE}: unrecognized line {text!r}")
     if lines and phase != "rows":
         raise PackError(f"{_COUNTERS_WHERE}: the counters table is truncated")
     _some_group(lines, groups, _COUNTERS_WHERE)
-    return records
+    return f.parse_result(records, parts)
 
 
-def parse_bundle_members(raw: str) -> Mapping[str, object]:
+def parse_bundle_members(raw: str) -> Mapping[str, object] | ParseResult:
     """Parse `show interfaces Port-channelN etherchannel` for one bundle.
 
     The read is parameterised by the bundle (`Read.parameters`); the output does not name it. Returns `configured`, the members in
@@ -597,7 +671,15 @@ def parse_bundle_members(raw: str) -> Mapping[str, object]:
     Member List" means bundled; "Passive Member List" means not bundled
     (suspended, hot standby or down). The `LACP Mode:`
     line under each port is the member's LACP mode, a `mode_source`
-    (`lag_fields.ios_member_mode`).
+    (`lag_fields.ios_member_mode`). A word outside the table is an unreadable
+    part on that member (`mode` and `mode_source`): the record keeps
+    `raw_lacp_mode` and has no `lacp_mode`, and the decode join passes None
+    for this source. The counts do not use the word, so they still hold. A
+    port of unknown interface type is a whole-record part keyed on its printed
+    name: it takes part in every count and list check under that name, and it
+    is left out of `configured` and `members`, which hold canonical names
+    only. The bundle's member set comes from `lag.summary`, never from this
+    read.
 
     Every stated count must equal the ports listed under it, every listed
     port must be a configured one, and every configured port must be in
@@ -607,6 +689,8 @@ def parse_bundle_members(raw: str) -> Mapping[str, object]:
     bundle: `lag.summary` is the read that says a bundle is absent.
     """
     lines = _lines(raw, _MEMBERS_WHERE)
+    parts: list = []
+    uncertified: set[str] = set()  # printed names of an unknown interface type
     configured: dict[str, int] = {}
     listed: dict[str, dict] = {}
     counts: dict[str, int] = {}
@@ -622,7 +706,11 @@ def parse_bundle_members(raw: str) -> Mapping[str, object]:
             if match is None:
                 raise PackError(f"{_MEMBERS_WHERE} member {port}: expected the LACP Mode "
                                 f"line, found {text!r}")
-            listed[port]["lacp_mode"] = _bundle_member_mode(match["mode"], port, text)
+            try:
+                if port not in uncertified:
+                    listed[port]["lacp_mode"] = _bundle_member_mode(match["mode"], port, text)
+            except f.UnknownWord as word:
+                parts.append(word.part())
             listed[port]["raw_lacp_mode"] = match["mode"]
             port = None
             continue
@@ -630,7 +718,7 @@ def parse_bundle_members(raw: str) -> Mapping[str, object]:
             counts["configured"] = int(match["count"])
             phase = "configured"
         elif phase == "configured" and (match := _B_IDB.fullmatch(text)) is not None:
-            name = f.interface_name(_PLATFORM, match["name"], _MEMBERS_WHERE)
+            name = _bundle_member_key(match["name"], uncertified, parts, text)
             index = int(match["index"])
             if name in configured or index in configured.values():
                 raise PackError(f"{_MEMBERS_WHERE}: duplicate configured interface {name} "
@@ -641,7 +729,7 @@ def parse_bundle_members(raw: str) -> Mapping[str, object]:
             phase = current_list = match["list"]
             counts[current_list] = int(match["count"])
         elif phase in {"Active", "Passive"} and (match := _B_PORT.fullmatch(text)) is not None:
-            port = f.interface_name(_PLATFORM, match["name"], _MEMBERS_WHERE)
+            port = f.interface_key(_PLATFORM, match["name"], _MEMBERS_WHERE) or match["name"]
             if port in listed:
                 raise PackError(f"{_MEMBERS_WHERE}: member {port} is listed twice")
             listed[port] = {"raw_name": match["name"], "listed": current_list.lower(),
@@ -660,10 +748,22 @@ def parse_bundle_members(raw: str) -> Mapping[str, object]:
     if port is not None or phase != "buckets":
         raise PackError(f"{_MEMBERS_WHERE}: the output is truncated")
     _bundle_member_counts(configured, listed, counts)
-    return {
-        "configured": tuple(sorted(configured, key=configured.__getitem__)),
-        "members": {name: listed[name] for name in sorted(configured, key=configured.__getitem__)},
-    }
+    order = [name for name in sorted(configured, key=configured.__getitem__)
+             if name not in uncertified]
+    return f.parse_result({
+        "configured": tuple(order),
+        "members": {name: listed[name] for name in order},
+    }, parts)
+
+
+def _bundle_member_key(printed: str, uncertified: set, parts: list, text: str) -> str:
+    """The canonical name of a configured port, or its printed name when the type is unknown."""
+    name = f.interface_key(_PLATFORM, printed, _MEMBERS_WHERE)
+    if name is not None:
+        return name
+    f.uncertified_member(parts, printed, text, _MEMBERS_WHERE)
+    uncertified.add(printed)
+    return printed
 
 
 def _bundle_member_mode(word: str, port: str, text: str) -> str:
@@ -760,7 +860,7 @@ def _once(seen: bool, name: str, where: str) -> bool:
 
 
 # Parsers keyed by their read ids. Not a registry: no Binding declares these
-# reads yet.
+# reads yet. Each binding declares `key_domain=KEY_DOMAIN` beside the parser.
 PARSERS: Mapping[str, Callable[[str], Mapping]] = {
     f.SUMMARY_READ: parse_summary,
     f.LACP_INTERNAL_READ: parse_lacp_internal_detail,

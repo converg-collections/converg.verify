@@ -433,11 +433,13 @@ def test_synthetic_bundle_members_cut_before_the_buckets_are_refused():
         ios_lag.parse_bundle_members(text[:text.index(" Load-Balancing")])
 
 
-def test_synthetic_unknown_lacp_mode_word_is_an_unknown_word_on_that_member():
+def test_synthetic_unknown_lacp_mode_word_is_an_unreadable_part_on_that_member():
     raw = read("ios_interfaces_po5_etherchannel.txt").replace("LACP Mode: Active", "LACP Mode: On", 1)
-    with pytest.raises(f.UnknownWord, match="unknown LACP Mode 'On'") as caught:
-        ios_lag.parse_bundle_members(raw)
-    assert (caught.value.key, caught.value.fields) == (GI3, frozenset({"mode", "mode_source"}))
+    parsed = ios_lag.parse_bundle_members(raw)
+    [part] = parsed.unreadable
+    assert (part.key, part.fields) == (GI3, frozenset({"mode", "mode_source"}))
+    assert "lacp_mode" not in parsed["members"][GI3]
+    assert parsed["members"][GI4]["lacp_mode"] == "active"
 
 
 # ---- lag.member_resets: show interfaces GigabitEthernet3 --------------------------------------

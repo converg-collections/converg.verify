@@ -132,11 +132,12 @@ def test_the_veos_text_form_prints_always_where_the_json_prints_zero():
 @pytest.mark.parametrize(("change", "error"), [
     ({"lacpMode": "off", "protocol": "lacp"}, "which disagree"),
     ({"lacpMode": "active", "protocol": "static"}, "which disagree"),
-    ({"lacpMode": "on", "protocol": "static"}, "unknown lacpMode"),
-    ({"lacpMode": None, "protocol": "static"}, "unknown lacpMode"),
-    ({"protocol": "pagp"}, "unknown protocol"),
+    ({"lacpMode": None, "protocol": "static"}, "invalid lacpMode None: not a string"),
+    ({"protocol": 3}, "invalid protocol 3: not a string"),
 ])
-def test_synthetic_mode_pairs_outside_the_certified_ones_are_refused(change, error):
+def test_synthetic_mode_pairs_that_disagree_or_are_not_words_are_refused(change, error):
+    # A string outside the tables is an unreadable part (test_lag_parts.py); a known pair
+    # that disagrees and a word of the wrong JSON type still refuse the whole read.
     data = load("eos_port_channel_detailed_static.json")
     data["portChannels"][PO7]["activePorts"][ET3].update(change)
     with pytest.raises(PackError, match=error):
@@ -306,13 +307,24 @@ def test_synthetic_member_under_two_port_channels_is_refused_in_the_lacp_read():
         eos_lag.parse_lacp_interface(json.dumps(data))
 
 
-@pytest.mark.parametrize("word", ["noAgg", "Bundled", "", 3, None])
-def test_synthetic_unknown_actor_port_status_is_an_unknown_word(word):
+@pytest.mark.parametrize("word", ["noAgg", "Bundled", ""])
+def test_synthetic_unknown_actor_port_status_is_a_part_on_that_member(word):
     data = load(INTERFACE)
     data["portChannels"][PO6]["interfaces"][ET2]["actorPortStatus"] = word
-    with pytest.raises(f.UnknownWord, match="unknown actorPortStatus") as caught:
+    parsed = eos_lag.parse_lacp_interface(json.dumps(data))
+    [part] = parsed.unreadable
+    assert (part.key, part.fields, part.reason) == (ET2, frozenset({"member_state"}),
+                                                    "unknown_word")
+    assert "actor_port_status" not in parsed[ET2]
+
+
+@pytest.mark.parametrize("word", [3, None, ["bundled"]])
+def test_synthetic_actor_port_status_that_is_not_a_string_is_refused(word):
+    data = load(INTERFACE)
+    data["portChannels"][PO6]["interfaces"][ET2]["actorPortStatus"] = word
+    with pytest.raises(PackError, match="invalid actorPortStatus .*: not a string") as caught:
         eos_lag.parse_lacp_interface(json.dumps(data))
-    assert (caught.value.key, caught.value.fields) == (ET2, frozenset({"member_state"}))
+    assert not isinstance(caught.value, f.UnknownWord)
 
 
 # ---- lag.lacp_neighbor: show lacp peer detailed | json --------------------------------------

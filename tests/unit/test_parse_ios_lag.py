@@ -272,29 +272,33 @@ def test_synthetic_cut_before_the_table_rule_is_refused():
         ios_lag.parse_summary(raw[:raw.index("------+")])
 
 
-def test_synthetic_unknown_member_word_is_an_unknown_word_on_that_member():
+def test_synthetic_unknown_member_word_is_an_unreadable_part_on_that_member():
     raw = summary_csr_without_trailer().replace("Gi5(hot-sby)", "Gi5(hot-stby)")
-    with pytest.raises(f.UnknownWord,
-                       match=f"unknown member state 'hot-stby' on {GI}5") as caught:
-        ios_lag.parse_summary(raw)
-    assert caught.value.key == f"{GI}5"
-    assert caught.value.fields == frozenset({"member_state"})
-    assert caught.value.text == "2\tPo2(RU)\t\tLACP\t Gi4(bndl) Gi5(hot-stby) Gi6(bndl)"
+    parsed = ios_lag.parse_summary(raw)
+    [part] = parsed.unreadable
+    assert part.key == f"{GI}5"
+    assert part.fields == frozenset({"member_state"})
+    assert part.text == "2\tPo2(RU)\t\tLACP\t Gi4(bndl) Gi5(hot-stby) Gi6(bndl)"
+    assert parsed["members"][f"{GI}5"] == {"raw_name": "Gi5", "bundle": PO2, "group": 2,
+                                           "raw_member_state": "hot-stby"}
+    assert parsed["members"][f"{GI}6"]["member_state"] == "bundled"
 
 
 @pytest.mark.parametrize("token", ["f", "d", "Pd"])
-def test_synthetic_legend_letters_with_no_member_state_are_unknown_words(token):
+def test_synthetic_legend_letters_with_no_member_state_are_unreadable_parts(token):
     raw = summary_csr_without_trailer().replace("Gi3(bndl)", f"Gi3({token})")
-    with pytest.raises(f.UnknownWord, match=f"unknown member state '{token}' on {GI}3"):
-        ios_lag.parse_summary(raw)
+    [part] = ios_lag.parse_summary(raw).unreadable
+    assert (part.key, part.reason) == (f"{GI}3", "unknown_word")
 
 
-def test_synthetic_unknown_port_channel_flags_are_an_unknown_word_on_that_bundle():
+def test_synthetic_unknown_port_channel_flags_are_an_unreadable_part_on_that_bundle():
     raw = summary_csr_without_trailer().replace("Po1(RU)", "Po1(RUf)")
-    with pytest.raises(f.UnknownWord, match=f"unknown Port-channel flags 'RUf' on {PO1}") as caught:
-        ios_lag.parse_summary(raw)
-    assert caught.value.key == PO1
-    assert caught.value.fields == frozenset({"layer", "oper_up"})
+    parsed = ios_lag.parse_summary(raw)
+    [part] = parsed.unreadable
+    assert part.key == PO1
+    assert part.fields == frozenset({"layer", "oper_up"})
+    assert "layer" not in parsed["bundles"][PO1] and "oper_up" not in parsed["bundles"][PO1]
+    assert parsed["bundles"][PO1]["raw_flags"] == "RUf"
 
 
 def test_synthetic_unplaceable_member_entry_is_refused():
@@ -575,10 +579,15 @@ def test_synthetic_group_with_no_information_line_is_refused():
 
 
 @pytest.mark.parametrize("age", ["1m", "-", "18", "1.5s"])
-def test_synthetic_unknown_age_rendering_is_refused(age):
+def test_synthetic_unknown_age_rendering_is_a_part_on_that_member(age):
     raw = edit_line(NEIGHBOR_TEXT, "Gi0/0/1 ", " 18s ", f" {age} ")
-    with pytest.raises(PackError, match="unknown age"):
-        ios_lag.parse_lacp_neighbor_detail(raw)
+    parsed = ios_lag.parse_lacp_neighbor_detail(raw)
+    [part] = parsed.unreadable
+    assert (part.key, part.fields, part.reason) == (
+        f"{GI}0/0/1", frozenset({"partner_age", "partner_fresh"}), "unknown_word")
+    assert age in part.text
+    assert "partner_age" not in parsed[f"{GI}0/0/1"]
+    assert parsed[f"{GI}0/0/1"]["raw_partner_age"] == age
 
 
 def test_synthetic_plain_dev_id_without_priority_is_refused():

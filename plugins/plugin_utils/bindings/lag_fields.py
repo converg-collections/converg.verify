@@ -10,10 +10,14 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import interfaces
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    ParseResult,
+    Unreadable,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
 SUMMARY_READ = "lag.summary"
@@ -27,8 +31,10 @@ PLATFORM_INTERFACES_READ = "platform.interfaces"
 
 # The declared commands. `{bundle}` and `{member}`
 # are parameters: those two reads are parameterised (`Read.parameters`).
-# `lag.member_resets` is the `interface resets` counter, the IOS interval
-# evidence; its read id is provisional until a binding declares it.
+# `lag.member_resets` is the `interface resets` counter of one member, the IOS
+# interval evidence: a plain `Role.COUNTER` field whose positive delta refutes
+# stability. Its read id is confirmed; the binding declares it with the other
+# parameterised read.
 IOS_COMMANDS: Mapping[str, str] = {
     SUMMARY_READ: "show etherchannel summary",
     LACP_INTERNAL_READ: "show lacp internal detail",
@@ -136,6 +142,31 @@ EOS_ACTOR_PORT_STATUS: Mapping[str, bool] = {
 MODES = frozenset({"active", "passive", "on"})
 MODE_SOURCES = (SUMMARY_READ, LACP_INTERNAL_READ, BUNDLE_MEMBERS_READ, PLATFORM_INTERFACES_READ)
 
+# Fields of the `lag` category that no declared read carries yet, on at least
+# one platform, and the text each one's `FactField.lands_in` will carry. A
+# record without such a field has it absent, which the engine evaluates as
+# `UNKNOWN(field_missing)`; this text is the detail that names what adds the
+# read. It is never an unreadable part: a part is something a declared read
+# printed and the parser could not read. Documentation data until the
+# category declares its fields.
+LANDS_IN: Mapping[str, str] = {
+    "mode": ("a static member's mode has no read source yet (an IOS `on` member and an "
+             "inactive EOS static member are absent from every LACP read); the "
+             "channel-group configuration read supplies it"),
+    "actor_port_priority": ("a static member's LACP port priority has no read source yet; "
+                            "the interface configuration read supplies it"),
+    "max_bundle": ("max_bundle has no read source on ios yet; the interface configuration "
+                   "read supplies it"),
+    "fast_switchover": ("fast_switchover has no read source on ios yet; the interface "
+                        "configuration read supplies it"),
+    "link": "link has no read source on ios yet; the interface configuration read supplies it",
+    "partner_age": ("partner_age has no read source on eos yet; the device clock read "
+                    "anchors actorLastRxTime"),
+    "member_since": ("member_since has no read source yet: on eos the device clock read "
+                     "anchors timeBecameActive; c8000v prints no member state age, and the "
+                     "interface resets counter carries the interval evidence"),
+}
+
 # EOS `lacpMode` and `protocol` pairs on an active port, and the mode each
 # means. All three are printed by cEOS 4.32.0F:
 # `active` (`eos_port_channel_detailed_static.json`), `passive`
@@ -182,6 +213,92 @@ _IOS_DHMS = re.compile(
 FAST_PERIODIC_SECONDS = 1
 SLOW_PERIODIC_SECONDS = 30
 TIMEOUT_PERIODS = 3
+
+
+def key_domain(platform: str) -> Callable[[object], bool]:
+    """The key domain every LAG read declares on `platform` (`Read.key_domain`).
+
+    Records and unreadable parts are keyed by canonical interface name. One
+    more key is admitted: a well-formed name, as the device printed it, whose
+    interface type is in no table entry of the platform. That is the key of a
+    whole-record `uncertified_name` part (`uncertified_member`): the parser
+    read the name in full by the rule that keys every record, and only its
+    canonical spelling is unknown. A known type printed in another form (`Gi3`
+    where the key is `GigabitEthernet3`), a malformed name, a name with a
+    space and the empty key are outside the domain: the normaliser refuses a
+    part keyed so.
+    """
+    def domain(key: object) -> bool:
+        if not isinstance(key, str) or not key or any(char.isspace() for char in key):
+            return False
+        try:
+            return interfaces.canonical(platform, key) == key
+        except interfaces.UnknownInterfaceType:
+            return True
+        except interfaces.InterfaceNameError:
+            return False
+
+    return domain
+
+
+UNCERTIFIED_NAME = "uncertified_name"
+_NEW_TYPE = ("a lab capture that prints the interface type, added to the interface name "
+             "table with its fixture")
+
+
+def interface_key(platform: str, printed: Any, where: str) -> str | None:
+    """The canonical name of a member, or None for a well-formed name of an unknown type.
+
+    None tells the parser to report the member as `uncertified_member` and
+    read none of its fields. Any other name the table cannot read (malformed,
+    ambiguous, a bad number) refuses the read, as `interface_name` does.
+    """
+    try:
+        return interfaces.canonical(platform, printed)
+    except interfaces.UnknownInterfaceType as error:
+        if any(char.isspace() for char in printed):
+            raise PackError(f"{where}: {error}; a device never prints a space in a name") \
+                from error
+        return None
+    except interfaces.InterfaceNameError as error:
+        raise PackError(f"{where}: {error}") from error
+
+
+def uncertified_member(parts: list[Unreadable], printed: str, text: str, where: str) -> None:
+    """Report a member of unknown interface type as a whole-record part, once.
+
+    The part is keyed on the name as printed and covers the whole record
+    (`fields=None`): no field of a subject whose canonical name is unknown can
+    be joined to anything, so none is read. A second record with the same
+    printed name is a duplicate and refuses the read.
+    """
+    if any(part.key == printed and part.fields is None for part in parts):
+        raise PackError(f"{where}: duplicate member {printed}")
+    parts.append(Unreadable(printed, None, UNCERTIFIED_NAME, text[:_TEXT_LIMIT], _NEW_TYPE))
+
+
+def members_unlisted(parts: list[Unreadable], bundle: str, fields: tuple[str, ...],
+                     text: str) -> None:
+    """Mark a bundle's member fields unreadable, once, when it lists an uncertified member.
+
+    The bundle's member set cannot be stated in canonical names, so it is not
+    read; the bundle's other fields are.
+    """
+    fields = frozenset(fields)
+    if not any(part.key == bundle and part.fields == fields for part in parts):
+        parts.append(Unreadable(bundle, fields, UNCERTIFIED_NAME, text[:_TEXT_LIMIT], _NEW_TYPE))
+
+
+def unknown_age(parts: list[Unreadable], key: str, fields: tuple[str, ...], rendering: str,
+                text: str, where: str) -> None:
+    """Report an `Age` rendering outside the certified `<n>s` form as an unknown word."""
+    parts.append(UnknownWord(where, key=key, fields=fields, what="age", word=rendering,
+                             text=text, closes=_NEW_WORD).part())
+
+
+def parse_result(value: Mapping, parts: list[Unreadable]) -> Mapping | ParseResult:
+    """The parser's result: the value alone, or the value with its unreadable parts."""
+    return ParseResult(value, tuple(parts)) if parts else value
 
 
 def interface_name(platform: str, printed: Any, where: str) -> str:
@@ -302,11 +419,13 @@ class UnknownWord(PackError):
     """A word outside its vocabulary table, on a subject whose key was read.
 
     An unknown word is an unreadable field on its own subject, never None and
-    never a guess. Until LAG reads carry unreadable parts, this refuses the
-    whole read, like any PackError, which is the interim rule. It carries what the
-    conversion needs to report one unreadable part instead: the subject key,
-    the fields not read, the exact device text (at most 200 characters) and
-    the capture that closes the gap.
+    never a guess. It carries the subject key, the fields not read, the exact
+    device text (at most 200 characters) and the capture that closes the gap.
+    The LAG parsers catch it at the record boundary and report `part()` in
+    their `ParseResult`: the record keeps every field it read and omits the
+    ones named here, and every other record is read as usual. Raised anywhere
+    else (a decode helper handed a word no parser admitted), it is a
+    `PackError` and refuses the whole read.
     """
 
     reason = "unknown_word"
@@ -325,6 +444,10 @@ class UnknownWord(PackError):
         super().__init__(
             f"{where} has an unknown {what} {word!r} on {key}; "
             f"{', '.join(sorted(self.fields))} not read until {closes}")
+
+    def part(self) -> Unreadable:
+        """The unreadable part this word makes of its subject."""
+        return Unreadable(self.key, self.fields, self.reason, self.text, self.closes)
 
 
 _NEW_WORD = "a lab capture that prints the word, added to the table with its fixture"
@@ -438,8 +561,10 @@ def eos_member_mode(where: str, *, key: str, summary_mode: str | None = None,
 
     Returns None when no source read the mode. None means "not read": the
     decode join records `mode` as an optional field absent from the record,
-    which is `UNKNOWN(field_missing)` with the read that would add the source
-    named in the detail. It never reaches `Equals("on")`.
+    which is `UNKNOWN(field_missing)` with `LANDS_IN["mode"]` as the detail.
+    It never reaches `Equals("on")`. A source whose word was an unreadable
+    part is passed as None: the part already makes `mode` and `mode_source`
+    unreadable on that member, so no value from the other sources is claimed.
     """
     found: list[tuple[str, str]] = []
     if summary_mode is not None:
@@ -467,7 +592,8 @@ def ios_member_mode(where: str, *, key: str, internal_flags: str | None = None,
     cross-check for the first; `platform.interfaces`, the `channel-group N
     mode X` line (once the configuration read exists), the only source for `on`: an `on` member is absent
     from the LACP reads by design. Returns None when no source read the mode,
-    with the meaning `eos_member_mode` gives it.
+    with the meaning `eos_member_mode` gives it; an unreadable `LACP Mode:`
+    word is passed as None, as there.
     """
     found: list[tuple[str, str]] = []
     if internal_flags is not None:
@@ -550,6 +676,44 @@ def partner_fresh(actor_state: Mapping[str, bool] | None,
     return partner_age <= TIMEOUT_PERIODS * period + slack
 
 
+# The partner fields of a member record, as both LACP partner reads name them.
+PARTNER_FIELDS = ("partner_system", "partner_port", "partner_port_priority",
+                  "partner_oper_key", "partner_state", "partner_age")
+IOS_NO_PARTNER = "no partner learned: the partner read has no record for this member"
+
+
+def ios_member_partner(actor_state: Mapping[str, bool] | None,
+                       neighbor: Mapping[str, Mapping], member: str,
+                       slack: float) -> dict:
+    """The partner fields and `partner_fresh` of one IOS member.
+
+    `neighbor` is the parsed `lag.lacp_neighbor` read of the same round. A
+    member with no record in it, including every member of an empty partner
+    read, is a device statement: no partner learned. That is a value, never
+    an unreadable part and never a refusal. c8000v printed an empty partner
+    read beside LACP group 5 while both members were down
+    (`ios_lacp_neighbor_detail_no_partner.txt`). The partner fields are None
+    and `partner_fresh` is False, the meaning of the cleared partner as well,
+    so `lag.partner.in_sync` refutes on that member (`IOS_NO_PARTNER` is the
+    detail). Only the actor read must list every LACP member the summary lists
+    (`ios_lag.lacp_internal_covers_summary`).
+
+    A partner record whose `Age` was an unreadable part has no `partner_age`:
+    the result then omits `partner_age`, and `partner_fresh` too unless the
+    partner was cleared (a cleared partner is never fresh, whatever its age).
+    The part makes the omitted fields unreadable on the member.
+    """
+    record = neighbor.get(member)
+    values = {name: None if record is None else record.get(name) for name in PARTNER_FIELDS}
+    if record is not None and "partner_age" not in record:
+        del values["partner_age"]
+        if record["partner_cleared"]:
+            values["partner_fresh"] = False
+        return values
+    values["partner_fresh"] = ios_partner_fresh(actor_state, record, slack)
+    return values
+
+
 def ios_partner_fresh(actor_state: Mapping[str, bool] | None, partner: Mapping | None,
                       slack: float) -> bool:
     """IOS `partner_fresh` from the member's `show lacp neighbor detail` record.
@@ -563,6 +727,8 @@ def ios_partner_fresh(actor_state: Mapping[str, bool] | None, partner: Mapping |
     _check_slack(slack)
     if partner is None or partner["partner_cleared"]:
         return False
+    if "partner_age" not in partner:
+        raise ValueError("the partner age was not read; its part makes partner_fresh unreadable")
     return partner_fresh(actor_state, partner["partner_state"], partner["partner_age"], slack)
 
 
