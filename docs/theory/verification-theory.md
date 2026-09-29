@@ -472,7 +472,7 @@ read excludes an impostor holding the session. Composition (section 7) does this
 Reading **that a TCP-AO (RFC 5925) or MD5 (RFC 2385) key is configured**, presence and never
 value, upgrades the exclusion set for the unmanaged case; an impostor without the key cannot
 complete the handshake. Revision 1 said "reading a configured key", which would read a secret
-and contradicts design section 15. (Both RFCs CITED, load bearing for this sentence only.)
+and contradicts design section 14. (Both RFCs CITED, load bearing for this sentence only.)
 
 ### Theorem 7 (system conjunction from overlapping intervals)
 
