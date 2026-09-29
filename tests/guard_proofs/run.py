@@ -59,7 +59,7 @@ def main(paths: list[str]) -> int:
             try:
                 path.write_text(original.replace(old, new))
                 result = subprocess.run(
-                    [".venv-dev/bin/python", "-B", "-X", f"pycache_prefix={output / name}",
+                    ["setsid", "-w", ".venv-dev/bin/python", "-B", "-X", f"pycache_prefix={output / name}",
                      "-m", "pytest", "-o", "addopts=", "-q", test],
                     capture_output=True, text=True, timeout=60, check=False,
                 )

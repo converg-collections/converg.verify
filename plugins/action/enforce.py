@@ -9,6 +9,9 @@ from collections.abc import Mapping
 
 from ansible.errors import AnsibleError
 from ansible.plugins.action import ActionBase
+from ansible.utils.display import Display
+
+display = Display()
 
 
 class ActionModule(ActionBase):
@@ -16,15 +19,6 @@ class ActionModule(ActionBase):
     _requires_connection = False
 
     def run(self, tmp=None, task_vars=None):
-        from ansible_collections.converg.verify.plugins.plugin_utils import (
-            artifact,
-            deciding,
-            planning,
-            preservation,
-            spool,
-            verdict,
-        )
-
         result = super().run(tmp, task_vars)
         result["changed"] = False
 
@@ -36,9 +30,45 @@ class ActionModule(ActionBase):
         if mode not in {"enforce", "audit"}:
             raise AnsibleError("converg mode must be enforce or audit")
 
+        # The witness is published before any judgement, so the line reaches stdout
+        # on PASS, on FAIL, and when the evidence is refused.
+        self._publish_witness(result)
+        return self._judge(result, mode)
+
+    @staticmethod
+    def _publish_witness(result):
+        """Return the controller's anchors and print the one frozen evidence line."""
+        from ansible_collections.converg.verify.plugins.plugin_utils import spool
+
+        run = spool.current_run()
+        current = spool.ledger()
+        if run is None or current is None or current.run_id != run.token:
+            return
+        head = current.head()
+        result["converg_evidence_head"] = head
+        result["converg_anchors"] = current.documents()
+        result["converg_task_checkpoint"] = current.tasks_checkpoint()
+        result["converg_hardening"] = current.hardening
+        line = spool.evidence_line(current, head)
+        if line is not None:
+            display.display(line)
+
+    def _judge(self, result, mode):
+        from ansible_collections.converg.verify.plugins.plugin_utils import (
+            artifact,
+            deciding,
+            planning,
+            preservation,
+            spool,
+            verdict,
+        )
+
         try:
             run = spool.require_run()
-            verdict_record = spool.read_document(run, "verdict")
+            spool.require_ledger(run)
+            spool.verify_stream(run)
+            verdict_record = spool.read_anchored(run, "verdict")
+            spool.verify_evidence_file(run, verdict_record)
         except spool.SpoolError as error:
             run = spool.current_run()
             if run is not None and not os.path.lexists(run.path / "verdict.json"):
@@ -58,16 +88,12 @@ class ActionModule(ActionBase):
         if status == "PASS" and codes:
             raise AnsibleError("the stored converg verdict contradicts itself")
 
-        # A passing verdict must be backed by a verifiable sealed plan, because only the
-        # plan says which devices and cells were really covered. A failing verdict is
-        # already a failure, and decide publishes one when the plan itself is damaged, so
-        # audit mode must still be able to report that rather than raising over it.
         try:
-            sealed_plan = spool.read_document(run, "plan")
+            sealed_plan, fragments, problems = deciding.load_evidence(run)
+            if problems:
+                raise AnsibleError(f"INTEGRITY_FAILED: {problems[0][1]}.")
         except spool.SpoolError as error:
-            if status == "PASS":
-                raise AnsibleError(f"passing verdict has no sealed plan: {error}") from error
-            sealed_plan = None
+            raise AnsibleError(str(error)) from error
 
         report = verdict_record.get("preservation")
         try:
@@ -90,10 +116,6 @@ class ActionModule(ActionBase):
         # Keep replay last so each existing check retains its own diagnostic.
         if status == "PASS":
             mismatch = "the stored converg verdict does not match the evidence"
-            try:
-                sealed_plan, fragments = deciding.load_evidence(run)
-            except spool.SpoolError as error:
-                raise AnsibleError(f"{mismatch}: {error}") from error
             decision = deciding.reconcile(sealed_plan, fragments, run_id=run.token)
             if decision.status != "PASS":
                 raise AnsibleError(mismatch)

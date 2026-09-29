@@ -34,6 +34,14 @@ argument_specs:
         without a converg verdict. Do not infer verification from exit status alone.
         Read C(converg_result.status) and C(converg_result.scope). PASS proves only
         the stated scope, which also appears in the summary.
+      - >-
+        The report line ends with the evidence head at decide, which the decide task
+        also returns as C(converg_evidence_head). The enforce step prints the final
+        evidence line, C(converg evidence: run <run id> head <64 hex> evidence
+        <file name> sha256 <64 hex> hardening=<state>), on PASS and on FAIL; when a
+        verification stage fails, an audit-mode enforce prints it for the result
+        available after the failure. After the run, check the spool and the evidence
+        file against either head with C(converg.verify.check_evidence).
     options:
       converg_preservation:
         type: bool

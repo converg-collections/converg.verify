@@ -49,7 +49,33 @@ The intent contract is [`docs/reference/intent-contract.md`](docs/reference/inte
 The Galaxy collection is `converg.verify`.
 
 The capture callback is `converg.verify.capture`. The final verification role
-is `converg.verify.run`.
+is `converg.verify.run`. The evidence check is `converg.verify.check_evidence`.
+
+## Evidence check after the run
+
+While a run is in progress, the controller keeps a digest of everything converg
+stores and refuses evidence that changed. When the run ends those digests are
+gone, so the enforce step prints one line into the job output, on PASS and on
+FAIL:
+
+```text
+converg evidence: run <run id> head <64 hex> evidence <file name> sha256 <64 hex> hardening=<state>
+```
+
+The line format is fixed. `head` covers every stored document, the evidence
+file, and the task stream up to the seal. `hardening=nondumpable` means other
+processes of the same user could not read the controller's memory; otherwise it
+says `unavailable` and why. Later, check the files against the line in one
+command:
+
+```sh
+ansible localhost -m converg.verify.check_evidence -a "run_dir=.converg/<run id> evidence=converg-artifacts/converg-<run id>.json line='<the evidence line>'"
+```
+
+It reports MATCH, or MISMATCH and fails. The check is only as strong as the
+place the line came from. Take it from a record the controller user cannot
+change, such as the AAP job events or a shipped log. The recipe and its limits
+are in section 10 and section 14 of the design.
 
 ## Preservation
 

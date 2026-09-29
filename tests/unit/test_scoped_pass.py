@@ -13,6 +13,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
 from read_fixtures import decide_observations, record
+from support.ledger import anchor_run
 from test_deciding import action, enforce_action, stored_run
 from test_preservation import integrated, observation, report
 
@@ -359,11 +360,16 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
     assert decision.status == 'PASS'
     # The synthetic HSRP body is outside the artifact schema. Project the genuine
     # reconciled decision directly, without claiming an artifact was written.
-    written = artifact.WrittenArtifact(run.path / f'converg-{run.token}.json', '0' * 64,
+    import hashlib
+    evidence_path = run.path / f'converg-{run.token}.json'
+    evidence_path.write_text('{}')
+    spool.seal_run(run)
+    written = artifact.WrittenArtifact(evidence_path, hashlib.sha256(b'{}').hexdigest(),
                                         ('cisco.ios.ios',))
     public = artifact.public_result(run.token, decision, written,
         {'tasks': 0, 'obligations': len(hsrp + bgp), 'observations': len(hsrp + bgp)})
     spool.write_document(run, 'verdict', public)
+    anchor_run(run, evidence_path=evidence_path)
     # Replay now validates the body that this synthetic publication bypassed.
     with pytest.raises(
         AnsibleError, match="stored converg verdict does not match the evidence",
@@ -576,6 +582,7 @@ def test_enforce_rejects_a_verdict_whose_plan_digest_was_broken(tmp_path, monkey
     plan = json.loads((run.path / "plan.json").read_text())
     plan["digest"] = "0" * 64
     (run.path / "plan.json").write_text(json.dumps(plan))
+    anchor_run(run)
     with pytest.raises(AnsibleError, match="sealed plan integrity failed: digest mismatch"):
         action(enforce_action, monkeypatch).run()
 
@@ -622,6 +629,7 @@ def test_audit_reports_an_integrity_failure_whose_plan_is_damaged(tmp_path, monk
     plan = json.loads((run.path / "plan.json").read_text())
     plan["digest"] = "0" * 64
     (run.path / "plan.json").write_text(json.dumps(plan))
+    anchor_run(run)
 
     result = action(enforce_action, monkeypatch, args={"mode": "audit"}).run()
     assert result["converg_status"] == "FAIL"
@@ -633,5 +641,6 @@ def test_a_passing_verdict_still_needs_a_verifiable_plan(tmp_path, monkeypatch):
     plan = json.loads((run.path / "plan.json").read_text())
     plan["digest"] = "0" * 64
     (run.path / "plan.json").write_text(json.dumps(plan))
+    anchor_run(run)
     with pytest.raises(AnsibleError, match="sealed plan integrity failed: digest mismatch"):
         action(enforce_action, monkeypatch, args={"mode": "audit"}).run()

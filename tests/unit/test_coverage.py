@@ -282,6 +282,8 @@ def test_observe_rejects_changed_coverage_before_device_read(monkeypatch, tmp_pa
     stored = {**plan.to_dict(), "digest": plan.digest()}
     stored["coverage"] = [unclaimed_record()]
     spool.write_document(run, "plan", stored)
+    from support.ledger import anchor_run
+    anchor_run(run)
     monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
     plugin = object.__new__(observe.ActionModule)
     plugin._task = SimpleNamespace(args={}, delegate_to="ios-01")

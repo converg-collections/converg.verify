@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     spool,
 )
 from read_fixtures import decide_observations
+from support.ledger import anchor_run
 
 IOS_ACTION = "cisco.ios.ios_bgp_global"
 EOS_ACTION = "arista.eos.eos_bgp_global"
@@ -373,6 +374,7 @@ def test_incomplete_playbook_intent_seals_a_writable_failure(shape, missing, tmp
     assert missing in stored["problems"][0]["detail"]
     decider = object.__new__(decide.ActionModule)
     decider._task = SimpleNamespace(args={"artifact_dir": str(tmp_path / "evidence")})
+    anchor_run(run)
     public = decider.run(task_vars={})["converg_result"]
     assert public["status"] == "FAIL"
     assert public["failure_codes"] == ["NO_VERIFIABLE_INTENT"]

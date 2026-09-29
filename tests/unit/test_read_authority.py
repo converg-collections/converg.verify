@@ -20,6 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import b
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Binding, Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from read_fixtures import bgp_read
+from support.ledger import anchor_run
 from test_sealed_reads import FIXTURES, plan_for
 
 
@@ -46,6 +47,7 @@ def recorded_observe(monkeypatch, tmp_path):
         stored = {**plan.to_dict(), "digest": plan.digest()}
         planning.verify_plan(stored, run_id=run.token)
         spool.write_document(run, "plan", stored)
+        anchor_run(run)
         result = action.run(task_vars={})
         assert not result.get("failed")
         fragment = spool.read_document(run, observing.observation_document_name("ios-01"))

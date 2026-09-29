@@ -1,0 +1,11 @@
+---
+minor_changes:
+  - The controller keeps a digest of every document converg stores, the task stream, and
+    the evidence file, from the moment each is written. ``observe``, ``decide`` and
+    ``enforce`` refuse any stored evidence that changed afterwards with ``INTEGRITY_FAILED``.
+  - The capture callback makes the controller process non-dumpable while it runs, so a
+    process of the same user cannot read the digests from its memory. Where that is not
+    possible, converg still runs and says so on the evidence line.
+  - The enforce step prints one evidence line with a fixed format, on PASS and on FAIL.
+    The new ``converg.verify.check_evidence`` module compares a finished run's files with
+    that line, or with a published evidence head, in one command.

@@ -304,11 +304,14 @@ def build_plan(
 
 
 def seal_capture(run: spool.Run, hostvars: dict, *,
-                 preservation_enabled: bool = True) -> tuple[Plan, int]:
+                 preservation_enabled: bool = True,
+                 written: dict[str, str] | None = None) -> tuple[Plan, int]:
     """Close one capture and write its observation plan exactly once."""
     capture_failure = spool.capture_failure_reason(run)
     if capture_failure is None:
-        spool.seal_run(run)
+        sealed = spool.seal_run(run)
+        if written is not None:
+            written["seal"] = sealed.sha256
         records = spool.read_tasks(run, require_sealed=True)
     else:
         records = spool.read_tasks(run)
@@ -322,7 +325,9 @@ def seal_capture(run: spool.Run, hostvars: dict, *,
     )
     plan.observation_started_at = time.monotonic()
     plan.run_id = run.token
-    spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})
+    stored = spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})
+    if written is not None:
+        written["plan"] = stored.sha256
     return plan, len(records)
 
 

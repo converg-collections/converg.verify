@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     spool,
 )
 from read_fixtures import decide_observations, record
+from support.ledger import anchor_run
 
 
 def document():
@@ -53,6 +54,7 @@ def test_observe_rejects_changed_plan_before_reading(monkeypatch, tmp_path):
     stored["sampling_policy"]["required_samples"] = 1
     stored["sampling_policy"]["deadline"] = 0
     spool.write_document(run, "plan", stored)
+    anchor_run(run)
     monkeypatch.setattr(ActionBase, "run", lambda *a, **kw: {})
     plugin = object.__new__(observe.ActionModule)
     plugin._task = SimpleNamespace(args={}, delegate_to="ios-01")
@@ -139,6 +141,7 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
         monkeypatch.setattr(ActionBase, "run", lambda *a, **kw: {})
         plugin = object.__new__(decide.ActionModule)
         plugin._task = SimpleNamespace(args={"artifact_dir": str(tmp_path / "evidence")})
+        anchor_run(run)
         result = plugin.run(task_vars={})["converg_result"]
         assert result["status"] == "FAIL"
         assert result["failure_codes"][0] == "INTEGRITY_FAILED"

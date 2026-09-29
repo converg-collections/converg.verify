@@ -31,12 +31,17 @@ class ActionModule(ActionBase):
 
         try:
             run = spool.require_run()
-            plan, fragments = deciding.load_evidence(run)
-            task_count = len(spool.read_tasks(run))
+            plan, fragments, problems = deciding.load_evidence(run)
+            try:
+                spool.verify_stream(run)
+                task_count = len(spool.read_tasks(run))
+            except spool.SpoolError as error:
+                problems.insert(0, ("INTEGRITY_FAILED", getattr(error, "detail", str(error))))
+                task_count = 0
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error
 
-        decision = deciding.reconcile(plan, fragments, run_id=run.token)
+        decision = deciding.reconcile(plan, fragments, run_id=run.token, problems=problems)
         body, counts = deciding.build_body_and_counts(plan, fragments)
         counts["tasks"] = task_count
 
@@ -53,9 +58,15 @@ class ActionModule(ActionBase):
                 },
             )
             public = artifact.public_result(run.token, decision, written, counts)
-            spool.write_document(run, "verdict", public)
+            stored = spool.write_document(run, "verdict", public)
         except (artifact.ArtifactError, spool.SpoolError) as error:
             raise AnsibleError(str(error)) from error
 
+        result["converg_anchors"] = {"verdict": stored.sha256, "evidence": written.digest}
+        result["converg_evidence_path"] = str(written.path.absolute())
+        current = spool.ledger()
+        if current is not None and current.run_id == run.token:
+            # The decide-time witness: run, seal, plan, fragments and the task checkpoint.
+            result["converg_evidence_head"] = current.head()
         result["converg_result"] = public
         return result

@@ -31,10 +31,12 @@ class ActionModule(ActionBase):
             run = spool.current_run()
             if run is None:
                 run = spool.require_run()
+            written = {}
             plan, task_count = planning.seal_capture(
                 run,
                 (task_vars or {}).get("hostvars", {}),
                 preservation_enabled=enabled,
+                written=written,
             )
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error
@@ -43,6 +45,7 @@ class ActionModule(ActionBase):
                 f"INTEGRITY_FAILED: converg could not seal the capture: {type(error).__name__}"
             ) from None
 
+        result["converg_anchors"] = written
         result["converg_devices"] = plan.devices
         result["converg_plan_digest"] = plan.digest()
         result["converg_task_count"] = task_count

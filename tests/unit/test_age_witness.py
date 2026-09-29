@@ -19,6 +19,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PA
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PACK as IOS
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
 from read_fixtures import bgp_read, decide_observations, index_for, record, substitute_parse
+from support.ledger import anchor_run
 from test_observing import Clock
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -553,8 +554,10 @@ def test_day_capture_preservation_through_real_actions(tmp_path, monkeypatch):
         reader = action(observe, monkeypatch)
         reader._task.delegate_to = "ios-01"
         reader._connection = SimpleNamespace(socket_path="capture-replay")
+        anchor_run(stored)
         assert reader.run()["converg_rounds"] == 1
         assert calls == ["show bgp ipv4 unicast summary"]
+        anchor_run(stored)
         result = action(decide, monkeypatch).run()["converg_result"]
         assert result["status"] == "PASS"
         finding, = result["preservation"]["findings"]
@@ -563,6 +566,7 @@ def test_day_capture_preservation_through_real_actions(tmp_path, monkeypatch):
         assert finding["healthy_at_start"] == "PROVEN"
         assert finding["evidence"]["age_bounds_seconds"] == [82798, 90002]
         assert result["preservation"]["counts"]["preserved"] == 1
+        anchor_run(stored)
         assert action(enforce, monkeypatch).run()["converg_status"] == "PASS"
         artifact_path = stored.path / "artifacts" / result["artifact"]["filename"]
         evidence = json.loads(artifact_path.read_text())

@@ -75,7 +75,8 @@ class ActionModule(ActionBase):
 
         try:
             run = spool.require_run()
-            plan = spool.read_document(run, "plan")
+            spool.verify_stream(run, prefix=True)
+            plan = spool.read_anchored(run, "plan")
             planning.verify_plan(plan, run_id=run.token)
             policy = observing.policy_from_plan(plan)
             started_at = observing.start_from_plan(plan)
@@ -113,7 +114,7 @@ class ActionModule(ActionBase):
         )
 
         try:
-            spool.write_document(
+            written = spool.write_document(
                 run,
                 observing.observation_document_name(device),
                 {
@@ -125,6 +126,7 @@ class ActionModule(ActionBase):
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error
 
+        result["converg_anchors"] = {written.path.stem: written.sha256}
         result["converg_observed"] = device
         result["converg_rounds"] = rounds
         return result

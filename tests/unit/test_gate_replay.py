@@ -13,6 +13,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     spool,
     verdict,
 )
+from support.ledger import anchor_run
 from test_deciding import action, decide_action, decided_run, enforce_action, fragment
 from test_preservation import integrated
 from test_preservation_categories import probe, redirected_refutation  # noqa: F401
@@ -22,6 +23,7 @@ MISMATCH = "stored converg verdict does not match the evidence"
 
 def rewrite_verdict(run, record):
     (run.path / "verdict.json").write_text(json.dumps(record))
+    anchor_run(run)
 
 
 def assert_refused(run, record, monkeypatch):
@@ -33,7 +35,8 @@ def assert_refused(run, record, monkeypatch):
     evidence = {path: path.read_bytes() for path in run.path.glob("*.json")
                 if path.name == "plan.json" or path.name.startswith("observations_")}
     rewrite_verdict(run, record)
-    with pytest.raises(AnsibleError, match=MISMATCH):
+    expected = MISMATCH if "artifact" in record else "INTEGRITY_FAILED.*evidence"
+    with pytest.raises(AnsibleError, match=expected):
         action(enforce_action, monkeypatch).run()
     assert all(path.read_bytes() == contents for path, contents in evidence.items())
 
@@ -140,6 +143,11 @@ def test_enforce_keeps_genuine_fail_and_audit_behavior(tmp_path, monkeypatch, da
         (run.path / "plan.json").write_text("{")
     elif damage == "observations":
         next(run.path.glob("observations_*.json")).write_text("{")
+    if damage is not None:
+        for mode in ("enforce", "audit"):
+            with pytest.raises(AnsibleError, match="INTEGRITY_FAILED"):
+                action(enforce_action, monkeypatch, args={"mode": mode}).run()
+        return
     assert action(enforce_action, monkeypatch, args={"mode": "audit"}).run()["converg_status"] == "FAIL"
     with pytest.raises(AnsibleError, match="did not pass.*CONVERGENCE_TIMEOUT"):
         action(enforce_action, monkeypatch).run()
@@ -153,7 +161,7 @@ def test_enforce_rejects_missing_or_unreadable_fragments(tmp_path, monkeypatch, 
         path.unlink()
     else:
         path.write_text("{")
-    with pytest.raises(AnsibleError, match=MISMATCH):
+    with pytest.raises(AnsibleError, match="INTEGRITY_FAILED.*observations_"):
         action(enforce_action, monkeypatch).run()
 
 
@@ -239,7 +247,6 @@ def test_decide_and_enforce_share_loader(tmp_path, monkeypatch, consumer):
 
     monkeypatch.setattr(deciding, "load_evidence", unavailable)
     module = decide_action if consumer == "decide" else enforce_action
-    message = ("^shared evidence is unavailable$" if consumer == "decide"
-               else MISMATCH + ": shared evidence is unavailable")
+    message = "^shared evidence is unavailable$"
     with pytest.raises(AnsibleError, match=message):
         action(module, monkeypatch).run()

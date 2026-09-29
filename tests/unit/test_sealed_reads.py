@@ -21,6 +21,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import b
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from read_fixtures import substitute_parse
+from support.ledger import anchor_run
 from test_seal_logic import HOSTVARS, bgp_task
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -83,6 +84,7 @@ def test_observe_sends_exactly_sealed_commands_in_sealed_order(monkeypatch, tmp_
         action = object.__new__(observe_action.ActionModule)
         action._task = SimpleNamespace(args={}, delegate_to="ios-01")
         action._connection = SimpleNamespace(socket_path="recording")
+        anchor_run(run)
         action.run(task_vars={})
         assert seen == [r["command"] for r in mine]
     finally:

@@ -15,6 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from read_fixtures import decide_observations, substitute_parse
+from support.ledger import anchor_run
 
 FIXTURES = Path(__file__).parent / "fixtures"
 IOS_COMMAND = "show bgp ipv4 unicast summary"
@@ -507,6 +508,7 @@ def test_observe_action_passes_the_sealed_queue_start(monkeypatch, tmp_path):
     plan = planning.Plan(run_id=run.token, observation_started_at=17,
                          devices=["ios-01"], packs={"ios-01": "cisco.ios.ios"})
     spool.write_document(run, "plan", {**plan.to_dict(), "digest": plan.digest()})
+    anchor_run(run)
     monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
     seen = []
 

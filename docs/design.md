@@ -259,6 +259,70 @@ Publication uses two tasks. The deciding task returns success and publishes the 
 A second task fails the play when enforce mode and the status is not PASS. This ordering
 exists because a failing task's published data is not reliably delivered.
 
+### The evidence witness and the check after the run
+
+While the run is in progress the controller holds a digest of every document converg
+stored (section 14). Those digests disappear when the run ends. So converg publishes a
+witness that a later check can compare with the files:
+
+- `decide` returns `converg_evidence_head`, the head at decide. It covers the run, seal,
+  plan and observation documents and the task stream as of seal. The role's report line
+  prints it.
+- `enforce` returns the final head in `converg_evidence_head`, with `converg_anchors`,
+  `converg_task_checkpoint` and `converg_hardening`. Before it judges, it prints one line,
+  on PASS, on FAIL, and when it refuses edited evidence. The format is fixed:
+
+      converg evidence: run <run id> head <64 hex> evidence <file name> sha256 <64 hex> hardening=<state>
+
+  `<state>` is `nondumpable` when the controller process was made non-dumpable, or
+  `unavailable:<reason>` when it could not be, for example `unavailable:not-linux`.
+
+The head is the SHA-256 of canonical JSON (sorted keys, no spaces) of the run id, the
+digest of each document, and the task stream checkpoint: the record count in the seal and
+the digest of those first records. Records after the seal are converg's own role tasks,
+so the checkpoint stops at the seal. This is the recipe, in plain Python:
+
+```python
+import hashlib
+import json
+from pathlib import Path
+
+
+def evidence_heads(run_dir, evidence_file):
+    """Return the head at decide and the final head of one finished run."""
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+
+    run_dir = Path(run_dir)
+    names = [name for name in ("run", "seal", "plan", "verdict")
+             if (run_dir / f"{name}.json").exists()]
+    names += sorted(path.stem for path in run_dir.glob("observations_*.json"))
+    documents = {name: sha((run_dir / f"{name}.json").read_bytes()) for name in names}
+    count = json.loads((run_dir / "seal.json").read_bytes())["record_count"]
+    lines = (run_dir / "tasks.jsonl").read_bytes().splitlines(keepends=True)
+    tasks = {"record_count": count, "sha256": sha(b"".join(lines[:count]))}
+
+    def head(digests):
+        payload = {"schema_version": "converg.v1", "run_id": run_dir.name,
+                   "documents": digests, "tasks": tasks}
+        return sha(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
+
+    at_decide = head({name: value for name, value in documents.items() if name != "verdict"})
+    final = head({**documents, "evidence": sha(Path(evidence_file).read_bytes())})
+    return at_decide, final
+```
+
+`converg.verify.check_evidence` runs the same recipe with converg's own code in one
+command, and fails on a mismatch:
+
+    ansible localhost -m converg.verify.check_evidence -a "run_dir=.converg/<run id> evidence=converg-artifacts/converg-<run id>.json line='<the evidence line>'"
+
+The check is only as strong as the place the witness came from. A line or a head read
+from a file the controller user can write proves nothing. Take it from a record another
+system keeps: AAP job events, or stdout shipped to a log the user cannot edit. converg
+publishes the witness; it does not keep that record and does not perform that comparison
+on its own.
+
 ## 11. Runtime and layout
 
 Development and tests target ansible-core 2.20, which matches the AAP 2.7 stream. The
@@ -272,7 +336,7 @@ The repository root is the collection root:
 
     galaxy.yml, meta/runtime.yml, README.md, LICENSE
     plugins/callback/       capture
-    plugins/action/         seal, observe, decide, enforce
+    plugins/action/         seal, observe, decide, enforce, check_evidence
     plugins/modules/        documentation shims for the actions
     plugins/plugin_utils/   spool, classify, intent, obligations, verdict, artifact, packs
     roles/run/
@@ -333,20 +397,35 @@ misconfiguration, or by automation that quietly does something other than what i
   property of the design rather than a filter that has to catch every case. No obligation
   requires reading running configuration, so configuration text is never read, stored, or
   digested.
+- A task, a script, or a person changing converg's stored evidence during the run. Every
+  document converg writes (the sealed plan, each device's observations, the verdict, the task
+  stream, and the evidence file) is anchored by the controller process at the moment it is
+  written, and kept only in that process's memory. `observe`, `decide` and `enforce` compare
+  what they read against those anchors and refuse a difference as `INTEGRITY_FAILED`. This
+  includes edits to device values, to read timing, to the order of rounds, to the plan with a
+  recomputed digest, and to the task stream before seal. The controller process is made
+  non-dumpable, so a process running as the same user cannot attach to it or read its memory.
+  converg checks that the flag took effect and prints the result on the evidence line
+  (`hardening=nondumpable`).
 
-**What converg does not defend against today:**
+**What converg does not defend against, and cannot:**
 
-- A user on the controller who deliberately rewrites a stored document and recomputes its
-  digest to match. The digest proves a file was not altered by something that did not know to
-  recompute it. It is not a signature and does not prove who produced the file.
-- Stored fragments rewritten after capture, including the controller's read timing. Fragments
-  are trusted as captured. converg refuses read timing that no genuine run could produce under
-  the sealed schedule, but it cannot tell a genuine timestamp from a plausible edited one.
-  Rewriting device values or timing is the same boundary as rewriting a document together
-  with its digest.
-- Anyone who can edit converg's own code. The same access that allows rewriting a plan and
-  its digest allows rewriting the verdict logic. This boundary is inherent, not a gap that
-  better checks would close.
+- Code that runs inside Ansible's own processes: a custom action, connection, strategy or
+  callback plugin, or modified converg or ansible-core code. Such code can forge a task result
+  or play the part of the device. This is the same boundary as editing converg's code, and it
+  is inherent, not a gap that better checks would close.
+- A forged transport or a device that lies. converg reads the device over the operator's
+  transport and cannot authenticate a CLI answer.
+- Root, or any process with `CAP_SYS_PTRACE`, on the controller.
+- A same-user process reading the controller's memory where the controller could not be made
+  non-dumpable. On a controller that is not Linux, or where `prctl` fails, converg still runs
+  and the evidence line says `hardening=unavailable:<reason>`. There, a process of the same
+  user may be able to read or change the anchors, subject to the host's own ptrace policy.
+- Changes made after the run ends. The anchors exist only while the controller runs. converg
+  publishes the evidence head and the evidence-file digest into the job output and result
+  fields (section 10), so a record kept elsewhere (AAP job events, a shipped log) can be
+  compared with the spool later, in one command with `converg.verify.check_evidence`. converg
+  does not keep that record, and the check is only as strong as the record it is given.
 - A run where converg never executed. If a tag filter, a host limit, or a playbook that ends
   early prevents the verification play from running, the job exits zero and converg is simply
   absent. converg reports the condition when it can see it and writes a marker, but it cannot
@@ -355,10 +434,6 @@ misconfiguration, or by automation that quietly does something other than what i
 - Anything about the network that the automation did not express. converg speaks only about
   intent it captured. It never labels configuration it did not see as unintended.
 
-The first two limits are the current state, not a permanent boundary. Evidence bound
-outside the reach of the controller user is planned work for 0.1.0. Until it lands, both
-limits stand as written.
-
-**The honest summary.** converg raises the cost of an accidental wrong answer to near zero
-and does nothing to stop a determined operator from lying to themselves. That is the correct
-trade for a tool whose job is to catch mistakes, and it should never be described as more.
+**The honest summary.** converg raises the cost of an accidental wrong answer to near zero,
+refuses evidence that was changed after it recorded it, and does nothing to stop a determined
+operator who controls the host or the transport. It should never be described as more.

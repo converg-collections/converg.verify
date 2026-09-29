@@ -32,4 +32,10 @@ converg_result:
   description: The complete public converg result.
   returned: always
   type: dict
+converg_evidence_head:
+  description: The evidence head at decide, over the run, seal, plan and observation
+    documents and the task stream as of seal. Check it later with
+    M(converg.verify.check_evidence).
+  returned: when the capture callback holds an evidence ledger for this run
+  type: str
 """

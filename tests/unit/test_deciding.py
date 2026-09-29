@@ -14,6 +14,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import deciding, ob
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
 from read_fixtures import bgp_read, decide_observations, record, timing
+from support.ledger import anchor_run
 
 OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
 PLAN = {
@@ -116,8 +117,17 @@ def stored_run(tmp_path, public_verdict=None, plan_from=None):
     """
     run = spool.open_run(base_dir=tmp_path / "spool")
     if public_verdict is not None:
+        public_verdict = deepcopy(public_verdict)
+        directory = run.path / "artifacts"
+        directory.mkdir()
+        filename = f"converg-{run.token}.json"
+        (directory / filename).write_text("{}")
+        public_verdict["artifact"] = {"filename": filename,
+                                      "body_sha256": hashlib.sha256(b"{}").hexdigest()}
+        spool.seal_run(run)
         spool.write_document(run, "verdict", {**public_verdict, "run_id": run.token})
         spool.write_document(run, "plan", sealed_plan(run, plan_from or public_verdict))
+        anchor_run(run)
     return run
 
 
@@ -130,7 +140,9 @@ def decided_run(tmp_path, monkeypatch, plan=None, fragments=None):
     for item in deepcopy([fragment()] if fragments is None else fragments):
         item["plan_digest"] = plan["digest"]
         spool.write_document(run, observing.observation_document_name(item["device"]), item)
+    anchor_run(run)
     action(decide_action, monkeypatch).run()
+    anchor_run(run)
     return run
 
 
@@ -268,6 +280,7 @@ def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
         args={"artifact_dir": str(tmp_path / "artifacts")},
     )
 
+    anchor_run(run)
     result = plugin.run(task_vars={"converg_result": {"status": "PASS"}})
 
     assert result.get("failed") is not True
@@ -282,6 +295,7 @@ def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
     assert result["converg_result"]["artifact"]["body_sha256"]
     assert spool.read_document(run, "verdict") == result["converg_result"]
 
+    anchor_run(run, evidence_path=result["converg_evidence_path"])
     gate = action(enforce_action, monkeypatch)
     with pytest.raises(AnsibleError, match="CONVERGENCE_TIMEOUT"):
         gate.run(task_vars={"converg_result": {"status": "PASS"}})

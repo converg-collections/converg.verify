@@ -16,15 +16,15 @@
   [
     "enforce-and-decide-share-loader",
     "plugins/action/enforce.py",
-    "                sealed_plan, fragments = deciding.load_evidence(run)",
-    "                sealed_plan = spool.read_document(run, \"plan\")\n                fragments = [spool.read_document(run, path.stem)\n                             for path in sorted(run.path.glob(\"observations_*.json\"))]",
+    "            sealed_plan, fragments, problems = deciding.load_evidence(run)",
+    "            problems = []\n            sealed_plan = spool.read_document(run, \"plan\")\n            fragments = [spool.read_document(run, path.stem)\n                             for path in sorted(run.path.glob(\"observations_*.json\"))]",
     "tests/unit/test_gate_replay.py::test_decide_and_enforce_share_loader[enforce]"
   ],
   [
     "decide-uses-shared-loader",
     "plugins/action/decide.py",
-    "            plan, fragments = deciding.load_evidence(run)",
-    "            plan = spool.read_document(run, \"plan\")\n            fragments = [spool.read_document(run, path.stem)\n                         for path in sorted(run.path.glob(\"observations_*.json\"))]",
+    "            plan, fragments, problems = deciding.load_evidence(run)",
+    "            problems = []\n            plan = spool.read_document(run, \"plan\")\n            fragments = [spool.read_document(run, path.stem)\n                         for path in sorted(run.path.glob(\"observations_*.json\"))]",
     "tests/unit/test_gate_replay.py::test_decide_and_enforce_share_loader[decide]"
   ],
   [

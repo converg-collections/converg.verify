@@ -141,7 +141,7 @@ def _replay(tmp_path, *, direct_execution):
 
 def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False,
                  split=False, preservation=True, extra_peer=None, day_capture=False,
-                 neighbor_extra=None):
+                 neighbor_extra=None, transform=None, timeout=120, devices=1):
     settings = dict(PLATFORMS[vendor])
     if day_capture:
         assert vendor == "ios" and extra_peer is None
@@ -163,6 +163,8 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
             },
         }},
     }
+    for number in range(2, devices + 1):
+        inventory["all"]["hosts"][f"{vendor}-{number:02d}"] = dict(inventory["all"]["hosts"][host])
     changes = [{
         "name": "Configure captured BGP neighbor",
         settings["module"]: {
@@ -201,7 +203,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     playbook = [
         {
             "name": "Apply the change",
-            "hosts": host,
+            "hosts": ":".join(f"{vendor}-{number:02d}" for number in range(1, devices + 1)),
             "gather_facts": False,
             "tags": ["change"],
             "tasks": changes,
@@ -231,6 +233,8 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
             }],
         },
     ]
+    if transform is not None:
+        transform(playbook, root)
     for name, document in (("inventory.yml", inventory), ("playbook.yml", playbook)):
         (root / name).write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     environment = dict(replay.environment)
@@ -276,7 +280,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     if scenario == "role_skipped":
         command.extend(["--tags", "change"])
     process = subprocess.run(
-        command, cwd=root, env=environment, capture_output=True, text=True, timeout=120,
+        command, cwd=root, env=environment, capture_output=True, text=True, timeout=timeout,
         check=False,
     )
     (root / "stdout.txt").write_text(process.stdout, encoding="utf-8")

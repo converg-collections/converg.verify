@@ -14,6 +14,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
 from read_fixtures import bgp_read, preservation_evaluate, record
+from support.ledger import anchor_run
 from test_deciding import PLAN, fragment, seal
 from test_seal_logic import HOSTVARS, bgp_task
 
@@ -237,6 +238,7 @@ def test_gate_accepts_scoped_pass_only_with_policy_evidence(tmp_path, monkeypatc
     record = spool.read_document(run, "verdict")
     record.pop("preservation")
     (run.path / "verdict.json").write_text(json.dumps(record))
+    anchor_run(run)
     with pytest.raises(AnsibleError, match="scope differs from preservation evidence"):
         action(enforce_action, monkeypatch).run()
     assert run.token

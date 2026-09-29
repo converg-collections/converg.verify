@@ -2,8 +2,8 @@
   [
     "rebuild-task-no-log",
     "plugins/callback/capture.py",
-    "if task.no_log or payload.get(\"censored\") or payload.get(\"_ansible_no_log\"):",
-    "if payload.get(\"censored\") or payload.get(\"_ansible_no_log\"):",
+    "if task.no_log or payload.get(\"censored\") or payload.get(\"_ansible_no_log\"):\n            return {}, False, False",
+    "if payload.get(\"censored\") or payload.get(\"_ansible_no_log\"):\n            return {}, False, False",
     "tests/unit/test_capture_arguments.py::test_a_no_log_task_never_has_its_arguments_read"
   ],
   [

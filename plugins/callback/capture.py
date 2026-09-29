@@ -6,6 +6,11 @@ The controller opens the run spool before task execution starts. Each result is
 reduced to task metadata, outcome flags, argument names, and the values claimed
 by the action's adapter. Full argument dictionaries are never persisted.
 
+At playbook start the callback marks the controller process non-dumpable, so a
+process of the same user cannot attach to it or read its memory, where the
+evidence ledger lives. The result is recorded in the ledger and printed on the
+evidence line. Where it is unavailable converg still runs, and says so.
+
 Every callback hook contains its own failure boundary. An internal error is
 kept as a sticky callback failure and reported through Ansible's display, but
 is never raised into Ansible's execution path.
@@ -36,7 +41,10 @@ requirements:
   - Enable this callback before the playbook runs.
 """
 
+import ctypes
+import errno
 import os
+import sys
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -44,6 +52,40 @@ from typing import Any
 from ansible import context
 from ansible.plugins.callback import CallbackBase
 from ansible_collections.converg.verify.plugins.plugin_utils import adapters, adapting, spool
+
+ANCHORING_ACTIONS = frozenset({"converg.verify.seal", "converg.verify.observe",
+                               "converg.verify.decide"})
+PR_GET_DUMPABLE = 3
+PR_SET_DUMPABLE = 4
+
+
+def _prctl(option: int) -> tuple[int, int]:
+    """Call Linux prctl with its second argument zero. Return the result and errno."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    ctypes.set_errno(0)
+    result = libc.prctl(option, 0, 0, 0, 0)
+    return result, ctypes.get_errno()
+
+
+def disable_dumping() -> str:
+    """Make this process non-dumpable and report the state actually measured.
+
+    A non-dumpable process refuses ptrace and /proc/<pid>/mem, environ and maps
+    to any process without CAP_SYS_PTRACE, whatever the Yama setting. Forked
+    workers inherit the flag; execve resets it for the programs they start.
+    """
+    if not sys.platform.startswith("linux"):
+        return "unavailable:not-linux"
+    try:
+        result, error = _prctl(PR_SET_DUMPABLE)
+        if result != 0:
+            return f"unavailable:prctl-{errno.errorcode.get(error, str(error)).lower()}"
+        result, error = _prctl(PR_GET_DUMPABLE)
+    except (AttributeError, OSError):
+        return "unavailable:no-prctl"
+    if result != 0:
+        return "unavailable:still-dumpable"
+    return "nondumpable"
 
 
 class CallbackModule(CallbackBase):
@@ -71,9 +113,17 @@ class CallbackModule(CallbackBase):
                 base_dir = self.get_option("base_dir")
             except Exception:  # noqa: BLE001
                 base_dir = None
-            spool.open_run(base_dir=base_dir)
+            hardening = disable_dumping()
+            spool.open_run(base_dir=base_dir, hardening=hardening)
         except Exception as error:  # noqa: BLE001
             self._mark_failed("could not open the capture spool", error)
+            return
+        if hardening != "nondumpable":
+            self._display.warning(
+                f"converg could not make the controller process non-dumpable ({hardening}). "
+                "A process running as the same user may read the evidence ledger. "
+                "The evidence line records this."
+            )
 
     def v2_playbook_on_stats(self, stats) -> None:
         """Report an unverified capture without changing Ansible's exit code."""
@@ -166,6 +216,8 @@ class CallbackModule(CallbackBase):
             if not is_item and task_has_loop and isinstance(payload.get("results"), list):
                 return
 
+            self._anchor_result(run, result.task, payload, failed=failed,
+                                skipped=skipped, unreachable=unreachable)
             self._sequence += 1
             record = self._build(
                 result,
@@ -180,6 +232,34 @@ class CallbackModule(CallbackBase):
             spool.append_task(run, record)
         except Exception as error:  # noqa: BLE001
             self._mark_failed("could not record an Ansible task", error)
+
+    def _anchor_result(self, run, task, payload, *, failed=False, skipped=False,
+                       unreachable=False):
+        action = str(task.resolved_action or task.action or "")
+        if action not in ANCHORING_ACTIONS:
+            return
+        if task.no_log or payload.get("censored") or payload.get("_ansible_no_log"):
+            spool.require_ledger(run).censored.add(action)
+            return
+        if (failed or skipped or unreachable or payload.get("failed")
+                or payload.get("skipped") or payload.get("unreachable")):
+            return
+        reported = payload.get("converg_anchors", {})
+        if not isinstance(reported, dict):
+            raise spool.EvidenceIntegrityError("the converg result has no valid anchors")
+        for name, digest in reported.items():
+            if name == "evidence":
+                spool.anchor_file(run, payload["converg_evidence_path"], reported_sha256=digest)
+            else:
+                spool.anchor_document(run, name, reported_sha256=digest)
+        if action == "converg.verify.seal" and "seal" in reported:
+            seal = spool.read_anchored(run, "seal")
+            digests = spool.require_ledger(run).stream_digests
+            count = seal.get("record_count")
+            if (not isinstance(count, int) or isinstance(count, bool) or count != len(digests) - 1
+                    or seal.get("tasks_sha256") != digests[count]):
+                raise spool.EvidenceIntegrityError("tasks does not match the controller at seal")
+            spool.checkpoint_tasks(run, count)
 
     def _build(
         self,

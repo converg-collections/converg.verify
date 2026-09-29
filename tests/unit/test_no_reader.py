@@ -20,6 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_bgp, ios_bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
+from support.ledger import anchor_run
 from test_artifact import a_body, a_verdict
 from test_deciding import action, decide_action, enforce_action
 from test_seal_logic import HOSTVARS, bgp_task
@@ -138,14 +139,18 @@ def test_unread_task_keeps_readable_task_verifying_through_actions(
         observe = action(observe_action, monkeypatch)
         observe._task.delegate_to = "ios-01"
         observe._connection = SimpleNamespace(socket_path="recording")
+        anchor_run(run)
         observe.run(task_vars={})
         assert seen == [item["command"] for item in plan["reads"]]
+        anchor_run(run)
         public = action(decide_action, monkeypatch).run()["converg_result"]
+        anchor_run(run)
         assert public["status"] == ("FAIL" if refuted else "PASS")
         assert "no reader for platform" in public["summary"]
         assert {item["sequence"] for item in public["scope"]["unclaimed"]} == {1}
         assert all(item["reason"] == "no_reader_for_platform" for item in public["scope"]["unclaimed"])
-        loaded, fragments = deciding.load_evidence(run)
+        loaded, fragments, problems = deciding.load_evidence(run)
+        assert problems == []
         replay = deciding.reconcile(loaded, fragments, run_id=run.token)
         assert replay.status == public["status"]
         assert len(replay.findings) == len(plan["obligations"])

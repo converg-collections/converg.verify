@@ -1,0 +1,282 @@
+[
+  [
+    "anchor-compares-reported-digest",
+    "plugins/plugin_utils/spool.py",
+    "if digest != reported_sha256:",
+    "if False:",
+    "tests/unit/test_ledger.py::test_anchor_compares_reported_digest"
+  ],
+  [
+    "anchor-write-once",
+    "plugins/plugin_utils/spool.py",
+    "if name in current.anchors:",
+    "if False:",
+    "tests/unit/test_ledger.py::test_anchor_write_once"
+  ],
+  [
+    "anchor-owner-pid",
+    "plugins/plugin_utils/spool.py",
+    "if os.getpid() != current.owner_pid:",
+    "if False:",
+    "tests/unit/test_ledger.py::test_anchor_owner_pid"
+  ],
+  [
+    "read-anchored-single-read",
+    "plugins/plugin_utils/spool.py",
+    "if hashlib.sha256(contents).hexdigest() != anchor.sha256:",
+    "if hashlib.sha256(_read_bytes(path)).hexdigest() != anchor.sha256:",
+    "tests/unit/test_ledger.py::test_read_anchored_single_read"
+  ],
+  [
+    "read-anchored-compares",
+    "plugins/plugin_utils/spool.py",
+    "if hashlib.sha256(contents).hexdigest() != anchor.sha256:",
+    "if False:",
+    "tests/unit/test_ledger.py::test_read_anchored_refuses[changed]"
+  ],
+  [
+    "stream-digest-per-record",
+    "plugins/plugin_utils/spool.py",
+    "        current.stream_digests.append(current.stream.hexdigest())",
+    "        pass",
+    "tests/unit/test_ledger.py::test_stream_digest_per_record"
+  ],
+  [
+    "seal-crosschecks-stream",
+    "plugins/callback/capture.py",
+    "if action == \"converg.verify.seal\" and \"seal\" in reported:",
+    "if False:",
+    "tests/unit/test_ledger.py::test_seal_crosschecks_stream"
+  ],
+  [
+    "anchor-only-converg-actions",
+    "plugins/callback/capture.py",
+    "if action not in ANCHORING_ACTIONS:",
+    "if False:",
+    "tests/unit/test_ledger.py::test_callback_only_converg_actions"
+  ],
+  [
+    "anchor-only-ok-results",
+    "plugins/callback/capture.py",
+    "if (failed or skipped or unreachable or payload.get(\"failed\")\n                or payload.get(\"skipped\") or payload.get(\"unreachable\")):",
+    "if False:",
+    "tests/unit/test_ledger.py::test_callback_only_ok_results[failed]"
+  ],
+  [
+    "callback-passes-reported-digest",
+    "plugins/callback/capture.py",
+    "spool.anchor_document(run, name, reported_sha256=digest)",
+    "spool.anchor_document(run, name, reported_sha256=None)",
+    "tests/unit/test_ledger.py::test_callback_passes_reported_digest"
+  ],
+  [
+    "enforce-requires-ledger",
+    "plugins/action/enforce.py",
+    "            spool.require_ledger(run)",
+    "            if spool.ledger() is None or spool.ledger().run_id != run.token:\n                return {\"converg_status\": \"PASS\"}",
+    "tests/unit/test_ledger.py::test_enforce_requires_ledger"
+  ],
+  [
+    "enforce-refuses-unanchored-fragment",
+    "plugins/plugin_utils/deciding.py",
+    "for name in spool.unanchored_evidence(run):",
+    "for name in []:",
+    "tests/unit/test_ledger.py::test_enforce_refuses_edits[extra-enforce]"
+  ],
+  [
+    "enforce-checks-plan-anchor",
+    "plugins/plugin_utils/deciding.py",
+    "documents[name] = spool.read_anchored(run, name)",
+    "documents[name] = (spool.read_document(run, name) if name == \"plan\"\n                               else spool.read_anchored(run, name))",
+    "tests/unit/test_ledger.py::test_enforce_refuses_edits[plan-enforce]"
+  ],
+  [
+    "enforce-checks-verdict-anchor",
+    "plugins/action/enforce.py",
+    "verdict_record = spool.read_anchored(run, \"verdict\")",
+    "verdict_record = spool.read_document(run, \"verdict\")",
+    "tests/unit/test_ledger.py::test_enforce_refuses_edits[verdict-enforce]"
+  ],
+  [
+    "enforce-binds-evidence-file",
+    "plugins/action/enforce.py",
+    "            spool.verify_evidence_file(run, verdict_record)",
+    "            pass",
+    "tests/unit/test_ledger.py::test_enforce_refuses_edits[evidence-enforce]"
+  ],
+  [
+    "decide-publishes-integrity-failed",
+    "plugins/action/decide.py",
+    "run_id=run.token, problems=problems)",
+    "run_id=run.token)",
+    "tests/unit/test_ledger.py::test_decide_publishes_integrity_failed[fragment]"
+  ],
+  [
+    "decide-verifies-stream",
+    "plugins/action/decide.py",
+    "                spool.verify_stream(run)",
+    "                pass",
+    "tests/unit/test_ledger.py::test_decide_publishes_integrity_failed[stream]"
+  ],
+  [
+    "observe-checks-plan-anchor",
+    "plugins/action/observe.py",
+    "plan = spool.read_anchored(run, \"plan\")",
+    "plan = spool.read_document(run, \"plan\")",
+    "tests/unit/test_ledger.py::test_observe_checks_plan_anchor"
+  ],
+  [
+    "integrity-code-leads",
+    "plugins/plugin_utils/deciding.py",
+    "problems = [*problems, *_plan_problems(plan)]",
+    "problems = [*_plan_problems(plan), *problems]",
+    "tests/unit/test_ledger.py::test_integrity_problems_lead"
+  ],
+  [
+    "censored-result-is-integrity",
+    "plugins/plugin_utils/deciding.py",
+    "if current.censored:",
+    "if False:",
+    "tests/unit/test_ledger.py::test_decide_publishes_integrity_failed[censored]"
+  ],
+  [
+    "observe-stream-prefix",
+    "plugins/action/observe.py",
+    "            spool.verify_stream(run, prefix=True)",
+    "            pass",
+    "tests/unit/test_ledger.py::test_observe_stream_prefix"
+  ],
+  [
+    "head-canonical",
+    "plugins/plugin_utils/spool.py",
+    "    return hashlib.sha256(canonical_bytes(payload)).hexdigest()",
+    "    return hashlib.sha256(json.dumps(payload, separators=(\",\", \":\")).encode()).hexdigest()",
+    "tests/unit/test_witness.py::test_evidence_head_is_order_independent"
+  ],
+  [
+    "head-recipe",
+    "plugins/plugin_utils/spool.py",
+    "    payload = {\"schema_version\": SCHEMA_VERSION, \"run_id\": run_id,\n",
+    "    payload = {\"schema_version\": SCHEMA_VERSION,\n",
+    "tests/integration/test_evidence_witness_integration.py::test_documented_recipe_reproduces_head"
+  ],
+  [
+    "enforce-final-head",
+    "plugins/action/enforce.py",
+    "        head = current.head()",
+    "        head = spool.evidence_head(current.run_id, {name: value for name, value in current.documents().items() if name not in (\"verdict\", \"evidence\")}, current.tasks_checkpoint())",
+    "tests/integration/test_evidence_witness_integration.py::test_enforce_head_includes_verdict_anchor"
+  ],
+  [
+    "evidence-line-on-fail",
+    "plugins/action/enforce.py",
+    "        self._publish_witness(result)\n        return self._judge(result, mode)",
+    "        judged = self._judge(result, mode)\n        self._publish_witness(result)\n        return judged",
+    "tests/integration/test_evidence_witness_integration.py::test_evidence_line_present_on_pass_and_fail[fail]"
+  ],
+  [
+    "controller-not-dumpable",
+    "plugins/callback/capture.py",
+    "            hardening = disable_dumping()",
+    "            hardening = \"nondumpable\"",
+    "tests/integration/test_evidence_witness_integration.py::test_task_cannot_read_controller_process"
+  ],
+  [
+    "hardening-reported",
+    "plugins/callback/capture.py",
+    "            return f\"unavailable:prctl-{errno.errorcode.get(error, str(error)).lower()}\"",
+    "            return \"nondumpable\"",
+    "tests/unit/test_witness.py::test_hardening_reported_when_unavailable"
+  ],
+  [
+    "report-line-head",
+    "roles/run/tasks/main.yml",
+    "      converg {{ converg_result.status }}: {{ converg_result.summary }};\n      evidence head at decide:\n      {{ converg_decision.converg_evidence_head | default('unavailable') }}",
+    "      converg {{ converg_result.status }}: {{ converg_result.summary }}",
+    "tests/integration/test_evidence_witness_integration.py::test_evidence_line_present_on_pass_and_fail[pass]"
+  ],
+  [
+    "report-line-head-rescue",
+    "roles/run/tasks/main.yml",
+    "          evidence head at decide:\n          {{ converg_recovery_decision.converg_evidence_head | default('unavailable') }}",
+    "          evidence head at decide: unavailable",
+    "tests/integration/test_evidence_witness_integration.py::test_rescue_report_carries_decide_head"
+  ],
+  [
+    "rescue-prints-evidence-line",
+    "roles/run/tasks/main.yml",
+    "        mode: audit\n      when: converg_recovery_decision.converg_result is defined",
+    "        mode: audit\n      when: false",
+    "tests/integration/test_evidence_witness_integration.py::test_rescue_report_carries_decide_head"
+  ],
+  [
+    "decide-publishes-head",
+    "plugins/action/decide.py",
+    "            result[\"converg_evidence_head\"] = current.head()",
+    "            pass",
+    "tests/unit/test_witness.py::test_decide_returns_head_before_its_own_anchors"
+  ],
+  [
+    "seal-checkpoint-recorded",
+    "plugins/callback/capture.py",
+    "            spool.checkpoint_tasks(run, count)",
+    "            pass",
+    "tests/unit/test_witness.py::test_seal_records_task_checkpoint"
+  ],
+  [
+    "head-covers-tasks",
+    "plugins/plugin_utils/spool.py",
+    "               \"documents\": documents, \"tasks\": tasks}",
+    "               \"documents\": documents}",
+    "tests/unit/test_witness.py::test_head_covers_task_checkpoint"
+  ],
+  [
+    "hardening-read-back",
+    "plugins/callback/capture.py",
+    "    if result != 0:\n        return \"unavailable:still-dumpable\"",
+    "    if False:\n        return \"unavailable:still-dumpable\"",
+    "tests/unit/test_witness.py::test_hardening_is_read_back[still-dumpable]"
+  ],
+  [
+    "witness-task-prefix",
+    "plugins/plugin_utils/spool.py",
+    "hashlib.sha256(b\"\".join(lines[:count])).hexdigest()",
+    "hashlib.sha256(b\"\".join(lines)).hexdigest()",
+    "tests/unit/test_witness.py::test_recompute_witness_uses_the_seal_prefix"
+  ],
+  [
+    "evidence-line-one-match",
+    "plugins/plugin_utils/spool.py",
+    "    if len(matches) != 1:",
+    "    if not matches:",
+    "tests/unit/test_witness.py::test_evidence_line_format_is_frozen"
+  ],
+  [
+    "checker-compares-head",
+    "plugins/action/check_evidence.py",
+    "        if published[\"head\"] == recomputed[\"head\"]:",
+    "        if True:",
+    "tests/unit/test_witness.py::test_checker_reports_mismatch[fragment]"
+  ],
+  [
+    "checker-line-is-final",
+    "plugins/action/check_evidence.py",
+    "        elif \"line\" not in args and published[\"head\"] == recomputed[\"decide_head\"]:",
+    "        elif published[\"head\"] == recomputed[\"decide_head\"]:",
+    "tests/unit/test_witness.py::test_checker_line_carries_only_the_final_head"
+  ],
+  [
+    "checker-compares-line-fields",
+    "plugins/action/check_evidence.py",
+    "                if published[field] != value:",
+    "                if False:",
+    "tests/unit/test_witness.py::test_checker_reports_mismatch[line]"
+  ],
+  [
+    "checker-fails-on-mismatch",
+    "plugins/action/check_evidence.py",
+    "            result[\"failed\"] = True",
+    "            pass",
+    "tests/unit/test_witness.py::test_checker_reports_mismatch[evidence]"
+  ]
+]

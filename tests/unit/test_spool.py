@@ -99,7 +99,7 @@ def test_a_document_cannot_be_overwritten(tmp_path):
 def test_document_is_private(tmp_path):
     run = spool.open_run(base_dir=tmp_path)
     path = spool.write_document(run, "plan", {"devices": []})
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.path.stat().st_mode) == 0o600
 
 
 def test_open_run_uses_a_fresh_token(tmp_path):
@@ -235,7 +235,7 @@ def test_seal_binds_record_count_and_task_digest(tmp_path):
     spool.append_task(run, {"sequence": 2, "action": "b"})
     seal_path = spool.seal_run(run)
 
-    assert stat.S_IMODE(seal_path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(seal_path.path.stat().st_mode) == 0o600
     assert spool.read_document(run, spool.SEAL_DOCUMENT)["record_count"] == 2
     assert spool.read_tasks(run, require_sealed=True) == [
         {"sequence": 1, "action": "a"},

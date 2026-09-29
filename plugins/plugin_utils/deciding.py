@@ -27,14 +27,33 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import valid_read_timing
 
 
-def load_evidence(run: spool.Run) -> tuple[dict, list[dict]]:
-    """Read the same sealed plan and ordered device fragments for decide and enforce."""
-    plan = spool.read_document(run, "plan")
-    fragments = [
-        spool.read_document(run, path.stem)
-        for path in sorted(run.path.glob("observations_*.json"))
-    ]
-    return plan, fragments
+def load_evidence(run: spool.Run) -> tuple[dict, list[dict], list[tuple[str, str]]]:
+    """Read anchored inputs once for both decide and enforce."""
+    problems = []
+    try:
+        current = spool.require_ledger(run)
+    except spool.EvidenceIntegrityError as error:
+        return {}, [], [("INTEGRITY_FAILED", error.detail)]
+    if current.censored:
+        problems.append(_integrity("a converg result was censored by no_log"))
+    for name in spool.unanchored_evidence(run):
+        problems.append(_integrity(f"{name} is not anchored"))
+    documents = {}
+    names = ["run", "seal", "plan"]
+    names.extend(sorted(name for name in current.anchors if name.startswith("observations_")))
+    for name in names:
+        try:
+            documents[name] = spool.read_anchored(run, name)
+        except spool.EvidenceIntegrityError as error:
+            problems.append(("INTEGRITY_FAILED", error.detail))
+    plan = documents.get("plan")
+    if not isinstance(plan, dict):
+        return {}, [], problems or [_integrity("plan is not a document")]
+    return plan, [documents[name] for name in names[3:] if name in documents], problems
+
+
+def _integrity(detail: str) -> tuple[str, str]:
+    return ("INTEGRITY_FAILED", spool.EvidenceIntegrityError(detail).detail)
 
 
 def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict[str, int]]:
@@ -118,20 +137,21 @@ def _validate_schedule(device: str, observations: list[Observation], started: fl
         lower = max(timing["read_ended_monotonic"] for timing in brackets) + policy.interval
 
 
-def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None) -> verdict.Verdict:
+def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
+              problems=()) -> verdict.Verdict:
     """Require one fresh fragment per device, then invoke the verdict engine."""
     if not isinstance(plan, Mapping):
         return verdict.decide([], facts.FactIndex([], [], []),
-                              [("INTEGRITY_FAILED", "the sealed plan is malformed")],
+                              [*problems, ("INTEGRITY_FAILED", "the sealed plan is malformed")],
                               policy=planning.SamplingPolicy())
 
     try:
         planning.verify_plan(plan, run_id=run_id)
     except planning.PlanIntegrityError as error:
-        return verdict.decide([], facts.FactIndex([], [], []), [("INTEGRITY_FAILED", str(error))],
+        return verdict.decide([], facts.FactIndex([], [], []), [*problems, ("INTEGRITY_FAILED", str(error))],
                               policy=planning.SamplingPolicy())
 
-    problems = _plan_problems(plan)
+    problems = [*problems, *_plan_problems(plan)]
     try:
         policy = policy_from_plan(plan)
         started = start_from_plan(plan)

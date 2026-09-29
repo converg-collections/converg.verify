@@ -8,6 +8,9 @@
 # enforce fails the play afterwards from the stored verdict. Reversing them would
 # lose the result on exactly the runs where it is needed most.
 #
+# The report line carries the evidence head at decide. enforce prints the final
+# evidence line. Both are witnesses for a check after the run; see the README.
+#
 # The sampling policy is fixed for 0.1.0 and stored under the sealed plan digest:
 # wait 5 seconds, read every 5 seconds, allow 120 seconds per device, require 3
 # consecutive healthy samples, and allow 30 seconds per read. Future policy
@@ -78,8 +81,19 @@
 
     - name: Report the verdict available after the failure
       ansible.builtin.debug:
-        msg: "converg {{ converg_result.status }}: {{ converg_result.summary }}"
+        msg: >-
+          converg {{ converg_result.status }}: {{ converg_result.summary }};
+          evidence head at decide:
+          {{ converg_recovery_decision.converg_evidence_head | default('unavailable') }}
       when: converg_recovery_decision.converg_result is defined
+
+    - name: Print the evidence line for the result available after the failure
+      converg.verify.enforce:
+        mode: audit
+      when: converg_recovery_decision.converg_result is defined
+      # The play fails below in every case. This task only publishes the witness,
+      # and its own refusal must not hide the cause reported below.
+      ignore_errors: true
 
     - name: Report that no verdict could be published
       ansible.builtin.debug:
@@ -105,7 +119,10 @@
 
 - name: Report the converg verdict
   ansible.builtin.debug:
-    msg: "converg {{ converg_result.status }}: {{ converg_result.summary }}"
+    msg: >-
+      converg {{ converg_result.status }}: {{ converg_result.summary }};
+      evidence head at decide:
+      {{ converg_decision.converg_evidence_head | default('unavailable') }}
   tags:
     - always
 
