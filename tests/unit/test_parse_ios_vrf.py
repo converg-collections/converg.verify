@@ -20,16 +20,19 @@ def read(name: str) -> str:
 
 def family(key="ipv4 unicast", **changes):
     slot = "import_" + key.replace(" ", "_")
+    export = "export_" + key.replace(" ", "_")
     record = {"active": False, "table_id": None, "being_deleted": False,
               "rt_export": (), "rt_import": (), slot: None, "import_form": None,
-              "export_to_global": None, "export_map": None,
+              export: None, "export_form": None,
               "route_limit": None, "route_count": None, "label_protocol": None,
               "label_mode": None}
     if changes.get("active"):
         record.update(label_protocol="not configured", label_mode="per-prefix",
-                      import_form="none")
+                      import_form="none", export_form="none")
     if "import_map" in changes:
         changes[slot] = changes.pop("import_map")
+    if "export_map" in changes:
+        changes[export] = changes.pop("export_map")
     record.update(changes)
     return record
 
@@ -95,7 +98,7 @@ def test_genie_sample_with_old_cli_format_route_maps_and_several_targets_per_lin
         active=True, table_id="0x13", rt_export=("9999:1391", "9999:4120"),
         rt_import=("9999:200", "9999:1390", "9999:4120"),
         import_map={"map": "import-test-map", "limit_or_prefix": None}, import_form="plain",
-        export_map="export-test-map")
+        export_map={"map": "export-test-map", "limit_or_prefix": None}, export_form="plain")
     assert parsed["interfaces"] == {"Loopback239": "TEST4"}
 
 
@@ -158,13 +161,15 @@ def test_two_vrf_sample_with_distinct_members_reads_global_maps_and_route_limits
         active=True, table_id="0x1", rt_export=("100:1", "200:1"), rt_import=("100:1", "200:1"),
         import_map={"map": "import_from_global_map", "limit_or_prefix": 1000},
         import_form="for_family",
-        export_to_global={"map": "export_to_global_map", "prefix_limit": 1000},
+        export_map={"map": "export_to_global_map", "limit_or_prefix": 1000},
+        export_form="for_family",
         route_limit={"limit": 10000, "warning_only": True, "warning_percent": None},
         route_count=0)
     assert families["ipv6 unicast"] == family(
         "ipv6 unicast", active=True, table_id="0x1E000001", rt_export=("100:1", "300:1"),
         rt_import=("200:1", "400:1"),
-        export_to_global={"map": "export_to_global_map", "prefix_limit": 1000},
+        export_map={"map": "export_to_global_map", "limit_or_prefix": 1000},
+        export_form="for_family",
         route_limit={"limit": 10000, "warning_only": False, "warning_percent": 70},
         route_count=1)
     assert set(families) == {"ipv4 unicast", "ipv6 unicast", "ipv4 multicast"}
@@ -254,8 +259,8 @@ def replace(lines, old, new):
     (synthetic(extra=["* Being deleted"]), "footer with no VRF being deleted"),
     (synthetic(head=HEAD + "; being deleted", extra=["* Being deleted", "Flags: 0x0"]),
      "text after the being-deleted footer"),
-    (synthetic(body=[*BODY[:3], "    Lo101 XY1"]), "'XY1' is not recognised"),
-    (synthetic(body=[*BODY[:3], "    Lo101 VL1"]), "'VL1' is not recognised"),
+    (synthetic(body=[*BODY[:3], "    Lo101 Nve1 Nve1"]), "Nve1 is also listed in VRF CV_A"),
+    (synthetic(body=[*BODY[:3], "    Lo101 Lo0102"]), "invalid Loopback number"),
 ])
 def test_synthetic_hostile_detail_is_refused_with_a_named_reason(raw, reason):
     with pytest.raises(PackError, match=reason):
@@ -320,13 +325,12 @@ V_HEADER = "Interface              IP-Address      VRF                          
 @pytest.mark.parametrize(("rows", "reason"), [
     (["Lo101                  10.201.1.1      CV_A"], "unrecognized line"),
     (["Lo101                  10.201.1.1      CV_A      up   extra"], "unrecognized line"),
-    (["Lo101                  10.201.1.1      CV_A      administratively"],
-     "unknown protocol word"),
     (["Lo101                  10.201.1.256    CV_A      up"], "invalid IP-Address"),
     (["Lo101                  10.201.1.1/24   CV_A      up"], "invalid IP-Address"),
     (["Lo101                  10.201.1.1      CV_A      up",
       "Loopback101            10.201.1.1      CV_A      up"], "duplicate interface Loopback101"),
-    (["VL101                  10.201.1.1      CV_A      up"], "'VL101' is not recognised"),
+    (["Nve101                 10.201.1.1      CV_A      up",
+      "Nve101                 10.201.1.1      CV_A      up"], "duplicate interface Nve101"),
     ([V_HEADER], "'Interface' is not recognised"),
 ])
 def test_synthetic_hostile_membership_rows_are_refused(rows, reason):
@@ -459,8 +463,8 @@ def test_synthetic_lab_shaped_connected_table():
     (routes("C +      10.201.1.0/24 is directly connected, Loopback101"),
      "route code 'C \\+' is not"),
     (routes("S*       0.0.0.0/0 [1/0] via 10.50.15.1"), "route code 'S\\*' is not"),
-    (routes("C        10.201.1.0/24 is directly connected, Bundle-Ether1"),
-     "'Bundle-Ether1' is not recognised"),
+    (routes("C        10.201.1.0/24 is directly connected, Lo0101"),
+     "invalid Loopback number"),
     (routes("                      [110/20] via 10.1.1.2"), "unrecognized line"),
     (routes(head=[*ROUTE_HEAD[:2], "       nonsense here", *ROUTE_HEAD[3:]]),
      "unrecognized legend line"),

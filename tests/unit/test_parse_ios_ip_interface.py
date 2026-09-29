@@ -127,11 +127,11 @@ def with_line(old, new):
      "header name 'Lo101' is not in canonical form"),
     (lab(body=with_line(LAB[0], "loopback101 is up, line protocol is up")),
      "not in canonical form"),
-    (lab(body=with_line(LAB[0], "NVI0 is up, line protocol is up")), "'NVI0' is not recognised"),
-    (lab(body=with_line(LAB[0], "Loopback101 is testing, line protocol is up")),
-     "unknown interface status 'testing'"),
-    (lab(body=with_line(LAB[0], "Loopback101 is up, line protocol is up (looped)")),
-     "unknown line protocol 'up \\(looped\\)'"),
+    (lab(body=with_line(LAB[0], "Loopback0101 is up, line protocol is up")),
+     "invalid Loopback number"),
+    (lab("NVI0 is up, line protocol is up",
+         body=with_line(LAB[0], "NVI0 is up, line protocol is up")),
+     "duplicate interface NVI0"),
     (lab("  Internet protocol processing disabled"),
      "exactly one IPv4 address line; it states address, disabled"),
     (lab(body=[LAB[0], *LAB[2:]]), "exactly one IPv4 address line; it states none"),
@@ -162,8 +162,8 @@ def with_line(old, new):
     (lab(body=[*with_line(LAB[1], "  Interface is unnumbered. Using address of Lo0 (10.0.0.1)"),
                "  Interface is unnumbered. Using address of Lo0 (10.0.0.1)"]),
      "repeats the unnumbered line"),
-    (lab(body=with_line(LAB[1], "  Interface is unnumbered. Using address of XY0 (10.0.0.1)")),
-     "'XY0' is not recognised"),
+    (lab(body=with_line(LAB[1], "  Interface is unnumbered. Using address of Lo00 (10.0.0.1)")),
+     "invalid Loopback number"),
     (lab(body=with_line(LAB[1],
                         "  Interface is unnumbered. Using address of Loopback0 (10.0.0.01)")),
      "invalid unnumbered address"),
@@ -284,8 +284,8 @@ def test_synthetic_lab_shaped_ipv6_vrf_member():
     (lab6(body=with6(SIX[1], "  IPv6 is disabled")), "unrecognized line 'IPv6 is disabled'"),
     (lab6(body=with6(SIX[1], "  IPv6 is enabled, link-local address is 2001:DB8::1")),
      "is not a link-local address"),
-    (lab6(body=with6(SIX[1], "  IPv6 is enabled, link-local address is FE80::1 [DUP]")),
-     "unknown or repeated address flags 'DUP'"),
+    (lab6(body=with6(SIX[1], "  IPv6 is enabled, link-local address is FE80::1 [TEN/TEN]")),
+     "empty or repeated address flags 'TEN/TEN'"),
     (lab6(body=with6(SIX[4], "    2001:DB8:201:2::1, subnet is 2001:DB8:201:3::/64")),
      "is not in its printed subnet"),
     (lab6(body=with6(SIX[4], "    2001:DB8:201:2::1, subnet is 2001:DB8:201:2::1/64")),
@@ -294,9 +294,9 @@ def test_synthetic_lab_shaped_ipv6_vrf_member():
     (lab6(body=with6(SIX[4], "    2001:DB8:201:2::1, subnet is 2001:DB8:201:2::/064")),
      "invalid address"),
     (lab6(body=with6(SIX[4], "    2001:DB8:201:2::1, subnet is 2001:DB8:201:2::/64 [TEN/TEN]")),
-     "unknown or repeated address flags"),
-    (lab6(body=with6(SIX[4], "    2001:DB8:201:2::1, subnet is 2001:DB8:201:2::/64 [OOD]")),
-     "unknown or repeated address flags"),
+     "empty or repeated address flags"),
+    (lab6(body=with6(SIX[4], "    2001:DB8:201:2::1, subnet is 2001:DB8:201:2::/64 [TEN/]")),
+     "empty or repeated address flags"),
     (lab6(body=[*SIX[:5], "    2001:db8:201:2::1, subnet is 2001:DB8:201:2::/64", *SIX[5:]]),
      "repeats the global address 2001:db8:201:2::1/64"),
     (lab6("  Interface is unnumbered. Using address of Loopback0"),
@@ -334,15 +334,21 @@ def test_a_cut_global_address_list_is_refused_not_read_as_a_shorter_one():
 
 def test_an_unknown_address_flag_is_named_not_dropped():
     # SYNTHETIC, the merge wave 1 review probe `vrf_ipv6_unknown_flag.txt`: the
-    # last global address's `[EUI/TEN]` replaced with `[BOGUS-FLAG]`.
+    # last global address's `[EUI/TEN]` replaced with `[BOGUS-FLAG]`. The flag is a
+    # part on the addresses of that interface; test_vrf_parts.py covers the part.
     block = _genie_block().replace("[EUI/TEN]", "[BOGUS-FLAG]")
-    with pytest.raises(PackError, match="unknown or repeated address flags 'BOGUS-FLAG'"):
-        ios_vrf.parse_ipv6_interface(block)
-    with pytest.raises(PackError, match="unknown or repeated address flags ''"):
+    parsed = ios_vrf.parse_ipv6_interface(block)
+    [part] = parsed.unreadable
+    assert (part.key, part.reason, part.text) == (
+        "GigabitEthernet1/0/1", "unknown_word",
+        "2001:DB8:4:4:257:D2FF:FEFF:428C, subnet is 2001:DB8:4:4::/64 [BOGUS-FLAG]")
+    assert "ipv6" not in parsed["GigabitEthernet1/0/1"]
+    # An empty flag is no word: the read is refused.
+    with pytest.raises(PackError, match="empty or repeated address flags ''"):
         ios_vrf.parse_ipv6_interface(_genie_block().replace("[EUI/TEN]", "[]"))
-    with pytest.raises(PackError, match="unknown or repeated address flags 'TEN-X'"):
-        ios_vrf.parse_ipv6_interface(lab6(body=with6(
-            SIX[1], "  IPv6 is enabled, link-local address is FE80::1 [TEN-X]")))
+    parsed = ios_vrf.parse_ipv6_interface(lab6(body=with6(
+        SIX[1], "  IPv6 is enabled, link-local address is FE80::1 [TEN-X]")))
+    assert [p.fields for p in parsed.unreadable] == [frozenset({"link_local_flags"})]
 
 
 @pytest.mark.parametrize(("body", "reason"), [

@@ -99,21 +99,19 @@ def table_without(key):
 
 
 @pytest.mark.parametrize(("raw", "reason"), [
-    (table_with(vrfState="initializing"),
-     "unknown vrfState 'initializing'; a capture that prints the word certifies it"),
-    (table_with(vrfState="active"), "unknown vrfState 'active'"),
-    (table_with(vrfState="Up"), "unknown vrfState 'Up'"),
+    (table_with(vrfState=""), "has an empty vrfState"),
     (table_with(routeDistinguisher="65002:0101"), "route distinguisher"),
     (table_with(routeDistinguisher=None), "routeDistinguisher has the wrong type"),
     (table_with(protocols={"ipv4": {}}), "has no supported field"),
-    (table_with(protocols={**load("published_batfish_ceos_vrf_two.json")["vrfs"]["default"][
-        "protocols"], "mpls": {}}), "unknown protocol families"),
     (table_with(interfaces=["Ethernet2"]), "per family but not in interfaces"),
     (table_with(interfaces=["Ethernet2", "Ethernet1", "Et1"], interfacesV4=[]),
      "lists Ethernet1 twice"),
     (table_with(interfaces=["Management0", "Ethernet2", "Ethernet1"]),
      "Management0 is also in VRF default"),
-    (table_with(interfaces=["Gi2"], interfacesV4=[]), "'Gi2' is not recognised"),
+    (table_with(interfaces=["Gi2", "Gi2"], interfacesV4=[]), "lists Gi2 twice"),
+    (table_with(interfaces=["Ethernet2", "Ethernet1"], interfacesV4=["Gi2"]),
+     r"lists \['Gi2'\] per family but not in interfaces"),
+    (table_with(interfaces=["Ethernet1", "Nve 2"]), "'Nve 2' is not recognised"),
     (table_with(vrfId=True), "vrfId has the wrong type"),
     (table_with(interfacesV6=None), "interfacesV6 has the wrong type"),
     (table_without("vrfState"), "has no vrfState field"),
@@ -188,10 +186,7 @@ def test_every_rfc_2863_word_is_admitted_and_only_up_is_up(word, protocol):
 
 
 @pytest.mark.parametrize(("raw", "reason"), [
-    (interface_with(lineProtocolStatus="Up"), "unknown lineProtocolStatus 'Up'"),
-    (interface_with(lineProtocolStatus="lowerlayerdown"), "unknown lineProtocolStatus"),
-    (interface_with(lineProtocolStatus="adminDown"), "unknown lineProtocolStatus"),
-    (interface_with(lineProtocolStatus=""), "unknown lineProtocolStatus ''"),
+    (interface_with(lineProtocolStatus=""), "has an empty lineProtocolStatus"),
     (interface_with(lineProtocolStatus=None), "lineProtocolStatus has the wrong type"),
     (interface_with(vrf=""), "invalid vrf ''"),
     (interface_with(vrf=" CV_A"), "invalid vrf"),
@@ -208,7 +203,7 @@ def test_every_rfc_2863_word_is_admitted_and_only_up_is_up(word, protocol):
      "unset or repeated secondary"),
     (json.dumps({"interfaces": {"management0": {"name": "management0"}}}),
      "not in canonical form"),
-    (json.dumps({"interfaces": {"Nve1": {"name": "Nve1"}}}), "'Nve1' is not recognised"),
+    (json.dumps({"interfaces": {"Nve 1": {"name": "Nve 1"}}}), "'Nve 1' is not recognised"),
     (json.dumps({"interfaces": []}), "interfaces has the wrong type"),
 ])
 def test_synthetic_hostile_interface_reads_are_refused(raw, reason):
@@ -279,7 +274,7 @@ def edited(change):
     (edited(lambda v, r: r.update(vias=[{"interface": "Ethernet1"}] * 2)), "has 2 vias"),
     (edited(lambda v, r: r.update(vias=["Ethernet1"])), "via with a next hop"),
     (edited(lambda v, r: r.update(vias=[{}])), "has no interface field"),
-    (edited(lambda v, r: r.update(vias=[{"interface": "Gi2"}])), "'Gi2' is not recognised"),
+    (edited(lambda v, r: r.update(vias=[{"interface": "Gi 2/"}])), "'Gi 2/' is not recognised"),
     (edited(lambda v, r: r.update(routeType="static")), "route type 'static'"),
     (edited(lambda v, r: r.update(hardwareProgrammed="yes")),
      "hardwareProgrammed has the wrong type"),

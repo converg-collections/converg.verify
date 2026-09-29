@@ -17,9 +17,19 @@ lab captures of 2026-09-28 (tests/unit/fixtures/CAPTURE-NOTES.md):
   prints an IPv6 connected route yet.
 
 Every parser completes the whole JSON: duplicate object keys, a missing field the
-record needs, a wrong type, or a state word outside the published vocabulary is a
-PackError naming it. Keys the parser does not read are ignored, so they carry no
-claim.
+record needs or a wrong type is a PackError naming it. Keys the parser does not
+read are ignored, so they carry no claim.
+
+A record whose key was read but one of whose values is outside the certified
+tables is not a refusal of the read: the parser returns `contract.ParseResult`
+with one `contract.Unreadable` part per such value, keeps the record's other
+fields, and reads every other record. The cases are an interface name of an
+undeclared type (`vrf_fields.UnknownInterfacePart`, reason `uncertified_name`), a
+state or protocol word outside its vocabulary (`unknown_word`), and an address
+family the model does not hold (`unmodelled_kind`). A field inside the per-family
+`protocols` mapping is named `protocols.<family>.<key>` in a part. A parser with no
+part returns the bare mapping. `KEY_DOMAINS` names the key space of each read's
+parts.
 """
 from __future__ import annotations
 
@@ -29,6 +39,7 @@ from collections.abc import Mapping
 from ipaddress import ip_network
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import vrf_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -42,9 +53,8 @@ _CONNECTED6_WHERE = f"{PLATFORM.pack_name} {f.CONNECTED6_READ}"
 # `vrfState` words captured. cEOS 4.32.0F printed `up` in every one-second read
 # for 20 s after `vrf instance CV_A` and again after `ip routing vrf CV_A` (the
 # VRF captures of 2026-09-28): there is no transient word, so `up` is the whole
-# certified vocabulary. Until the partial-read type lands, a word outside this set
-# refuses the read; after it, the word makes only that VRF's `state` unreadable
-# (reason unknown_word).
+# certified vocabulary. A word outside this set makes only that VRF's `state`
+# unreadable (reason unknown_word).
 VRF_STATES = frozenset({"up"})
 _VRF_STATE_CLOSES = "a capture that prints the word"  # the polled capture recorded no other word
 _PROTOCOL_STATES = frozenset({"up", "down"})
@@ -82,6 +92,14 @@ def _payload(raw: object, where: str) -> dict:
     return payload
 
 
+def _word(data: Any, key: str, where: str) -> str:
+    """A vocabulary word. An empty string is no word of any vocabulary: refused."""
+    value = _field(data, key, str, where)
+    if not value:
+        raise PackError(f"{where} has an empty {key}")
+    return value
+
+
 def _field(data: Any, key: str, kind: type | tuple[type, ...], where: str) -> Any:
     if not isinstance(data, dict):
         raise PackError(f"{where} is not an object")
@@ -99,33 +117,35 @@ def _field(data: Any, key: str, kind: type | tuple[type, ...], where: str) -> An
     return value
 
 
-def _word(value: str, allowed, where: str, key: str, closes: str = "") -> str:
-    if value not in allowed:
-        tail = f"; {closes} certifies it" if closes else ""
-        raise PackError(f"{where} has an unknown {key} {value!r}{tail}")
-    return value
-
-
 _NAME_FIELDS = {"interfaces": "interfaces", "interfacesV4": "interfaces_v4",
                 "interfacesV6": "interfaces_v6"}
 
 
-def _names(data: dict, key: str, where: str, vrf: str) -> tuple[str, ...]:
+def _names(data: dict, key: str, where: str, vrf: str) -> tuple[tuple[str, ...], dict]:
+    """A member list: its canonical names, and each name of an undeclared type, as
+    printed, with its part."""
     values = _field(data, key, list, where)
-    names = []
+    names: list[str] = []
+    unknown: dict = {}
     for value in values:
-        name = f.interface(PLATFORM.platform, value, f"{where} {key}", key=vrf,
-                           fields=(_NAME_FIELDS[key],), text=str(value))
+        try:
+            name = f.interface(PLATFORM.platform, value, f"{where} {key}", key=vrf,
+                               fields=(_NAME_FIELDS[key],), text=str(value))
+        except f.UnknownInterfacePart as part:
+            if value in unknown:
+                raise PackError(f"{where} lists {value} twice in {key}") from part
+            unknown[value] = part
+            continue
         if name in names:
             raise PackError(f"{where} lists {name} twice in {key}")
         names.append(name)
-    return tuple(names)
+    return tuple(names), unknown
 
 
 # show vrf | json
 
 
-def parse_table(raw: str) -> Mapping[str, dict]:
+def parse_table(raw: str) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show vrf | json` into VRF records and a member map.
 
     `vrfs` is keyed by VRF name and includes `default`, as the device prints it;
@@ -140,64 +160,83 @@ def parse_table(raw: str) -> Mapping[str, dict]:
     `up` after, in the VRF captures); `routing_ipv4` maps it to the schema's values.
     A module run that sends nothing leaves the VRF out of this read
     (`eos_vrf_global` merged with a name-only CV_C).
+
+    Parts, each on the VRF that printed it: a member of an undeclared interface type
+    leaves each list that prints it (`interfaces`, `interfaces_v4`, `interfaces_v6`)
+    unread, and stays out of the member map; the per-family lists are still checked
+    against `interfaces`, and a member in two VRFs is still refused, by printed name.
+    A `vrfState` word outside `VRF_STATES` leaves `state` unread; a `protocolState`
+    or `routingState` word other than `up` and `down` leaves that word unread; an
+    address family other than `ipv4` and `ipv6` is not modelled
+    (`protocols.<family>`), and the two modelled families are read.
     """
     vrfs = _field(_payload(raw, _TABLE_WHERE), "vrfs", dict, _TABLE_WHERE)
     records: dict[str, dict] = {}
     members: dict[str, str] = {}
+    listed: dict[str, str] = {}     # every member, known or not, for the cross-VRF check
+    parts: list[c.Unreadable] = []
     for name, data in vrfs.items():
         where = f"{_TABLE_WHERE} VRF {name}"
-        record = _vrf(data, where, name)
-        for member in record["interfaces"]:
-            if member in members:
-                raise PackError(f"{where}: interface {member} is also in VRF {members[member]}")
-            members[member] = name
+        record, known, unknown = _vrf(data, where, name, parts)
+        for member in (*known, *unknown):
+            if member in listed:
+                raise PackError(f"{where}: interface {member} is also in VRF {listed[member]}")
+            listed[member] = name
+        members.update(dict.fromkeys(known, name))
         records[name] = record
-    return {"vrfs": records, "interfaces": members}
+    return f.result({"vrfs": records, "interfaces": members}, parts)
 
 
-def _vrf(data: Any, where: str, name: str) -> dict:
+def _vrf(data: Any, where: str, name: str,
+         parts: list) -> tuple[dict, tuple[str, ...], tuple[str, ...]]:
+    """One VRF record, its canonical members, and its members of an undeclared type
+    as printed."""
     rd = _field(data, "routeDistinguisher", str, where)
     protocols = _field(data, "protocols", dict, where)
-    unknown = sorted(set(protocols) - set(_FAMILIES))
-    if unknown:
-        raise PackError(f"{where} has unknown protocol families {unknown}")
+    for family in sorted(set(protocols) - set(_FAMILIES)):
+        parts.append(f.part(name, (f"protocols.{family}",), f.UNMODELLED_KIND, family,
+                            "a capture that prints the family, added to the VRF model"))
     families = {}
     for family in _FAMILIES:
         entry = _field(protocols, family, dict, f"{where} protocols")
         at = f"{where} protocol {family}"
-        families[family] = {
-            "supported": _field(entry, "supported", bool, at),
-            "protocol_state": _word(_field(entry, "protocolState", str, at),
-                                    _PROTOCOL_STATES, at, "protocolState"),
-            "routing_state": _word(_field(entry, "routingState", str, at),
-                                   _PROTOCOL_STATES, at, "routingState"),
-        }
-    interfaces = _names(data, "interfaces", where, name)
-    v4 = _names(data, "interfacesV4", where, name)
-    v6 = _names(data, "interfacesV6", where, name)
-    stray = sorted((set(v4) | set(v6)) - set(interfaces))
+        families[family] = {"supported": _field(entry, "supported", bool, at)}
+        for key, field in (("protocolState", "protocol_state"),
+                           ("routingState", "routing_state")):
+            word = _word(entry, key, at)
+            if word in _PROTOCOL_STATES:
+                families[family][field] = word
+            else:
+                parts.append(f.unknown_word(name, (f"protocols.{family}.{field}",), word))
+    record: dict = {"rd": None if rd == "" else f.checked(where, f.route_distinguisher, rd)}
+    state = _word(data, "vrfState", where)
+    if state in VRF_STATES:
+        record["state"] = state
+    else:
+        parts.append(f.unknown_word(name, ("state",), state, _VRF_STATE_CLOSES))
+    record["vrf_id"] = _field(data, "vrfId", int, where) if "vrfId" in data else None
+    record["protocols"] = families
+    lists = {key: _names(data, key, where, name) for key in _NAME_FIELDS}
+    printed = {key: set(names) | set(unknown) for key, (names, unknown) in lists.items()}
+    stray = sorted((printed["interfacesV4"] | printed["interfacesV6"]) - printed["interfaces"])
     if stray:
         raise PackError(f"{where} lists {stray} per family but not in interfaces")
-    vrf_id = None
-    if "vrfId" in data:
-        vrf_id = _field(data, "vrfId", int, where)
-    return {
-        "rd": None if rd == "" else f.checked(where, f.route_distinguisher, rd),
-        "state": _word(_field(data, "vrfState", str, where), VRF_STATES, where, "vrfState",
-                       _VRF_STATE_CLOSES),
-        "vrf_id": vrf_id,
-        "protocols": families,
-        "interfaces": interfaces,
-        "interfaces_v4": v4,
-        "interfaces_v6": v6,
-    }
+    for word in lists["interfaces"][1]:
+        fields = tuple(_NAME_FIELDS[key] for key, listed in lists.items() if word in listed[1])
+        part = lists["interfaces"][1][word]
+        parts.append(f.part(name, fields, part.reason, part.text, part.closes))
+    for key, (names, unknown) in lists.items():
+        if not unknown:
+            record[_NAME_FIELDS[key]] = names
+    return record, lists["interfaces"][0], tuple(lists["interfaces"][1])
 
 
 def routing_ipv4(record: Mapping) -> str:
     """The schema's `routing_ipv4` value of one parsed VRF record.
 
-    `routingState` `up` is `routing` and `down` is `no routing`. The parser has
-    already refused any other word.
+    `routingState` `up` is `routing` and `down` is `no routing`. Any other word is
+    a part (`protocols.ipv4.routing_state`) and the key is absent, so this raises
+    KeyError; decode reads the parts first.
     """
     return ROUTING_VALUES[record["protocols"]["ipv4"]["routing_state"]]
 
@@ -205,18 +244,28 @@ def routing_ipv4(record: Mapping) -> str:
 # show ip interface | json
 
 
-def parse_interfaces(raw: str) -> Mapping[str, dict]:
+def parse_interfaces(raw: str) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show ip interface | json` into records keyed by canonical interface.
 
     Every interface the device lists is returned with its VRF name (`default`
     included). A primary address of 0.0.0.0/0 is no IPv4 address. The line
     protocol admits the seven RFC 2863 words; `protocol` is `up` for `up` and
     `down` for every other word, and `raw_protocol` keeps the word.
+
+    Parts: an interface key of an undeclared type is a whole-record part keyed by
+    the name as printed, and nothing in its object is read; a line-protocol word
+    outside RFC 2863 leaves `protocol` and `raw_protocol` unread. A known type
+    under a key that is not its canonical name is still refused.
     """
     interfaces = _field(_payload(raw, _INTERFACES_WHERE), "interfaces", dict, _INTERFACES_WHERE)
     records: dict[str, dict] = {}
+    parts: list[c.Unreadable] = []
     for key, data in interfaces.items():
-        name = f.interface(PLATFORM.platform, key, _INTERFACES_WHERE, text=str(key))
+        try:
+            name = f.interface(PLATFORM.platform, key, _INTERFACES_WHERE, text=str(key))
+        except f.UnknownInterfacePart as part:
+            parts.append(part.unreadable())
+            continue
         where = f"{_INTERFACES_WHERE} interface {name}"
         if key != name:
             raise PackError(f"{where}: the device key {key!r} is not in canonical form")
@@ -227,9 +276,7 @@ def parse_interfaces(raw: str) -> Mapping[str, dict]:
         vrf = _field(data, "vrf", str, where)
         if not vrf or vrf != vrf.strip():
             raise PackError(f"{where} has an invalid vrf {vrf!r}")
-        protocol = _field(data, "lineProtocolStatus", str, where)
-        if protocol not in LINE_PROTOCOL:
-            raise PackError(f"{where} has an unknown lineProtocolStatus {protocol!r}")
+        protocol = _word(data, "lineProtocolStatus", where)
         address = _field(data, "interfaceAddress", dict, where)
         primary = _address(_field(address, "primaryIp", dict, where), where)
         secondary = ()
@@ -238,15 +285,18 @@ def parse_interfaces(raw: str) -> Mapping[str, dict]:
             secondary = tuple(_address(item, f"{where} secondary") for item in listed)
             if None in secondary or len(set(secondary)) != len(secondary):
                 raise PackError(f"{where} has an unset or repeated secondary address")
-        records[name] = {
+        record = {
             "vrf": vrf,
             "ipv4": primary,
             "ipv4_secondary": secondary,
-            "protocol": LINE_PROTOCOL[protocol],
-            "raw_protocol": protocol,
             "interface_status": _field(data, "interfaceStatus", str, where),
         }
-    return records
+        if protocol in LINE_PROTOCOL:
+            record.update(protocol=LINE_PROTOCOL[protocol], raw_protocol=protocol)
+        else:
+            parts.append(f.unknown_word(name, ("protocol", "raw_protocol"), protocol))
+        records[name] = record
+    return f.result(records, parts)
 
 
 def _address(data: Any, where: str) -> str | None:
@@ -267,7 +317,7 @@ _NO_TABLE = {
 }
 
 
-def parse_connected(raw: str) -> Mapping[str, dict]:
+def parse_connected(raw: str) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show ip route vrf NAME connected | json` into per-VRF connected routes.
 
     The result is keyed by the VRF names the JSON holds, so one parser serves a
@@ -288,11 +338,17 @@ def parse_connected(raw: str) -> Mapping[str, dict]:
     still listed and programmed, so a present route is not evidence that the VRF routes;
     `routing_ipv4` from `vrf.table` is the routing claim, and this flag agrees
     with it in every capture.
+
+    A route whose via interface type no table declares is a part on that prefix's
+    `interface` field; its other fields are read. The part is keyed by the prefix
+    alone, which the declared read (one VRF) makes unique; in a `vrf all` output
+    two VRFs printing such a route on one prefix give two parts on one key, which
+    leaves the field unread in both and never proves more.
     """
     return _connected(raw, _CONNECTED_WHERE, 4)
 
 
-def parse_connected6(raw: str) -> Mapping[str, dict]:
+def parse_connected6(raw: str) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show ipv6 route vrf NAME connected | json`, the `vrf.connected6` read.
 
     Same shape and rules as `parse_connected`, for IPv6 prefixes. Certified on cEOS
@@ -303,12 +359,13 @@ def parse_connected6(raw: str) -> Mapping[str, dict]:
     return _connected(raw, _CONNECTED6_WHERE, 6)
 
 
-def _connected(raw: str, where_read: str, version: int) -> Mapping[str, dict]:
+def _connected(raw: str, where_read: str, version: int) -> Mapping[str, dict] | c.ParseResult:
     payload = _payload(raw, where_read)
     if "errors" in payload:
         return _missing_table(payload, where_read, version)
     vrfs = _field(payload, "vrfs", dict, where_read)
     result: dict[str, dict] = {}
+    parts: list[c.Unreadable] = []
     for name, data in vrfs.items():
         where = f"{where_read} VRF {name}"
         routes = {}
@@ -318,7 +375,7 @@ def _connected(raw: str, where_read: str, version: int) -> Mapping[str, dict]:
                 raise PackError(f"{where}: route key {written!r} is not in canonical form")
             if ip_network(prefix).version != version:
                 raise PackError(f"{where}: route {prefix} is not an IPv{version} prefix")
-            routes[prefix] = _route(route, f"{where} route {prefix}", prefix)
+            routes[prefix] = _route(route, f"{where} route {prefix}", prefix, parts)
         result[name] = {
             "table_exists": True,
             "routing_disabled": _field(data, "routingDisabled", bool, where),
@@ -326,7 +383,7 @@ def _connected(raw: str, where_read: str, version: int) -> Mapping[str, dict]:
             "all_programmed_kernel": _field(data, "allRoutesProgrammedKernel", bool, where),
             "routes": routes,
         }
-    return result
+    return f.result(result, parts)
 
 
 def _missing_table(payload: dict, where: str, version: int) -> Mapping[str, dict]:
@@ -341,7 +398,7 @@ def _missing_table(payload: dict, where: str, version: int) -> Mapping[str, dict
                               "all_programmed_kernel": None, "routes": {}}}
 
 
-def _route(data: Any, where: str, prefix: str) -> dict:
+def _route(data: Any, where: str, prefix: str, parts: list) -> dict:
     route_type = _field(data, "routeType", str, where)
     if route_type != "connected":
         raise PackError(f"{where} has route type {route_type!r}, which a connected read "
@@ -352,13 +409,34 @@ def _route(data: Any, where: str, prefix: str) -> dict:
     via = vias[0]
     if not isinstance(via, dict) or "nexthopAddr" in via:
         raise PackError(f"{where} has a via with a next hop")
-    return {
-        "type": route_type,
-        "interface": f.interface(PLATFORM.platform, _field(via, "interface", str, where),
-                                 where, key=prefix, fields=("interface",),
-                                 text=str(via.get("interface"))),
+    record = {"type": route_type}
+    printed = _field(via, "interface", str, where)
+    try:
+        record["interface"] = f.interface(PLATFORM.platform, printed, where, key=prefix,
+                                          fields=("interface",), text=printed)
+    except f.UnknownInterfacePart as part:
+        parts.append(part.unreadable())
+    record.update({
         "hw_programmed": _field(data, "hardwareProgrammed", bool, where),
         "kernel_programmed": _field(data, "kernelProgrammed", bool, where),
         "directly_connected": _field(data, "directlyConnected", bool, where),
         "leaked": _field(data, "routeLeaked", bool, where),
-    }
+    })
+    return record
+
+
+# What each read is, for the declarations that register them.
+
+PARSERS = {
+    f.TABLE_READ: parse_table,
+    f.INTERFACES_READ: parse_interfaces,
+    f.CONNECTED_READ: parse_connected,
+    f.CONNECTED6_READ: parse_connected6,
+}
+# The key space of each read's parts (contract.Read.key_domain).
+KEY_DOMAINS = {
+    f.TABLE_READ: f.vrf_key,
+    f.INTERFACES_READ: f.interface_key,
+    f.CONNECTED_READ: f.prefix_key,
+    f.CONNECTED6_READ: f.prefix_key,
+}

@@ -135,6 +135,17 @@ def _resolve(platform: object, name: object) -> tuple[InterfaceType, str, str]:
     return entry, number, "folded" if " " in name else form
 
 
+def well_formed(name: object) -> bool:
+    """Whether `name` has the shape a device prints for an interface: type letters,
+    then a number, with no space. It says nothing about whether the type is declared.
+
+    This is the shape rule `canonical` applies before it looks up the type, so a
+    name of an undeclared type that passes it is the `UnknownInterfaceType` case.
+    """
+    return (isinstance(name, str) and not any(ch.isspace() for ch in name)
+            and _SPLIT.fullmatch(name) is not None)
+
+
 def canonical(platform: object, name: object) -> str:
     """Return the canonical form of an interface name, or raise InterfaceNameError."""
     entry, number = _resolve(platform, name)[:2]

@@ -20,6 +20,16 @@ published samples:
 
 Every parser fails closed: a line the grammar cannot place, a repeated key, a
 repeated statement or a missing required statement is a PackError naming it.
+
+A record whose key was read but one of whose values is outside the certified
+tables is not a refusal of the read: the parser returns `contract.ParseResult`
+with one `contract.Unreadable` part per such value, keeps the record's other
+fields, and reads every other record. The cases are an interface name of an
+undeclared type (`vrf_fields.UnknownInterfacePart`, reason `uncertified_name`), a
+status, protocol or address-flag word outside its vocabulary (`unknown_word`), and
+a family printing two export route-maps where one slot is modelled
+(`unmodelled_kind`). A parser with no part returns the bare mapping. `KEY_DOMAINS`
+names the key space of each read's parts.
 """
 from __future__ import annotations
 
@@ -27,6 +37,7 @@ import re
 from collections.abc import Mapping
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Interface, ip_address
 
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import vrf_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -81,6 +92,16 @@ _SLOT_NAMES = {
 # 17.06; `plain` is the form without the family suffix, accepted as the same slot
 # and uncertified until a capture of `import map NAME` alone.
 IMPORT_FORMS = frozenset({"for_family", "plain", "none"})
+# The export slot mirrors the import slot: one export route-map per family, from the
+# family spelling (`export ipv4 unicast PREFIX map NAME`, printed `Global export
+# route-map for <afi> <safi>: NAME (prefix limit: N)` in the published Genie
+# sample), the plain spelling (`export map NAME`, printed `Export route-map: NAME`),
+# or neither. 17.06 prints both lines for every active family (`No global export
+# route-map` and `No export route-map` in every capture); `none` is certified, the
+# other two forms are uncertified until the capture of both export spellings on one
+# family.
+EXPORT_FORMS = frozenset({"for_family", "plain", "none"})
+_EXPORT_CLOSES = "the capture of both export spellings on one family"
 _ROUTE_WARNING = re.compile(r"Route warning limit (?P<limit>\d+), current count (?P<count>\d+)")
 _ROUTE_LIMIT = re.compile(
     r"Route limit (?P<limit>\d+), warning limit (?P<percent>\d+)% \((?P<warning>\d+)\), "
@@ -146,6 +167,9 @@ class _Detail:
         self.members: dict[str, str] = {}
         self.vrf: dict | None = None
         self.family: dict | None = None
+        # Members of an undeclared type, by printed name, and the parts they make.
+        self.unknown: dict[str, str] = {}
+        self.parts: list[c.Unreadable] = []
         self.section = "none"
         self.rt_way: str | None = None
         self.deleting = False
@@ -173,14 +197,14 @@ class _Detail:
             return
         raise PackError(f"{where}: unrecognized line {text!r}")
 
-    def finish(self) -> dict:
+    def finish(self) -> dict | c.ParseResult:
         self._close_vrf()
         if not self.vrfs:
             raise PackError(f"{_DETAIL_WHERE}: the output lists no VRF")
         if self.deleting and not self.footer:
             raise PackError(f"{_DETAIL_WHERE}: a VRF is being deleted but the footer is missing")
-        return {"vrfs": self.vrfs, "address_families": self.families,
-                "interfaces": self.members}
+        return f.result({"vrfs": self.vrfs, "address_families": self.families,
+                         "interfaces": self.members}, self.parts)
 
     def _where(self) -> str:
         where = f"{_DETAIL_WHERE} VRF {self.vrf['name']}" if self.vrf else _DETAIL_WHERE
@@ -206,6 +230,7 @@ class _Detail:
             "vpn_id": None if match["vpn"] == _NOT_SET else match["vpn"],
             "description": None, "cli_format": None, "vnid": None,
             "being_deleted": match["deleting"] is not None, "interfaces": None,
+            "_listed": 0, "_unread": False,
         }
         self.families[name] = {}
         self.section = "vrf"
@@ -220,11 +245,15 @@ class _Detail:
             raise PackError(f"{where} has no CLI format line")
         if self.vrf["interfaces"] is None:
             raise PackError(f"{where} states no interfaces line")
-        if self.section == "interfaces" and not self.vrf["interfaces"]:
+        if self.section == "interfaces" and not self.vrf["_listed"]:
             raise PackError(f"{where}: the interfaces heading lists no interface")
         record = dict(self.vrf)
         name = record.pop("name")
+        record.pop("_listed")
         record["interfaces"] = tuple(record["interfaces"])
+        if record.pop("_unread"):
+            # A member of an undeclared type was listed: the list is a part.
+            del record["interfaces"]
         self.vrfs[name] = record
         self.vrf = None
 
@@ -254,8 +283,20 @@ class _Detail:
     def _interface_line(self, text: str) -> None:
         where = self._where()
         for token in text.split():
-            name = f.interface(PLATFORM.platform, token, where, key=self.vrf["name"],
-                               fields=("interfaces",), text=text)
+            self.vrf["_listed"] += 1
+            try:
+                name = f.interface(PLATFORM.platform, token, where, key=self.vrf["name"],
+                                   fields=("interfaces",), text=text)
+            except f.UnknownInterfacePart as part:
+                # The member is kept by its printed name only to refuse a repeat.
+                owner = self.unknown.get(token)
+                if owner is not None:
+                    raise PackError(f"{where}: interface {token} is also listed in VRF "
+                                    f"{owner}") from part
+                self.unknown[token] = self.vrf["name"]
+                self.vrf["_unread"] = True
+                self.parts.append(part.unreadable())
+                continue
             owner = self.members.get(name)
             if owner is not None:
                 raise PackError(f"{where}: interface {name} is also listed in VRF {owner}")
@@ -273,7 +314,7 @@ class _Detail:
         if self.vrf["interfaces"] is None:
             raise PackError(f"{self._where()} states no interfaces line before its "
                             "address families")
-        if self.section == "interfaces" and not self.vrf["interfaces"]:
+        if self.section == "interfaces" and not self.vrf["_listed"]:
             raise PackError(f"{self._where()}: the interfaces heading lists no interface")
         self._close_family()
         key = f"{match['afi']} {match['safi']}"
@@ -288,10 +329,10 @@ class _Detail:
             "being_deleted": deleting,
             "rt_export": None, "rt_import": None,
             import_field(match["afi"], match["safi"]): None, "import_form": None,
-            "export_to_global": None,
-            "export_map": None, "route_limit": None, "route_count": None,
+            export_field(match["afi"], match["safi"]): None, "export_form": None,
+            "route_limit": None, "route_count": None,
             "label_protocol": None, "label_mode": None,
-            "_slots": set(),
+            "_slots": set(), "_exports": [],
         }
         self.section = "family" if active is not None else "inactive"
         return True
@@ -304,6 +345,7 @@ class _Detail:
         if self.section == "rt":
             self._close_rt(where)
         slots = family.pop("_slots")
+        exports = family.pop("_exports")
         key = family.pop("key")
         if family["active"]:
             for way in ("export", "import"):
@@ -312,6 +354,7 @@ class _Detail:
             for slot in ("import", "export_global", "export"):
                 if slot not in slots:
                     raise PackError(f"{where} states no {_SLOT_NAMES[slot]} line")
+            self._export_slot(family, key, exports)
         else:
             family["rt_export"] = family["rt_import"] = ()
         self.families[self.vrf["name"]][key] = family
@@ -334,6 +377,25 @@ class _Detail:
                 raise PackError(f"{self._where()}: duplicate {self.rt_way} route target {value}")
             values.append(value)
         return True
+
+    def _export_slot(self, family: dict, key: str, exports: list) -> None:
+        """Fill the one export slot from the family's two export lines.
+
+        Neither line names a route-map: the slot is None, form `none`. One names a
+        route-map: that value and its form. Both name one: the family holds two
+        export route-maps where one slot is modelled, so the slot is a part on the
+        VRF (`unmodelled_kind`) until the capture of both spellings says how 17.06
+        keeps them; every other field of the VRF and the family is read.
+        """
+        field = export_field(*key.split())
+        if not exports:
+            family["export_form"] = "none"
+        elif len(exports) == 1:
+            family["export_form"], family[field] = exports[0][:2]
+        else:
+            del family[field], family["export_form"]
+            self.parts.append(f.part(self.vrf["name"], (field,), f.UNMODELLED_KIND,
+                                     exports[-1][2], _EXPORT_CLOSES))
 
     def _slot(self, slot: str) -> None:
         if slot in self.family["_slots"]:
@@ -366,7 +428,8 @@ class _Detail:
         match = _EXPORT_MAP.fullmatch(text)
         if match is not None:
             self._slot("export")
-            family["export_map"] = match["map"]
+            family["_exports"].append(("plain", {"map": match["map"], "limit_or_prefix": None},
+                                       text))
             return True
         for pattern, slot in ((_IMPORT_GLOBAL, "import"), (_EXPORT_GLOBAL, "export_global")):
             match = pattern.fullmatch(text)
@@ -381,7 +444,8 @@ class _Detail:
                         "map": match["map"], "limit_or_prefix": limit}
                     family["import_form"] = "for_family"
                 else:
-                    family["export_to_global"] = {"map": match["map"], "prefix_limit": limit}
+                    family["_exports"].append(
+                        ("for_family", {"map": match["map"], "limit_or_prefix": limit}, text))
                 return True
         return self._family_extra(text, family, where)
 
@@ -430,13 +494,59 @@ def import_field(afi: str, safi: str) -> str:
     return f"import_{afi}_{safi}"
 
 
+def export_field(afi: str, safi: str) -> str:
+    """The family record field that holds the one export route-map slot of a family.
+
+    `export_<afi>_<safi>`, value `{"map", "limit_or_prefix"}` or None, beside
+    `export_form` (`EXPORT_FORMS`), as `import_field` is beside `import_form`.
+    """
+    return f"export_{afi}_{safi}"
+
+
+def af_record(parsed: Mapping, vrf: str, afi: str, safi: str) -> dict | None:
+    """The `vrf_af` record of one VRF in the `(afi, safi)` cell.
+
+    The parser names the route-map slots per family (`import_ipv4_unicast`,
+    `export_ipv4_unicast`); in the cell's record they are the schema's one `import`
+    and one `export` field, so a row is `Row(vrf, import)` in that cell and never a
+    family-suffixed field on the `vrf` record. Every other family field is kept as
+    parsed. None when the read does not print the family (no evidence either way);
+    KeyError when the read does not list the VRF, which decode checks first.
+    """
+    family = parsed["address_families"][vrf].get(f"{afi} {safi}")
+    if family is None:
+        return None
+    record = dict(family)
+    for way, name in (("import", import_field(afi, safi)), ("export", export_field(afi, safi))):
+        if name in record:
+            record[way] = record.pop(name)
+    return record
+
+
+def af_unreadable(fields: frozenset | None, afi: str, safi: str) -> frozenset | None:
+    """The fields a `vrf.detail` part leaves unread in the `(afi, safi)` cell's record.
+
+    A slot part names the family's suffixed field; in its own cell that is `import`
+    or `export` with its form. A part on another family, or on a VRF-level field such
+    as `interfaces`, leaves nothing of this cell unread. None (the whole record)
+    stays None.
+    """
+    if fields is None:
+        return None
+    unread = set()
+    for way, name in (("import", import_field(afi, safi)), ("export", export_field(afi, safi))):
+        if name in fields:
+            unread |= {way, f"{way}_form"}
+    return frozenset(unread)
+
+
 def _once(record: dict, field: str, value: object, where: str, name: str) -> None:
     if record[field] is not None:
         raise PackError(f"{where} repeats the {name} line")
     record[field] = value
 
 
-def parse_detail(raw: str) -> Mapping[str, dict]:
+def parse_detail(raw: str) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show vrf detail` (no VRF name) into VRF, address family and member records.
 
     Returns `vrfs` keyed by VRF name, `address_families` keyed by VRF name then
@@ -467,8 +577,16 @@ def parse_detail(raw: str) -> Mapping[str, dict]:
       plain `Import route-map: NAME` with `limit_or_prefix` None, and is None after
       `No import route-map`. `import_form` records which line filled it; `plain` is
       uncertified. `allow_evpn` is not printed by this read and is left out.
-    - A member whose type no table declares refuses the read today and names the
-      VRF whose `interfaces` field it leaves unread (`vrf_fields.UnknownInterfacePart`).
+    - One export route-map slot per family, the same way: `export_<afi>_<safi>` and
+      `export_form` (see `export_field` and `EXPORT_FORMS`) from the two export lines
+      17.06 prints. Two export route-maps in one family are a part on the VRF
+      (`unmodelled_kind`), the slot fields left out. `af_record` places both slots in
+      a cell's record.
+    - A member whose type no table declares is a part on the VRF that listed it
+      (`interfaces`, reason `uncertified_name`): that VRF's `interfaces` field is
+      left out, its other fields and its known members are read. A printed name
+      listed twice is still refused.
+    - Membership is this read's; `membership` joins it with the IPv4 reads.
     """
     state = _Detail()
     for text in _lines(raw, _DETAIL_WHERE):
@@ -503,7 +621,7 @@ def vrf_level_route_targets(parsed: Mapping, vrf: str) -> dict[str, frozenset]:
 # show ip vrf interfaces
 
 
-def parse_interfaces(raw: str) -> Mapping[str, dict]:
+def parse_interfaces(raw: str) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show ip vrf interfaces` into records keyed by canonical interface.
 
     The header alone is the published rendering of no member interface and
@@ -518,30 +636,46 @@ def parse_interfaces(raw: str) -> Mapping[str, dict]:
     Loopback102 in CV_B (no address family) is absent here while `show vrf detail`
     lists it under CV_B and `show ip interface` prints it with `Internet protocol
     processing disabled`. `vrf.detail` is the read that lists every member.
+
+    A row whose interface type no table declares is a whole-record part keyed by the
+    name as printed (`uncertified_name`); none of its columns is read. A protocol
+    word other than `up` and `down` is a part on that row's `protocol` field
+    (`unknown_word`). A name printed twice is refused, known type or not.
     """
     lines = [line for line in _lines(raw, _INTERFACES_WHERE) if line]
     if _V_HEADER.fullmatch(lines[0]) is None:
         raise PackError(f"{_INTERFACES_WHERE}: the output does not start with the column "
                         f"header {lines[0]!r}")
     members: dict[str, dict] = {}
+    printed: set[str] = set()
+    parts: list[c.Unreadable] = []
     for text in lines[1:]:
         fields = text.split()
         if len(fields) != 4:
             raise PackError(f"{_INTERFACES_WHERE}: unrecognized line {text!r}")
-        name = f.interface(PLATFORM.platform, fields[0], _INTERFACES_WHERE, text=text)
+        if fields[0] in printed:
+            raise PackError(f"{_INTERFACES_WHERE}: duplicate interface {fields[0]}")
+        printed.add(fields[0])
+        try:
+            name = f.interface(PLATFORM.platform, fields[0], _INTERFACES_WHERE, text=text)
+        except f.UnknownInterfacePart as part:
+            parts.append(part.unreadable())
+            continue
         where = f"{_INTERFACES_WHERE} interface {name}"
         if name in members:
             raise PackError(f"{_INTERFACES_WHERE}: duplicate interface {name}")
         address = fields[1]
         if address != "unassigned" and not is_canonical_ipv4(address):
             raise PackError(f"{where} has an invalid IP-Address {address!r}")
+        record = {"vrf": fields[2],
+                  "ipv4_address": None if address == "unassigned" else address,
+                  "has_ipv4": address != "unassigned",
+                  "protocol": fields[3]}
         if fields[3] not in _PROTOCOLS:
-            raise PackError(f"{where} has an unknown protocol word {fields[3]!r}")
-        members[name] = {"vrf": fields[2],
-                         "ipv4_address": None if address == "unassigned" else address,
-                         "has_ipv4": address != "unassigned",
-                         "protocol": fields[3]}
-    return members
+            del record["protocol"]
+            parts.append(f.unknown_word(name, ("protocol",), text))
+        members[name] = record
+    return f.result(members, parts)
 
 
 # show ip route vrf NAME connected
@@ -567,7 +701,7 @@ def _table_header(lines: list[str], pattern: re.Pattern, where: str) -> tuple[re
     return table, position
 
 
-def parse_connected(raw: str) -> Mapping[str, object]:
+def parse_connected(raw: str) -> Mapping[str, object] | c.ParseResult:
     """Parse `show ip route vrf NAME connected` into connected and local routes.
 
     Returns the VRF name the device printed (decode checks it against the read's
@@ -580,7 +714,9 @@ def parse_connected(raw: str) -> Mapping[str, object]:
     header and no route is an empty table (certified by a capture with the member
     shut). Any route code other than C or L is refused, because a connected read
     never prints one. The connected and local routes of a new member were present
-    one second after the change.
+    one second after the change. A route whose interface type no table declares is
+    a part on that prefix's `interface` field (`uncertified_name`); its code and
+    type are read.
     """
     lines = _lines(raw, _CONNECTED_WHERE)
     body = [line for line in lines if line]
@@ -595,6 +731,7 @@ def parse_connected(raw: str) -> Mapping[str, object]:
     table, position = _table_header(lines, _TABLE, _CONNECTED_WHERE)
     where = f"{_CONNECTED_WHERE} VRF {table['name']}"
     gateway, routes, subnet = None, {}, None
+    parts: list[c.Unreadable] = []
     seen_gateway = False
     for text in lines[position:]:
         if not text:
@@ -614,17 +751,28 @@ def parse_connected(raw: str) -> Mapping[str, object]:
                 raise PackError(f"{where}: invalid network in {text!r}")
             subnet = (header["net"], _int(header["length"]), header.re is _SUBNETTED)
             continue
-        prefix, record = _connected_route(text, subnet, where)
+        prefix, record = _connected_route(text, subnet, where, parts)
         if prefix in routes:
             raise PackError(f"{where}: duplicate route {prefix}")
         routes[prefix] = record
     if not seen_gateway:
         raise PackError(f"{where}: the legend is not followed by the gateway line")
-    return {"vrf": table["name"], "table_exists": True, "missing_form": None,
-            "gateway": gateway, "routes": routes}
+    return f.result({"vrf": table["name"], "table_exists": True, "missing_form": None,
+                     "gateway": gateway, "routes": routes}, parts)
 
 
-def _connected_route(text: str, subnet, where: str) -> tuple[str, dict]:
+def _route_interface(record: dict, printed: str, where: str, prefix: str, text: str,
+                     parts: list) -> dict:
+    """Set a route's canonical `interface`, or leave it out and add the part."""
+    try:
+        record["interface"] = f.interface(PLATFORM.platform, printed, where, key=prefix,
+                                          fields=("interface",), text=text)
+    except f.UnknownInterfacePart as part:
+        parts.append(part.unreadable())
+    return record
+
+
+def _connected_route(text: str, subnet, where: str, parts: list) -> tuple[str, dict]:
     match = _ROUTE.fullmatch(text)
     if match is None:
         raise PackError(f"{where}: unrecognized line {text!r}")
@@ -647,15 +795,14 @@ def _connected_route(text: str, subnet, where: str) -> tuple[str, dict]:
                 IPv4Address(net) != _classful(net).network_address:
             raise PackError(f"{where}: route {written} is outside its heading {net}")
         prefix = f.checked(where, f.prefix, f"{written}/{length}")
-    return prefix, {"code": code, "type": _CONNECTED_CODES[code],
-                    "interface": f.interface(PLATFORM.platform, direct["interface"], where,
-                                             key=prefix, fields=("interface",), text=text)}
+    return prefix, _route_interface({"code": code, "type": _CONNECTED_CODES[code]},
+                                    direct["interface"], where, prefix, text, parts)
 
 
 # show ipv6 route vrf NAME connected
 
 
-def parse_connected6(raw: str) -> Mapping[str, object]:
+def parse_connected6(raw: str) -> Mapping[str, object] | c.ParseResult:
     """Parse `show ipv6 route vrf NAME connected` into connected and local routes.
 
     Each route is a code line and exactly one `via` line. Codes C, L and LC are
@@ -667,7 +814,8 @@ def parse_connected6(raw: str) -> Mapping[str, object]:
     When the family is not active in the VRF, 17.06 prints only `% IPv6 routing
     table NAME does not exist` (certified by the capture before the family was
     added): `table_exists=False`, `entries`
-    None, no route.
+    None, no route. A route whose interface type no table declares is a part on
+    that prefix's `interface` field, as in `parse_connected`.
     """
     lines = _lines(raw, _CONNECTED6_WHERE)
     body = [line for line in lines if line]
@@ -679,6 +827,7 @@ def parse_connected6(raw: str) -> Mapping[str, object]:
     table, position = _table_header(lines, _TABLE6, _CONNECTED6_WHERE)
     where = f"{_CONNECTED6_WHERE} VRF {table['name']}"
     routes: dict[str, dict] = {}
+    parts: list[c.Unreadable] = []
     pending: tuple[str, str] | None = None
     in_legend = True
     for text in lines[position:]:
@@ -702,15 +851,13 @@ def parse_connected6(raw: str) -> Mapping[str, object]:
         kind, expected = _CONNECTED6_CODES[code]
         if via["kind"] != expected:
             raise PackError(f"{where}: route {prefix} code {code} is '{via['kind']}'")
-        routes[prefix] = {"code": code, "type": kind,
-                          "interface": f.interface(PLATFORM.platform, via["interface"], where,
-                                                   key=prefix, fields=("interface",),
-                                                   text=text)}
+        routes[prefix] = _route_interface({"code": code, "type": kind}, via["interface"],
+                                          where, prefix, text, parts)
         pending = None
     if pending is not None:
         raise PackError(f"{where}: route {pending[0]} has no via line")
-    return {"vrf": table["name"], "table_exists": True,
-            "entries": _int(table["entries"]), "routes": routes}
+    return f.result({"vrf": table["name"], "table_exists": True,
+                     "entries": _int(table["entries"]), "routes": routes}, parts)
 
 
 def _route6(match: re.Match, text: str, routes: dict, where: str) -> tuple[str, str]:
@@ -791,45 +938,77 @@ def _blocks(raw: object, where: str) -> list[tuple[re.Match, list[str]]]:
     return blocks
 
 
-def _if_record(header: re.Match, seen: dict, where: str) -> tuple[str, str, dict]:
-    printed = header["name"]
-    name = f.interface(PLATFORM.platform, printed, where, text=header.group(0))
-    at = f"{where} interface {name}"
-    if name != printed:
-        raise PackError(f"{at}: the header name {printed!r} is not in canonical form")
-    if name in seen:
-        raise PackError(f"{where}: duplicate interface {name}")
-    if header["status"] not in _IF_STATUS:
-        raise PackError(f"{at} has an unknown interface status {header['status']!r}")
-    if header["protocol"] not in _IF_PROTOCOL:
-        raise PackError(f"{at} has an unknown line protocol {header['protocol']!r}")
-    return name, at, {"status": header["status"], "protocol": header["protocol"], "vrf": None,
-                      "unnumbered_from": None}
+def _interface_blocks(raw: object, where: str, read_block) -> Mapping[str, dict] | c.ParseResult:
+    """Records keyed by canonical interface, one per block, and the parts of the read.
+
+    A header whose interface type no table declares is keyed by the name as printed:
+    the whole block is one part (`uncertified_name`) and none of its lines is read,
+    because nothing keyed by an uncanonical name can be joined. A known type printed
+    in a short form is still refused (no capture shows that rendering), as is a
+    name printed twice. A status or line-protocol word outside its vocabulary is a
+    part on that field of the record (`unknown_word`); the block is read.
+    """
+    records: dict[str, dict] = {}
+    printed: set[str] = set()
+    parts: list[c.Unreadable] = []
+    for header, body in _blocks(raw, where):
+        shown = header["name"]
+        if shown in printed:
+            raise PackError(f"{where}: duplicate interface {shown}")
+        printed.add(shown)
+        try:
+            name = f.interface(PLATFORM.platform, shown, where, text=header.group(0))
+        except f.UnknownInterfacePart as part:
+            parts.append(part.unreadable())
+            continue
+        at = f"{where} interface {name}"
+        if name != shown:
+            raise PackError(f"{at}: the header name {shown!r} is not in canonical form")
+        record = {"status": header["status"], "protocol": header["protocol"], "vrf": None,
+                  "unnumbered_from": None, "_unnumbered": False}
+        unread: set[str] = set()
+        for field, words in (("status", _IF_STATUS), ("protocol", _IF_PROTOCOL)):
+            if header[field] not in words:
+                parts.append(f.unknown_word(name, (field,), header.group(0)))
+                unread.add(field)
+        record = read_block(body, record, at, name, parts, unread)
+        del record["_unnumbered"]
+        for field in unread:
+            record.pop(field, None)
+        records[name] = record
+    return f.result(records, parts)
 
 
-def _common_line(text: str, record: dict, at: str, name: str) -> bool:
-    """The VRF and unnumbered lines, shared by both reads."""
+def _common_line(text: str, record: dict, at: str, name: str, parts: list,
+                 unread: set) -> str | None:
+    """The VRF and unnumbered lines, shared by both reads: which one, or None."""
     match = _VRF_LINE.fullmatch(text)
     if match is not None:
         if record["vrf"] is not None:
             raise PackError(f"{at} repeats the VPN Routing/Forwarding line")
         record["vrf"] = match["vrf"]
-        return True
+        return "vrf"
     if "VPN Routing/Forwarding" in text:
         if any(pattern.fullmatch(text) for pattern in _OTHER_VRF_LINES):
-            return True
+            return "other"
         raise PackError(f"{at}: unrecognized VPN Routing/Forwarding line {text!r}")
     match = _UNNUMBERED.fullmatch(text)
     if match is not None:
-        if record["unnumbered_from"] is not None:
+        if record["_unnumbered"]:
             raise PackError(f"{at} repeats the unnumbered line")
-        record["unnumbered_from"] = f.interface(PLATFORM.platform, match["from"], at,
-                                                key=name, fields=("unnumbered_from",),
-                                                text=text)
+        record["_unnumbered"] = True
+        try:
+            record["unnumbered_from"] = f.interface(PLATFORM.platform, match["from"], at,
+                                                    key=name, fields=("unnumbered_from",),
+                                                    text=text)
+        except f.UnknownInterfacePart as part:
+            # Unnumbered is read; only the source interface's name is not.
+            parts.append(part.unreadable())
+            unread.add("unnumbered_from")
         if match["address"] is not None and not is_canonical_ipv4(match["address"]):
             raise PackError(f"{at} has an invalid unnumbered address in {text!r}")
-        return True
-    return False
+        return "unnumbered"
+    return None
 
 
 def _address4(match: re.Match, at: str) -> str:
@@ -839,13 +1018,14 @@ def _address4(match: re.Match, at: str) -> str:
     return f.checked(at, f.interface_address, address, int(length))
 
 
-def _ip_block(body: list[str], record: dict, at: str, name: str) -> dict:
+def _ip_block(body: list[str], record: dict, at: str, name: str, parts: list,
+              unread: set) -> dict:
     record.update(ipv4=None, ipv4_secondary=[], negotiated_by=None)
     sources: list[str] = []
     for text in body:
-        unnumbered = record["unnumbered_from"]
-        if _common_line(text, record, at, name):
-            if unnumbered is None and record["unnumbered_from"] is not None:
+        line = _common_line(text, record, at, name, parts, unread)
+        if line is not None:
+            if line == "unnumbered":
                 sources.append("unnumbered")
             continue
         match = _ADDRESS4.fullmatch(text)
@@ -884,7 +1064,7 @@ def _ip_block(body: list[str], record: dict, at: str, name: str) -> dict:
     return record
 
 
-def parse_ip_interface(raw: str) -> Mapping[str, dict]:
+def parse_ip_interface(raw: str) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show ip interface` into records keyed by canonical interface.
 
     The IPv4 address and line-protocol read: the source of `ipv4` (address and
@@ -909,15 +1089,16 @@ def parse_ip_interface(raw: str) -> Mapping[str, dict]:
     Loopback101, no VRF line on interfaces in the default VRF, and Loopback102 in
     CV_B (no IPv4 address family) printed with `Internet protocol processing
     disabled` and no VRF line. `negotiated` and `unnumbered` stay uncertified.
+
+    Parts (`_interface_blocks`): a header of an undeclared interface type is a
+    whole-record part keyed by the printed name; an unknown status or protocol word
+    is a part on that field; an unnumbered source of an undeclared type is a part
+    on `unnumbered_from` (the record is still unnumbered).
     """
-    records: dict[str, dict] = {}
-    for header, body in _blocks(raw, _IP_WHERE):
-        name, at, record = _if_record(header, records, _IP_WHERE)
-        records[name] = _ip_block(body, record, at, name)
-    return records
+    return _interface_blocks(raw, _IP_WHERE, _ip_block)
 
 
-def _address6(match: re.Match, at: str) -> tuple[str, tuple[str, ...]]:
+def _address6(match: re.Match, at: str) -> tuple[str, tuple[str, ...], list[str]]:
     address, network, length = match["address"], match["network"], match["length"]
     try:
         if not isinstance(ip_address(address), IPv6Address) or length != str(int(length)):
@@ -929,18 +1110,27 @@ def _address6(match: re.Match, at: str) -> tuple[str, tuple[str, ...]]:
             from error
     if str(value.network) != printed:
         raise PackError(f"{at}: address {address} is not in its printed subnet {printed}")
-    return str(value), _flags6(match["flags"], at)
+    return (str(value), *_flags6(match["flags"], at))
 
 
-def _flags6(flags: str | None, at: str) -> tuple[str, ...]:
+def _flags6(flags: str | None, at: str) -> tuple[tuple[str, ...], list[str]]:
+    """The printed flags, and the words outside `_FLAGS6`, which the caller makes a part.
+
+    An empty or repeated flag is not a word of any vocabulary: it is refused.
+    """
     words = () if flags is None else tuple(flags.split("/"))
-    unknown = sorted(set(words) - _FLAGS6)
-    if unknown or len(set(words)) != len(words):
-        raise PackError(f"{at} has unknown or repeated address flags {flags!r}")
-    return words
+    if "" in words or len(set(words)) != len(words):
+        raise PackError(f"{at} has empty or repeated address flags {flags!r}")
+    return words, sorted(set(words) - _FLAGS6)
 
 
-def _ip6_block(body: list[str], record: dict, at: str, name: str) -> dict:
+# A global address flag outside `_FLAGS6` leaves these fields of the record unread:
+# whether the address is usable depends on its flags.
+_GLOBAL6_FIELDS = ("ipv6", "has_ipv6", "ipv6_flags")
+
+
+def _ip6_block(body: list[str], record: dict, at: str, name: str, parts: list,
+               unread: set) -> dict:
     record.update(ipv6_state=None, link_local=None, link_local_flags=(), ipv6=[],
                   ipv6_flags={})
     globals_state = None      # None, "heading" (open list), "listed", "none", "closed"
@@ -948,7 +1138,10 @@ def _ip6_block(body: list[str], record: dict, at: str, name: str) -> dict:
         if globals_state == "heading" or globals_state == "listed":
             match = _GLOBAL6.fullmatch(text)
             if match is not None:
-                value, flags = _address6(match, at)
+                value, flags, unknown = _address6(match, at)
+                if unknown:
+                    parts.append(f.unknown_word(name, _GLOBAL6_FIELDS, text))
+                    unread.update(_GLOBAL6_FIELDS)
                 if value in record["ipv6_flags"]:
                     raise PackError(f"{at} repeats the global address {value}")
                 record["ipv6"].append(value)
@@ -964,7 +1157,7 @@ def _ip6_block(body: list[str], record: dict, at: str, name: str) -> dict:
                                 f"{_GLOBAL6_END!r}; unrecognized line {text!r}")
             globals_state = "closed"
             continue
-        if _common_line(text, record, at, name):
+        if _common_line(text, record, at, name, parts, unread) is not None:
             continue
         match = _STATE6.fullmatch(text)
         if match is not None:
@@ -978,7 +1171,10 @@ def _ip6_block(body: list[str], record: dict, at: str, name: str) -> dict:
             if not link_local.is_link_local:
                 raise PackError(f"{at}: {match['address']} is not a link-local address")
             record["link_local"] = str(link_local)
-            record["link_local_flags"] = _flags6(match["flags"], at)
+            record["link_local_flags"], unknown = _flags6(match["flags"], at)
+            if unknown:
+                parts.append(f.unknown_word(name, ("link_local_flags",), text))
+                unread.add("link_local_flags")
             continue
         if text in (_GLOBAL6_HEAD, _NO_GLOBAL6):
             if globals_state is not None:
@@ -999,7 +1195,7 @@ def _ip6_block(body: list[str], record: dict, at: str, name: str) -> dict:
     if globals_state is None:
         raise PackError(f"{at} states no global unicast address line")
     record["ipv6"] = tuple(record["ipv6"])
-    if record["unnumbered_from"] is not None:
+    if record["_unnumbered"]:
         if record["ipv6"]:
             raise PackError(f"{at} is unnumbered and lists a global address")
         record["has_ipv6"] = None
@@ -1008,7 +1204,7 @@ def _ip6_block(body: list[str], record: dict, at: str, name: str) -> dict:
     return record
 
 
-def parse_ipv6_interface(raw: str) -> Mapping[str, dict]:
+def parse_ipv6_interface(raw: str) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show ipv6 interface` into records keyed by canonical interface.
 
     The IPv6 address read: the source of the IPv6 address
@@ -1026,9 +1222,109 @@ def parse_ipv6_interface(raw: str) -> Mapping[str, dict]:
     address); every interface without IPv6 was left out, Loopback101 in CV_A
     included, so any other `IPv6 is` line stays refused. An empty output is not a
     documented rendering and is refused.
+
+    Parts as in `parse_ip_interface`, and one more: an address flag outside `TEN`,
+    `EUI`, `ANY` is a part. On a global address it leaves `ipv6`, `has_ipv6` and
+    `ipv6_flags` unread; on the link-local address, `link_local_flags`. The global
+    list is still bounded by its closing line, so a cut list stays refused.
     """
-    records: dict[str, dict] = {}
-    for header, body in _blocks(raw, _IP6_WHERE):
-        name, at, record = _if_record(header, records, _IP6_WHERE)
-        records[name] = _ip6_block(body, record, at, name)
-    return records
+    return _interface_blocks(raw, _IP6_WHERE, _ip6_block)
+
+
+# The membership join: `vrf.detail`, cross-checked by the IPv4 reads
+
+
+class MembershipDisagreement(ValueError):
+    """Two VRF reads of one device disagree on which VRF an interface is in.
+
+    Raised by `membership`; a decode that raises it makes the cell
+    INTEGRITY_FAILED, because one of the reads is not what the device holds.
+    """
+
+
+def membership(values: Mapping[str, Mapping],
+               unreadable: Mapping[str, tuple] | None = None) -> dict:
+    """Join `vrf.detail` with `vrf.interfaces` and `vrf.ip_interface`, by read id.
+
+    `vrf.detail` is the membership read: it lists every member, a member of a VRF
+    with no IPv4 family included (Loopback102 in CV_B, the membership capture).
+    `vrf.interfaces` is the IPv4 cross-check. The rules:
+
+    - every interface `vrf.interfaces` lists must be in `vrf.detail`'s list for the
+      same VRF;
+    - a member `vrf.detail` lists that `vrf.interfaces` omits is a member with no
+      IPv4 family, so `vrf.ip_interface` must print its block with `Internet protocol
+      processing disabled`;
+    - an interface whose `vrf.ip_interface` block names a VRF must be `vrf.detail`'s
+      member of that VRF.
+
+    A break of any rule is `MembershipDisagreement`. Parts are read first
+    (`unreadable`, the parts of each read by read id): when `vrf.detail` could not
+    read a VRF's member list (a member of an undeclared type), an interface the
+    other reads put in that VRF and the list does not show is `undetermined`, not a
+    disagreement; a record the other reads could not read is skipped.
+
+    Returns `members`, canonical interface to VRF from `vrf.detail`, and
+    `undetermined`, the interfaces whose VRF the reads cannot settle.
+    """
+    parts = unreadable or {}
+    detail = values[f.DETAIL_READ]
+    members = dict(detail["interfaces"])
+    unread_vrfs = {part.key for part in parts.get(f.DETAIL_READ, ())
+                   if part.fields is None or "interfaces" in part.fields}
+    ipv4 = values[f.INTERFACES_READ]
+    blocks = values[f.IP_INTERFACE_READ]
+    skipped = {read: {part.key for part in parts.get(read, ()) if part.fields is None}
+               for read in (f.INTERFACES_READ, f.IP_INTERFACE_READ)}
+    undetermined: set[str] = set()
+
+    def check(name: str, vrf: str, read: str) -> None:
+        held = members.get(name)
+        if held == vrf:
+            return
+        if held is None and vrf in unread_vrfs:
+            undetermined.add(name)
+            return
+        where = "no VRF" if held is None else f"VRF {held}"
+        raise MembershipDisagreement(
+            f"{read} puts {name} in VRF {vrf}; {f.DETAIL_READ} lists it in {where}")
+
+    for name, row in ipv4.items():
+        if name not in skipped[f.INTERFACES_READ]:
+            check(name, row["vrf"], f.INTERFACES_READ)
+    for name, record in blocks.items():
+        if name not in skipped[f.IP_INTERFACE_READ] and record.get("vrf") is not None:
+            check(name, record["vrf"], f.IP_INTERFACE_READ)
+    for name, vrf in members.items():
+        if name in ipv4:
+            continue
+        record = blocks.get(name)
+        if record is None or record.get("ipv4_source") != "disabled":
+            shown = "prints no block" if record is None else \
+                f"prints IPv4 source {record.get('ipv4_source')!r}"
+            raise MembershipDisagreement(
+                f"{f.DETAIL_READ} lists {name} in VRF {vrf} and {f.INTERFACES_READ} omits it, "
+                f"so it has no IPv4 family; but {f.IP_INTERFACE_READ} {shown}, not "
+                f"{_DISABLED4!r}")
+    return {"members": members, "undetermined": frozenset(undetermined)}
+
+
+# What each read is, for the declarations that register them.
+
+PARSERS = {
+    f.DETAIL_READ: parse_detail,
+    f.INTERFACES_READ: parse_interfaces,
+    f.CONNECTED_READ: parse_connected,
+    f.CONNECTED6_READ: parse_connected6,
+    f.IP_INTERFACE_READ: parse_ip_interface,
+    f.IP_INTERFACE6_READ: parse_ipv6_interface,
+}
+# The key space of each read's parts (contract.Read.key_domain).
+KEY_DOMAINS = {
+    f.DETAIL_READ: f.vrf_key,
+    f.INTERFACES_READ: f.interface_key,
+    f.CONNECTED_READ: f.prefix_key,
+    f.CONNECTED6_READ: f.prefix_key,
+    f.IP_INTERFACE_READ: f.interface_key,
+    f.IP_INTERFACE6_READ: f.interface_key,
+}

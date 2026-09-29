@@ -408,40 +408,45 @@ def test_a_vni_bound_vrf_lists_its_dynamic_vlan_and_never_vxlan1():
         "% Interface does not exist\n"
 
 
-# The unknown interface type boundary (prepares a field-level part)
+# The unknown interface type: a part, never a refused read
 
 
 def test_an_unknown_type_in_a_vrf_member_list_names_the_vrf_and_its_field():
     # SYNTHETIC: the `LI1__` capture with member `Lo101` renamed to an undeclared type.
     raw = capture("LI1__ios__018__LI1-02-show-vrf-detail.txt").replace("    Lo101 ", "    Nve1  ")
-    with pytest.raises(f.UnknownInterfacePart) as caught:
-        ios_vrf.parse_detail(raw)
-    part = caught.value
-    assert (part.key, part.fields, part.word, part.reason) == (
-        "CV_A", frozenset({"interfaces"}), "Nve1", "uncertified_name")
-    assert part.text.strip() == "Nve1" and part.closes
+    parsed = ios_vrf.parse_detail(raw)
+    [part] = parsed.unreadable
+    assert (part.key, part.fields, part.reason) == ("CV_A", frozenset({"interfaces"}),
+                                                    "uncertified_name")
+    assert part.text == "Nve1" and part.closes == f.UNKNOWN_TYPE_CLOSES
+    assert "interfaces" not in parsed["vrfs"]["CV_A"]
+    assert parsed["vrfs"]["CV_A"]["rd"] == "65001:101"
+    assert parsed["vrfs"]["clab-mgmt"]["interfaces"] == ("GigabitEthernet1",)
+    assert "Nve1" not in parsed["interfaces"]
 
 
 def test_an_unknown_type_as_the_subject_key_leaves_the_whole_record_unread():
     # SYNTHETIC: the vEOS capture with the dynamic VLAN renamed to an undeclared type.
     raw = (VXLAN / "applied" / "show-ip-interface.json").read_text().replace("Vlan4097", "Nve1")
-    with pytest.raises(f.UnknownInterfacePart) as caught:
-        eos_vrf.parse_interfaces(raw)
-    assert (caught.value.key, caught.value.fields) == ("Nve1", None)
+    parsed = eos_vrf.parse_interfaces(raw)
+    assert [(p.key, p.fields) for p in parsed.unreadable] == [("Nve1", None)]
+    assert "Nve1" not in parsed and parsed["Management1"]["vrf"] == "default"
     table = (VXLAN / "applied" / "show-vrf.json").read_text().replace("Vlan4097", "Nve1")
-    with pytest.raises(f.UnknownInterfacePart) as caught:
-        eos_vrf.parse_table(table)
-    assert (caught.value.key, caught.value.fields) == ("CV_V", frozenset({"interfaces"}))
+    parsed = eos_vrf.parse_table(table)
+    assert [(p.key, p.fields) for p in parsed.unreadable] == [
+        ("CV_V", frozenset({"interfaces", "interfaces_v4", "interfaces_v6"}))]
+    assert not {"interfaces", "interfaces_v4", "interfaces_v6"} & set(parsed["vrfs"]["CV_V"])
+    assert parsed["vrfs"]["CV_V"]["state"] == "up" and "Nve1" not in parsed["interfaces"]
 
 
 def test_an_unknown_type_on_a_route_names_the_prefix():
     # SYNTHETIC: the `LI1__` connected capture with the via interface renamed.
     raw = capture("LI1__ios__024__LI1-08-show-ip-route-vrf-cv-a-connected.txt").replace(
         "Loopback101", "Nve101")
-    with pytest.raises(f.UnknownInterfacePart) as caught:
-        ios_vrf.parse_connected(raw)
-    assert (caught.value.key, caught.value.fields) == ("10.201.1.0/24",
-                                                       frozenset({"interface"}))
+    parsed = ios_vrf.parse_connected(raw)
+    assert {(p.key, p.fields) for p in parsed.unreadable} == {
+        ("10.201.1.0/24", frozenset({"interface"})), ("10.201.1.1/32", frozenset({"interface"}))}
+    assert parsed["routes"]["10.201.1.0/24"] == {"code": "C", "type": "connected"}
 
 
 def test_a_malformed_name_of_a_known_type_stays_a_plain_refusal():

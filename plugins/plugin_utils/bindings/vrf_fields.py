@@ -36,6 +36,7 @@ from ipaddress import (
 )
 from typing import TypeVar
 
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils import interfaces
 from ansible_collections.converg.verify.plugins.plugin_utils.interfaces import (
     InterfaceNameError,
@@ -209,8 +210,16 @@ def connected_prefix(address_with_length: object) -> str:
         raise FieldFormError(f"interface address {address_with_length!r} is invalid") from error
 
 
-class ImportSlotConflict(FieldFormError):
+class SlotConflict(FieldFormError):
+    """A task names two different route-maps for one route-map slot of a family."""
+
+
+class ImportSlotConflict(SlotConflict):
     """A task names two different import route-maps for one address family."""
+
+
+class ExportSlotConflict(SlotConflict):
+    """A task names two different export route-maps for one address family."""
 
 
 def ipv4_unicast_import(import_config: object) -> dict | None:
@@ -255,6 +264,47 @@ def ipv4_unicast_import(import_config: object) -> dict | None:
     return value or None
 
 
+def ipv4_unicast_export(export: object) -> dict | None:
+    """Fold the two IOS module spellings of the ipv4 unicast export route-map.
+
+    The export slot mirrors the import slot (`ipv4_unicast_import`): one export
+    route-map per address family, the attribute `export_ipv4_unicast` in the
+    device form `{"map", "limit_or_prefix"}` plus `allow_evpn` when expressed.
+    `ios_vrf_address_family` expresses it as `export.map` (the plain spelling,
+    `export map NAME`) or `export.ipv4.unicast` (`prefix`, `map`, `allow_evpn`;
+    `export ipv4 unicast PREFIX map NAME`). Whether 17.06 keeps the two spellings as
+    one device object is uncertified until the capture of both export spellings on
+    one family; until then the fold treats them as one slot, as the import slot is.
+
+    Returns None when the task expresses nothing for the slot, and only the keys it
+    expressed otherwise. The same name in both spellings is one value; two different
+    names are `ExportSlotConflict`, which the adapter turns into `AdapterFieldError`.
+    """
+    if export is None:
+        return None
+    if not isinstance(export, dict):
+        raise FieldFormError(f"export {export!r} is not a mapping")
+    plain = export.get("map")
+    unicast = (export.get("ipv4") or {}).get("unicast") or {}
+    if not isinstance(unicast, dict):
+        raise FieldFormError(f"export.ipv4.unicast {unicast!r} is not a mapping")
+    named = unicast.get("map")
+    for value in (plain, named):
+        if value is not None and (not isinstance(value, str) or not value):
+            raise FieldFormError(f"export route-map name {value!r} is not text")
+    if plain is not None and named is not None and plain != named:
+        raise ExportSlotConflict(
+            "IOS keeps one export route-map per address family; the task names "
+            f"{plain} and {named}")
+    name = named if named is not None else plain
+    value: dict = {} if name is None else {"map": name}
+    if unicast.get("prefix") is not None:
+        value["limit_or_prefix"] = unicast["prefix"]
+    if unicast.get("allow_evpn") is not None:
+        value["allow_evpn"] = unicast["allow_evpn"]
+    return value or None
+
+
 def _dotted(text: str) -> bool:
     try:
         return str(IPv4Address(text)) == text
@@ -272,22 +322,29 @@ def checked(where: str, function: Callable[..., T], *args: object) -> T:
 
 _TEXT_LIMIT = 200
 UNKNOWN_TYPE_CLOSES = "a capture that prints the type, added to the platform's interface table"
+UNKNOWN_WORD_CLOSES = "a capture that prints the word, added to the certified vocabulary"
+
+# The reasons a VRF part carries (contract.Unreadable.reason).
+UNCERTIFIED_NAME = "uncertified_name"
+UNKNOWN_WORD = "unknown_word"
+UNMODELLED_KIND = "unmodelled_kind"
 
 
 class UnknownInterfacePart(PackError):
     """An interface name whose type no table declares, on a subject whose key was read.
 
-    Once VRF reads carry unreadable parts, an unknown interface type is an
-    unreadable part on the subject that printed it (reason `uncertified_name`),
-    never a whole-read failure. VRF reads do not carry parts yet, so this still refuses the whole read,
-    like any PackError. It carries what the conversion needs: the subject `key`
-    (the record that listed the name, or the printed name itself when the name
-    is the subject key), the `fields` left unread (None for the whole record), the
-    printed `word`, the exact device `text` (at most 200 characters) and what
-    `closes` the gap.
+    `interface` raises it, and every VRF parser catches it where the record ends and
+    returns `unreadable()` as a part of its `contract.ParseResult` (reason
+    `uncertified_name`): the record's other fields are read and every other record
+    of the read is kept. It stays a PackError so that a parser which does not catch
+    it still refuses the whole read rather than dropping the name. It carries the
+    subject `key` (the record that listed the name, or the printed name itself when
+    the name is the subject key), the `fields` left unread (None for the whole
+    record), the printed `word`, the exact device `text` (at most 200 characters)
+    and what `closes` the gap.
     """
 
-    reason = "uncertified_name"
+    reason = UNCERTIFIED_NAME
 
     def __init__(self, where: str, error: UnknownInterfaceType, *, key: str,
                  fields: tuple[str, ...] | None, text: str) -> None:
@@ -303,6 +360,10 @@ class UnknownInterfacePart(PackError):
         unread = "the whole record" if fields is None else ", ".join(sorted(self.fields))
         super().__init__(f"{where}: {error}; {unread} of {key} not read until {self.closes}")
 
+    def unreadable(self) -> c.Unreadable:
+        """The part a parser returns in place of refusing the read."""
+        return c.Unreadable(self.key, self.fields, self.reason, self.text, self.closes)
+
 
 def interface(platform: str, name: object, where: str, *, key: str | None = None,
               fields: tuple[str, ...] | None = None, text: str | None = None) -> str:
@@ -311,14 +372,67 @@ def interface(platform: str, name: object, where: str, *, key: str | None = None
     A name of an undeclared type raises `UnknownInterfacePart` naming the subject
     `key` and the `fields` it leaves unread; with no `key`, the name itself is the
     subject key and the whole record is unread. Any other refused form is a plain
-    PackError, because it is not a well-formed name of an unknown type.
+    PackError, because it is not a well-formed name of an unknown type. A name with a
+    space is an intake form a device never prints, so an unknown type written that way
+    is refused too: it could never be a part's key.
     """
     try:
         return interfaces.canonical(platform, name)
     except UnknownInterfaceType as error:
+        if not interfaces.well_formed(error.name):
+            raise PackError(f"{where}: {error}") from error
         subject = key if key is not None else error.name
         raise UnknownInterfacePart(where, error, key=subject,
                                    fields=fields if key is not None else None,
                                    text=text if text is not None else error.name) from error
     except InterfaceNameError as error:
         raise PackError(f"{where}: {error}") from error
+
+
+def part(key: str, fields: tuple[str, ...] | None, reason: str, text: str,
+         closes: str) -> c.Unreadable:
+    """One part of a VRF read: the subject key, the fields not read, why, the device
+    text (at most 200 characters) and what closes the gap."""
+    return c.Unreadable(key, None if fields is None else frozenset(fields), reason,
+                        text[:_TEXT_LIMIT], closes)
+
+
+def unknown_word(key: str, fields: tuple[str, ...], text: str,
+                 closes: str = UNKNOWN_WORD_CLOSES) -> c.Unreadable:
+    """A word outside a field's certified vocabulary: those fields of that record only."""
+    return part(key, fields, UNKNOWN_WORD, text, closes)
+
+
+def result(value: dict, parts: list[c.Unreadable]) -> dict | c.ParseResult:
+    """The parser's return: the bare value when every record was read, else the value
+    with its parts, each part once, in the order found."""
+    return c.ParseResult(value, tuple(dict.fromkeys(parts))) if parts else value
+
+
+# Key domains of the VRF reads (contract.Read.key_domain). A part's key must be in
+# the domain of the read that returned it.
+
+
+def vrf_key(name: object) -> bool:
+    """A VRF name as the device prints it: non-empty text with no white space."""
+    return (isinstance(name, str) and bool(name) and name.isprintable()
+            and not any(ch.isspace() for ch in name))
+
+
+def interface_key(name: object) -> bool:
+    """A canonical interface name or a well-formed printed one.
+
+    A record keyed by an interface whose type no table declares is keyed by the
+    name as printed; the shape rule is the one `interfaces.canonical` applies before
+    it looks up the type. A name that fails the shape rule is refused by the parser,
+    never keyed.
+    """
+    return interfaces.well_formed(name)
+
+
+def prefix_key(text: object) -> bool:
+    """A prefix in canonical text, as the connected reads key their routes."""
+    try:
+        return prefix(text) == text
+    except FieldFormError:
+        return False
