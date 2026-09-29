@@ -1,0 +1,6 @@
+# DERIVED from ios_acl_help_igmp.txt, ios_acl_igmp_config_log.txt and ios_acl_ipv4_igmp_words.txt (help words, each entered and printed back). Columns: name, number, help text
+dvmrp	3	Distance Vector Multicast Routing Protocol
+host-query	1	Host query
+host-report	2	Host report
+pim	4	Protocol Independent Multicast
+trace	5	Multicast trace

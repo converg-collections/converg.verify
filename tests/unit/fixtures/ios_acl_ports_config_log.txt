@@ -1,0 +1,37 @@
+
+## P1 CV_PORTS onep names and numbers 5001, 5002, 15001, 15002 (TCP) on ios-01
+
+UTC 2026-09-29T17:04:22.138661+00:00 to 2026-09-29T17:04:24.580669+00:00 (last line sent 2026-09-29T17:04:24.580669+00:00)
+
+```
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+ios-01(config)#ip access-list extended CV_PORTS
+ios-01(config-ext-nacl)#10 permit tcp any any eq onep-plain
+ios-01(config-ext-nacl)#20 permit tcp any any eq onep-tls
+ios-01(config-ext-nacl)#30 permit tcp any any eq 5001
+ios-01(config-ext-nacl)#40 permit tcp any any eq 5002
+ios-01(config-ext-nacl)#50 permit tcp any any eq 15001
+% Duplicate entry exists at sequence 10
+ios-01(config-ext-nacl)#60 permit tcp any any eq 15002
+% Duplicate entry exists at sequence 20
+ios-01(config-ext-nacl)#end
+ios-01#
+```
+
+Lines with a device reply (any text, not only %):
+
+- `50 permit tcp any any eq 15001`: % Duplicate entry exists at sequence 10
+- `60 permit tcp any any eq 15002`: % Duplicate entry exists at sequence 20
+
+## P1 remove CV_PORTS on ios-01
+
+UTC 2026-09-29T17:04:25.244970+00:00 to 2026-09-29T17:04:26.058119+00:00 (last line sent 2026-09-29T17:04:26.058119+00:00)
+
+```
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+ios-01(config)#no ip access-list extended CV_PORTS
+ios-01(config)#end
+ios-01#
+```

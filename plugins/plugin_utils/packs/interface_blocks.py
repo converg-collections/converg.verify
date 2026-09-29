@@ -18,8 +18,12 @@ read, because a line outside a known block cannot be placed. Inside a block, the
 indented line sets the block's indentation (one space on IOS, three on EOS); deeper
 lines belong to a sub-mode and are not top-level interface configuration; a line
 indented less than the first one refuses the read. A repeated interface refuses the
-read. Interface names stay as the device printed them; the shared canonicalizer
-(`interfaces.canonical`) is not applied here yet.
+read. Interface names stay as the device printed them, and the shared canonicalizer
+(`interfaces.canonical`) is never applied here. The read is shared by categories with
+different key domains (interfaces, service points), and a block whose header names an
+interface type no table knows must still be a placed block. So the parser keys by the
+printed name, and each consumer canonicalizes at its own join and reports an unknown
+type as a part on its own record.
 
 Certified renderings (tests/unit/test_acl_real_captures.py): on
 ios-01 17.06.05 the P-I9, N-I6, M6a and M6b captures, and on vEOS-lab 4.36.1F the BASE,

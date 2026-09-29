@@ -1,0 +1,45 @@
+# DERIVED from P1__ios__006__help-permit-icmp-any-any.stripped.txt (device help text, not a device print). Columns: name, number (help gives none), help text
+administratively-prohibited	not in help	Administratively prohibited
+alternate-address	not in help	Alternate address
+conversion-error	not in help	Datagram conversion
+dod-host-prohibited	not in help	Host prohibited
+dod-net-prohibited	not in help	Net prohibited
+echo	not in help	Echo (ping)
+echo-reply	not in help	Echo reply
+general-parameter-problem	not in help	Parameter problem
+host-isolated	not in help	Host isolated
+host-precedence-unreachable	not in help	Host unreachable for precedence
+host-redirect	not in help	Host redirect
+host-tos-redirect	not in help	Host redirect for TOS
+host-tos-unreachable	not in help	Host unreachable for TOS
+host-unknown	not in help	Host unknown
+host-unreachable	not in help	Host unreachable
+information-reply	not in help	Information replies
+information-request	not in help	Information requests
+mask-reply	not in help	Mask replies
+mask-request	not in help	Mask requests
+mobile-redirect	not in help	Mobile host redirect
+net-redirect	not in help	Network redirect
+net-tos-redirect	not in help	Net redirect for TOS
+net-tos-unreachable	not in help	Network unreachable for TOS
+net-unreachable	not in help	Net unreachable
+network-unknown	not in help	Network unknown
+no-room-for-option	not in help	Parameter required but no room
+option-missing	not in help	Parameter required but not present
+packet-too-big	not in help	Fragmentation needed and DF set
+parameter-problem	not in help	All parameter problems
+port-unreachable	not in help	Port unreachable
+precedence-unreachable	not in help	Precedence cutoff
+protocol-unreachable	not in help	Protocol unreachable
+reassembly-timeout	not in help	Reassembly timeout
+redirect	not in help	All redirects
+router-advertisement	not in help	Router discovery advertisements
+router-solicitation	not in help	Router discovery solicitations
+source-quench	not in help	Source quenches
+source-route-failed	not in help	Source route failed
+time-exceeded	not in help	All time exceededs
+timestamp-reply	not in help	Timestamp replies
+timestamp-request	not in help	Timestamp requests
+traceroute	not in help	Traceroute
+ttl-exceeded	not in help	TTL exceeded
+unreachable	not in help	All unreachables

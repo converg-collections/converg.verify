@@ -1,0 +1,19 @@
+permit igmp any any ?
+  <0-15>       IGMP message type
+  dscp         Match packets with given dscp value
+  dvmrp        Distance Vector Multicast Routing Protocol
+  fragments    Check non-initial fragments
+  host-query   Host query
+  host-report  Host report
+  log          Log matches against this entry
+  log-input    Log matches against this entry, including input interface
+  option       Match packets with given IP Options value
+  pim          Protocol Independent Multicast
+  precedence   Match packets with given precedence value
+  time-range   Specify a time-range
+  tos          Match packets with given TOS value
+  trace        Multicast trace
+  ttl          Match packets with given TTL value
+  <cr>         <cr>
+
+ios-01(config-ext-nacl)#permit igmp any any 

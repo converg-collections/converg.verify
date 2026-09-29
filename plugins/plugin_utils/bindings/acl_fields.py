@@ -30,9 +30,11 @@ have their own small grammar (`parse_mac_rule`) and keys.
 
 Every name that maps to a number goes through a `NameTable`. A table entry is
 uncertified until a capture prints both forms on a lab device; `certification` names the
-capture per entry. A name outside a table raises `UncertifiedName`: the parser records
-the list as an unreadable part and the builder raises `AdapterFieldError`. A name never
-compares equal by guess.
+capture per entry, and `open_entries` names the capture that closes an uncertified one.
+A name outside a table raises `UncertifiedName`: the parser records the list as an
+unreadable part and the builder raises `AdapterFieldError`. A name never compares equal
+by guess. A task word the device refused on the version captured raises
+`UnavailableWord`, which names the word, that version and the capture that closes it.
 
 Partial reads land with the contract's `Unreadable` type.
 Until then a parser records each part it could not read with `part` and hands the parts
@@ -52,6 +54,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils.adapting import Ada
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     eos_acl_tables as eos_tables,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
+    ios_acl_tables as ios_tables,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
 IPV4_LIST = "acl.ipv4_list"
@@ -61,9 +66,10 @@ IPV6_LIST = "acl.ipv6_list"
 # `platform.interfaces` block read.
 IPV4_SUMMARY = "acl.ipv4_summary"
 IPV6_SUMMARY = "acl.ipv6_summary"
-# IOS MAC lists print under `show access-lists` only.
+# IOS MAC lists print under `show access-lists` only. Confirmed read id.
 MAC_LIST = "acl.mac_list"
-# The configuration read (admitted once configuration reads exist): IOS `show running-config | section access-list`.
+# The configuration read, IOS `show running-config | section access-list`. Confirmed read
+# id; admitted with the configuration reads.
 CONFIG = "acl.config"
 
 # List kinds. A non-IP kind is keyed `<prefix> <name>`; neither
@@ -92,12 +98,28 @@ class UncertifiedName(EntryError):
         self.closes = closes
 
 
+class UnavailableWord(AdapterFieldError):
+    """A task argument word with no certified value on any captured version.
+
+    The device refused the word on the version captured, so a task that uses it fails
+    there. Where a task with it succeeds, the intake cannot verify it: `detail` names the
+    word, the version that refused it and the capture that closes it.
+    """
+
+    def __init__(self, field_path: str, detail: str) -> None:
+        super().__init__(field_path)
+        self.detail = detail
+        self.args = (f"field {field_path} is not verifiable: {detail}",)
+
+
 @dataclass(frozen=True)
 class NameTable:
     """Names a vendor prints or accepts in place of a number.
 
     `certified_entries` maps each name a lab capture printed with its number to that
     capture. Every other entry is seeded from the named source and is uncertified.
+    `open_entries` maps an uncertified entry to the capture that closes it, where that
+    capture is known. `certified_by` names the capture that adds a name outside the table.
     """
 
     name: str
@@ -106,11 +128,18 @@ class NameTable:
     certified_by: str
     certified_entries: Mapping[str, str] = field(
         default_factory=lambda: MappingProxyType({}))
+    open_entries: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self) -> None:
         stray = set(self.certified_entries) - set(self.entries)
         if stray:
             raise ValueError(f"{self.name}: certified names outside the table {sorted(stray)}")
+        stray = set(self.open_entries) - set(self.entries)
+        if stray:
+            raise ValueError(f"{self.name}: open names outside the table {sorted(stray)}")
+        both = set(self.open_entries) & set(self.certified_entries)
+        if both:
+            raise ValueError(f"{self.name}: names both certified and open {sorted(both)}")
 
     @property
     def certified(self) -> bool:
@@ -129,9 +158,10 @@ class NameTable:
                                   self.certified_by) from None
 
 
-def _table(name, entries, source, certified_by, certified=None):
+def _table(name, entries, source, certified_by, certified=None, open_entries=None):
     return NameTable(name, MappingProxyType(dict(entries)), source, certified_by,
-                     MappingProxyType(dict(certified or {})))
+                     MappingProxyType(dict(certified or {})),
+                     MappingProxyType(dict(open_entries or {})))
 
 
 # Parts a parser could not read ------------------------------
@@ -181,36 +211,46 @@ def refuse(message: str) -> NoReturn:
     raise PackError(message)
 
 
-# Seed: the inverse of `port_protocl_no_to_protocol` in cisco.ios 11.4.2,
-# plugins/module_utils/network/ios/config/acls/acls.py. The module applies it to TCP and
-# UDP alike, except that UDP 135 stays numeric.
-_IOS_MODULE_PORTS = {
-    "bgp": 179, "chargen": 19, "cmd": 514, "daytime": 13, "discard": 9, "domain": 53,
-    "echo": 7, "exec": 512, "finger": 79, "ftp": 21, "ftp-data": 20, "gopher": 70,
-    "hostname": 101, "ident": 113, "irc": 194, "klogin": 543, "kshell": 544, "login": 513,
-    "lpd": 515, "msrpc": 135, "nntp": 119, "onep-plain": 5001, "onep-tls": 5002,
-    "pim-auto-rp": 496, "pop2": 109, "pop3": 110, "smtp": 25, "sunrpc": 111, "tacacs": 49,
-    "talk": 517, "telnet": 23, "time": 37, "uucp": 540, "whois": 43, "www": 80,
-}
-_IOS_PORT_SOURCE = ("cisco.ios 11.4.2 ios_acls port_protocl_no_to_protocol; bootps and bootpc "
-                    "(UDP) from the IANA registry")
-_IOS_PORT_CLOSES = "the IOS port-name harvest (ios-01 prints each name)"
-# Certified on ios-01 (c8000v 17.06.05) by P-I6. `eq 80`, `eq 179` and
-# `eq 53` were entered as numbers and printed as names. `bootpc` and `bootps` were entered
-# and printed as names, so their numbers are IANA's, the same the EOS tables certify.
+# IOS tables are the device's own where the device prints them: the port-name capture on
+# ios-01 lists every TCP and UDP port name with its number in `?` help, and the IGMP
+# capture entered each type word and read back its number. P-I6 also printed some of them
+# in a list read.
 PI6 = "P-I6 (ios-01 show ip access-lists, CONVERG_ACL_V4)"
-_IOS_TCP_CERTIFIED = {"www": f"{PI6}: eq 80 prints www", "bgp": f"{PI6}: eq 179 prints bgp"}
-_IOS_UDP_CERTIFIED = {
-    "domain": f"{PI6}: eq 53 prints domain",
-    "bootpc": f"{PI6}: printed as entered; 68 per IANA",
-    "bootps": f"{PI6}: printed as entered; 67 per IANA",
+PORT_HELP = ios_tables.PORT_CAPTURE
+IGMP_CAPTURE = ios_tables.IGMP_CAPTURE
+_IOS_PORT_CLOSES = "an IOS port help capture (`eq ?`) on the IOS version that prints the name"
+# TCP 514 has two names in the help, `cmd` and `syslog`. Which one the device prints for a
+# rule entered as `eq 514` is not captured, so neither is certified.
+_IOS_514_CLOSES = ("a capture on ios-01 that enters `permit tcp any any eq 514` and reads "
+                   "which name `show ip access-lists` prints")
+# What P-I6 and the port capture's CV_PORTS list printed beside the help.
+_IOS_TCP_PRINTS = {
+    "www": f"; {PI6}: eq 80 prints www",
+    "bgp": f"; {PI6}: eq 179 prints bgp",
+    # `eq 5001` and `eq 5002` print as numbers: no name on 17.06.05.
+    "onep-plain": "; prints as entered, and eq 15001 is refused as its duplicate",
+    "onep-tls": "; prints as entered, and eq 15002 is refused as its duplicate",
 }
-IOS_TCP_PORTS = _table("IOS TCP port name", _IOS_MODULE_PORTS, _IOS_PORT_SOURCE,
-                       _IOS_PORT_CLOSES, _IOS_TCP_CERTIFIED)
-IOS_UDP_PORTS = _table("IOS UDP port name",
-                       {**{k: v for k, v in _IOS_MODULE_PORTS.items() if k != "msrpc"},
-                        "bootps": 67, "bootpc": 68},
-                       _IOS_PORT_SOURCE, _IOS_PORT_CLOSES, _IOS_UDP_CERTIFIED)
+_IOS_UDP_PRINTS = {
+    "domain": f"; {PI6}: eq 53 prints domain",
+    "bootpc": f"; {PI6}: printed as entered",
+    "bootps": f"; {PI6}: printed as entered",
+}
+
+
+def _ios_port_certified(entries: Mapping[str, int], protocol: str, prints: Mapping[str, str],
+                        open_names=()) -> dict:
+    return {name: f"{PORT_HELP}: {protocol} help lists {name} ({value})" + prints.get(name, "")
+            for name, value in entries.items() if name not in open_names}
+
+
+_IOS_TCP_OPEN = {"cmd": _IOS_514_CLOSES, "syslog": _IOS_514_CLOSES}
+IOS_TCP_PORTS = _table("IOS TCP port name", ios_tables.TCP_PORTS, PORT_HELP, _IOS_PORT_CLOSES,
+                       _ios_port_certified(ios_tables.TCP_PORTS, "tcp", _IOS_TCP_PRINTS,
+                                           _IOS_TCP_OPEN),
+                       _IOS_TCP_OPEN)
+IOS_UDP_PORTS = _table("IOS UDP port name", ios_tables.UDP_PORTS, PORT_HELP, _IOS_PORT_CLOSES,
+                       _ios_port_certified(ios_tables.UDP_PORTS, "udp", _IOS_UDP_PRINTS))
 
 # EOS tables are the device's own: every name vEOS-lab 4.36.1F lists
 # in `?` help, each entered as a number and read back (P-E6n). All are certified. The P-E9
@@ -238,8 +278,10 @@ EOS_TCP_PORTS = _table("EOS TCP port name", eos_tables.TCP_PORTS, eos_tables.SOU
 EOS_UDP_PORTS = _table("EOS UDP port name", eos_tables.UDP_PORTS, eos_tables.SOURCE,
                        _EOS_CLOSES, _eos_certified(eos_tables.UDP_PORTS, _EOS_UDP_PE9))
 
-# ICMP for IPv4: the flag names both argspecs carry, as the device keyword (underscores
-# become hyphens), with RFC 792 and RFC 1812 type and code numbers.
+# ICMP for IPv4: the message names ios-01 lists in `permit icmp any any ?` (the same words
+# as the ios_acls argspec flags, with hyphens), with RFC 792 and RFC 1812 type and code
+# numbers. The help prints no numbers, so no entry is certified: each stays open until a
+# capture enters its type and code by number and reads back the name the device prints.
 _ICMP4 = {
     "administratively-prohibited": (3, 13), "alternate-address": (6, None),
     "conversion-error": (31, None), "dod-host-prohibited": (3, 10),
@@ -260,10 +302,20 @@ _ICMP4 = {
     "timestamp-request": (13, None), "traceroute": (30, None), "ttl-exceeded": (11, 0),
     "unreachable": (3, None),
 }
-_ICMP4_SOURCE = "ios_acls argspec icmp flags; numbers from RFC 792 and RFC 1812"
-IOS_ICMP4 = _table("IOS ICMP name", _ICMP4, _ICMP4_SOURCE, _IOS_PORT_CLOSES)
+_ICMP4_SOURCE = f"names: {PORT_HELP}, permit icmp any any ?; numbers: RFC 792 and RFC 1812"
+_IOS_ICMP4_CLOSES = ("a capture on ios-01 that enters this ICMP type and code by number and "
+                     "reads back the name `show ip access-lists` prints")
+IOS_ICMP4 = _table("IOS ICMP name", _ICMP4, _ICMP4_SOURCE,
+                   "an IOS ICMP help capture (`permit icmp any any ?`) on the IOS version that "
+                   "prints the name", open_entries={name: _IOS_ICMP4_CLOSES for name in _ICMP4})
 EOS_ICMP4 = _table("EOS ICMP name", eos_tables.ICMP4, eos_tables.SOURCE, _EOS_CLOSES,
                    _eos_certified(eos_tables.ICMP4))
+# eos_acls argspec ICMP words that are not the device word for the same message. The
+# argspec documents `mobile_redirect` as "Mobile host redirect", ICMP type 32; vEOS
+# names type 32 `mobile-host-redirect` (P-E6t). The module sends `mobile-redirect`, a
+# word the vEOS help does not list, so such a task should fail on the device; where it
+# succeeds, the intake reads it as type 32.
+EOS_ICMP4_ARGSPEC_WORDS = MappingProxyType({"mobile-redirect": "mobile-host-redirect"})
 # ICMPv6 names IOS prints in the Genie `show ipv6 access-list` samples, plus the echo and
 # error types; numbers from RFC 4443, RFC 4861 and RFC 2710.
 IOS_ICMP6 = _table("IOS ICMPv6 name", {
@@ -275,19 +327,24 @@ IOS_ICMP6 = _table("IOS ICMPv6 name", {
 }, "Genie ShowIpv6AccessLists samples; RFC 4443, 4861, 2710", "P-I7 (ios-01 icmp names)")
 EOS_ICMP6 = _table("EOS ICMPv6 name", eos_tables.ICMP6, eos_tables.SOURCE, _EOS_CLOSES,
                    _eos_certified(eos_tables.ICMP6))
-# IGMP message types as IOS numbers them. P-I6 prints `permit igmp any any host-report` as
-# `... igmp any any 2`: IOS takes the low four bits of the IGMP type
-# (host-report is 0x12) and accepts 0 to 15. The other names are seeded by that rule from
-# RFC 1112, 2236 and the DVMRP, PIMv1 and mtrace type numbers, and stay uncertified until
-# the IOS `igmp ?` harvest. `v3host-report` (0x22) is left out: the rule gives 2, the same
-# as host-report, so the rule does not hold for it and its number is unknown.
-IOS_IGMP = _table("IOS IGMP name", {
-    "host-query": 1, "host-report": 2, "v1host-report": 2, "dvmrp": 3, "pim": 4,
-    "trace": 5, "v2host-report": 6, "v2leave-group": 7, "mtrace-resp": 14,
-    "mtrace-route": 15,
-}, "the four-bit IGMP type rule P-I6 shows, applied to the RFC type numbers",
-    "the IOS igmp harvest",
-    {"host-report": f"{PI6}: host-report prints as 2"})
+# IGMP message types as IOS numbers them. ios-01 lists five type words in `permit igmp any
+# any ?` and prints each as a number: IOS keeps the low four bits of the IGMP type (0x11
+# to 0x15 print as 1 to 5). It takes the numbers 0 to 15 (`<0-15>`) and prints each
+# unchanged; it refuses 34, so it cannot match IGMPv3 reports (0x22) by type.
+IOS_IGMP = _table(
+    "IOS IGMP name", ios_tables.IGMP, IGMP_CAPTURE,
+    "an IOS IGMP help capture (`permit igmp any any ?`) on the IOS version that prints the word",
+    {word: f"{IGMP_CAPTURE}: {word} prints as {value}"
+     + (f"; {PI6}: host-report prints as 2" if word == "host-report" else "")
+     for word, value in ios_tables.IGMP.items()})
+# The ios_acls argspec IGMP words ios-01 refuses (`% Invalid input`). A task that uses one
+# fails on the device. On a version that accepts one, the word is not in the table, so the
+# intake cannot verify it and names what closes it (`UnavailableWord`).
+IOS_IGMP_REFUSED = MappingProxyType({
+    word: (f"{ios_tables.VERSION} refuses IGMP type {word!r} ({IGMP_CAPTURE}), so its number "
+           f"is not known; closed by an IGMP help capture (`permit igmp any any ?`) and a "
+           f"read-back on the IOS version that accepts it")
+    for word in ios_tables.IGMP_REFUSED})
 
 _PROTOCOL_SOURCE = "IANA protocol numbers for each vendor's ACL protocol keywords"
 _IOS_PROTOCOLS4 = {
@@ -298,11 +355,13 @@ _IOS_PROTOCOLS6 = {
     "ipv6": ANY, "hbh": 0, "tcp": 6, "udp": 17, "esp": 50, "ahp": 51, "icmp": 58, "pcp": 108,
     "sctp": 132,
 }
+_IOS_PROTOCOL_CLOSES = ("an IOS protocol help capture (`permit ?`) on ios-01 that enters each "
+                        "protocol by number and reads back the name it prints")
 IOS_PROTOCOLS = {
     "ipv4": _table("IOS IPv4 protocol name", _IOS_PROTOCOLS4, _PROTOCOL_SOURCE,
-                   _IOS_PORT_CLOSES),
+                   _IOS_PROTOCOL_CLOSES),
     "ipv6": _table("IOS IPv6 protocol name", _IOS_PROTOCOLS6, _PROTOCOL_SOURCE,
-                   _IOS_PORT_CLOSES),
+                   _IOS_PROTOCOL_CLOSES),
 }
 # `ip` and `ipv6` match any protocol; the device prints them with `protoMask` 0. `rsvp` on
 # IPv6 is outside the P-E6n rows (46 was not entered there); the vEOS IPv6
@@ -780,9 +839,12 @@ def _igmp_words(words: _Words, entry: dict) -> None:
     if word is None:
         return
     if _DIGITS.fullmatch(word):
-        entry["igmp"] = number(words.take("igmp type"), 0, 15, "igmp type")
+        entry["igmp"] = number(words.take("igmp type"), *ios_tables.IGMP_NUMBERS, "igmp type")
     elif word in IOS_IGMP.entries:
         entry["igmp"] = IOS_IGMP.value(words.take("igmp name"))
+    elif word in IOS_IGMP_REFUSED:
+        raise UncertifiedName(f"IGMP type {word!r} is not in the {IOS_IGMP.name} table",
+                              IOS_IGMP_REFUSED[word])
 
 
 def _vlan_words(words: _Words):
@@ -1143,7 +1205,11 @@ def _ios_extended(ace: Mapping, entry: dict, afi: str, path: str) -> None:
             names = _true_flags(detail, None, f"{options_path}.igmp")
             if len(names) != 1:
                 raise AdapterFieldError(f"{options_path}.igmp")
-            entry["igmp"] = _field(f"{options_path}.igmp", IOS_IGMP.value, names.pop())
+            name = names.pop()
+            if name in IOS_IGMP_REFUSED:
+                raise UnavailableWord(f"{options_path}.igmp.{name.replace('-', '_')}",
+                                      IOS_IGMP_REFUSED[name])
+            entry["igmp"] = _field(f"{options_path}.igmp", IOS_IGMP.value, name)
         elif any(_set(value) for value in detail.values()):
             raise AdapterFieldError(options_path)
     if "dscp" in ace:
@@ -1439,7 +1505,10 @@ def _eos_icmp(detail: Any, afi: str, path: str):
     if names:
         if len(names) != 1:
             raise AdapterFieldError(path)
-        return _field(path, EOS.icmp[afi].value, names.pop())
+        name = names.pop()
+        if afi == "ipv4":
+            name = EOS_ICMP4_ARGSPEC_WORDS.get(name, name)
+        return _field(path, EOS.icmp[afi].value, name)
     kinds = {numbers[key] for key in ("message_type", "message_num") if key in numbers}
     if len(kinds) != 1:
         raise AdapterFieldError(path)

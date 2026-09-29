@@ -1,0 +1,6 @@
+Extended IP access list CV_IGMP
+    10 permit igmp any any 3
+    20 permit igmp any any 1
+    30 permit igmp any any 2
+    40 permit igmp any any 4
+    50 permit igmp any any 5

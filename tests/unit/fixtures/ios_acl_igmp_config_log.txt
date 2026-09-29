@@ -1,0 +1,111 @@
+
+## P1 remove empty CV_IGMP after help on ios-01
+
+UTC 2026-09-28T20:19:56.445773+00:00 to 2026-09-28T20:19:57.258918+00:00 (last line sent 2026-09-28T20:19:57.258918+00:00)
+
+```
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+ios-01(config)#no ip access-list extended CV_IGMP
+ios-01(config)#end
+ios-01#
+```
+
+## P2 CV_IGMP one entry per IGMP type word on ios-01
+
+UTC 2026-09-28T20:20:41.078939+00:00 to 2026-09-28T20:20:45.062018+00:00 (last line sent 2026-09-28T20:20:45.062018+00:00)
+
+```
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+ios-01(config)#ip access-list extended CV_IGMP
+ios-01(config-ext-nacl)#10 permit igmp any any dvmrp
+ios-01(config-ext-nacl)#20 permit igmp any any host-query
+ios-01(config-ext-nacl)#30 permit igmp any any host-report
+ios-01(config-ext-nacl)#40 permit igmp any any pim
+ios-01(config-ext-nacl)#50 permit igmp any any trace
+ios-01(config-ext-nacl)#60 permit igmp any any v1host-report
+                                               ^
+% Invalid input detected at '^' marker.
+
+ios-01(config-ext-nacl)#70 permit igmp any any v2host-report
+                                               ^
+% Invalid input detected at '^' marker.
+
+ios-01(config-ext-nacl)#80 permit igmp any any v2leave-group
+                                               ^
+% Invalid input detected at '^' marker.
+
+ios-01(config-ext-nacl)#90 permit igmp any any v3host-report
+                                               ^
+% Invalid input detected at '^' marker.
+
+ios-01(config-ext-nacl)#100 permit igmp any any mtrace-resp
+                                                ^
+% Invalid input detected at '^' marker.
+
+ios-01(config-ext-nacl)#110 permit igmp any any mtrace-route
+                                                ^
+% Invalid input detected at '^' marker.
+
+ios-01(config-ext-nacl)#end
+ios-01#
+```
+
+Lines with a device reply (any text, not only %):
+
+- `60 permit igmp any any v1host-report`: ^ / % Invalid input detected at '^' marker.
+- `70 permit igmp any any v2host-report`: ^ / % Invalid input detected at '^' marker.
+- `80 permit igmp any any v2leave-group`: ^ / % Invalid input detected at '^' marker.
+- `90 permit igmp any any v3host-report`: ^ / % Invalid input detected at '^' marker.
+- `100 permit igmp any any mtrace-resp`: ^ / % Invalid input detected at '^' marker.
+- `110 permit igmp any any mtrace-route`: ^ / % Invalid input detected at '^' marker.
+
+## P2 CV_IGMPN one entry per IGMP type number 0 to 15 and 34 on ios-01
+
+UTC 2026-09-28T20:20:45.788101+00:00 to 2026-09-28T20:20:51.213140+00:00 (last line sent 2026-09-28T20:20:51.213140+00:00)
+
+```
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+ios-01(config)#ip access-list extended CV_IGMPN
+ios-01(config-ext-nacl)#10 permit igmp any any 0
+ios-01(config-ext-nacl)#20 permit igmp any any 1
+ios-01(config-ext-nacl)#30 permit igmp any any 2
+ios-01(config-ext-nacl)#40 permit igmp any any 3
+ios-01(config-ext-nacl)#50 permit igmp any any 4
+ios-01(config-ext-nacl)#60 permit igmp any any 5
+ios-01(config-ext-nacl)#70 permit igmp any any 6
+ios-01(config-ext-nacl)#80 permit igmp any any 7
+ios-01(config-ext-nacl)#90 permit igmp any any 8
+ios-01(config-ext-nacl)#100 permit igmp any any 9
+ios-01(config-ext-nacl)#110 permit igmp any any 10
+ios-01(config-ext-nacl)#120 permit igmp any any 11
+ios-01(config-ext-nacl)#130 permit igmp any any 12
+ios-01(config-ext-nacl)#140 permit igmp any any 13
+ios-01(config-ext-nacl)#150 permit igmp any any 14
+ios-01(config-ext-nacl)#160 permit igmp any any 15
+ios-01(config-ext-nacl)#170 permit igmp any any 34
+                                                 ^
+% Invalid input detected at '^' marker.
+
+ios-01(config-ext-nacl)#end
+ios-01#
+```
+
+Lines with a device reply (any text, not only %):
+
+- `170 permit igmp any any 34`: ^ / % Invalid input detected at '^' marker.
+
+## P2 remove CV_IGMP and CV_IGMPN on ios-01
+
+UTC 2026-09-28T20:20:52.006293+00:00 to 2026-09-28T20:20:53.099019+00:00 (last line sent 2026-09-28T20:20:53.099019+00:00)
+
+```
+configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+ios-01(config)#no ip access-list extended CV_IGMP
+ios-01(config)#no ip access-list extended CV_IGMPN
+ios-01(config)#end
+ios-01#
+```

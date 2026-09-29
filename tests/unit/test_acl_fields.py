@@ -81,7 +81,10 @@ def test_every_name_table_names_its_source_and_what_certifies_it():
     for table in tables:
         assert table.certified_by and table.source
         for capture in table.certified_entries.values():
-            assert capture.startswith(("P-E6n", "P-E9", "P-E8", "P-I6", "BASE"))
+            assert capture.startswith(("P-E6n", "P-E9", "P-E8", "P-I6", "BASE", f.PORT_HELP,
+                                       f.IGMP_CAPTURE))
+        for closes in table.open_entries.values():
+            assert closes.startswith("a capture on ios-01")
 
 
 def test_the_eos_tables_are_the_devices_own_and_fully_certified():
@@ -90,7 +93,7 @@ def test_the_eos_tables_are_the_devices_own_and_fully_certified():
            *f.EOS_PROTOCOLS.values()]
     assert all(table.certified for table in eos)
     fully = {table.name for table in _tables() if table.certified}
-    assert fully == {table.name for table in eos}
+    assert fully == {table.name for table in eos} | {f.IOS_UDP_PORTS.name, f.IOS_IGMP.name}
     assert f.EOS_UDP_PORTS.certification("bfd") == f"{f.PE6N}; {f.PE9}"
     assert f.EOS_TCP_PORTS.certification("ftp") == f.PE6N
     assert f.EOS_PROTOCOLS["ipv4"].certification("ip") == f.PE9
@@ -99,14 +102,43 @@ def test_the_eos_tables_are_the_devices_own_and_fully_certified():
     assert raised.value.closes == f.EOS_TCP_PORTS.certified_by
 
 
-def test_the_ios_tables_certify_exactly_what_p_i6_printed():
-    # What P-I6 printed. Everything else stays seeded and uncertified.
-    assert set(f.IOS_TCP_PORTS.certified_entries) == {"www", "bgp"}
-    assert set(f.IOS_UDP_PORTS.certified_entries) == {"domain", "bootpc", "bootps"}
-    assert set(f.IOS_IGMP.certified_entries) == {"host-report"}
-    assert f.IOS_TCP_PORTS.certification("ftp") is None
-    for table in (f.IOS_ICMP4, f.IOS_ICMP6, *f.IOS_PROTOCOLS.values()):
+def test_the_ios_tables_certify_what_the_device_printed_and_name_what_stays_open():
+    # The port help prints every TCP and UDP name with its number; P-I6 printed some of
+    # them in a list read too. TCP 514 has two names, so which one `eq 514` prints is open.
+    assert set(f.IOS_TCP_PORTS.certified_entries) == set(f.IOS_TCP_PORTS.entries) - {
+        "cmd", "syslog"}
+    assert set(f.IOS_TCP_PORTS.open_entries) == {"cmd", "syslog"}
+    assert "eq 514" in f.IOS_TCP_PORTS.open_entries["syslog"]
+    assert f.IOS_UDP_PORTS.certified
+    assert f.IOS_TCP_PORTS.certification("ftp").startswith(f.PORT_HELP)
+    assert f.IOS_TCP_PORTS.certification("www").endswith(f"{f.PI6}: eq 80 prints www")
+    assert f.IOS_UDP_PORTS.certification("domain").endswith(f"{f.PI6}: eq 53 prints domain")
+    assert f.IOS_TCP_PORTS.certification("cmd") is None
+    # Each IGMP word was entered and printed as its number.
+    assert f.IOS_IGMP.certified
+    assert f.IOS_IGMP.certification("dvmrp") == f"{f.IGMP_CAPTURE}: dvmrp prints as 3"
+    # The ICMP help lists names only: every number stays open until it is entered by number.
+    assert not f.IOS_ICMP4.certified_entries
+    assert set(f.IOS_ICMP4.open_entries) == set(f.IOS_ICMP4.entries)
+    for table in (f.IOS_ICMP6, *f.IOS_PROTOCOLS.values()):
         assert not table.certified_entries
+
+
+def test_the_onep_names_are_the_device_numbers():
+    # The help prints `Onep Cleartext (15001)` and `Onep TLS (15002)`; 5001 and 5002 have no
+    # name on 17.06.05 and print as numbers.
+    assert f.IOS_TCP_PORTS.value("onep-plain") == 15001
+    assert f.IOS_TCP_PORTS.value("onep-tls") == 15002
+    assert 5001 not in f.IOS_TCP_PORTS.entries.values()
+    assert rule("permit tcp any any eq onep-plain") == rule("permit tcp any any eq 15001")
+    assert "onep-plain" not in f.IOS_UDP_PORTS.entries
+
+
+def test_an_open_name_must_be_in_its_table_and_not_certified():
+    with pytest.raises(ValueError, match="open names outside the table"):
+        f._table("T", {"a": 1}, "source", "capture", open_entries={"b": "a capture"})
+    with pytest.raises(ValueError, match="both certified and open"):
+        f._table("T", {"a": 1}, "source", "capture", {"a": "P-X"}, {"a": "a capture"})
 
 
 def test_a_certified_name_must_be_in_its_table():
@@ -114,7 +146,25 @@ def test_a_certified_name_must_be_in_its_table():
         f._table("T", {"a": 1}, "source", "capture", {"b": "P-X"})
 
 
-def test_the_ios_port_table_is_the_module_table_inverted():
+def test_the_ios_port_tables_are_the_device_tables():
+    # The oracle is the device help (test_ios_acl_tables.py regenerates it from the
+    # capture), never the installed cisco.ios: 11.4.2 maps onep-plain and onep-tls to 5001
+    # and 5002, 11.6.0 to 15001 and 15002, and the device prints 15001 and 15002.
+    for table, name in ((f.IOS_TCP_PORTS, "ios_acl_names_tcp.tsv"),
+                        (f.IOS_UDP_PORTS, "ios_acl_names_udp.tsv")):
+        rows = [line.split("\t") for line in (FIXTURES / name).read_text().splitlines()
+                if not line.startswith("#")]
+        assert dict(table.entries) == {row[0]: int(row[1]) for row in rows}
+    assert len(f.IOS_TCP_PORTS.entries) == 36 and len(f.IOS_UDP_PORTS.entries) == 28
+    assert "msrpc" not in f.IOS_UDP_PORTS.entries
+    with pytest.raises(f.UncertifiedName) as raised:
+        rule("permit udp any any eq www")
+    assert raised.value.closes == f.IOS_UDP_PORTS.certified_by
+
+
+def test_every_installed_module_port_name_is_a_device_name():
+    # Holds for every cisco.ios in tests/requirements: the module's port names are the
+    # device's TCP names. Its numbers are not compared: they changed between releases.
     import ast
 
     source = (COLLECTIONS / "cisco/ios/plugins/module_utils/network/ios/config/acls/acls.py")
@@ -125,8 +175,8 @@ def test_the_ios_port_table_is_the_module_table_inverted():
                     and node.name == "port_protocl_no_to_protocol")
     mapping = next(node.value for node in ast.walk(function) if isinstance(node, ast.Assign))
     module = ast.literal_eval(mapping)
-    assert dict(f.IOS_TCP_PORTS.entries) == {name: int(number) for number, name in module.items()}
-    assert "msrpc" not in f.IOS_UDP_PORTS.entries  # the module keeps UDP 135 numeric
+    assert set(module.values()) <= set(f.IOS_TCP_PORTS.entries)
+    assert set(f.IOS_TCP_PORTS.entries) - set(module.values()) == {"syslog"}
 
 
 def test_the_icmp_tables_cover_every_argspec_flag():
@@ -138,16 +188,17 @@ def test_the_icmp_tables_cover_every_argspec_flag():
                if not flag.startswith("message_")
                and flag.replace("_", "-") not in f.EOS_ICMP4.entries}
     # vEOS names type 32 `mobile-host-redirect` (P-E6t); the argspec's `mobile_redirect`
-    # is not a word the device accepts, so it has no certified number.
-    assert missing == {"mobile_redirect"}
-    assert f.EOS_ICMP4.value("mobile-host-redirect") == (32, None)
+    # is documented as the same message, and the intake maps it to that word.
+    assert missing == {"mobile_redirect"} == {
+        word.replace("-", "_") for word in f.EOS_ICMP4_ARGSPEC_WORDS}
+    assert f.EOS_ICMP4.value(f.EOS_ICMP4_ARGSPEC_WORDS["mobile-redirect"]) == (32, None)
     for flag in eos_options["icmpv6"]["options"]:
         assert flag.replace("_", "-") in f.EOS_ICMP6.entries
     ios_igmp = _argspec("cisco/ios", "ios")["protocol_options"]["options"]["igmp"]["options"]
-    # v3host-report has no known IOS number (see the table's comment).
-    assert {flag.replace("_", "-") for flag in ios_igmp} - set(f.IOS_IGMP.entries) == {
-        "v3host-report"}
-    assert set(f.IOS_IGMP.entries) <= {flag.replace("_", "-") for flag in ios_igmp}
+    # Every argspec IGMP word is either in the device table or refused by the device.
+    words = {flag.replace("_", "-") for flag in ios_igmp}
+    assert words - set(f.IOS_IGMP.entries) == set(f.IOS_IGMP_REFUSED)
+    assert set(f.IOS_IGMP.entries) <= words
 
 
 def _argspec(collection, vendor):
@@ -166,11 +217,11 @@ def _argspec(collection, vendor):
 
 
 def test_a_name_outside_the_table_is_refused_never_guessed():
-    with pytest.raises(f.EntryError, match="snmp"):
-        rule("permit udp any eq snmp any")
+    with pytest.raises(f.EntryError, match="ssh"):
+        rule("permit udp any eq ssh any")
     with pytest.raises(AdapterFieldError, match="destination.port_protocol.eq"):
         ios({"grant": "permit", "protocol": "udp", "source": {"any": True},
-             "destination": {"any": True, "port_protocol": {"eq": "snmp"}}})
+             "destination": {"any": True, "port_protocol": {"eq": "ssh"}}})
 
 
 def test_udp_135_has_no_ios_name():
@@ -307,6 +358,24 @@ def test_eos_icmp_type_and_code_numbers():
         eos({"grant": "permit", "protocol": "icmp", "source": {"any": True},
              "destination": {"any": True},
              "protocol_options": {"icmp": {"message_type": 3, "message_num": 4}}})
+
+
+def test_eos_mobile_redirect_is_icmp_type_32():
+    # The eos_acls argspec documents `mobile_redirect` as "Mobile host redirect"; vEOS
+    # names type 32 `mobile-host-redirect` (P-E6t). The intake maps the one to the other.
+    task = eos({"grant": "permit", "protocol": "icmp", "source": {"any": True},
+                "destination": {"any": True},
+                "protocol_options": {"icmp": {"mobile_redirect": True}}})
+    assert task["icmp"] == (32, None)
+    assert task == rule("permit icmp any any mobile-host-redirect", f.EOS)
+    assert task == rule("permit icmp any any 32", f.EOS)
+    # The device never prints the argspec word, and the IPv6 table has no such flag.
+    with pytest.raises(f.EntryError):
+        rule("permit icmp any any mobile-redirect", f.EOS)
+    with pytest.raises(AdapterFieldError):
+        eos({"grant": "permit", "protocol": "icmpv6", "source": {"any": True},
+             "destination": {"any": True},
+             "protocol_options": {"icmpv6": {"mobile_redirect": True}}}, afi="ipv6")
 
 
 def test_eos_vlan_and_hop_limit():
@@ -464,12 +533,8 @@ def test_igmp_host_report_is_ios_type_2_in_both_directions():
         {"grant": "permit", "protocol_options": {"igmp": {"host_report": True}},
          "source": {"any": True}, "destination": {"any": True}})
     assert rule("permit igmp any any 2")["igmp"] == 2
-    assert f.IOS_IGMP.certification("host-report").startswith("P-I6")
-    assert f.IOS_IGMP.certification("dvmrp") is None
+    assert f.IOS_IGMP.certification("host-report").endswith(f"{f.PI6}: host-report prints as 2")
     assert all(0 <= value <= 15 for value in f.IOS_IGMP.entries.values())
-    with pytest.raises(AdapterFieldError, match="igmp"):
-        ios({"grant": "permit", "protocol_options": {"igmp": {"v3host_report": True}},
-             "source": {"any": True}, "destination": {"any": True}})
 
 
 def test_a_reflect_option_names_the_reflexive_list_it_creates():

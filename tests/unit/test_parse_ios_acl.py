@@ -313,6 +313,31 @@ def test_mac_list_hostile_inputs(text, reason):
         ios_acl.parse_mac_lists(text)
 
 
+def test_the_mac_read_places_ip_blocks_by_header_and_never_reads_them():
+    # `show access-lists` prints every IP list beside the MAC lists. Their entries belong
+    # to the IP reads: a line the IP grammar cannot read is not the MAC read's to refuse,
+    # and no IP record comes out of it. SYNTHETIC lines added to P-I10r.
+    text = read("ios_acl_all_pi10r.txt")
+    broken = ("Extended IP access list CV_ODD\n    10 permit udp any any eq cvnoport\n"
+              "IPv6 access list CV_ODD6\n    permit ipv6 any any cvnoword sequence 10\n")
+    assert ios_acl.parse_mac_lists(broken + text) == ios_acl.parse_mac_lists(text)
+    assert set(ios_acl.parse_mac_lists(broken + text)) == {"mac CV_MAC"}
+    with pytest.raises(PackError, match="cvnoport"):
+        ios_acl.parse_ipv4_lists(broken.split("IPv6")[0])
+    with pytest.raises(PackError, match="cvnoword"):
+        ios_acl.parse_ipv6_lists("IPv6" + broken.split("IPv6")[1])
+    # A header of an unknown kind still cannot be placed.
+    with pytest.raises(PackError, match="unrecognised list header"):
+        ios_acl.parse_mac_lists("Standard MAC access list M\n" + text)
+
+
+def test_the_ios_read_ids_are_the_confirmed_ones():
+    assert (f.IPV4_LIST, f.IPV6_LIST, f.MAC_LIST, f.CONFIG) == (
+        "acl.ipv4_list", "acl.ipv6_list", "acl.mac_list", "acl.config")
+    assert set(ios_acl.PARSERS) == {"acl.ipv4_list", "acl.ipv6_list", "acl.mac_list",
+                                    "acl.config"}
+
+
 def test_the_ipv4_read_refuses_a_mac_header():
     # SYNTHETIC: a MAC block appended to an IPv4 list. 17.06 prints MAC lists only under
     # `show access-lists` (P-I10r), so in `show ip access-lists` it is an unknown header.
@@ -518,8 +543,8 @@ def test_an_unexpressed_entry_before_an_expressed_one_is_kept_in_place():
     ("Extended IP access list A\nStandard MAC access list M\n",
      "unrecognised list header 'Standard MAC access list M'"),
     (("Extended IP access list A\n    10 Dynamic D permit ip any any\n"
-      "Extended IP access list B\n    10 permit udp any any eq snmp\n"),
-     "1 unreadable part: B: list B: 'snmp'"),
+      "Extended IP access list B\n    10 permit udp any any eq ssh\n"),
+     "1 unreadable part: B: list B: 'ssh'"),
     ("Extended IP access list A B\n", "unknown annotation|unrecognised list header"),
     ("Extended IP access list A\n    10 permit ip any any time-range T (active) (inactive)\n",
      "two time-range states"),

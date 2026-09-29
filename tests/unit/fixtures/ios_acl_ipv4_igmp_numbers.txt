@@ -1,0 +1,17 @@
+Extended IP access list CV_IGMPN
+    10 permit igmp any any 0
+    20 permit igmp any any 1
+    30 permit igmp any any 2
+    40 permit igmp any any 3
+    50 permit igmp any any 4
+    60 permit igmp any any 5
+    70 permit igmp any any 6
+    80 permit igmp any any 7
+    90 permit igmp any any 8
+    100 permit igmp any any 9
+    110 permit igmp any any 10
+    120 permit igmp any any 11
+    130 permit igmp any any 12
+    140 permit igmp any any 13
+    150 permit igmp any any 14
+    160 permit igmp any any 15

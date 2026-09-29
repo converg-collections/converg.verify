@@ -1,0 +1,5 @@
+Extended IP access list CV_PORTS
+    10 permit tcp any any eq onep-plain
+    20 permit tcp any any eq onep-tls
+    30 permit tcp any any eq 5001
+    40 permit tcp any any eq 5002

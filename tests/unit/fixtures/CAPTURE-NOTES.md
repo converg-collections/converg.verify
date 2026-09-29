@@ -946,6 +946,73 @@ Facts these captures show that the parser design did not state:
 5. `mobile_redirect` in the eos_acls argspec is not a word vEOS accepts; the device name for
    type 32 is `mobile-host-redirect`.
 
+## IOS ACL name tables, ios-01 (c8000v, `Cisco IOS XE Software, Version 17.06.05`)
+
+Two captures on ios-01, same session method as the ACL captures above (`terminal length
+0`, the command echo and the trailing prompt removed, CRLF to LF, nothing else edited).
+Sources are relative to the raw capture tree kept with the lab records; each directory's
+`index.md` and `index.tsv` map every file to its command and UTC bracket. Every file is a
+byte-for-byte copy; the configuration transcripts are `config-log.md` renamed to `.txt`.
+The lists the captures created were removed, and the running configuration before and
+after differs only in the `! Last configuration change` line.
+
+### Port-name capture, 2026-09-29
+
+| File | Source | Command | UTC |
+|---|---|---|---|
+| `ios_acl_help_tcp_eq_raw.txt` | `ios-port-capture-2026-09-29/captures/P1__ios__004__help-permit-tcp-any-any-eq.txt` | `permit tcp any any eq ?` inside `ip access-list extended CV_PORTS`, raw stream: the echo and the reprinted prompt kept | 17:04:17.324 to 17:04:17.975 |
+| `ios_acl_help_tcp_eq.txt` | `.../P1__ios__004__help-permit-tcp-any-any-eq.stripped.txt` | the same help, echo and prompt lines removed | same |
+| `ios_acl_help_udp_eq_raw.txt`, `ios_acl_help_udp_eq.txt` | `.../P1__ios__005__help-permit-udp-any-any-eq.txt`, `.stripped.txt` | `permit udp any any eq ?` | 17:04:18.747 to 17:04:19.399 |
+| `ios_acl_help_icmp_raw.txt`, `ios_acl_help_icmp.txt` | `.../P1__ios__006__help-permit-icmp-any-any.txt`, `.stripped.txt` | `permit icmp any any ?` | 17:04:20.172 to 17:04:20.822 |
+| `ios_acl_ipv4_ports_onep.txt` | `.../P1__ios__008__show-ip-access-lists-cv-ports.txt` | `show ip access-lists CV_PORTS` | 17:04:24.581 to 17:04:24.852 |
+| `ios_acl_config_ports_onep.txt` | `.../P1__ios__009__section-cv-ports.txt` | `show running-config \| section CV_PORTS` | 17:04:24.853 to 17:04:25.244 |
+| `ios_acl_ports_config_log.txt` | `ios-port-capture-2026-09-29/config-log.md` | the configuration transcript: CV_PORTS entries 10 to 60, then its removal | 17:04:22.139 to 17:04:26.058 |
+
+What it shows. The TCP help lists 36 names and the UDP help 28, each with its number
+(`bgp  Border Gateway Protocol (179)`). `onep-plain` is 15001 and `onep-tls` is 15002
+(`Onep Cleartext (15001)`, `Onep TLS (15002)`): entered as names they print as names, and
+`eq 15001` and `eq 15002` are refused with `% Duplicate entry exists at sequence 10` and
+`20`. `eq 5001` and `eq 5002` print as numbers, so they have no name on this release.
+cisco.ios 11.4.2 maps the two names to 5001 and 5002, 11.6.0 to 15001 and 15002; the
+tables follow the device. The ICMP help lists 44 message names and gives no numbers.
+
+Open: TCP 514 has two names, `cmd` (`Remote commands (rcmd, 514)`) and `syslog`; which
+one `eq 514` prints is not captured, so neither is certified. The ICMP numbers come from
+RFC 792 and RFC 1812 and stay uncertified until a capture enters each type and code by
+number and reads back the name.
+
+### IGMP capture, 2026-09-28
+
+| File | Source | Command | UTC |
+|---|---|---|---|
+| `ios_acl_help_igmp_raw.txt`, `ios_acl_help_igmp.txt` | `igmp-capture-2026-09-28/captures/P1__ios__004__help-permit-igmp-any-any.txt`, `.stripped.txt` | `permit igmp any any ?` inside `ip access-list extended CV_IGMP` | 20:19:53.101 to 20:19:55.903 |
+| `ios_acl_ipv4_igmp_words.txt` | `.../P2__ios__003__show-ip-access-lists-cv-igmp.txt` | `show ip access-lists CV_IGMP` | 20:20:45.063 to 20:20:45.334 |
+| `ios_acl_config_igmp_words.txt` | `.../P2__ios__004__section-cv-igmp.txt` | `show running-config \| section CV_IGMP` | 20:20:45.335 to 20:20:45.787 |
+| `ios_acl_ipv4_igmp_numbers.txt` | `.../P2__ios__005__show-ip-access-lists-cv-igmpn.txt` | `show ip access-lists CV_IGMPN` | 20:20:51.214 to 20:20:51.515 |
+| `ios_acl_config_igmp_numbers.txt` | `.../P2__ios__006__section-cv-igmpn.txt` | `show running-config \| section CV_IGMPN` | 20:20:51.516 to 20:20:52.005 |
+| `ios_acl_igmp_config_log.txt` | `igmp-capture-2026-09-28/config-log.md` | the configuration transcript: CV_IGMP by word, CV_IGMPN by number, then their removal | 20:19:52.553 to 20:20:53.099 |
+
+What it shows. The help lists five type words and `<0-15>`. Entered as words, `dvmrp`,
+`host-query`, `host-report`, `pim` and `trace` print as 3, 1, 2, 4 and 5 in both reads.
+The numbers 0 to 15 print unchanged; 34 is refused. The ios_acls argspec words
+`v1host-report`, `v2host-report`, `v2leave-group`, `v3host-report`, `mtrace-resp` and
+`mtrace-route` are refused with `% Invalid input detected at '^' marker.` So 17.06.05
+cannot match IGMPv3 reports (type 0x22) by type. The IGMP stripped help file ends with one
+more line end than the port help files; the test allows for it.
+
+### Derived tables
+
+Computed from the files above, not device output. `test_ios_acl_tables.py` regenerates
+each one from those fixtures and requires a byte-for-byte match, and
+`bindings/ios_acl_tables.py` must equal them.
+
+| File | Source |
+|---|---|
+| `ios_acl_names_tcp.tsv` | `ios-port-capture-2026-09-29/derived/tcp-port-names.tsv` |
+| `ios_acl_names_udp.tsv` | `ios-port-capture-2026-09-29/derived/udp-port-names.tsv` |
+| `ios_acl_names_icmp.tsv` | `ios-port-capture-2026-09-29/derived/icmp-names.tsv` |
+| `ios_acl_names_igmp.tsv` | derived here from the help, the transcript and `ios_acl_ipv4_igmp_words.txt` |
+
 ## EOS BGP administrative shutdown, 2026-09-27 day 0
 
 Copied byte for byte from raw files under `lab-cert-2026-09-27/day0/`. The day 0 lab
