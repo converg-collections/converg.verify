@@ -75,7 +75,9 @@ dispatch = importlib.import_module(prefix + 'adapters')
 registry = importlib.import_module(prefix + 'bindings')
 categories = importlib.import_module(prefix + 'categories')
 assert dispatch.AdapterFieldError is shared.AdapterFieldError
-assert dispatch.SUPPORTED_STATES is shared.SUPPORTED_STATES
+assert not hasattr(shared, 'SUPPORTED_STATES') and not hasattr(dispatch, 'SUPPORTED_STATES')
+assert dispatch.supported_states() == frozenset(
+    state for adapter in map(dispatch.for_action, dispatch.supported_actions()) for state in adapter.states)
 for binding in registry.declared():
     for action, adapter in binding.adapters.items():
         assert dispatch.for_action(action) is adapter

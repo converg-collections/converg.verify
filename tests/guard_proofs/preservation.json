@@ -65,14 +65,14 @@
   [
     "state-partition",
     "plugins/plugin_utils/categories/bgp.py",
-    "\n    if state not in {\"Established\", \"Idle\", \"Idle (Admin)\"}:",
-    "\n    if False:",
+    "values={\"Established\", \"Idle\", \"Idle (Admin)\"}),",
+    "values={\"Established\", \"Idle\", \"Idle (Admin)\", \"Unknown\"}),",
     "tests/unit/test_preservation.py::test_unknown_normalized_state_is_not_unhealthy_evidence"
   ],
   [
     "decode-state-partition",
     "plugins/plugin_utils/categories/bgp.py",
-    "\n        if state not in {\"Established\", \"Idle\", \"Idle (Admin)\"}:",
+    "\n        if state not in _declared(\"state\").values:",
     "\n        if False:",
     "tests/unit/test_preservation.py::test_unknown_normalized_state_is_not_unhealthy_evidence"
   ],
@@ -380,7 +380,7 @@
   [
     "healthy-short-witness",
     "plugins/plugin_utils/preservation.py",
-    "elif category.health.holds(fact):",
+    "elif spec.health.holds(fact):",
     "elif False:",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
@@ -478,14 +478,14 @@
   [
     "preservation-description-required",
     "plugins/plugin_utils/contract.py",
-    "            raise ValueError(f\"category {self.name!r} has no preservation scope description\")",
-    "            return \"unnamed preservation scope\"",
+    "        if not callable(self.describe):\n            raise TypeError(\"preservation has no scope description\")",
+    "        if False:\n            raise TypeError(\"preservation has no scope description\")",
     "tests/unit/test_preservation_categories.py::test_category_must_name_its_preservation_scope"
   ],
   [
     "preservation-description-valid",
     "plugins/plugin_utils/contract.py",
-    "            raise ValueError(f\"category {self.name!r} has an invalid preservation scope description\")",
+    "            raise ValueError(\"preservation has an invalid scope description\")",
     "            return description",
     "tests/unit/test_preservation_categories.py::test_category_must_name_its_preservation_scope"
   ],
@@ -499,14 +499,14 @@
   [
     "ios-seal-keeps-requested-cell",
     "plugins/plugin_utils/planning.py",
-    "declared = bindings.read(obligation.category, platform, obligation.cell)",
+    "declared = bindings.read_for(platform, read_id, obligation.cell)",
     "declared = next(iter(bindings.get(obligation.category, platform).reads))",
     "tests/unit/test_preservation_categories.py::test_seal_uses_the_supplied_category_and_cell[cisco.ios.ios]"
   ],
   [
     "eos-seal-keeps-requested-cell",
     "plugins/plugin_utils/planning.py",
-    "declared = bindings.read(obligation.category, platform, obligation.cell)",
+    "declared = bindings.read_for(platform, read_id, obligation.cell)",
     "declared = next(iter(bindings.get(obligation.category, platform).reads))",
     "tests/unit/test_preservation_categories.py::test_seal_uses_the_supplied_category_and_cell[arista.eos.eos]"
   ],
@@ -593,5 +593,19 @@
     "grain == 3600 and 86400 <= seconds < 604800",
     "False and 86400 <= seconds < 604800",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
+  ],
+  [
+    "witness-state-partition",
+    "plugins/plugin_utils/categories/bgp.py",
+    "\n    if state not in _declared(\"state\").values:",
+    "\n    if False:",
+    "tests/unit/test_preservation.py::test_unknown_normalized_state_is_not_unhealthy_evidence"
+  ],
+  [
+    "no-survivors-without-preservation",
+    "plugins/plugin_utils/preservation.py",
+    "            if get(obligation.category).preservation is None:",
+    "            if False:",
+    "tests/unit/test_preservation_categories.py::test_category_without_a_preservation_claim_contributes_no_survivors"
   ]
 ]

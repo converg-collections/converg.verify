@@ -80,3 +80,62 @@ def test_map_and_sequence_composition_preserves_silence_order_and_duplicates():
     assert result.get('settings') == {'keep': 1, 'replace': 3, 'new': 4}
     assert result.get('entries') == ('b', 'a', 'a', 'c')
     assert result.sources == (0, 1, 2)
+
+
+def entry(seq, action, **extra):
+    return {'seq': seq, 'action': action, **extra}
+
+
+def test_subsequence_reports_unexpressed_entries_before_each_expressed_entry():
+    outcome = engine.evaluate_expectation(c.OrderedSubsequence(('a', 'c')), ('x', 'a', 'b', 'y', 'c'))
+    assert outcome.status is c.RowStatus.PROVEN
+    assert outcome.detail == (
+        '1 entry not expressed by the transcript precedes expressed entry 1 (device positions 1); '
+        '2 entries not expressed by the transcript precede expressed entry 2 (device positions 3, 4)')
+    assert engine.evaluate_expectation(c.OrderedSubsequence(('a', 'c')), ('a', 'c', 'z')).detail is None
+
+
+def test_partial_items_match_on_every_key_they_carry():
+    expected = c.OrderedSubsequence((entry(10, 'permit'), {'action': 'deny'}), partial=True)
+    observed = (entry(10, 'permit', log=True), entry(15, 'permit'), entry(20, 'deny', source='any'))
+    outcome = engine.evaluate_expectation(expected, observed)
+    assert outcome.status is c.RowStatus.PROVEN
+    assert outcome.detail == (
+        'expressed entry 1 matched a device entry with extra keys log; '
+        '1 entry not expressed by the transcript precedes expressed entry 2 (device positions 2); '
+        'expressed entry 2 matched a device entry with extra keys seq, source')
+    differing = (entry(10, 'deny', log=True), entry(20, 'deny'))
+    assert engine.evaluate_expectation(c.OrderedSubsequence((entry(10, 'permit'),), partial=True),
+                                       differing).status is c.RowStatus.REFUTED
+    exact = c.OrderedSubsequence((entry(10, 'permit'),))
+    assert engine.evaluate_expectation(exact, observed).status is c.RowStatus.REFUTED
+    assert engine.evaluate_expectation(exact, (entry(10, 'permit'),)).status is c.RowStatus.PROVEN
+
+
+def test_partial_items_keep_the_type_strict_rule():
+    expected = c.OrderedSubsequence(({'count': 1},), partial=True)
+    assert engine.evaluate_expectation(expected, ({'count': True},)).status is c.RowStatus.REFUTED
+    assert engine.evaluate_expectation(expected, ({'count': 1},)).status is c.RowStatus.PROVEN
+
+
+@pytest.mark.parametrize('partial', [False, True])
+def test_a_resequenced_match_is_refuted_and_named(partial):
+    expected = c.OrderedSubsequence((entry(10, 'permit'), entry(20, 'deny')), partial=partial)
+    outcome = engine.evaluate_expectation(expected, (entry(15, 'permit'), entry(25, 'deny')))
+    assert (outcome.status, outcome.reason) == (c.RowStatus.REFUTED, 'value_differs')
+    assert outcome.detail.startswith('resequenced')
+    other = engine.evaluate_expectation(expected, (entry(15, 'permit'), entry(25, 'permit')))
+    assert other == c.RowOutcome(c.RowStatus.REFUTED, 'value_differs')
+
+
+def test_partial_is_sealed_only_when_set():
+    plain = c.OrderedSubsequence((entry(10, 'permit'),))
+    partial = c.OrderedSubsequence((entry(10, 'permit'),), partial=True)
+    assert 'partial' not in plain.to_dict()
+    assert partial.to_dict()['partial'] is True
+    for expected in (plain, partial):
+        assert c.OrderedSubsequence.from_dict(json.loads(json.dumps(expected.to_dict()))) == expected
+    with pytest.raises(ValueError):
+        c.expectation_from_dict({**plain.to_dict(), 'partial': False})
+    with pytest.raises(ValueError):
+        c.OrderedSubsequence(('a',), partial=True)

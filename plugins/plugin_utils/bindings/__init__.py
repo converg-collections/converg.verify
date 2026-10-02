@@ -62,10 +62,30 @@ def _build_read_registry(registry):
                    and any(candidate is read for candidate in binding.reads)
                    for binding in registry.values()):
             raise ValueError(f"read {read_id!r} must start with its declaring category's prefix")
+        # A read without its own key domain takes its namespace category's. A read that
+        # declares a wider one, such as printed names, keeps it. Set once, here.
+        if read.key_domain is None:
+            owner = categories.REGISTRY.get(read_id.split(".", 1)[0])
+            if owner is not None:
+                object.__setattr__(read, "key_domain", owner.key_domain)
     return reads
 
 
 _READ_REGISTRY = _build_read_registry(REGISTRY)
+
+
+def _check_kind_reads(category_registry, registry):
+    """Every read a claim kind names is declared by some binding, or is a shared platform read."""
+    declared_ids = {read.read_id for binding in registry.values() for read in binding.reads}
+    for category in category_registry.values():
+        for kind in category.kinds:
+            for read_id in kind.reads:
+                if read_id not in declared_ids and not read_id.startswith("platform."):
+                    raise ValueError(
+                        f"claim kind {kind.name!r} names read {read_id!r}, which no binding declares")
+
+
+_check_kind_reads(categories.REGISTRY, REGISTRY)
 
 
 def declared() -> tuple[Binding, ...]:
@@ -80,11 +100,26 @@ def for_category(name) -> tuple[Binding, ...]:
     return tuple(binding for binding in declared() if binding.category == name)
 
 
-def read(category, platform, cell):
+def read_for(platform, read_id, cell):
+    """Return the declaration of one read in one cell on a platform, from any binding.
+
+    A claim kind may consume a read another category declares, so the lookup is by
+    platform and read id, never by the consuming category.
+    """
+    for binding in declared():
+        if binding.platform == platform:
+            try:
+                return binding.read(read_id, cell)
+            except ReadUnavailableError:
+                continue
+    raise ReadUnavailableError(f"uncertified read cell or platform: {platform}, {cell!r}")
+
+
+def require_cell(category, platform, cell):
+    """Refuse a category, platform and cell that no binding reads."""
     binding = get(category, platform)
-    if binding is None:
+    if binding is None or not binding.covers(cell):
         raise ReadUnavailableError(f"uncertified read cell or platform: {platform}, {cell!r}")
-    return binding.read(cell)
 
 
 def declared_read(platform, read_id):

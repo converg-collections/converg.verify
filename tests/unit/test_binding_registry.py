@@ -23,7 +23,8 @@ def test_binding_declarations_and_lookup_preserve_order():
     assert bindings.readable_cells() == frozenset({bgp.CELL})
     for binding in declared:
         assert bindings.get(binding.category, binding.platform) is binding
-        assert bindings.read(binding.category, binding.platform, bgp.CELL) is binding.reads[0]
+        assert bindings.read_for(binding.platform, "bgp.summary", bgp.CELL) is binding.reads[0]
+        assert binding.read("bgp.summary", bgp.CELL) is binding.reads[0]
         with pytest.raises(FrozenInstanceError):
             binding.platform = "other"
 
@@ -76,14 +77,17 @@ def test_conflicting_read_fails_at_import_and_names_both_binding_owners(monkeypa
     assert repr((second.category, second.platform)) in str(error.value)
 
 
-@pytest.mark.parametrize("category,platform,cell", [
-    ("bgp", "unknown", bgp.CELL),
-    ("unknown", ios_bgp.BINDING.platform, bgp.CELL),
-    ("bgp", ios_bgp.BINDING.platform, Cell()),
+@pytest.mark.parametrize("read_id,platform,cell", [
+    ("bgp.summary", "unknown", bgp.CELL),
+    ("unknown.read", ios_bgp.BINDING.platform, bgp.CELL),
+    ("bgp.summary", ios_bgp.BINDING.platform, Cell()),
 ])
-def test_missing_binding_or_cell_keeps_the_read_error(category, platform, cell):
+def test_missing_binding_or_cell_keeps_the_read_error(read_id, platform, cell):
     with pytest.raises(ReadUnavailableError) as error:
-        bindings.read(category, platform, cell)
+        bindings.read_for(platform, read_id, cell)
+    assert str(error.value) == f"uncertified read cell or platform: {platform}, {cell!r}"
+    with pytest.raises(ReadUnavailableError) as error:
+        bindings.require_cell("bgp" if read_id == "bgp.summary" else "unknown", platform, cell)
     assert str(error.value) == f"uncertified read cell or platform: {platform}, {cell!r}"
 
 

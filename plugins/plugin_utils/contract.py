@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
@@ -29,12 +29,17 @@ class Binding:
     admissions: tuple[Admission, ...]
     adapters: Mapping[str, Any]
 
-    def read(self, cell):
+    def read(self, read_id, cell):
+        """Return this binding's declaration of one read in one cell."""
         try:
-            return next(r for r in self.reads if r.cell == cell)
+            return next(r for r in self.reads if r.read_id == read_id and r.cell == cell)
         except StopIteration as error:
             raise ReadUnavailableError(
                 f"uncertified read cell or platform: {self.platform}, {cell!r}") from error
+
+    def covers(self, cell):
+        """Whether this binding declares any read for the cell."""
+        return any(r.cell == cell for r in self.reads)
 
 
 class Polarity(StrEnum):
@@ -65,13 +70,15 @@ class StateSemantics:
     unnamed_attributes: Polarity | None = None
     unnamed_subjects: Polarity | None = None
     needs_domain_witness: bool = False
-    admitted: bool = False
+    admitted_kinds: frozenset[Kind] = frozenset()
 
 
-# One resource-state table for every spelling and category. Only merged executes.
+# One resource-state table for every spelling and category. merged and replaced execute
+# for every attribute kind; each adapter still declares which of them it supports.
+# overridden and deleted need unnamed-subject and absence execution first.
 STATE_SEMANTICS = MappingProxyType({
-    "merged": StateSemantics(Polarity.ASSERTED, admitted=True),
-    "replaced": StateSemantics(Polarity.ASSERTED, Polarity.DEFAULT),
+    "merged": StateSemantics(Polarity.ASSERTED, admitted_kinds=frozenset(Kind)),
+    "replaced": StateSemantics(Polarity.ASSERTED, Polarity.DEFAULT, admitted_kinds=frozenset(Kind)),
     "overridden": StateSemantics(Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT, True),
     "deleted": StateSemantics(Polarity.ABSENT),
 })
@@ -129,8 +136,9 @@ class Attribute:
     @property
     def composition(self):
         return {Kind.SET: "merged union; replaced assign",
-                Kind.MAP: "last expressing writer per key",
-                Kind.SEQUENCE: "ordered concatenation"}.get(self.kind, "last expressing writer")
+                Kind.MAP: "merged last expressing writer per key; replaced assign",
+                Kind.SEQUENCE: "merged ordered concatenation; replaced assign"}.get(
+                    self.kind, "last expressing writer")
 
 
 @dataclass(frozen=True)
@@ -158,6 +166,9 @@ class AssertionSet:
     platform: str
     assertions: tuple[Assertion, ...]
     sources: tuple[int, ...] = ()
+    # The resource state the expression used. A composed set is replaced once any
+    # replaced expression reached its subject, so unnamed attributes take defaults.
+    state: str = "merged"
 
     def __post_init__(self):
         object.__setattr__(self, "assertions", tuple(self.assertions))
@@ -187,22 +198,48 @@ class AssertionSet:
         return self.get(name)
 
     def to_dict(self):
-        return {"category": self.category, "subject": self.subject.to_dict(),
-                "platform": self.platform, "assertions": [a.to_dict() for a in self.assertions],
-                "sources": list(self.sources)}
+        result = {"category": self.category, "subject": self.subject.to_dict(),
+                  "platform": self.platform, "assertions": [a.to_dict() for a in self.assertions],
+                  "sources": list(self.sources)}
+        # merged is the implicit state, so plans sealed before replaced existed are unchanged.
+        if self.state != "merged":
+            result["state"] = self.state
+        return result
+
+
+def _value_in(values):
+    def member(value):
+        # Type-strict, as Equals and OneOf are: True is not the declared value 1.
+        return any(type(value) is type(item) and value == item for item in values)
+    member.values = values
+    return member
 
 
 @dataclass(frozen=True)
 class FactField:
     name: str
     role: Role
-    domain: Callable[[Any], bool]
+    domain: Callable[[Any], bool] | None = None
     optional: bool = False
     refutes_stability: bool = False
+    # The canonical vocabulary. When given, the domain is derived from it: one source.
+    values: frozenset | None = None
+    # For a field no declared read carries yet: the pass or read that will supply it.
+    lands_in: str | None = None
 
     def __post_init__(self):
         if self.refutes_stability and self.role is not Role.COUNTER:
             raise ValueError("only a counter can declare stability refutation")
+        if self.values is not None:
+            values = frozenset(self.values)
+            if self.domain is not None and getattr(self.domain, "values", None) != values:
+                raise ValueError(f"fact field {self.name} declares values and a domain; declare one")
+            object.__setattr__(self, "values", values)
+            object.__setattr__(self, "domain", _value_in(values))
+        if self.domain is None:
+            raise ValueError(f"fact field {self.name} has no domain or values")
+        if self.lands_in is not None and (not isinstance(self.lands_in, str) or not self.lands_in.strip()):
+            raise ValueError(f"fact field {self.name} has an empty lands_in text")
 
 
 @dataclass(frozen=True)
@@ -245,6 +282,8 @@ class Unreadable:
     reason: str
     text: str
     closes: str
+    # The parser's own explanation of this part, printed only when present.
+    detail: str = ""
 
 
 @dataclass(frozen=True, eq=False)
@@ -347,13 +386,27 @@ class OrderedEquals(_Expectation):
 
 @dataclass(frozen=True)
 class OrderedSubsequence(_Expectation):
+    """Expressed items appear on the device in order, possibly among unexpressed entries.
+
+    With ``partial`` each item is a mapping and matches an observed entry when every
+    key the item carries equals the observed value; the entry may hold more keys.
+    """
     items: tuple
+    partial: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "items", _freeze(tuple(self.items)))
+        if not isinstance(self.partial, bool):
+            raise TypeError("partial must be a boolean")
+        if self.partial and not all(isinstance(item, Mapping) for item in self.items):
+            raise ValueError("partial items must be mappings")
 
     def to_dict(self):
-        return {"kind": "ordered_subsequence", "items": [_encode_value(v) for v in self.items]}
+        result = {"kind": "ordered_subsequence", "items": [_encode_value(v) for v in self.items]}
+        # Emitted only when set, so rows sealed without it keep their bytes.
+        if self.partial:
+            result["partial"] = True
+        return result
 
 
 @dataclass(frozen=True)
@@ -428,6 +481,9 @@ def expectation_from_dict(value):
     if kind in {"ordered_equals", "ordered_subsequence"} and set(value) == {"kind", "items"}:
         variant = OrderedEquals if kind == "ordered_equals" else OrderedSubsequence
         return variant(tuple(_decode_value(v) for v in value["items"]))
+    if (kind == "ordered_subsequence" and set(value) == {"kind", "items", "partial"}
+            and value["partial"] is True):
+        return OrderedSubsequence(tuple(_decode_value(v) for v in value["items"]), partial=True)
     raise ValueError("unknown or malformed expectation")
 
 
@@ -484,6 +540,60 @@ class Witness:
 
 
 @dataclass(frozen=True)
+class PreservationSpec:
+    """How a category's unnamed subjects are judged healthy and what the scope is called."""
+    health: Health
+    witness: Witness | None
+    describe: Callable[[Cell, int | None], str]
+
+    def __post_init__(self):
+        if not callable(self.describe):
+            raise TypeError("preservation has no scope description")
+
+    def scope(self, cell: Cell, count: int | None = None) -> str:
+        description = self.describe(cell, count)
+        if not isinstance(description, str) or not description.strip():
+            raise ValueError("preservation has an invalid scope description")
+        return description
+
+
+@dataclass(frozen=True)
+class ClaimKind:
+    """One kind of obligation a category derives, and every read it needs on any platform."""
+    name: str
+    reads: tuple[str, ...]
+    temporal: bool = False
+    # What the verdict says is missing when the kind was never observed.
+    missing: str | None = None
+    # The witness field whose certified age can license an interval for this kind's temporal
+    # rows. None: sampled points at most. Derivation checks the kind's rows agree.
+    witness: str | None = None
+
+    def __post_init__(self):
+        object.__setattr__(self, "reads", tuple(self.reads))
+        if not self.reads or len(set(self.reads)) != len(self.reads):
+            raise ValueError(f"claim kind {self.name!r} needs distinct reads")
+        if self.witness is not None and not self.temporal:
+            raise ValueError(f"claim kind {self.name!r} is a point claim and cannot name a witness")
+
+    def check_rows(self, rows):
+        """Refuse temporal rows whose interval licence disagrees with the declared witness.
+
+        A point kind is licensed once at the read whatever its rows say, so it is not checked.
+        """
+        if not self.temporal:
+            return
+        for row in rows:
+            if row.temporal == "point":
+                continue
+            interval = row.ceiling == "interval" and row.witness is not None
+            if interval != (self.witness is not None) or (interval and row.witness != self.witness):
+                raise ValueError(
+                    f"claim kind {self.name!r} declares witness {self.witness!r}, but its "
+                    f"{row.field} row licenses {row.ceiling} with witness {row.witness!r}")
+
+
+@dataclass(frozen=True)
 class Admission:
     attribute: str
     field: str
@@ -534,34 +644,42 @@ class Category:
     cells: tuple[str, ...]
     attributes: tuple[Attribute, ...]
     fields: tuple[FactField, ...]
-    health: Health
-    witness: Witness
+    kinds: tuple[ClaimKind, ...]
     omega: Callable
+    rows: Callable
     decode: Callable
+    describe: Callable[[Cell], str]
+    # Which subject keys intent may name. A read may declare a wider key domain of its own.
+    key_domain: Callable[[str], bool]
+    # None: the category contributes no preservation survivors.
+    preservation: PreservationSpec | None = None
     creatable: bool = False
-    temporal_kinds: frozenset[str] = frozenset()
-    rows: Callable | None = None
-    describe: Callable[[Cell], str] | None = None
-    preservation: Callable[[Cell, int | None], str] | None = None
-    # How far each attribute's evidence reaches, in the category's own words.
-    ceiling_notes: Mapping[str, str] = field(default_factory=dict)
-    # Category-specific diagnostics are data; the preservation decision is generic.
-    vocabulary: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self):
+        object.__setattr__(self, "kinds", tuple(self.kinds))
+        if len({kind.name for kind in self.kinds}) != len(self.kinds):
+            raise ValueError(f"category {self.name!r} declares a claim kind twice")
+
+    @property
+    def temporal_kinds(self) -> frozenset[str]:
+        return frozenset(kind.name for kind in self.kinds if kind.temporal)
+
+    @property
+    def vocabulary(self) -> Mapping[str, str]:
+        # Category-specific diagnostics are data; the preservation decision is generic.
+        return MappingProxyType({kind.name: kind.missing for kind in self.kinds
+                                 if kind.missing is not None})
+
+    def kind(self, name) -> ClaimKind:
+        try:
+            return next(kind for kind in self.kinds if kind.name == name)
+        except StopIteration as error:
+            raise ValueError(f"category {self.name!r} declares no claim kind {name!r}") from error
 
     def describe_domain(self, cell: Cell) -> str:
-        if self.describe is None:
-            raise ValueError(f"category {self.name!r} has no intent domain description")
         description = self.describe(cell)
         if not isinstance(description, str) or not description.strip():
             raise ValueError(f"category {self.name!r} has an invalid intent domain description")
-        return description
-
-    def describe_preservation(self, cell: Cell, count: int | None = None) -> str:
-        if self.preservation is None:
-            raise ValueError(f"category {self.name!r} has no preservation scope description")
-        description = self.preservation(cell, count)
-        if not isinstance(description, str) or not description.strip():
-            raise ValueError(f"category {self.name!r} has an invalid preservation scope description")
         return description
 
     def attribute(self, name):

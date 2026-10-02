@@ -6,7 +6,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import Read
 
 
 def bgp_read(device="ios-01", platform=ios.PLATFORM.platform):
-    declared = bindings.read(bgp.CATEGORY.name, platform, bgp.CELL)
+    declared = bindings.read_for(platform, "bgp.summary", bgp.CELL)
     return ReadInstance.create(device, platform, declared.read_id, bgp.CELL, {}, declared.command)
 
 
@@ -30,7 +30,7 @@ def record(value, *, device="ios-01", platform=ios.PLATFORM.platform, count=3, b
 
 
 def reads_for(items, observations=()):
-    from ansible_collections.converg.verify.plugins.plugin_utils import packs
+    from ansible_collections.converg.verify.plugins.plugin_utils import categories, packs
 
     reads = {}
     for item in items:
@@ -38,10 +38,17 @@ def reads_for(items, observations=()):
             continue
         platform = next((packs.for_pack(obs.pack).platform for obs in observations
                          if obs.device == item.device), ios.PLATFORM.platform)
-        declared = bindings.read(item.category, platform, item.cell)
-        instance = ReadInstance.create(item.device, platform, declared.read_id,
-                                       item.cell, {}, declared.command)
-        reads[instance.read] = instance
+        category = categories.get(item.category)
+        try:
+            read_ids = category.kind(item.kind).reads
+        except ValueError:
+            # A test of an undeclared kind reads what its category's kinds read.
+            read_ids = tuple(dict.fromkeys(r for kind in category.kinds for r in kind.reads))
+        for read_id in read_ids:
+            declared = bindings.read_for(platform, read_id, item.cell)
+            instance = ReadInstance.create(item.device, platform, declared.read_id,
+                                           item.cell, {}, declared.command)
+            reads[instance.read] = instance
     return list(reads.values())
 
 

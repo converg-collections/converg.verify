@@ -91,9 +91,12 @@ def rows(obligation):
 
 
 CATEGORY = replace(bgp.CATEGORY, name="ospf", cells=("instance", "vrf"), fields=FIELDS,
-                   decode=decode, rows=rows, temporal_kinds=frozenset(), vocabulary={},
+                   decode=decode, rows=rows,
+                   kinds=(c.ClaimKind("ospf.probe", (NEIGHBOR_READ, INTERFACE_READ)),),
+                   key_domain=lambda key: is_neighbor_key(key) or is_interface_key(key),
                    describe=lambda cell: "OSPF probe records",
-                   preservation=lambda cell, count=None: "OSPF probe records")
+                   preservation=replace(bgp.CATEGORY.preservation,
+                                        describe=lambda cell, count=None: "OSPF probe records"))
 
 
 def probe_reads(platform):

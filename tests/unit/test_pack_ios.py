@@ -32,7 +32,7 @@ def test_the_category_declares_the_summary_command():
 
     assert pack is not None
     assert pack.read_module == "cisco.ios.ios_command"
-    declared = bindings.read(bgp.CATEGORY.name, pack.platform, bgp.CELL)
+    declared = bindings.read_for(pack.platform, "bgp.summary", bgp.CELL)
     assert (declared.read_id, declared.command) == ("bgp.summary", "show bgp ipv4 unicast summary")
 
 

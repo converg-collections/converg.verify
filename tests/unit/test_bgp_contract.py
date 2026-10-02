@@ -49,10 +49,19 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
             # A real reader value refutes a different configured AS expectation.
             fact = family.context if admission.field == "local_as" else family.records[0]
             assert fact.values[admission.field] != 65099
-        assert admission.human_read.startswith(bindings.read(CATEGORY.name, pack.platform, CELL).command)
-    assert "interval (Established)" in catalogue.render(CATEGORY.name)
-    assert "arista.eos.eos | enabled | points" in catalogue.render(CATEGORY.name)
-
+        assert admission.human_read.startswith(bindings.read_for(pack.platform, "bgp.summary", CELL).command)
+    rendered = catalogue.render(CATEGORY.name)
+    # The enabled admission is never printed above what one of its session kinds can reach.
+    assert ("cisco.ios.ios | enabled | points to interval by claim kind (see the claim kind lines) | "
+            in rendered)
+    assert "arista.eos.eos | enabled | points | " in rendered
+    assert "| enabled | interval |" not in rendered
+    for platform in (ios.PLATFORM.platform, eos.PLATFORM.platform):
+        assert f"bgp | {platform} | bgp.process.present | bgp.summary | point | none" in rendered
+        assert (f"bgp | {platform} | bgp.session.admin_down | bgp.summary | points | "
+                "administrative shutdown evidence is missing") in rendered
+    assert "bgp | cisco.ios.ios | bgp.session.established | bgp.summary | interval | none" in rendered
+    assert "bgp | arista.eos.eos | bgp.session.established | bgp.summary | points | none" in rendered
 
 def test_compiled_assertions_and_rows_are_cell_qualified_and_roles_are_typed():
     from ansible_collections.converg.verify.plugins.plugin_utils.intent import compile_intent
@@ -91,7 +100,7 @@ def test_point_only_platform_cannot_borrow_an_ios_witness():
                                    ["ios-01"], [obs], [replace(obligation(), reads=(read.read,))])
     assert result["findings"][0]["status"] == "UNKNOWN"
     assert result["findings"][0]["exclusion_reason"] == "uncertified_clock_basis"
-    assert bool(bindings.read(CATEGORY.name, eos.PLATFORM.platform, CELL).witnesses) is False
+    assert bool(bindings.read_for(eos.PLATFORM.platform, "bgp.summary", CELL).witnesses) is False
     item = replace(session_obligation(), reads=(bgp_read(platform=eos.PLATFORM.platform).read,))
     observed = record(value(), platform=eos.PLATFORM.platform, count=1)
     result = decide_observations([item], [observed], [])

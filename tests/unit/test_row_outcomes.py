@@ -74,8 +74,9 @@ def probe_inputs(monkeypatch, scenario, *, samples=None, missing_code='STATE_MIS
         return [replace(item, rows=rows(item)) for item in bgp.omega(intents)]
 
     category = replace(bgp.CATEGORY, fields=fields, rows=rows, decode=decode, omega=omega,
-                       temporal_kinds=(bgp.CATEGORY.temporal_kinds if scenario == 'counter_delta'
-                                       else frozenset()))
+                       # The probe's session rows are sampled points, so its kinds declare no witness.
+                       kinds=tuple(replace(kind, temporal=kind.temporal and scenario == 'counter_delta',
+                                           witness=None) for kind in bgp.KINDS))
     monkeypatch.setitem(categories.REGISTRY, 'bgp', category)
     binding = replace(ios_bgp.BINDING, reads=tuple(replace(r, enumerates=case['enumerates'])
                                                  for r in ios_bgp.BINDING.reads))
@@ -176,7 +177,8 @@ def test_row_reason_disjoint_from_availability():
     assert not c.ROW_REASONS & preservation.AVAILABILITY_REASONS
     assert coverage.AVAILABILITY_REASONS == {
         'no_adapter_for_action', 'no_admission_for_leaf', 'unsupported_state', 'no_pack_for_platform',
-        'no_reader_for_platform', 'host_unresolved', 'host_not_declared', 'arguments_withheld', 'no_subject_in_scope'}
+        'no_reader_for_platform', 'host_unresolved', 'host_not_declared', 'arguments_withheld', 'no_subject_in_scope',
+        'no_platform_default'}
     assert preservation.AVAILABILITY_REASONS == {
         'no_certified_age_witness', 'uncertified_clock_basis', 'unread_cell', 'missing_read_timing',
         'missing_change_start', 'timing_uncertainty', 'deleted_out_of_band', 'unread_cells', 'untouched_devices'}

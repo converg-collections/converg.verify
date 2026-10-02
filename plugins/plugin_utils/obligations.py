@@ -10,6 +10,14 @@ class ObligationDerivationError(Exception):
     """Intent is incomplete or contradictory and cannot become obligations."""
 
 
+class ClaimKindError(ObligationDerivationError):
+    """A derived obligation disagrees with its category's claim kind declarations."""
+
+
+class UndeclaredClaimKind(ClaimKindError):
+    """A category derived an obligation of a kind it does not declare."""
+
+
 def derive(intents):
     groups = {}
     from ansible_collections.converg.verify.plugins.plugin_utils import bindings
@@ -30,4 +38,16 @@ def derive(intents):
             except ValueError as error:
                 raise ObligationDerivationError(str(error)) from error
         groups.setdefault(name, []).append(item)
-    return [row for name, items in groups.items() for row in get(name).omega(items)]
+    derived = []
+    for name, items in groups.items():
+        category = get(name)
+        for item in category.omega(items):
+            if item.kind not in {kind.name for kind in category.kinds}:
+                raise UndeclaredClaimKind(
+                    f"category {name} derived obligation kind {item.kind!r}, which it does not declare")
+            try:
+                category.kind(item.kind).check_rows(item.rows)
+            except ValueError as error:
+                raise ClaimKindError(str(error)) from error
+            derived.append(item)
+    return derived

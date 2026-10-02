@@ -6,12 +6,9 @@ from __future__ import annotations
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings
-from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
-    SUPPORTED_STATES,
-    AdapterFieldError,
-)
+from ansible_collections.converg.verify.plugins.plugin_utils.adapting import AdapterFieldError
 
-__all__ = ["SUPPORTED_STATES", "AdapterFieldError", "for_action", "supported_actions"]
+__all__ = ["AdapterFieldError", "for_action", "supported_actions", "supported_states"]
 
 
 def _build_dispatch() -> dict[str, Any]:
@@ -40,3 +37,11 @@ def for_action(action: str) -> Any | None:
 def supported_actions() -> frozenset[str]:
     """Return every action with an intent adapter."""
     return frozenset(_ADAPTERS)
+
+
+def supported_states() -> frozenset[str]:
+    """Return every resource state some adapter supports, for the catalogue.
+
+    Classification never uses this union; each task is judged by its own adapter.
+    """
+    return frozenset(state for adapter in _ADAPTERS.values() for state in adapter.states)

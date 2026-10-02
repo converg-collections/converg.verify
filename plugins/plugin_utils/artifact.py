@@ -186,16 +186,24 @@ def _validate_intent(value: Any, index: int) -> None:
     label = f"body.intent[{index}]"
     if isinstance(value, Mapping) and "category" in value:
         from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
-        from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
+        from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+            STATE_SEMANTICS,
+            SubjectKey,
+        )
 
+        # merged is implicit; any other stored state must be one the contract executes.
         item = _mapping(value, label, frozenset({
-            "category", "subject", "platform", "assertions", "sources"}))
+            "category", "subject", "platform", "assertions", "sources"})
+            | ({"state"} if "state" in value else frozenset()))
+        if "state" in item and (item["state"] == "merged" or not isinstance(item["state"], str)
+                                or not getattr(STATE_SEMANTICS.get(item["state"]), "admitted_kinds", ())):
+            raise ArtifactError(f"{label}.state is not an admitted resource state")
         category = get(item["category"])
         subject = _mapping(item["subject"], label + ".subject", frozenset({"device", "cell", "key"}))
         _safe_text(subject["device"], label + ".device")
         _ipv4(subject["key"], label + ".key")
         key = SubjectKey.from_dict(subject)
-        bindings.read(item["category"], item["platform"], key.cell)
+        bindings.require_cell(item["category"], item["platform"], key.cell)
         seen = set()
         for assertion in _list(item["assertions"], label + ".assertions"):
             _mapping(assertion, label + ".assertion", frozenset({"attribute", "value", "polarity"}))

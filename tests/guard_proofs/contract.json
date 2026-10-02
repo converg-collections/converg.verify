@@ -2,9 +2,9 @@
   [
     "state-admission",
     "plugins/plugin_utils/engine.py",
-    "if semantics is None or not semantics.admitted:",
+    "if semantics is None or not semantics.admitted_kinds or not kinds <= semantics.admitted_kinds:",
     "if semantics is None:",
-    "tests/unit/test_contract.py::test_state_table_and_execution_boundary"
+    "tests/unit/test_contract.py::test_state_table_admits_merged_and_replaced_only"
   ],
   [
     "scalar-silence",
@@ -114,14 +114,14 @@
   [
     "platform-witness",
     "plugins/plugin_utils/engine.py",
-    "if not read.certified or not read.witnesses:",
-    "if not read.certified:",
+    "if not read.certified or not read.witnesses or spec is None or spec.witness is None:",
+    "if not read.certified or spec is None or spec.witness is None:",
     "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
   ],
   [
     "health-predicate",
     "plugins/plugin_utils/engine.py",
-    "healthy = category.health.holds(fact)",
+    "healthy = spec.health.holds(fact)",
     "healthy = True",
     "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
   ],
@@ -408,7 +408,7 @@
   [
     "unreadable-key-carried",
     "plugins/plugin_utils/facts.py",
-    "family = self._attach(family, category, device, cell, unreadable)",
+    "family = self._attach(family, category, device, cell, unreadable, owned)",
     "family = family",
     "tests/unit/test_partial_reads.py::test_unreadable_key_carried_and_presence_proven"
   ],
@@ -460,5 +460,208 @@
     "if \"field_unreadable\" in failures.get(\"EVIDENCE_UNAVAILABLE\", \"\"):",
     "if False:",
     "tests/unit/test_partial_reads.py::test_retained_unreadable_part_cannot_be_overruled_by_later_samples"
+  ],
+  [
+    "replaced-assigns",
+    "plugins/plugin_utils/engine.py",
+    "if old is not None and spec.kind == Kind.SET and not replacing:",
+    "if old is not None and spec.kind == Kind.SET:",
+    "tests/unit/test_replaced_state.py::test_replaced_assigns_every_collection_kind_and_merged_composes_onto_it"
+  ],
+  [
+    "replaced-default-rows",
+    "plugins/plugin_utils/engine.py",
+    "            for name in set(values) - named:\n                del values[name]",
+    "            for name in ():\n                del values[name]",
+    "tests/unit/test_replaced_state.py::test_replaced_unnamed_attribute_becomes_a_default_row_from_the_platform_fill"
+  ],
+  [
+    "no-platform-default-named",
+    "plugins/plugin_utils/planning.py",
+    "plan.coverage.extend(_default_gap_coverage(plan.intents, applied))",
+    "plan.coverage.extend([])",
+    "tests/unit/test_replaced_state.py::test_attribute_with_no_platform_default_is_named_coverage_under_replaced"
+  ],
+  [
+    "adapter-states-own",
+    "plugins/plugin_utils/classify.py",
+    "if state not in adapter.states:",
+    "if state not in adapters.supported_states():",
+    "tests/unit/test_replaced_state.py::test_classification_reads_the_adapters_own_states"
+  ],
+  [
+    "sequence-shadow-reported",
+    "plugins/plugin_utils/engine.py",
+    "        if shadow:\n",
+    "        if False:\n",
+    "tests/unit/test_expectations.py::test_subsequence_reports_unexpressed_entries_before_each_expressed_entry"
+  ],
+  [
+    "partial-match-every-key",
+    "plugins/plugin_utils/engine.py",
+    "    return all(key in found and evaluate_expectation(Equals(item[key]), found[key], fact).status",
+    "    return any(key in found and evaluate_expectation(Equals(item[key]), found[key], fact).status",
+    "tests/unit/test_expectations.py::test_partial_items_match_on_every_key_they_carry"
+  ],
+  [
+    "partial-type-strict",
+    "plugins/plugin_utils/engine.py",
+    "type(actual) is type(expected.value) and actual == expected.value",
+    "actual == expected.value",
+    "tests/unit/test_expectations.py::test_partial_items_keep_the_type_strict_rule"
+  ],
+  [
+    "sequence-resequenced-named",
+    "plugins/plugin_utils/engine.py",
+    "                and _positions(expected, actual, fact, ignore=frozenset({\"seq\"})) is not None):",
+    "                and False):",
+    "tests/unit/test_expectations.py::test_a_resequenced_match_is_refuted_and_named"
+  ],
+  [
+    "values-derive-domain",
+    "plugins/plugin_utils/contract.py",
+    "object.__setattr__(self, \"domain\", _value_in(values))",
+    "object.__setattr__(self, \"domain\", lambda value: True)",
+    "tests/unit/test_claim_kinds.py::test_fact_values_are_the_only_source_of_the_domain"
+  ],
+  [
+    "kind-prefix",
+    "plugins/plugin_utils/categories/__init__.py",
+    "if not kind.name.startswith(f\"{category.name}.\"):",
+    "if False:",
+    "tests/unit/test_claim_kinds.py::test_registry_refuses_a_kind_outside_its_category_prefix"
+  ],
+  [
+    "kind-reads-declared",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if read_id not in declared_ids and not read_id.startswith(\"platform.\"):",
+    "if False:",
+    "tests/unit/test_claim_kinds.py::test_registry_refuses_a_kind_naming_an_undeclared_read"
+  ],
+  [
+    "kind-reads-sealed",
+    "plugins/plugin_utils/planning.py",
+    "for read_id in category.kind(obligation.kind).reads:",
+    "for read_id in category.kind(obligation.kind).reads[:1]:",
+    "tests/unit/test_claim_kinds.py::test_a_kind_seals_every_read_it_names_and_the_index_waits_for_all"
+  ],
+  [
+    "index-waits-for-every-read",
+    "plugins/plugin_utils/facts.py",
+    "count = min((len(record.rounds) for record in records), default=0) if complete else 0",
+    "count = min((len(record.rounds) for record in records), default=0)",
+    "tests/unit/test_claim_kinds.py::test_a_kind_seals_every_read_it_names_and_the_index_waits_for_all"
+  ],
+  [
+    "key-domain-checked",
+    "plugins/plugin_utils/engine.py",
+    "if not category.key_domain(subject.key):",
+    "if False:",
+    "tests/unit/test_claim_kinds.py::test_subject_key_outside_the_category_domain_is_refused"
+  ],
+  [
+    "lands-in-detail",
+    "plugins/plugin_utils/verdict.py",
+    "                if lands_in:\n",
+    "                if False:\n",
+    "tests/unit/test_claim_kinds.py::test_lands_in_names_the_read_that_will_supply_a_missing_field"
+  ],
+  [
+    "parts-attach-by-kind-ownership",
+    "plugins/plugin_utils/facts.py",
+    "if (read.read_id in named and binding is not None",
+    "if (read.read_id.startswith(category.name + \".\") and binding is not None",
+    "tests/unit/test_claim_kinds.py::test_parts_attach_to_the_category_whose_kinds_name_the_read_and_whose_binding_declares_it"
+  ],
+  [
+    "index-read-named-by-kind",
+    "plugins/plugin_utils/facts.py",
+    "if sealed.read_id in categories.get(obligation.category).kind(obligation.kind).reads:",
+    "if True:",
+    "tests/unit/test_claim_kinds.py::test_a_sealed_read_the_kind_does_not_name_resolves_to_no_declaration"
+  ],
+  [
+    "undeclared-kind-refused",
+    "plugins/plugin_utils/obligations.py",
+    "if item.kind not in {kind.name for kind in category.kinds}:",
+    "if False:",
+    "tests/unit/test_claim_kinds.py::test_derivation_refuses_a_kind_the_category_does_not_declare"
+  ],
+  [
+    "read-key-domain-default",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "object.__setattr__(read, \"key_domain\", owner.key_domain)",
+    "object.__setattr__(read, \"key_domain\", None)",
+    "tests/unit/test_claim_kinds.py::test_a_read_without_its_own_key_domain_takes_its_category_domain"
+  ],
+  [
+    "part-detail-printed",
+    "plugins/plugin_utils/facts.py",
+    "return f\"; {part.detail}\" if getattr(part, \"detail\", \"\") else \"\"",
+    "return \"\"",
+    "tests/unit/test_claim_kinds.py::test_part_detail_is_printed_only_when_present"
+  ],
+  [
+    "kind-ceiling-needs-read-witness",
+    "plugins/plugin_utils/catalogue.py",
+    "all(read.certified and kind.witness in read.witnesses for read in reads)",
+    "all(read.certified for read in reads)",
+    "tests/unit/test_claim_kinds.py::test_a_platform_read_without_the_witness_gives_points"
+  ],
+  [
+    "admission-ceiling-bounded-by-kinds",
+    "plugins/plugin_utils/catalogue.py",
+    "    if lowest != ceiling:\n",
+    "    if False:\n",
+    "tests/unit/test_claim_kinds.py::test_an_admission_is_not_printed_above_its_platforms_temporal_kinds"
+  ],
+  [
+    "kind-witness-matches-rows",
+    "plugins/plugin_utils/obligations.py",
+    "                category.kind(item.kind).check_rows(item.rows)\n",
+    "                pass\n",
+    "tests/unit/test_claim_kinds.py::test_derived_rows_must_agree_with_the_declared_kind_witness"
+  ],
+  [
+    "catalogue-state-reasons",
+    "plugins/plugin_utils/catalogue.py",
+    "            reason = adapter.state_reasons.get(state)\n",
+    "            reason = None\n",
+    "tests/unit/test_claim_kinds.py::test_the_catalogue_names_each_actions_states_and_refusal_reasons"
+  ],
+  [
+    "attach-owned-required",
+    "plugins/plugin_utils/facts.py",
+    "    def _attach(family, category, device, cell, unreadable, owned):",
+    "    def _attach(family, category, device, cell, unreadable, owned=frozenset()):",
+    "tests/unit/test_claim_kinds.py::test_attach_needs_the_owned_reads_and_skips_every_other_read"
+  ],
+  [
+    "attach-skips-unowned",
+    "plugins/plugin_utils/facts.py",
+    "            if read_id not in owned:\n                continue",
+    "            if False:\n                continue",
+    "tests/unit/test_claim_kinds.py::test_attach_needs_the_owned_reads_and_skips_every_other_read"
+  ],
+  [
+    "kind-ceiling-needs-preservation-witness",
+    "plugins/plugin_utils/catalogue.py",
+    "spec.witness.field == kind.witness",
+    "True",
+    "tests/unit/test_claim_kinds.py::test_a_kind_witness_that_is_not_the_preservation_witness_gives_points"
+  ],
+  [
+    "admin-down-kind-has-no-witness",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    c.ClaimKind(SESSION_ADMIN_DOWN, _SUMMARY, temporal=True,\n",
+    "    c.ClaimKind(SESSION_ADMIN_DOWN, _SUMMARY, temporal=True, witness=\"age\",\n",
+    "tests/unit/test_claim_kinds.py::test_the_ios_admin_down_kind_is_sampled_points"
+  ],
+  [
+    "established-kind-witness",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    c.ClaimKind(SESSION_ESTABLISHED, _SUMMARY, temporal=True, witness=\"age\"),",
+    "    c.ClaimKind(SESSION_ESTABLISHED, _SUMMARY, temporal=True),",
+    "tests/unit/test_claim_kinds.py::test_the_ios_admin_down_kind_is_sampled_points"
   ]
 ]

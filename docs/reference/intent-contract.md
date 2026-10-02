@@ -6,12 +6,41 @@ BGP uses `(vrf, afi, safi)` as its cell and the peer address as its key.
 
 The engine owns scalar, set, map and sequence composition, default fill, role
 ceilings, typed row evaluation, population subtraction and preservation decisions. BGP declares
-its fields, domains, read cells, health state, witness, and obligation rows.
+its fields, domains, read cells, subject key domain, claim kinds, preservation health state and
+witness, and obligation rows.
+
+Each claim kind names every read it needs, on any platform. The plan seals, for each
+obligation, every named read that the platform declares for the obligation's cell, in the
+kind's order, and a round is decoded only when every sealed read has it. When no named read
+exists for the cell, sealing records an integrity problem. A read another category declares
+is consumed: its unreadable parts go to the decoder, which marks them on its own records. A
+read the category's own binding declares is owned: the engine attaches its parts by key.
+A kind name starts with its category name, and every read a kind names is declared by some
+binding or is a shared `platform.` read; both are checked when the registries load.
+
+A fact field may declare its values; the field's domain is then derived from them, so the
+vocabulary has one source. A field that no declared read carries yet may name the read that
+will supply it, and a missing value then says so.
 The existing AS conflict guard is an admission restriction. It refuses a
 transcript that changes an AS identity parameter instead of guessing its result.
 
-Only merged expressions execute. The shared table records the polarities for
-replaced, overridden, and deleted. None of those states is admitted. An absence
+The shared state table admits merged and replaced for every attribute kind.
+overridden and deleted are recorded with their polarities but not admitted; they
+need unnamed-subject and absence execution first. Each adapter declares the states
+it supports and a reason for each state it does not support yet. Classification
+reads the task's own adapter, so one category's support never widens another's.
+
+Under replaced, a set, map or sequence takes the expressed value instead of
+composing onto an earlier one, and a scalar keeps the last expressed value. An
+attribute the replaced expression does not name is reset: an earlier expression
+no longer holds for it. A platform default fills it as a default row. An attribute
+with no default for that platform is unclaimed coverage with reason
+`no_platform_default`. A merged expression after a replaced one composes onto the
+replaced value.
+
+BGP supports merged only. Under replaced the whole router bgp block is replaced,
+so unnamed neighbors are removed. Proving their absence needs the configuration
+read, and the classification text says so. An absence
 claim cannot pass from a missing summary row. A missing row cannot distinguish
 an absent neighbor from a configured neighbor outside the active read cell.
 
@@ -45,11 +74,19 @@ same record. It does not license a claim about another device.
 
 Rows seal Equals, OneOf, OrderedEquals, OrderedSubsequence or Conditional with a
 kind tag. Equals and OneOf distinguish bool from int. Ordered predicates preserve
-order and repeated items. Map composition keeps unexpressed keys and replaces
-expressed keys; sequence composition appends expressed items in order.
+order and repeated items. Under merged, map composition keeps unexpressed keys and
+replaces expressed keys; sequence composition appends expressed items in order.
+
+OrderedSubsequence compares mapping items key by key with the same type rule.
+With `partial`, an item matches a device entry that carries every key of the item
+with an equal value and may carry more. A `seq` key is compared whenever an item
+carries it. A proven subsequence names, for each expressed entry, the device
+entries the transcript did not express that come before it, and with `partial`
+the extra keys of each matched entry. A refutation where only `seq` differs says
+the entries were resequenced.
 
 A row returns PROVEN, REFUTED or UNKNOWN. Refutation names `value_differs` or
-`subject_missing`. UNKNOWN names `condition_unmet` or `field_missing`; it becomes
+`subject_missing`. UNKNOWN names `condition_unmet`, `field_missing` or `field_unreadable`; it becomes
 `EVIDENCE_UNAVAILABLE` inside the sealed scope. These reasons are distinct from
 classification and preservation availability reasons. Preservation retains its own
 UNKNOWN handling.
@@ -107,3 +144,13 @@ PYTHONPATH=.collections .venv-dev/bin/python -m ansible_collections.converg.veri
 The printed ceiling is derived from field roles and the platform declaration.
 Admission also requires a named entailment assumption, a refuting reader fixture,
 and a human command and field. Tests exercise those fixtures through each pack.
+A second table lists each claim kind per platform: the reads it needs, the evidence
+ceiling it can reach there, and what the verdict names as missing when it was never
+observed. A point kind is read once. A temporal kind reaches an interval only when it
+declares a witness, that witness is the category's preservation witness, and every read
+the kind names on that platform is certified and carries it; otherwise it is sampled
+points. Derivation refuses rows that disagree with the declared witness. An admission is
+never printed above the lowest temporal kind on its platform: IOS `enabled` reads "points
+to interval by claim kind", because administrative shutdown is sampled points and only an
+Established session has a certified age. A third table lists each action's supported
+states and, for every other state, why it is refused.

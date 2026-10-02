@@ -87,7 +87,7 @@ def test_observe_refuses_undeclared_read_or_wrong_platform(recorded_observe, cha
     plan = plan_for()
     original = plan.reads[0]
     platform = eos.PLATFORM.platform if change == "platform" else original.platform
-    declared = bindings.read(bgp.CATEGORY.name, platform, bgp.CELL)
+    declared = bindings.read_for(platform, "bgp.summary", bgp.CELL)
     rewritten = records.ReadInstance.create(
         original.device, platform, "unknown_read" if change == "read_id" else declared.read_id,
         original.cell, {}, declared.command,
@@ -122,7 +122,7 @@ def test_genuine_plan_still_observes(recorded_observe):
 
 
 def test_registry_rejects_conflicting_read():
-    declared = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
+    declared = bindings.read_for(ios.PLATFORM.platform, "bgp.summary", bgp.CELL)
     first = replace(bindings.get(bgp.CATEGORY.name, ios.PLATFORM.platform),
                     reads=(declared,))
     other = replace(first, category="second_owner", reads=(replace(declared, command="reload"),))
@@ -170,7 +170,7 @@ def test_planning_does_not_hide_unexpected_read_errors(monkeypatch):
     derived = plan_for().obligations
     monkeypatch.setattr(obligations, "derive", lambda items: derived)
 
-    def broken(self, cell):
+    def broken(self, read_id, cell):
         raise ValueError("broken read declaration")
 
     monkeypatch.setattr(Binding, "read", broken)

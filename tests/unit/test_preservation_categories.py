@@ -46,12 +46,15 @@ def probe(monkeypatch):
         elapsed = fact.values.get('elapsed')
         return (elapsed - 3, elapsed + 3) if type(elapsed) is int else None
 
+    # The probe keeps BGP's session kind so its obligations reuse the BGP fixtures.
     category = replace(
-        base, fields=fields, health=c.Health('healthy', c.Equals(True)), witness=c.Witness('elapsed', bounds),
-        decode=decode,
-        preservation=lambda cell, count: (
-            f"{'subjects' if count is None else str(count) + ' subjects'} present at read "
-            f"outside transcript intent in partition {cell.to_dict()['partition']}"))
+        base, fields=fields, decode=decode,
+        kinds=(c.ClaimKind(bgp.SESSION_ESTABLISHED, ('probe.subjects',), temporal=True),),
+        preservation=c.PreservationSpec(
+            c.Health('healthy', c.Equals(True)), c.Witness('elapsed', bounds),
+            lambda cell, count: (
+                f"{'subjects' if count is None else str(count) + ' subjects'} present at read "
+                f"outside transcript intent in partition {cell.to_dict()['partition']}")))
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     for platform in (eos.PLATFORM.platform, ios.PLATFORM.platform):
         binding = c.Binding(category.name, platform, tuple(
@@ -66,7 +69,7 @@ def probe_input(probe, partition='one', *, healthy=False, elapsed=5):
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
     cell = (c.Cell.from_dict({'partition': partition}) if probe.cells == ('partition',)
             else bindings.for_category(probe.name)[0].reads[0].cell)
-    declared = bindings.read(probe.name, ios.PLATFORM.platform, cell)
+    declared = bindings.read_for(ios.PLATFORM.platform, 'probe.subjects', cell)
     read = ReadInstance.create('ios-01', ios.PLATFORM.platform, declared.read_id, cell, {}, declared.command)
     item = replace(obligation(), category=probe.name, cell=cell, reads=(read.read,),
                    obligation_id='bbbbbbbbbbbbbbbb' if partition == 'one' else 'cccccccccccccccc')
@@ -229,7 +232,7 @@ def test_seal_uses_the_supplied_category_and_cell(probe, platform, monkeypatch):
 
 
 def test_bgp_scope_and_counted_summary_are_byte_identical():
-    assert bgp.CATEGORY.describe_preservation(bgp.CELL) == (
+    assert bgp.CATEGORY.preservation.scope(bgp.CELL) == (
         'sessions present at read outside transcript intent in ipv4 unicast (default vrf)')
     assert report()['scope'] == (
         'sessions present at read outside transcript intent in ipv4 unicast (default vrf)')
@@ -246,19 +249,34 @@ def test_bgp_scope_and_counted_summary_are_byte_identical():
 @pytest.mark.parametrize('renderer', [None, lambda cell, count: '', lambda cell, count: ' ',
                                      lambda cell, count: None, lambda cell, count: 1])
 def test_category_must_name_its_preservation_scope(probe, monkeypatch, renderer):
-    category = replace(probe, preservation=renderer)
+    if renderer is None:
+        # A preservation claim cannot be declared without a scope description.
+        with pytest.raises(TypeError, match='preservation has no scope description'):
+            replace(probe.preservation, describe=None)
+        return
+    category = replace(probe, preservation=replace(probe.preservation, describe=renderer))
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     item, obs = probe_input(category)
-    with pytest.raises(ValueError, match='preservation scope description'):
-        category.describe_preservation(item.cell)
-    with pytest.raises(ValueError, match='preservation scope description'):
+    with pytest.raises(ValueError, match='invalid scope description'):
+        category.preservation.scope(item.cell)
+    with pytest.raises(ValueError, match='invalid scope description'):
         preservation_evaluate(context(), ['ios-01'], [obs], [item])
+
+
+def test_category_without_a_preservation_claim_contributes_no_survivors(probe, monkeypatch):
+    category = replace(probe, preservation=None)
+    monkeypatch.setitem(categories.REGISTRY, category.name, category)
+    item, obs = probe_input(category, healthy=True, elapsed=100)
+    ctx = {**context(), 'subjects': [], 'excluded': {}}
+    result = preservation_evaluate(ctx, ['ios-01'], [observation(), obs], [obligation(), item])
+    assert [finding['category'] for finding in result['findings']] == ['bgp']
+    assert 'partition' not in result['scope']
 
 
 def test_scope_cannot_switch_the_category_of_a_retained_refutation(probe):
     item, obs = probe_input(probe)
     result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
-    result['scope'] = bgp.CATEGORY.describe_preservation(bgp.CELL)
+    result['scope'] = bgp.CATEGORY.preservation.scope(bgp.CELL)
     result['findings'][0].update(status='UNKNOWN', in_scope=False,
                                  exclusion_reason='no_certified_age_witness')
     result['counts'].update(refuted=0, unknown=1)
@@ -281,9 +299,9 @@ def test_obligation_publisher_accepts_only_its_own_category_cells(probe):
 def test_cell_dimensions_must_match_completely_when_categories_overlap(probe, monkeypatch):
     cell = c.Cell.from_dict({'vrf': 'default'})
     category = replace(probe, cells=('vrf',),
-                       preservation=lambda cell, count: (
+                       preservation=replace(probe.preservation, describe=lambda cell, count: (
                            f"{'probe subjects' if count is None else str(count) + ' probe subjects'} "
-                           f"present at read outside transcript intent in vrf {cell.to_dict()['vrf']}"))
+                           f"present at read outside transcript intent in vrf {cell.to_dict()['vrf']}")))
     for binding in bindings.for_category(probe.name):
         changed = replace(binding, reads=tuple(
             replace(read, cell=cell) for read in binding.reads))
@@ -314,9 +332,9 @@ def redirected_refutation(probe, monkeypatch):
     cell = c.Cell.from_dict({**bgp.CELL.to_dict(), 'vrf': 'probe'})
     category = replace(
         probe, cells=bgp.CATEGORY.cells,
-        preservation=lambda cell, count: (
+        preservation=replace(probe.preservation, describe=lambda cell, count: (
             f"{'subjects' if count is None else str(count) + ' subjects'} present at read "
-            f"outside transcript intent in vrf {cell.to_dict()['vrf']}"))
+            f"outside transcript intent in vrf {cell.to_dict()['vrf']}")))
     for binding in bindings.for_category(probe.name):
         changed = replace(binding, reads=tuple(
             replace(read, cell=cell, witnesses=()) for read in binding.reads))
@@ -330,7 +348,7 @@ def redirected_refutation(probe, monkeypatch):
     finding.update(**cell.to_dict(), status='UNKNOWN', in_scope=False,
                    exclusion_reason='no_certified_age_witness')
     result['counts'].update(refuted=0, unknown=1)
-    result['scope'] += '; ' + category.describe_preservation(cell)
+    result['scope'] += '; ' + category.preservation.scope(cell)
     forged = replace(decision, status='PASS', codes=[], summary='intent met')
     assert finding['evidence'] == retained
     return forged, plan, frag
@@ -359,9 +377,9 @@ def test_refutation_cannot_switch_category_by_rewriting_cell(redirected_refutati
 def test_carried_categories_disambiguate_identical_cells(probe, monkeypatch, selected):
     category = replace(
         probe, cells=bgp.CATEGORY.cells,
-        preservation=lambda cell, count: (
+        preservation=replace(probe.preservation, describe=lambda cell, count: (
             f"{'probe subjects' if count is None else str(count) + ' probe subjects'} "
-            'present at read outside transcript intent in default vrf'))
+            'present at read outside transcript intent in default vrf')))
     for binding in bindings.for_category(probe.name):
         changed = replace(binding, reads=tuple(
             replace(read, cell=bgp.CELL) for read in binding.reads))

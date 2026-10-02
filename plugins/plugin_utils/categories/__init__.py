@@ -3,7 +3,21 @@
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
 _MODULES = (bgp,)
-REGISTRY = {module.CATEGORY.name: module.CATEGORY for module in _MODULES}
+
+
+def _build_registry(modules):
+    registry = {}
+    for module in modules:
+        category = module.CATEGORY
+        for kind in category.kinds:
+            if not kind.name.startswith(f"{category.name}."):
+                raise ValueError(
+                    f"claim kind {kind.name!r} must start with its category's prefix {category.name!r}")
+        registry[category.name] = category
+    return registry
+
+
+REGISTRY = _build_registry(_MODULES)
 
 
 def modules():

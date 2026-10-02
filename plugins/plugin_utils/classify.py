@@ -222,12 +222,14 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         )
 
     state = fields.get("state")
-    if state not in adapters.SUPPORTED_STATES:
+    if state not in adapter.states:
+        reason = adapter.state_reasons.get(state) if isinstance(state, str) else None
         return Classification(
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} used state {state!r}, which converg "
             f"does not support. Supported states are "
-            f"{', '.join(sorted(adapters.SUPPORTED_STATES))}.",
+            f"{', '.join(sorted(adapter.states))}."
+            + (f" {reason}" if reason else ""),
             availability_reason="unsupported_state",
         )
 

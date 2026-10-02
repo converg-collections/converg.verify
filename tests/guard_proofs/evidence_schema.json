@@ -47,5 +47,12 @@
     "if (item[\"device\"], item[\"read\"]) not in reads:",
     "if False:",
     "tests/unit/test_fact_index.py::test_artifact_observation_read_must_be_listed_for_its_device"
+  ],
+  [
+    "intent-state-admitted",
+    "plugins/plugin_utils/artifact.py",
+    "if \"state\" in item and (item[\"state\"] == \"merged\"",
+    "if False and (item[\"state\"] == \"merged\"",
+    "tests/unit/test_replaced_state.py::test_stored_intent_state_must_be_an_admitted_non_default_state"
   ]
 ]

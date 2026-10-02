@@ -117,7 +117,7 @@ def test_edited_timing_is_refused_by_real_decide_and_enforce(tmp_path, monkeypat
 def test_lengthening_final_window_never_strengthens_preservation():
     seen = set()
     grid = (0, 1, 3, 5, 10, 17, 20, 25, 100)
-    read = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
+    read = bindings.read_for(ios.PLATFORM.platform, "bgp.summary", bgp.CELL)
     for state, seconds in product(("Idle", "Established"), grid):
         obs = observation(state, seconds)
         fact = bgp.decode("ios-01", {"bgp.summary": obs.rounds[0].value}, bgp.CELL).records[0]

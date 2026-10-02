@@ -8,6 +8,7 @@ AVAILABILITY_REASONS = frozenset({
     "no_adapter_for_action", "no_admission_for_leaf", "unsupported_state", "no_pack_for_platform",
     "no_reader_for_platform",
     "host_unresolved", "host_not_declared", "arguments_withheld", "no_subject_in_scope",
+    "no_platform_default",
 })
 DISPOSITIONS = frozenset({"verified", "irrelevant", "unclaimed", "blocking"})
 _FIELDS = {"sequence", "device", "action", "path", "disposition", "reason"}

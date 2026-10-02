@@ -46,7 +46,7 @@ class TwoCellAdapter:
     def to_assertions(self, device, fields, binding):
         self.converted.append(device)
         for key in self.subject_keys(device, fields):
-            binding.read(key.cell)
+            binding.read("bgp.summary", key.cell)
         return self.original.to_assertions(device, fields, binding)
 
 

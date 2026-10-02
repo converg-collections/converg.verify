@@ -74,7 +74,7 @@ def transcript_context(tasks: list[CapturedTask], hosts: dict, enabled: bool) ->
 
 
 def _witness_bounds(category, values: Mapping, skew: float) -> tuple[float, float] | None:
-    return category.witness.bounds(SimpleNamespace(values=values), skew)
+    return category.preservation.witness.bounds(SimpleNamespace(values=values), skew)
 
 
 def _context_valid(context: object) -> bool:
@@ -105,7 +105,8 @@ def _declared_domains():
 
 
 def _scope(domains):
-    return "; ".join(category.describe_preservation(cell) for category, cell in domains)
+    return "; ".join(category.preservation.scope(cell) for category, cell in domains
+                     if category.preservation is not None)
 
 
 def _scope_domains(report):
@@ -115,7 +116,7 @@ def _scope_domains(report):
     for category, cell in _declared_domains():
         if category.preservation is None:
             continue
-        phrase = category.describe_preservation(cell)
+        phrase = category.preservation.scope(cell)
         if remaining == phrase:
             selected.append((category, cell))
             remaining = ""
@@ -181,8 +182,9 @@ def _finding(device: str, peer: str | None, reference: str | None,
     read = index.read_for(obligation, reference)
     fact = index.history(obligation)[-1].family.get(SubjectKey(device, obligation.cell, peer))
     neighbor = fact.values if fact is not None else {}
-    item["evidence"].update(state=neighbor.get(category.health.field),
-                            age=_plain(neighbor.get(category.witness.field)))
+    spec = category.preservation
+    item["evidence"].update(state=neighbor.get(spec.health.field),
+                            age=_plain(neighbor.get(spec.witness.field)) if spec.witness else None)
     timing = index.bracket(device, reference)
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
@@ -200,7 +202,7 @@ def _finding(device: str, peer: str | None, reference: str | None,
                             window_bounds_seconds=[shortest, longest])
     if status == "PRESERVED":
         item["status"] = "PRESERVED"
-        if category.health.holds(fact):
+        if spec.health.holds(fact):
             item["healthy_at_start"] = "PROVEN"
             item["detail"] = (
                 "The session remained Established from the first captured mutating task "
@@ -220,7 +222,7 @@ def _finding(device: str, peer: str | None, reference: str | None,
             "Established at some point inside it. Whether it was healthy before the "
             "change is not established by this evidence."
         )
-    elif category.health.holds(fact):
+    elif spec.health.holds(fact):
         item["detail"] = (
             "The session is Established at the read, but its certified age does not cover "
             "the full window. An in-window flap cannot be excluded."
@@ -298,6 +300,9 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
             ))
         for key in sorted(groups):
             obligation = groups[key]
+            if get(obligation.category).preservation is None:
+                # No survivor claim for this category yet; the endpoint claim is later work.
+                continue
             reference = next((read for read in obligation.reads
                               if read in index.observations
                               and index.observations[read].device == device), None)
@@ -359,7 +364,7 @@ def summary_scope(report: dict | None) -> str:
         return "preservation disabled; not covered: deletions, other cells, other devices"
     counts = report["counts"]
     domains = _scope_domains(report)
-    phrases = [category.describe_preservation(cell, sum(
+    phrases = [category.preservation.scope(cell, sum(
         item["status"] == "PRESERVED" and _finding_domain(item, domains) == (category, cell)
         for item in report["findings"])) for category, cell in domains]
     detail = f"preservation proven for {'; '.join(phrases)} over the change window"
@@ -456,9 +461,16 @@ def _validate_witness_classification(finding: dict, domains) -> None:
             raise ValueError("unresolved preservation category cannot carry proof or observations")
         return
     category, cell = _finding_domain(finding, domains)
-    neighbor = {category.health.field: evidence["state"], category.witness.field: evidence["age"]}
-    read = next((read for binding in bindings.for_category(category.name) for read in binding.reads
-                 if read.cell == cell and read.certified and read.witnesses), None)
+    spec = category.preservation
+    if spec is None:
+        raise ValueError("preservation finding names a category with no preservation claim")
+    neighbor = {spec.health.field: evidence["state"]}
+    if spec.witness is not None:
+        neighbor[spec.witness.field] = evidence["age"]
+    # Without a declared witness no read can bound the window.
+    read = None if spec.witness is None else next(
+        (read for binding in bindings.for_category(category.name) for read in binding.reads
+         if read.cell == cell and read.certified and read.witnesses), None)
     bounds = (_witness_bounds(category, neighbor, evidence["clock_skew_bound_seconds"])
               if read is not None else None)
     timing, start = evidence["read_timing"], evidence["started_monotonic"]

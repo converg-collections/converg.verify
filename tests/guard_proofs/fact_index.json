@@ -53,7 +53,7 @@
     "plugins/plugin_utils/facts.py",
     "        if not obligation.reads or any(read not in self.observations for read in obligation.reads):\n            return ()\n        return tuple(self.observations[read] for read in obligation.reads)",
     "        return tuple(self.observations[read] for read in obligation.reads if read in self.observations)",
-    "tests/unit/test_fact_index.py::test_missing_read_fails_only_obligations_that_reference_it"
+    "tests/unit/test_fact_index.py::test_records_for_needs_every_sealed_read"
   ],
   [
     "fragment-rounds-aligned",
@@ -121,8 +121,8 @@
   [
     "licence-skew-from-plan",
     "plugins/plugin_utils/verdict.py",
-    "category.witness.bounds(fact, policy.clock_skew_bound_seconds)",
-    "category.witness.bounds(fact, 1)",
+    "spec.witness.bounds(fact, policy.clock_skew_bound_seconds)",
+    "spec.witness.bounds(fact, 1)",
     "tests/unit/test_fact_index.py::test_sealed_skew_controls_both_licence_and_preservation"
   ],
   [
@@ -184,8 +184,8 @@
   [
     "preservation-read-from-index",
     "plugins/plugin_utils/facts.py",
-    "            binding = bindings.get(obligation.category, sealed.platform)\n",
-    "            from ansible_collections.converg.verify.plugins.plugin_utils import packs\n            binding = bindings.get(obligation.category, packs.for_pack(self.observations[reference].pack).platform)\n",
+    "                    return bindings.read_for(sealed.platform, sealed.read_id, sealed.cell)\n",
+    "                    from ansible_collections.converg.verify.plugins.plugin_utils import packs\n                    return bindings.read_for(packs.for_pack(self.observations[reference].pack).platform, sealed.read_id, sealed.cell)\n",
     "tests/unit/test_fact_index.py::test_preservation_read_uses_sealed_platform_instead_of_record_pack"
   ],
   [

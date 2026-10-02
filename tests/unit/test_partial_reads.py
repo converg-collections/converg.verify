@@ -38,7 +38,7 @@ def part(case='field', **changes):
 
 
 def probe(monkeypatch, parts, *, omit=False, rounds=1):
-    category = replace(bgp.CATEGORY, temporal_kinds=frozenset())
+    category = replace(bgp.CATEGORY, kinds=tuple(replace(kind, temporal=False, witness=None) for kind in bgp.KINDS))
     if omit:
         category = replace(category, decode=lambda device, values, cell: replace(
             bgp.decode(device, values, cell), records=()))
@@ -126,7 +126,8 @@ def test_consumed_parts_are_delivered_to_decoder(monkeypatch):
         return replace(family, records=tuple(replace(f, unreadable=frozenset({'state'}))
                                              for f in family.records))
 
-    category = replace(bgp.CATEGORY, name='consumer', decode=decode, temporal_kinds=frozenset())
+    category = replace(bgp.CATEGORY, name='consumer', decode=decode,
+                       kinds=tuple(replace(kind, temporal=False, witness=None) for kind in bgp.KINDS))
     monkeypatch.setitem(categories.REGISTRY, 'consumer', category)
     original = bindings.get('bgp', 'cisco.ios.ios')
     monkeypatch.setitem(bindings.REGISTRY, ('consumer', original.platform), replace(original, category='consumer'))

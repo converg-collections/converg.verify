@@ -16,9 +16,14 @@ def declaration():
                   c.Attribute("members", c.Kind.SET, lambda v: isinstance(v, frozenset), "set"),
                   c.Attribute("present", c.Kind.PRESENCE, boolean, "boolean"))
     return c.Category(
-        "probe", ("partition",), attributes, fields,
-        c.Health("healthy", c.Equals(True)), c.Witness("age", lambda fact, skew: (97, 103)),
-        lambda assertions: (), lambda value: (), creatable=True,
+        name="probe", cells=("partition",), attributes=attributes, fields=fields,
+        kinds=(c.ClaimKind("probe.configured", ("probe.read",)),),
+        omega=lambda assertions: (), rows=lambda obligation: (), decode=lambda value: (),
+        describe=lambda cell: "probe subjects", key_domain=lambda key: isinstance(key, str) and bool(key),
+        preservation=c.PreservationSpec(c.Health("healthy", c.Equals(True)),
+                                        c.Witness("age", lambda fact, skew: (97, 103)),
+                                        lambda cell, count: "probe subjects present at read"),
+        creatable=True,
     )
 
 
@@ -45,14 +50,21 @@ def fact(**changes):
                         {"configured": True, "healthy": True, "age": 100, **changes})
 
 
-def test_state_table_and_execution_boundary():
+def test_state_table_admits_merged_and_replaced_only():
     assert c.STATE_SEMANTICS["replaced"].unnamed_attributes == c.Polarity.DEFAULT
     assert c.STATE_SEMANTICS["overridden"].unnamed_subjects == c.Polarity.ABSENT
     assert c.STATE_SEMANTICS["overridden"].needs_domain_witness
     assert c.STATE_SEMANTICS["deleted"].named == c.Polarity.ABSENT
-    for state in ("replaced", "overridden", "deleted", "unknown"):
+    for state in ("merged", "replaced"):
+        assert c.STATE_SEMANTICS[state].admitted_kinds == frozenset(c.Kind)
+        item = engine.assert_named(declaration(), probe_binding(), subject(),
+                                   {"enabled": True, "members": frozenset({"a"})}, state)
+        assert item.state == state
+    for state in ("overridden", "deleted", "unknown"):
         with pytest.raises(ValueError, match="not admitted"):
             engine.assert_named(declaration(), probe_binding(), subject(), {"enabled": True}, state)
+        with pytest.raises(ValueError, match="not admitted"):
+            engine.assert_named(declaration(), probe_binding(), subject(), {}, state)
 
 
 def test_subject_cell_and_attribute_composition():

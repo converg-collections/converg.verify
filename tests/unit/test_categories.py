@@ -57,9 +57,16 @@ def test_bgp_describes_the_cell_dimensions():
         'transcript intent in ipv6 multicast (blue vrf)')
 
 
-def test_category_without_description_refuses_a_printable_domain():
-    with pytest.raises(ValueError, match="category 'probe' has no intent domain description"):
-        declaration().describe_domain(Cell.from_dict({'partition': 'one'}))
+@pytest.mark.parametrize('required', ['rows', 'describe', 'kinds', 'key_domain'])
+def test_category_requires_rows_description_kinds_and_key_domain(required):
+    from dataclasses import fields
+
+    from ansible_collections.converg.verify.plugins.plugin_utils import contract
+
+    declared = {field.name: getattr(declaration(), field.name) for field in fields(contract.Category)}
+    del declared[required]
+    with pytest.raises(TypeError, match=required):
+        contract.Category(**declared)
 
 
 @pytest.mark.parametrize('description', ['', ' ', None, 1])

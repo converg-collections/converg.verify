@@ -21,6 +21,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
 )
 
 
+def _detail(part):
+    return f"; {part.detail}" if getattr(part, "detail", "") else ""
+
+
 @dataclass(frozen=True)
 class CellFacts:
     family: FamilyFacts | None
@@ -34,20 +38,25 @@ class FactIndex:
         self.observations: dict[str, Observation] = {}
         self._cells: dict[tuple, tuple[CellFacts, ...]] = {}
         self._groups: dict[tuple, set[str]] = {}
+        # One decode per device, category, cell and set of sealed reads: a kind that also
+        # reads another category's read decodes when all of its reads have the round, and a
+        # missing read never holds back obligations that do not reference it.
         for obligation in obligations:
-            key = (obligation.device, obligation.category, obligation.cell)
-            self._groups.setdefault(key, set()).update(obligation.reads)
+            self._groups.setdefault(self._key(obligation), set()).update(obligation.reads)
         self.update(observations)
 
     def update(self, observations: list[Observation]) -> None:
         """Decode only newly completed rounds while observing a device."""
         self.observations = {item.read: item for item in observations}
-        for (device, name, cell), references in self._groups.items():
+        for key, references in self._groups.items():
+            device, name, cell, _reads = key
             records = [self.observations[read] for read in sorted(references)
                        if read in self.observations and read in self.reads
                        and self.observations[read].device == device]
-            history = list(self._cells.get((device, name, cell), ()))
-            count = min((len(record.rounds) for record in records), default=0)
+            history = list(self._cells.get(key, ()))
+            # A round completes only when every sealed read of the group has it.
+            complete = len(records) == len([read for read in references if read in self.reads])
+            count = min((len(record.rounds) for record in records), default=0) if complete else 0
             for number in range(len(history), count):
                 try:
                     values = {self.reads[record.read].read_id: record.rounds[number].value
@@ -57,7 +66,8 @@ class FactIndex:
                     values = {read_id: getattr(value, "value", value)
                               for read_id, value in values.items()}
                     category = categories.get(name)
-                    consumed = any(parts and not read_id.startswith(name + ".")
+                    owned = self._owned(category, [self.reads[record.read] for record in records])
+                    consumed = any(parts and read_id not in owned
                                    for read_id, parts in unreadable.items())
                     parameters = signature(category.decode).parameters
                     accepts_parts = ("unreadable" in parameters or any(
@@ -66,17 +76,40 @@ class FactIndex:
                         raise TypeError("consumed partial read needs an unreadable-aware decoder")
                     family = (category.decode(device, values, cell, unreadable=unreadable)
                               if accepts_parts else category.decode(device, values, cell))
-                    family = self._attach(family, category, device, cell, unreadable)
+                    family = self._attach(family, category, device, cell, unreadable, owned)
                     history.append(CellFacts(family))
                 except Exception as error:  # noqa: BLE001
                     history.append(CellFacts(None, error))
-            self._cells[(device, name, cell)] = tuple(history)
+            self._cells[key] = tuple(history)
 
     @staticmethod
-    def _attach(family, category, device, cell, unreadable):
+    def _key(obligation):
+        return (obligation.device, obligation.category, obligation.cell, frozenset(obligation.reads))
+
+    @staticmethod
+    def _owned(category, sealed):
+        """The read ids whose parts the engine attaches to this category's records.
+
+        A category owns a read its claim kinds name when its own binding declares it.
+        A read a kind names but another category's binding declares is consumed: its
+        parts go to the decoder, which marks them on its own records.
+        """
+        named = {read_id for kind in category.kinds for read_id in kind.reads}
+        owned = set()
+        for read in sealed:
+            binding = bindings.get(category.name, read.platform)
+            if (read.read_id in named and binding is not None
+                    and any(declared.read_id == read.read_id and declared.cell == read.cell
+                            for declared in binding.reads)):
+                owned.add(read.read_id)
+        return frozenset(owned)
+
+    @staticmethod
+    def _attach(family, category, device, cell, unreadable, owned):
+        """Attach the parts of the reads named in ``owned``; every other read's parts are skipped."""
         records = {fact.subject: fact for fact in family.records}
         for read_id, parts in unreadable.items():
-            if not read_id.startswith(category.name + "."):
+            if read_id not in owned:
                 continue
             for part in parts:
                 subject = SubjectKey(device, cell, part.key)
@@ -102,12 +135,12 @@ class FactIndex:
     def unreadable_summary(self):
         return "; ".join(dict.fromkeys(
             f"{read.read_id} on {read.device}: {part.key} unreadable "
-            f"({part.reason}; {part.text}; closes {part.closes})"
+            f"({part.reason}; {part.text}{_detail(part)}; closes {part.closes})"
             for read, part in self.unreadable_parts()))
 
     def unreadable_detail(self, subject):
         return "; ".join(dict.fromkeys(
-            f"{part.reason}: {part.text}; closes {part.closes}"
+            f"{part.reason}: {part.text}{_detail(part)}; closes {part.closes}"
             for read, part in self.unreadable_parts()
             if read.device == subject.device and read.cell == subject.cell))
 
@@ -117,7 +150,7 @@ class FactIndex:
         return tuple(self.observations[read] for read in obligation.reads)
 
     def history(self, obligation: Obligation) -> tuple[CellFacts, ...]:
-        return self._cells.get((obligation.device, obligation.category, obligation.cell), ())
+        return self._cells.get(self._key(obligation), ())
 
     def bracket(self, device: str, read: str, round: int = -1) -> Mapping[str, Any]:
         record = self.observations.get(read)
@@ -126,23 +159,27 @@ class FactIndex:
         return record.rounds[round].timing
 
     def read_for(self, obligation: Obligation, reference: str) -> Read:
-        """Resolve the declaration from the sealed read, without consulting a record's pack."""
+        """Resolve the declaration from the sealed read, without consulting a record's pack.
+
+        The read must be one the obligation's claim kind names; a consumed read is
+        found on the binding that declares it.
+        """
         sealed = self.reads.get(reference)
         if (sealed is not None and sealed.device == obligation.device
                 and sealed.cell == obligation.cell):
-            binding = bindings.get(obligation.category, sealed.platform)
-            for read in binding.reads if binding is not None else ():
-                if read.read_id == sealed.read_id and read.cell == sealed.cell:
-                    return read
+            try:
+                if sealed.read_id in categories.get(obligation.category).kind(obligation.kind).reads:
+                    return bindings.read_for(sealed.platform, sealed.read_id, sealed.cell)
+            except ValueError:
+                pass
         raise ValueError("No declared read covers the obligation cell")
 
     def witness_carrying(self, obligation: Obligation) -> bool:
         for reference in obligation.reads:
-            sealed = self.reads.get(reference)
-            binding = bindings.get(obligation.category, sealed.platform) if sealed else None
-            if binding is None or not any(
-                read.read_id == sealed.read_id and read.cell == sealed.cell
-                and read.witnesses for read in binding.reads
-            ):
+            try:
+                read = self.read_for(obligation, reference)
+            except ValueError:
+                return False
+            if not read.witnesses:
                 return False
         return bool(obligation.reads)

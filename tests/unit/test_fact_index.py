@@ -19,6 +19,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, i
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Acquisition,
     Obligation,
+    Observation,
     ReadInstance,
 )
 from read_fixtures import bgp_read, record, substitute_parse, timing
@@ -122,7 +123,8 @@ def test_categories_decode_their_own_read_even_when_both_normalize_neighbors(mon
             calls.append((name, tuple(values)))
             return bgp.decode(device, {"bgp.summary": values[name + ".summary"]}, cell)
 
-        category = replace(bgp.CATEGORY, name=name, decode=decode)
+        category = replace(bgp.CATEGORY, name=name, decode=decode,
+                           kinds=tuple(replace(kind, reads=(name + ".summary",)) for kind in bgp.KINDS))
         monkeypatch.setitem(categories.REGISTRY, name, category)
         binding = replace(ios_bgp.BINDING, category=name, reads=(declared,))
         monkeypatch.setitem(bindings.REGISTRY, (name, binding.platform), binding)
@@ -230,6 +232,16 @@ def test_missing_read_fails_only_obligations_that_reference_it():
     result = deciding.reconcile({**sealed.to_dict(), "digest": sealed.digest()}, [fragment])
     assert result.codes == ["OBSERVATION_FAILED"]
     assert [f.obligation_id for f in result.findings if f.status == "failed"] == [item.obligation_id]
+
+
+def test_records_for_needs_every_sealed_read():
+    _, fragment, sealed, _ = inputs(values=[value()] * 3)
+    extra = ReadInstance.create("ios-01", ios.PLATFORM.platform, "another", bgp.CELL, {}, "show another")
+    item = replace(sealed.obligations[0], obligation_id="f" * 16, reads=(sealed.reads[0].read, extra.read))
+    observed = [Observation(**record) for record in fragment["observations"]]
+    index = FactIndex([*sealed.reads, extra], observed, [*sealed.obligations, item])
+    assert index.records_for(item) == ()
+    assert index.records_for(sealed.obligations[0]) == tuple(observed)
 
 
 def test_fragment_rounds_align_across_present_reads():
@@ -401,8 +413,10 @@ def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch):
             return bgp.decode(device, {"bgp.summary": values[name + ".summary"]}, cell)
 
         category = replace(bgp.CATEGORY, name=name, decode=decode,
-                           preservation=lambda cell, count, name=name:
-                           name + ": " + bgp.CATEGORY.describe_preservation(cell, count))
+                           kinds=tuple(replace(kind, reads=(name + ".summary",)) for kind in bgp.KINDS),
+                           preservation=replace(bgp.CATEGORY.preservation, describe=(
+                               lambda cell, count, name=name:
+                               name + ": " + bgp.CATEGORY.preservation.scope(cell, count))))
         monkeypatch.setitem(categories.REGISTRY, name, category)
         binding = replace(ios_bgp.BINDING, category=name, reads=(declared,))
         monkeypatch.setitem(bindings.REGISTRY, (name, binding.platform), binding)

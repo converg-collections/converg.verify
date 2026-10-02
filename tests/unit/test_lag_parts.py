@@ -283,7 +283,8 @@ def family(result, extra=None):
         **(extra or {}).get(name, {})})
         for name, record in (*value["members"].items(), *value["bundles"].items())]
     return FactIndex._attach(c.FamilyFacts(tuple(records)), PROBE, "ios-01", c.Cell(),
-                             {f.SUMMARY_READ: getattr(result, "unreadable", ())})
+                             {f.SUMMARY_READ: getattr(result, "unreadable", ())},
+                             frozenset({f.SUMMARY_READ}))
 
 
 def outcome(facts, key, field, expected, polarity=c.Polarity.ASSERTED):

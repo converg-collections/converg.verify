@@ -23,8 +23,8 @@
   [
     "unclaimed-leaf",
     "plugins/plugin_utils/categories/bgp.py",
-    "fields.get(\"state\") in SUPPORTED_STATES\n            and not self.invalid_fields(fields)",
-    "fields.get(\"state\") in SUPPORTED_STATES\n            and set(shape).issubset(self.claimed_fields)\n            and not self.invalid_fields(fields)",
+    "fields.get(\"state\") in self.states\n            and not self.invalid_fields(fields)",
+    "fields.get(\"state\") in self.states\n            and set(shape).issubset(self.claimed_fields)\n            and not self.invalid_fields(fields)",
     "tests/unit/test_bgp_contract.py::test_unclaimed_leaf_keeps_claims_and_invalid_boolean_is_refused"
   ],
   [
@@ -65,8 +65,8 @@
   [
     "not-established-temporal",
     "plugins/plugin_utils/categories/bgp.py",
-    "temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN, SESSION_NOT_ESTABLISHED}),",
-    "temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN}),",
+    "c.ClaimKind(SESSION_NOT_ESTABLISHED, _SUMMARY, temporal=True),",
+    "c.ClaimKind(SESSION_NOT_ESTABLISHED, _SUMMARY),",
     "tests/unit/test_evidence_hardening.py::test_not_established_gets_sealed_temporal_requirement"
   ],
   [

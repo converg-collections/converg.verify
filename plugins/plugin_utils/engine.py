@@ -2,6 +2,7 @@
 """Category-independent composition, row evaluation, and preservation decisions."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
@@ -26,12 +27,21 @@ class CompositionConflict(ValueError):
     pass
 
 
-def assert_named(category, binding, subject, values, state="merged", sources=()):
+def _admitted_state(category, state, attributes):
+    """Return the state's semantics when it executes for every named attribute kind."""
     semantics = STATE_SEMANTICS.get(state)
-    if semantics is None or not semantics.admitted:
+    kinds = {category.attribute(name).kind for name in attributes}
+    if semantics is None or not semantics.admitted_kinds or not kinds <= semantics.admitted_kinds:
         raise ValueError(f"state {state!r} is not admitted")
+    return semantics
+
+
+def assert_named(category, binding, subject, values, state="merged", sources=()):
+    semantics = _admitted_state(category, state, values)
     if set(subject.cell.to_dict()) != set(category.cells):
         raise ValueError("wrong cell discriminators")
+    if not category.key_domain(subject.key):
+        raise ValueError(f"subject key is outside the {category.name} key domain")
     assertions = []
     for name, value in values.items():
         spec = category.attribute(name)
@@ -41,7 +51,8 @@ def assert_named(category, binding, subject, values, state="merged", sources=())
         if not spec.domain(value):
             raise ValueError(f"invalid attribute {name}")
         assertions.append(Assertion(name, value, semantics.named))
-    return AssertionSet(category.name, subject, binding.platform, tuple(assertions), tuple(sources))
+    return AssertionSet(category.name, subject, binding.platform, tuple(assertions), tuple(sources),
+                        state)
 
 
 def compose(category, assertion_sets, bindings_by_platform):
@@ -53,7 +64,10 @@ def compose(category, assertion_sets, bindings_by_platform):
         previous = composed.get(item.subject)
         if previous is not None and previous.platform != item.platform:
             raise ValueError("different platforms for one subject")
+        semantics = _admitted_state(category, item.state, [a.attribute for a in item.assertions])
+        replacing = semantics.unnamed_attributes is Polarity.DEFAULT
         values = {a.attribute: a for a in previous.assertions} if previous else {}
+        named = {a.attribute for a in item.assertions}
         for assertion in item.assertions:
             spec = category.attribute(assertion.attribute)
             admission(category, bindings_by_platform.get(item.platform), assertion.attribute,
@@ -67,18 +81,27 @@ def compose(category, assertion_sets, bindings_by_platform):
                     f"conflicting {assertion.attribute} for {item.device} neighbor {item.peer} "
                     f"in sequences {first} and {item.sources[0]}: {old.value} and {assertion.value}"
                 )
-            if old is not None and spec.kind == Kind.SET:
+            # merged composes onto the earlier value; replaced assigns the expressed one.
+            if old is not None and spec.kind == Kind.SET and not replacing:
                 assertion = replace(assertion, value=frozenset(old.value) | frozenset(assertion.value))
-            if old is not None and spec.kind == Kind.MAP:
+            if old is not None and spec.kind == Kind.MAP and not replacing:
                 assertion = replace(assertion, value={**old.value, **assertion.value})
-            if old is not None and spec.kind == Kind.SEQUENCE:
+            if old is not None and spec.kind == Kind.SEQUENCE and not replacing:
                 assertion = replace(assertion, value=tuple(old.value) + tuple(assertion.value))
             values[assertion.attribute] = assertion
             source_by_attribute.setdefault((item.subject, assertion.attribute),
                                            item.sources[0] if item.sources else 0)
+        if replacing:
+            # replaced resets every attribute it does not name, so an earlier expression
+            # no longer holds and the attribute takes its platform default.
+            for name in set(values) - named:
+                del values[name]
+                source_by_attribute.pop((item.subject, name), None)
+        state = ("replaced" if replacing or (previous is not None and previous.state == "replaced")
+                 else item.state)
         composed[item.subject] = replace(
             item, assertions=tuple(values.values()),
-            sources=(previous.sources if previous else ()) + item.sources,
+            sources=(previous.sources if previous else ()) + item.sources, state=state,
         )
     return [composed[key] for key in sorted(composed)]
 
@@ -94,6 +117,21 @@ def fill_defaults(category, binding, item):
                     raise ValueError("invalid platform default")
                 assertions.append(Assertion(spec.name, rule.value, Polarity.DEFAULT))
     return replace(item, assertions=tuple(assertions))
+
+
+def default_gaps(category, item):
+    """Name the attributes a replaced expression left unnamed that no platform default fills.
+
+    Naming the subject asserts its presence, so presence is never a gap. Each name
+    becomes unclaimed coverage with reason no_platform_default, never silence.
+    """
+    semantics = STATE_SEMANTICS.get(item.state)
+    if semantics is None or semantics.unnamed_attributes is not Polarity.DEFAULT:
+        return ()
+    named = {a.attribute for a in item.assertions}
+    return tuple(spec.name for spec in category.attributes
+                 if spec.kind is not Kind.PRESENCE and spec.name not in named
+                 and not any(rule.platform == item.platform for rule in spec.defaults))
 
 
 def admission(category, binding, attribute, *, platform=None):
@@ -177,12 +215,68 @@ def evaluate_expectation(expected, actual, fact=None):
             evaluate_expectation(Equals(value), found, fact).status is RowStatus.PROVEN
             for value, found in zip(expected.items, actual)))
     if isinstance(expected, OrderedSubsequence):
-        if not isinstance(actual, (tuple, list)):
-            return _comparison(False)
-        remaining = iter(actual)
-        return _comparison(all(any(evaluate_expectation(Equals(value), found, fact).status is RowStatus.PROVEN
-                                   for found in remaining) for value in expected.items))
+        return _subsequence(expected, actual, fact)
     raise ValueError("unknown expectation")
+
+
+def _item_matches(item, found, partial, fact, *, ignore=frozenset()):
+    """Match one expressed item against one observed entry, value by value and type-strict.
+
+    A mapping item matches on every key it carries; without partial the entry must
+    carry exactly those keys. ``ignore`` drops keys from both sides.
+    """
+    if not isinstance(item, Mapping):
+        return evaluate_expectation(Equals(item), found, fact).status is RowStatus.PROVEN
+    if not isinstance(found, Mapping):
+        return False
+    keys = set(item) - ignore
+    if not partial and keys != set(found) - ignore:
+        return False
+    return all(key in found and evaluate_expectation(Equals(item[key]), found[key], fact).status
+               is RowStatus.PROVEN for key in keys)
+
+
+def _positions(expected, actual, fact, *, ignore=frozenset()):
+    """Greedy leftmost match positions of the expressed items, or None."""
+    positions, start = [], 0
+    for item in expected.items:
+        position = next((index for index in range(start, len(actual))
+                         if _item_matches(item, actual[index], expected.partial, fact, ignore=ignore)),
+                        None)
+        if position is None:
+            return None
+        positions.append(position)
+        start = position + 1
+    return positions
+
+
+def _subsequence(expected, actual, fact):
+    if not isinstance(actual, (tuple, list)):
+        return _comparison(False)
+    positions = _positions(expected, actual, fact)
+    if positions is None:
+        # seq is compared whenever an item carries it; say so when only seq kept the match out.
+        if (any(isinstance(item, Mapping) and "seq" in item for item in expected.items)
+                and _positions(expected, actual, fact, ignore=frozenset({"seq"})) is not None):
+            return RowOutcome(RowStatus.REFUTED, "value_differs",
+                              "resequenced: the expressed entries are present in order "
+                              "under different sequence numbers")
+        return _comparison(False)
+    notes, previous = [], -1
+    for number, position in enumerate(positions, 1):
+        shadow = list(range(previous + 1, position))
+        if shadow:
+            where = ", ".join(str(index + 1) for index in shadow)
+            notes.append(f"{len(shadow)} {'entry' if len(shadow) == 1 else 'entries'} not expressed "
+                         f"by the transcript precede{'s' if len(shadow) == 1 else ''} expressed "
+                         f"entry {number} (device positions {where})")
+        if expected.partial:
+            extra = sorted(set(actual[position]) - set(expected.items[number - 1]))
+            if extra:
+                notes.append(f"expressed entry {number} matched a device entry with extra keys "
+                             f"{', '.join(map(str, extra))}")
+        previous = position
+    return RowOutcome(RowStatus.PROVEN, detail="; ".join(notes) or None)
 
 
 def _expectation_text(expected):
@@ -193,7 +287,8 @@ def _expectation_text(expected):
     if isinstance(expected, OrderedEquals):
         return f"ordered equals {expected.items!r}"
     if isinstance(expected, OrderedSubsequence):
-        return f"ordered subsequence {expected.items!r}"
+        partial = " (partial)" if expected.partial else ""
+        return f"ordered subsequence{partial} {expected.items!r}"
     return "conditional alternative"
 
 
@@ -202,14 +297,15 @@ def preservation_population(facts, named_subjects):
 
 
 def preservation_outcome(category, fact, read, skew, shortest, longest):
-    if not read.certified or not read.witnesses:
+    spec = category.preservation
+    if not read.certified or not read.witnesses or spec is None or spec.witness is None:
         return "UNKNOWN", None
-    evidence_ceiling(fact.fields, category.health.field, witness=category.witness.field)
-    bounds = category.witness.bounds(fact, skew)
+    evidence_ceiling(fact.fields, spec.health.field, witness=spec.witness.field)
+    bounds = spec.witness.bounds(fact, skew)
     if bounds is None:
         return "UNKNOWN", None
     low, high = bounds
-    healthy = category.health.holds(fact)
+    healthy = spec.health.holds(fact)
     status = ("PRESERVED" if low >= longest else
               ("REESTABLISHED" if healthy else "REFUTED") if high < shortest else "UNKNOWN")
     return status, bounds
@@ -219,7 +315,10 @@ def validate_assertions(category, binding, item):
     if binding is None:
         raise ReadUnavailableError(
             f"uncertified read cell or platform: {item.platform}, {item.cell!r}")
-    binding.read(item.cell)
+    if not binding.covers(item.cell):
+        raise ReadUnavailableError(
+            f"uncertified read cell or platform: {item.platform}, {item.cell!r}")
+    _admitted_state(category, item.state, [a.attribute for a in item.assertions])
     for assertion in item.assertions:
         spec = category.attribute(assertion.attribute)
         admission(category, binding, spec.name, platform=item.platform)

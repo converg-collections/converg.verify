@@ -466,6 +466,9 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 if outcome.reason == "field_unreadable":
                     failures["EVIDENCE_UNAVAILABLE"] += (
                         f" on {row.subject.device}; {index.unreadable_detail(row.subject)}")
+                lands_in = fact.field(row.field).lands_in if outcome.reason == "field_missing" else None
+                if lands_in:
+                    failures["EVIDENCE_UNAVAILABLE"] += f"; {lands_in}"
             elif outcome.status is RowStatus.REFUTED:
                 if outcome.reason == "subject_missing":
                     if row.missing_code == "STATE_MISMATCH" and not all(
@@ -494,7 +497,8 @@ def _counter_failures(obligation, index, policy):
     stable = [row for row in category.rows(obligation) if row.temporal == "stable"]
     counters = [field.name for field in category.fields
                 if field.role is Role.COUNTER and field.refutes_stability]
-    if not stable or not counters or not index.witness_carrying(obligation):
+    witness = category.preservation.witness if category.preservation is not None else None
+    if not stable or not counters or witness is None or not index.witness_carrying(obligation):
         return {}
     history, records = index.history(obligation), index.records_for(obligation)
     for number, (before, after) in enumerate(pairwise(history)):
@@ -502,8 +506,8 @@ def _counter_failures(obligation, index, policy):
             first, last = before.family.get(row.subject), after.family.get(row.subject)
             if first is None or last is None:
                 continue
-            low = category.witness.bounds(first, policy.clock_skew_bound_seconds)
-            high = category.witness.bounds(last, policy.clock_skew_bound_seconds)
+            low = witness.bounds(first, policy.clock_skew_bound_seconds)
+            high = witness.bounds(last, policy.clock_skew_bound_seconds)
             if low is None or high is None:
                 continue
             start0 = min(r.rounds[number].timing["read_started_monotonic"] for r in records)
@@ -534,11 +538,14 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
     temporal = [row for row in category.rows(obligation) if row.temporal != "point"]
     if not temporal or any(row.ceiling != "interval" or row.witness is None for row in temporal):
         return False
+    spec = category.preservation
+    if spec is None or spec.witness is None:
+        return False
     for row in temporal:
         fact = entry.family.get(row.subject)
-        if fact is None or not category.health.holds(fact):
+        if fact is None or not spec.health.holds(fact):
             return False
-        bounds = category.witness.bounds(fact, policy.clock_skew_bound_seconds)
+        bounds = spec.witness.bounds(fact, policy.clock_skew_bound_seconds)
         if bounds is None or bounds[0] < obligation.required_samples * policy.interval:
             return False
         records = index.records_for(obligation)

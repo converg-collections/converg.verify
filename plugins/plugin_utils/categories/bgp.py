@@ -4,11 +4,11 @@
 from __future__ import annotations
 
 import hashlib
+from types import MappingProxyType
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import engine, packs
 from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
-    SUPPORTED_STATES,
     AdapterFieldError,
     _argspec_alias_paths,
     _set_key_paths,
@@ -208,10 +208,14 @@ FIELDS = (
     c.FactField("local_as", c.Role.CONFIG, lambda v: v is None or _asn(v)),
     c.FactField("remote_as", c.Role.CONFIG, _asn, optional=True),
     c.FactField("present", c.Role.CONFIG, _boolean),
-    c.FactField("state", c.Role.STATE, lambda v: v in {"Established", "Idle", "Idle (Admin)"}, True),
+    c.FactField("state", c.Role.STATE, optional=True, values={"Established", "Idle", "Idle (Admin)"}),
     c.FactField("prefixes", c.Role.COUNTER, lambda v: v is None or type(v) is int, True),
     c.FactField("age", c.Role.WITNESS, lambda v: v is None or isinstance(v, Mapping), True),
 )
+
+
+def _declared(name):
+    return next(field for field in FIELDS if field.name == name)
 
 
 def decode(device, values, cell=CELL):
@@ -222,10 +226,10 @@ def decode(device, values, cell=CELL):
         raise ValueError("BGP read does not cover the requested cell")
     records = []
     for peer, neighbor in value["neighbors"].items():
-        if not is_canonical_ipv4(peer) or not isinstance(neighbor, Mapping):
+        if not CATEGORY.key_domain(peer) or not isinstance(neighbor, Mapping):
             raise ValueError("invalid normalized neighbor key or record")
         state, prefixes = neighbor.get("state"), neighbor.get("prefixes")
-        if state not in {"Established", "Idle", "Idle (Admin)"}:
+        if state not in _declared("state").values:
             raise ValueError(f"normalized neighbor {peer} has invalid state {state!r}")
         if state == "Established" and type(prefixes) is not int:
             raise ValueError(f"normalized Established neighbor {peer} has invalid prefixes")
@@ -250,7 +254,7 @@ def process_fact(device, value, cell=CELL):
 def witness_bounds(fact, skew):
     neighbor = fact.values
     state = neighbor.get("state")
-    if state not in {"Established", "Idle", "Idle (Admin)"}:
+    if state not in _declared("state").values:
         return None
     age = neighbor.get("age")
     if not isinstance(age, Mapping) or age.get("certified") is not True:
@@ -344,15 +348,26 @@ def describe_preservation(cell, count=None):
     return f"{subjects} present at read outside {describe(cell)}"
 
 
-CATEGORY = c.Category("bgp", ("vrf", "afi", "safi"), ATTRIBUTES, FIELDS,
-                      c.Health("state", c.Equals("Established")), c.Witness("age", witness_bounds),
-                      omega, decode, creatable=True, rows=rows_for,
-                      temporal_kinds=frozenset({SESSION_ESTABLISHED, SESSION_ADMIN_DOWN, SESSION_NOT_ESTABLISHED}),
-                      ceiling_notes={"enabled": " (Established); points "
-                                     "(administrative shutdown)"}, describe=describe,
-                      preservation=describe_preservation,
-                      vocabulary={SESSION_ADMIN_DOWN: "administrative shutdown evidence is missing; "
-                                  "cannot distinguish shutdown from connection failure"})
+_SUMMARY = ("bgp.summary",)
+KINDS = (
+    c.ClaimKind(PROCESS_PRESENT, _SUMMARY),
+    c.ClaimKind(NEIGHBOR_CONFIGURED, _SUMMARY),
+    c.ClaimKind(NEIGHBOR_ABSENT, _SUMMARY),
+    c.ClaimKind(IPV4_UNICAST_ACTIVE, _SUMMARY),
+    c.ClaimKind(SESSION_ESTABLISHED, _SUMMARY, temporal=True, witness="age"),
+    c.ClaimKind(SESSION_ADMIN_DOWN, _SUMMARY, temporal=True,
+                missing="administrative shutdown evidence is missing; "
+                        "cannot distinguish shutdown from connection failure"),
+    c.ClaimKind(SESSION_NOT_ESTABLISHED, _SUMMARY, temporal=True),
+)
+
+CATEGORY = c.Category(
+    name="bgp", cells=("vrf", "afi", "safi"), attributes=ATTRIBUTES, fields=FIELDS, kinds=KINDS,
+    omega=omega, rows=rows_for, decode=decode, describe=describe, key_domain=is_canonical_ipv4,
+    preservation=c.PreservationSpec(c.Health("state", c.Equals("Established")),
+                                    c.Witness("age", witness_bounds), describe_preservation),
+    creatable=True,
+)
 
 
 MAX_AS_NUMBER = (1 << 32) - 1
@@ -385,6 +400,12 @@ def _as_int(value: Any, field: str) -> int | None:
 
 class BgpGlobalAdapter:
     """Adapter for one vendor's BGP global resource module."""
+
+    states = frozenset({"merged"})
+    state_reasons = MappingProxyType({
+        "replaced": "Under replaced the whole router bgp block is replaced, so unnamed neighbors "
+                    "are removed; proving their absence needs the configuration read.",
+    })
 
     def __init__(
         self,
@@ -455,7 +476,7 @@ class BgpGlobalAdapter:
         if not isinstance(shape, (list, tuple, set, frozenset)):
             return False
         return (
-            fields.get("state") in SUPPORTED_STATES
+            fields.get("state") in self.states
             and not self.invalid_fields(fields)
         )
 

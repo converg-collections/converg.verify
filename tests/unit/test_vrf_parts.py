@@ -496,7 +496,8 @@ def test_a_vrf_part_makes_its_field_unknown_and_its_key_present():
     family = FactIndex._attach(c.FamilyFacts(records), probe, "ios-01", cell,
                                {f.DETAIL_READ: parsed.unreadable,
                                 f.IP_INTERFACE_READ: (f.part("NVI0", None, f.UNCERTIFIED_NAME,
-                                                             "NVI0 is up", "probe"),)})
+                                                             "NVI0 is up", "probe"),)},
+                               frozenset({f.DETAIL_READ, f.IP_INTERFACE_READ}))
 
     def row(key, field, expected):
         return c.Row(c.SubjectKey("ios-01", cell, key), field, c.Equals(expected),

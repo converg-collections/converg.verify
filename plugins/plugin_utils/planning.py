@@ -264,12 +264,14 @@ def build_plan(
 
     try:
         plan.intents = intent_module.compile_intent(applied)
+        plan.coverage.extend(_default_gap_coverage(plan.intents, applied))
         plan.obligations = obligations_module.derive(plan.intents)
     except intent_module.IntentConflict as error:
         plan.problems.append(("INTENT_CONFLICT", str(error)))
         return plan
     except obligations_module.ObligationDerivationError as error:
         code = ("INTEGRITY_FAILED" if isinstance(error.__cause__, ReadUnavailableError)
+                or isinstance(error, obligations_module.ClaimKindError)
                 else "NO_VERIFIABLE_INTENT")
         plan.problems.append((code, str(error)))
         return plan
@@ -284,19 +286,26 @@ def build_plan(
             plan.sampling_policy.required_samples if obligation.kind in category.temporal_kinds else None))
         plan.obligations[index] = obligation
         platform = hosts[obligation.device]
-        try:
-            declared = bindings.read(obligation.category, platform, obligation.cell)
-        except ReadUnavailableError:
+        # Seal every read the kind names that this platform declares for the cell, in the
+        # kind's order, including reads another category declares; the index waits for all
+        # of them. A kind names its reads for every platform, so one platform may lack one.
+        instances = []
+        for read_id in category.kind(obligation.kind).reads:
+            try:
+                declared = bindings.read_for(platform, read_id, obligation.cell)
+            except ReadUnavailableError:
+                continue
+            instances.append(ReadInstance.create(obligation.device, platform, declared.read_id,
+                                                 obligation.cell, {}, declared.command))
+        if not instances:
             plan.problems.append((
                 "INTEGRITY_FAILED",
                 (f"no declared read for {obligation.device} on {platform} "
                  f"in cell {obligation.cell.dimensions!r}"),
             ))
             continue
-        instance = ReadInstance.create(obligation.device, platform, declared.read_id,
-                                       obligation.cell, {}, declared.command)
-        reads[instance.read] = instance
-        plan.obligations[index] = replace(obligation, reads=(instance.read,))
+        reads.update((instance.read, instance) for instance in instances)
+        plan.obligations[index] = replace(obligation, reads=tuple(instance.read for instance in instances))
     plan.reads = sorted(reads.values(), key=lambda item: (item.device, item.read))
     plan.devices = sorted({item.device for item in plan.reads})
     plan.packs = {device: hosts[device] for device in plan.devices}
@@ -329,6 +338,31 @@ def seal_capture(run: spool.Run, hostvars: dict, *,
     if written is not None:
         written["plan"] = stored.sha256
     return plan, len(records)
+
+
+def _default_gap_coverage(intents, applied: list[CapturedTask]) -> list[dict]:
+    """Name each attribute a replaced task reset that no platform default fills.
+
+    The entry belongs to the last replaced task that reached the subject. It names
+    the attribute, never the subject key or a value.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils import engine
+
+    tasks = {task.sequence: task for task in applied}
+    records = []
+    for item in intents:
+        gaps = engine.default_gaps(categories.get(item.category), item)
+        if not gaps:
+            continue
+        sources = [tasks[number] for number in item.sources if number in tasks]
+        replaced = [task for task in sources if task.fields.get("state") == "replaced"]
+        task = (replaced or sources)[-1]
+        action = task.action if coverage_record.spellable_action(task.action) else None
+        records.extend({"sequence": task.sequence, "device": task.host, "action": action,
+                        "path": name if action is not None else None,
+                        "disposition": "unclaimed", "reason": "no_platform_default"}
+                       for name in gaps)
+    return records
 
 
 def _capture_failure_detail(reason: str) -> str:

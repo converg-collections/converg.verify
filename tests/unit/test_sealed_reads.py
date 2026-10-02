@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.action import observe as observe
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
     bindings,
+    categories,
     deciding,
     intent,
     obligations,
@@ -38,7 +39,7 @@ def test_observe_sends_exactly_sealed_commands_in_sealed_order(monkeypatch, tmp_
     """Two cells on one device and a second device expose extra or reordered reads."""
     other_cell = Cell.from_dict({"afi": "ipv4", "safi": "unicast", "vrf": "other"})
     derive = obligations.derive
-    declared = bindings.read(bgp.CATEGORY.name, ios.PLATFORM.platform, bgp.CELL)
+    declared = bindings.read_for(ios.PLATFORM.platform, "bgp.summary", bgp.CELL)
     binding = replace(bindings.get(bgp.CATEGORY.name, ios.PLATFORM.platform), reads=(
         replace(declared, command="show sealed default"),
         replace(declared, read_id="bgp.summary_other", cell=other_cell, command="show sealed other"),
@@ -54,6 +55,9 @@ def test_observe_sends_exactly_sealed_commands_in_sealed_order(monkeypatch, tmp_
         return [first, second, replace(first, device="ios-02", obligation_id="e" * 16)]
 
     monkeypatch.setattr(obligations, "derive", two_cells)
+    # Each cell has its own read id; the kind names both and each cell seals its own.
+    monkeypatch.setitem(categories.REGISTRY, "bgp", replace(bgp.CATEGORY, kinds=tuple(
+        replace(kind, reads=("bgp.summary", "bgp.summary_other")) for kind in bgp.KINDS)))
     hostvars = {**HOSTVARS, "ios-02": HOSTVARS["ios-01"]}
     plan = planning.build_plan([
         bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"),

@@ -28,9 +28,15 @@ execution, including loop items and delegated executions.
 The closed availability reasons are `no_adapter_for_action`,
 `no_admission_for_leaf`, `unsupported_state`, `no_pack_for_platform`,
 `no_reader_for_platform`,
-`host_unresolved`, `host_not_declared`, `arguments_withheld`, and
-`no_subject_in_scope`. Classification owns this reason; coverage copies it.
-Observation errors and state mismatches are not availability reasons.
+`host_unresolved`, `host_not_declared`, `arguments_withheld`,
+`no_subject_in_scope`, and `no_platform_default`. Classification owns the first
+nine; coverage copies them. Observation errors and state mismatches are not
+availability reasons.
+
+`no_platform_default` names an attribute that a replaced task reset without
+naming it, when the platform declares no default value for it. converg cannot
+say what the device holds for that attribute, so the entry names the task, the
+device and the attribute. It never names the subject or a value.
 
 For example, an IOS BGP neighbor with `remote_as` and `description` retains the
 existing BGP obligations. Its `config.neighbors[0].remote_as` leaf is admitted;

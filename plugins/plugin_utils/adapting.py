@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shared adapter errors, state admission, and value-free argument paths."""
+"""Shared adapter errors and value-free argument paths."""
 
 from __future__ import annotations
 
@@ -8,10 +8,6 @@ import json
 import re
 from functools import cache
 from typing import Any
-
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import STATE_SEMANTICS
-
-SUPPORTED_STATES = frozenset(state for state, semantics in STATE_SEMANTICS.items() if semantics.admitted)
 
 
 class AdapterFieldError(ValueError):
