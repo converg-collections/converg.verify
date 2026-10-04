@@ -9,20 +9,20 @@ _LEVELS = ("point", "points", "interval")
 
 
 def kind_ceiling(category, kind, binding):
-    """The strongest evidence a claim kind can reach on one platform, from the declarations.
-
-    It mirrors the verdict's licence: a point kind is read once; a temporal kind reaches an
-    interval only when it declares a witness that is the category's preservation witness and
-    every read the kind names on this platform is certified and carries that witness.
-    Otherwise it is sampled points.
-    """
+    """The strongest evidence licensed by this kind's reads and named source."""
     if not kind.temporal:
         return "point"
-    spec = category.preservation
-    reads = [read for read in binding.reads if read.read_id in kind.reads]
-    if (spec is not None and spec.witness is not None and spec.witness.field == kind.witness
-            and reads and all(read.certified and kind.witness in read.witnesses for read in reads)):
-        return "interval"
+    required = kind.reads + binding.kind_reads.get(kind.name, ())
+    for cell in {read.cell for read in binding.reads}:
+        try:
+            reads = [bindings.read_for(binding.platform, rid, cell) for rid in required]
+        except ValueError:
+            continue
+        carrying = [r for r in reads if kind.witness in r.witnesses]
+        if kind.witness and all(r.certified for r in reads) and len(carrying) == 1:
+            source = bindings.witness_source(binding.platform, carrying[0].read_id, cell, kind.witness)
+            if source is not None and source.certified:
+                return "interval"
     return "points"
 
 

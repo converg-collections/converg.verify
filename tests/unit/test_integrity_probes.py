@@ -20,6 +20,8 @@ from test_fact_index import value
 from test_observing import Clock
 from test_preservation import context, observation
 
+pytestmark = pytest.mark.usefixtures("synthetic_negative_witness")
+
 
 def samples(case):
     plan = sealed_plan(planning.SamplingPolicy(overall_horizon=300))

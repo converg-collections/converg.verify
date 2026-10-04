@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / '.collections'))
-from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings.ios_bgp import _age as ios_age
 
 
 def edit(root, case):

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Intent catalogue, keyed by category rather than Ansible action."""
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import PreservationSpec
 
 _MODULES = (bgp,)
 
@@ -9,6 +10,8 @@ def _build_registry(modules):
     registry = {}
     for module in modules:
         category = module.CATEGORY
+        if not isinstance(category.preservation, PreservationSpec):
+            raise TypeError("category needs a preservation spec")
         for kind in category.kinds:
             if not kind.name.startswith(f"{category.name}."):
                 raise ValueError(

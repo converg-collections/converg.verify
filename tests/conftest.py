@@ -32,3 +32,23 @@ _ensure_collection_tree()
 _SEARCH_PATH = str(REPO_ROOT / ".collections")
 if _SEARCH_PATH not in sys.path:
     sys.path.insert(0, _SEARCH_PATH)
+
+
+import pytest
+
+
+@pytest.fixture
+def synthetic_negative_witness(monkeypatch):
+    """A test-only duration for the negative state, for preservation and replay guards."""
+    from dataclasses import replace
+
+    from ansible_collections.converg.verify.plugins.plugin_utils import bindings
+    from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
+
+    source = replace(ios_bgp.AGE, certified=ios_bgp.AGE.certified + (
+        c.Certified(1, 0, 86400, c.FieldIn("state", {"Idle", "Idle (Admin)"}), "since_last_established"),))
+    binding = bindings.get("bgp", ios_bgp.BINDING.platform)
+    changed = replace(binding, witnesses=(source,))
+    monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), changed)
+    monkeypatch.setattr(ios_bgp, "BINDING", changed)

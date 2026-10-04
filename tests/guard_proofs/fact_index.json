@@ -9,16 +9,16 @@
   [
     "licence-strongest-first",
     "plugins/plugin_utils/verdict.py",
-    "if (not failures and index.witness_carrying(obligation)",
-    "if (len(history) < required and not failures and index.witness_carrying(obligation)",
+    "if interval is not None:",
+    "if interval is not None and len(history) < required:",
     "tests/unit/test_fact_index.py::test_licence_prefers_age_to_a_sufficient_streak"
   ],
   [
     "licence-age-needs-witness-carrying",
-    "plugins/plugin_utils/verdict.py",
-    "if (not failures and index.witness_carrying(obligation)",
-    "if (not failures and True",
-    "tests/unit/test_fact_index.py::test_licence_age_requires_a_witness_carrying_read"
+    "plugins/plugin_utils/bindings/__init__.py",
+    "and name in read.witnesses:",
+    ":",
+    "tests/unit/test_witness_sources.py::test_resolver_needs_read_witness"
   ],
   [
     "licence-count-from-obligation",
@@ -30,8 +30,8 @@
   [
     "licence-streak-trailing",
     "plugins/plugin_utils/verdict.py",
-    "actual = actual + 1 if not _row_failures(obligation, entry, index) else 0",
-    "actual = actual + 1 if not _row_failures(obligation, entry, index) else actual",
+    "actual = actual + 1 if not current else 0",
+    "actual = actual + 1 if not current else actual",
     "tests/unit/test_fact_index.py::test_licence_counts_only_trailing_healthy_rounds"
   ],
   [
@@ -121,8 +121,8 @@
   [
     "licence-skew-from-plan",
     "plugins/plugin_utils/verdict.py",
-    "spec.witness.bounds(fact, policy.clock_skew_bound_seconds)",
-    "spec.witness.bounds(fact, 1)",
+    "engine.witness_bounds(source, fact, policy.clock_skew_bound_seconds)",
+    "engine.witness_bounds(source, fact, 1)",
     "tests/unit/test_fact_index.py::test_sealed_skew_controls_both_licence_and_preservation"
   ],
   [

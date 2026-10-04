@@ -18,6 +18,8 @@ from test_deciding import action, decide_action, decided_run, enforce_action, fr
 from test_preservation import integrated
 from test_preservation_categories import probe, redirected_refutation  # noqa: F401
 
+pytestmark = pytest.mark.usefixtures("synthetic_negative_witness")
+
 MISMATCH = "stored converg verdict does not match the evidence"
 
 

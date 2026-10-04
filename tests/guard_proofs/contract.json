@@ -114,8 +114,8 @@
   [
     "platform-witness",
     "plugins/plugin_utils/engine.py",
-    "if not read.certified or not read.witnesses or spec is None or spec.witness is None:",
-    "if not read.certified or spec is None or spec.witness is None:",
+    "if source is None or spec.witness is None:",
+    "if False:",
     "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
   ],
   [
@@ -382,14 +382,7 @@
     "plugins/plugin_utils/verdict.py",
     "if field.role is Role.COUNTER and field.refutes_stability]",
     "if field.role is Role.COUNTER]",
-    "tests/unit/test_row_outcomes.py::test_bgp_prefix_growth_does_not_refute_session_stability"
-  ],
-  [
-    "counter-delta-needs-incarnation",
-    "plugins/plugin_utils/verdict.py",
-    "if not same_incarnation:",
-    "if False:",
-    "tests/unit/test_row_outcomes.py::test_counter_delta_requires_a_positive_delta_in_one_incarnation"
+    "tests/unit/test_witness_sources.py::test_counter_refutation_requires_declaration"
   ],
   [
     "bgp-absence-code-compatible",
@@ -541,8 +534,8 @@
   [
     "kind-reads-sealed",
     "plugins/plugin_utils/planning.py",
-    "for read_id in category.kind(obligation.kind).reads:",
-    "for read_id in category.kind(obligation.kind).reads[:1]:",
+    "for read_id in required:",
+    "for read_id in required[:1]:",
     "tests/unit/test_claim_kinds.py::test_a_kind_seals_every_read_it_names_and_the_index_waits_for_all"
   ],
   [
@@ -569,14 +562,14 @@
   [
     "parts-attach-by-kind-ownership",
     "plugins/plugin_utils/facts.py",
-    "if (read.read_id in named and binding is not None",
+    "if (read.read_id in platform_named and binding is not None",
     "if (read.read_id.startswith(category.name + \".\") and binding is not None",
     "tests/unit/test_claim_kinds.py::test_parts_attach_to_the_category_whose_kinds_name_the_read_and_whose_binding_declares_it"
   ],
   [
     "index-read-named-by-kind",
     "plugins/plugin_utils/facts.py",
-    "if sealed.read_id in categories.get(obligation.category).kind(obligation.kind).reads:",
+    "if sealed.read_id in required:",
     "if True:",
     "tests/unit/test_claim_kinds.py::test_a_sealed_read_the_kind_does_not_name_resolves_to_no_declaration"
   ],
@@ -603,10 +596,10 @@
   ],
   [
     "kind-ceiling-needs-read-witness",
-    "plugins/plugin_utils/catalogue.py",
-    "all(read.certified and kind.witness in read.witnesses for read in reads)",
-    "all(read.certified for read in reads)",
-    "tests/unit/test_claim_kinds.py::test_a_platform_read_without_the_witness_gives_points"
+    "plugins/plugin_utils/bindings/__init__.py",
+    "and name in read.witnesses:",
+    ":",
+    "tests/unit/test_witness_sources.py::test_resolver_needs_read_witness"
   ],
   [
     "admission-ceiling-bounded-by-kinds",
@@ -642,13 +635,6 @@
     "            if read_id not in owned:\n                continue",
     "            if False:\n                continue",
     "tests/unit/test_claim_kinds.py::test_attach_needs_the_owned_reads_and_skips_every_other_read"
-  ],
-  [
-    "kind-ceiling-needs-preservation-witness",
-    "plugins/plugin_utils/catalogue.py",
-    "spec.witness.field == kind.witness",
-    "True",
-    "tests/unit/test_claim_kinds.py::test_a_kind_witness_that_is_not_the_preservation_witness_gives_points"
   ],
   [
     "admin-down-kind-has-no-witness",

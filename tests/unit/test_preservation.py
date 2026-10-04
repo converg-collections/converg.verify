@@ -1,22 +1,27 @@
 """Synthetic witnesses test logic, not device certification."""
 from copy import deepcopy
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     age,
     artifact,
     deciding,
+    engine,
     planning,
     preservation,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
 from read_fixtures import bgp_read, preservation_evaluate, record
 from support.ledger import anchor_run
 from test_deciding import PLAN, fragment, seal
 from test_seal_logic import HOSTVARS, bgp_task
+
+pytestmark = pytest.mark.usefixtures("synthetic_negative_witness")
 
 
 def context():
@@ -30,7 +35,7 @@ def observation(state="Established", seconds=100):
               "read_started_monotonic": 30.0, "read_ended_monotonic": 32.0}
     neighbor = {"state": state, "remote_as": 65003,
                 "prefixes": 0 if state == "Established" else None,
-                "age": {**age.ios_age("00:01:40", state), "seconds": seconds,
+                "age": {**ios_bgp._age("00:01:40", state), "seconds": seconds,
                         "certified": True}}
     value = {"local_as": 65001, "neighbors": {"10.100.0.3": neighbor}}
     return record(value, count=1, bracket=timing)
@@ -81,12 +86,12 @@ def test_decision_rows_and_uncertainty(state, seconds, status):
 def test_uncertified_or_invalid_witness_is_unknown(field, value):
     obs = observation().to_dict()
     obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"]["age"][field] = value
-    assert preservation._witness_bounds(bgp.CATEGORY, obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"], 1) is None
+    assert bounds( obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"], 1) is None
     assert finding(Observation(**obs))["status"] == "UNKNOWN"
 
 
 def test_real_reader_certification_is_not_upgraded():
-    for witness in (age.ios_age("00:00:05", "Idle"), age.eos_age(100, "Established")):
+    for witness in (ios_bgp._age("00:00:05", "Idle"), age.eos_age(100, "Established")):
         obs = observation().to_dict()
         obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"]["age"] = witness
         assert finding(Observation(**obs))["status"] == "UNKNOWN"
@@ -112,7 +117,7 @@ def test_missing_or_unbound_evidence_is_unknown(change):
 def test_invalid_sealed_skew_cannot_license_preservation(skew):
     policy = planning.SamplingPolicy(clock_skew_bound_seconds=skew)
     assert report(policy=policy)["findings"][0]["status"] == "UNKNOWN"
-    assert preservation._witness_bounds(bgp.CATEGORY,
+    assert bounds(
         observation().rounds[-1].value["neighbors"]["10.100.0.3"], skew) is None
 
 
@@ -270,8 +275,8 @@ def test_unknown_normalized_state_is_not_unhealthy_evidence():
     # to it. Name them one at a time. The witness takes a raw mapping, so a state
     # outside the certified partition reaches it carrying an otherwise valid age.
     borrowed = {"state": "Unknown", "remote_as": 65003, "prefixes": None,
-                "age": {**age.ios_age("00:01:40", "Idle"), "seconds": 100, "certified": True}}
-    assert preservation._witness_bounds(bgp.CATEGORY, borrowed, 1) is None
+                "age": {**ios_bgp._age("00:01:40", "Idle"), "seconds": 100, "certified": True}}
+    assert bounds( borrowed, 1) is None
     with pytest.raises(ValueError, match="invalid state"):
         bgp.decode("ios-01", {"bgp.summary": obs["rounds"][-1]["value"]})
 
@@ -474,3 +479,7 @@ def test_preservation_artifact_rejects_extra_data_and_scope(tmp_path, part):
         artifact.write(tmp_path, "test", decision,
                        {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
                         "observations": frag["observations"]}, {})
+
+
+def bounds(values, skew):
+    return engine.witness_bounds(ios_bgp.AGE, SimpleNamespace(values=values), skew)

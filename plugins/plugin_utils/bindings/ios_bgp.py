@@ -6,7 +6,7 @@ import re
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
-from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
+from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_duration
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
     BgpGlobalAdapter,
@@ -15,6 +15,27 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import P
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PLATFORM
 
 BGP_SUMMARY = "bgp.summary"
+AGE = c.WitnessSource(
+    "age", c.WitnessKind.DURATION, "ios_duration",
+    certified=(
+        c.Certified(1, 0, 86400, c.FieldIn("state", {"Established"}), "established_duration"),
+        c.Certified(3600, 86400, 604800, c.FieldIn("state", {"Established"}), "established_duration"),
+    ),
+    vacuous="never_established",
+    resets_on=("clear ip bgp", "process restart", "device reload"),
+    resets_on_leaving=True,
+)
+
+
+def _age(rendering, state):
+    seconds, grain, never = ios_duration(rendering)
+    age = {"seconds": seconds, "granularity_seconds": grain,
+           "semantics": ("never_established" if never else
+                         "established_duration" if state == "Established" else "since_last_established"),
+           "basis": AGE.basis, "transition_epoch": None}
+    age["certified"] = AGE.entry_for(age, {"state": state}) is not None
+    return age
+
 
 _LOCAL_AS = re.compile(r"\blocal AS number (?P<local_as>\d+)\b")
 _IPV4_ADDRESS = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
@@ -61,7 +82,7 @@ def _summary(raw: str) -> dict:
             "state": state,
             "remote_as": int(remote_as),
             "prefixes": prefixes,
-            "age": ios_age(fields[8], state),
+            "age": _age(fields[8], state),
         }
 
     return {
@@ -104,4 +125,4 @@ ADAPTERS = {
     ),
 }
 
-BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS)
+BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS, witnesses=(AGE,))

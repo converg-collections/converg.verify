@@ -453,7 +453,7 @@ def _validate_decision(decision: Any) -> None:
         )
         _safe_text(getattr(finding, "device", None), f"{label}.device")
         if (getattr(finding, "evidence_basis", None), getattr(finding, "evidence_scope", None)) not in {
-            ("none", "none"), ("point", "point"), ("samples", "points"), ("age_witness", "interval"),
+            ("none", "none"), ("point", "point"), ("samples", "points"), ("age_witness", "interval"), ("record_age", "interval"),
         }:
             raise ArtifactError(f"{label} has an invalid evidence basis or scope")
         finding_status = getattr(finding, "status", None)

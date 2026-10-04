@@ -29,7 +29,8 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_duration
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ospf_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -419,27 +420,26 @@ def _neighbor_role(address: str, dr: str, bdr: str) -> str | None:
     return "DROTHER"
 
 
+UPTIME = c.WitnessSource(
+    "uptime", c.WitnessKind.DURATION, "ios_duration",
+    certified=(
+        c.Certified(1, 0, 86400, None, "neighbor_up_duration"),
+        c.Certified(3600, 86400, 604800, None, "neighbor_up_duration"),
+    ),
+    resets_on=("local process rebuild", "device reload"),
+    resets_on_leaving=False,
+)
+
+
 def _uptime(up: re.Match, full: bool, record: f.Record):
-    """Read the neighbor uptime with the shared IOS duration grammar.
-
-    The hh:mm:ss and NdHHh renderings of this line were measured on OSPF on
-    2026-09-23/24 (no 24:00:00; NdHHh truncates to the hour). ios_age holds that
-    grammar and certifies it for its Established branch, so it is asked for that
-    branch here. Certification then holds only for a state read as FULL; a state
-    that is not read leaves the uptime uncertified. A shape match with an out of
-    range value, such as 25:00:00, makes the uptime an unreadable part.
-
-    The 2026-09-27 clears showed what the clock counts: it kept counting through
-    FULL, EXSTART, FULL caused by the far end, and reset only when the local
-    process rebuilt the record. It is the neighbor record's age, not time in
-    FULL. The semantics word belongs to the shared age vocabulary, which renames
-    it to `neighbor_record_age`; this parser keeps the current word until then.
-    """
-    age = dict(ios_age(up["uptime"], "Established"))
-    if age["seconds"] is None:
+    """Read record age. Its range certifies incarnation, independently of state."""
+    seconds, grain, _never = ios_duration(up["uptime"])
+    if seconds is None:
         return _Broken(_N_UP_LINE, up.group(0), None).unread(record)
-    age["semantics"] = "neighbor_up_duration"
-    age["certified"] = age["certified"] and full
+    age = {"seconds": seconds, "granularity_seconds": grain,
+           "semantics": "neighbor_up_duration", "basis": UPTIME.basis,
+           "transition_epoch": None}
+    age["certified"] = UPTIME.entry_for(age, {}) is not None
     return age
 
 

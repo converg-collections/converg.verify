@@ -130,8 +130,8 @@ def test_surfaced_device_counts_have_one_plural_rule(count):
     assert counted(count, "device") == f"{count} {'device' if count == 1 else 'devices'}"
 
 
-def _merged_intent(host="ios-01", action=None, as_number="65001", neighbors=None):
-    """One compiled intent from one real vendor-validated merged task."""
+def _compiled_intent(host="ios-01", action=None, as_number="65001", neighbors=None):
+    """One compiled intent from one real vendor-validated task."""
     from ansible_collections.converg.verify.plugins.plugin_utils.intent import compile_intent
 
     task = config_task(1, host, neighbors or [ios_neighbor()],
@@ -139,14 +139,17 @@ def _merged_intent(host="ios-01", action=None, as_number="65001", neighbors=None
     return compile_intent([task])[0]
 
 
-def test_silent_address_family_has_no_activation_claim():
+@pytest.mark.parametrize("state", ["merged", "replaced"])
+def test_silent_address_family_has_no_activation_claim(state):
     """Summary preconditions cannot supply an expression missing from the task."""
     for host, action, as_number, neighbors in (
         ("ios-01", None, "65001", [ios_neighbor()]),
         ("eos-01", EOS_ACTION, "65002",
          [{"neighbor_address": "10.100.0.1", "remote_as": "65001"}]),
     ):
-        item = _merged_intent(host, action, as_number, neighbors)
+        item = _compiled_intent(host, action, as_number, neighbors)
+        item = engine.fill_defaults(CATEGORY, bindings.get(CATEGORY.name, item.platform),
+                                    replace(item, state=state))
         assert not any(a.attribute == "ipv4_unicast" for a in item.assertions)
         assert IPV4_UNICAST_ACTIVE not in [group.kind for group in obligations.derive([item])]
         explicit = replace(item, assertions=(*item.assertions, Assertion("ipv4_unicast", True)))
@@ -157,7 +160,7 @@ def test_silent_address_family_has_no_activation_claim():
 
 def test_absence_polarity_is_refused_even_when_every_other_assertion_is_complete():
     """The polarity guard must fire on its own, not because something else is missing."""
-    item = _merged_intent()
+    item = _compiled_intent()
     assert obligations.derive([item]), "the unforged intent must derive cleanly"
     forged = replace(item, assertions=tuple(
         replace(a, polarity=Polarity.ABSENT) if a.attribute == "remote_as" else a
@@ -174,7 +177,7 @@ def test_a_default_assertion_needs_a_declared_fill_for_its_own_platform():
     Two axes: a value nobody declared, and a value declared for a different platform.
     Without both checks a forged document could licence any silence it liked.
     """
-    item = _merged_intent()
+    item = _compiled_intent()
     forged = replace(item, assertions=(*item.assertions,
                                       Assertion("ipv4_unicast", True, Polarity.DEFAULT)))
     with pytest.raises(obligations.ObligationDerivationError, match="unlicensed default assertion"):

@@ -226,13 +226,16 @@ def test_parts_attach_to_the_category_whose_kinds_name_the_read_and_whose_bindin
     assert "INTEGRITY_FAILED" not in failures
 
 
-def test_a_sealed_read_the_kind_does_not_name_resolves_to_no_declaration(joined):
+def test_a_sealed_read_the_kind_does_not_name_resolves_to_no_declaration(joined, monkeypatch):
     item, install = joined
     install(lambda device, values, cell: c.FamilyFacts(()))
     stray = ReadInstance.create("ios-01", IOS, "probe.own", bgp.CELL, {}, "show probe own")
     item = replace(item, kind="probe.joined", reads=(stray.read,))
     index = FactIndex([stray], [], [item])
     assert index.read_for(item, stray.read).read_id == "probe.own"
+    category = categories.get("probe")
+    monkeypatch.setitem(categories.REGISTRY, "probe", replace(category, kinds=(
+        *category.kinds, c.ClaimKind("probe.other", ("bgp.summary",)))))
     with pytest.raises(ValueError, match="No declared read"):
         index.read_for(replace(item, kind="probe.other"), stray.read)
 
@@ -354,11 +357,14 @@ def test_attach_needs_the_owned_reads_and_skips_every_other_read():
     assert [fact.unreadable for fact in kept.records] == [frozenset({"*"})]
 
 
-def test_a_kind_witness_that_is_not_the_preservation_witness_gives_points():
+def test_an_uncertified_named_source_gives_points(monkeypatch):
     from ansible_collections.converg.verify.plugins.plugin_utils import catalogue
 
     binding = bindings.get("bgp", IOS)
     other = replace(bgp.CATEGORY.kind(bgp.SESSION_ESTABLISHED), witness="uptime")
-    carried = replace(binding, reads=tuple(replace(read, witnesses=("age", "uptime")) for read in binding.reads))
+    carried = replace(binding, witnesses=(*binding.witnesses,
+        c.WitnessSource("uptime", c.WitnessKind.EPOCH, "uncertified", resets_on_leaving=True)),
+        reads=tuple(replace(read, witnesses=("age", "uptime")) for read in binding.reads))
+    monkeypatch.setitem(bindings.REGISTRY, ("bgp", binding.platform), carried)
     assert catalogue.kind_ceiling(bgp.CATEGORY, other, carried) == "points"
     assert catalogue.kind_ceiling(bgp.CATEGORY, bgp.CATEGORY.kind(bgp.SESSION_ESTABLISHED), carried) == "interval"

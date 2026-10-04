@@ -5,6 +5,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Binding,
     ReadUnavailableError,
+    Role,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
@@ -31,6 +32,37 @@ def _build_registry(modules) -> dict[tuple[str, str], Binding]:
         registry[key] = binding
         owners[key] = module.__name__
     return registry
+
+
+def _check_witnesses(registry):
+    for binding in registry.values():
+        category = categories.REGISTRY[binding.category]
+        sources = {source.name: source for source in binding.witnesses}
+        if len(sources) != len(binding.witnesses):
+            raise ValueError("duplicate witness source")
+        for source in binding.witnesses:
+            if not any(f.name == source.name and f.role is Role.WITNESS for f in category.fields):
+                raise ValueError("witness source must name a witness field")
+            if not source.resets_on_leaving and not any(
+                    f.role is Role.COUNTER and f.refutes_stability for f in category.fields):
+                raise ValueError("record-age witness needs a refuting counter")
+        for read in binding.reads:
+            if not set(read.witnesses) <= sources.keys():
+                raise ValueError("read names an undeclared witness source")
+        kinds = {kind.name: kind for kind in category.kinds}
+        for name, extra in binding.kind_reads.items():
+            if name not in kinds or any(not any(
+                    other.platform == binding.platform and any(r.read_id == rid for r in other.reads)
+                    for other in registry.values()) for rid in extra):
+                raise ValueError("platform kind reads name an undeclared kind or read")
+        for kind in category.kinds:
+            required = kind.reads + binding.kind_reads.get(kind.name, ())
+            for cell in {r.cell for r in binding.reads}:
+                reads = {id(r): r for other in registry.values() if other.platform == binding.platform
+                         for r in other.reads if r.cell == cell and r.read_id in required}
+                names = [name for read in reads.values() for name in read.witnesses]
+                if len(names) != len(set(names)):
+                    raise ValueError("a kind has more than one read for a witness name")
 
 
 REGISTRY = _build_registry(_MODULES)
@@ -72,6 +104,7 @@ def _build_read_registry(registry):
 
 
 _READ_REGISTRY = _build_read_registry(REGISTRY)
+_check_witnesses(REGISTRY)
 
 
 def _check_kind_reads(category_registry, registry):
@@ -113,6 +146,15 @@ def read_for(platform, read_id, cell):
             except ReadUnavailableError:
                 continue
     raise ReadUnavailableError(f"uncertified read cell or platform: {platform}, {cell!r}")
+
+
+def witness_source(platform, read_id, cell, name):
+    for binding in declared():
+        if binding.platform == platform:
+            for read in binding.reads:
+                if read.read_id == read_id and read.cell == cell and read.certified and name in read.witnesses:
+                    return next((source for source in binding.witnesses if source.name == name), None)
+    return None
 
 
 def require_cell(category, platform, cell):

@@ -179,7 +179,7 @@ def test_synthetic_truncation_mid_line_is_refused():
 def test_synthetic_full_edited_to_2way_is_reported_as_2way_not_dropped():
     parsed = ios_ospf.parse_neighbor_detail(FULL.replace("State is FULL", "State is 2WAY"))
     assert parsed == {KEY: neighbor(state="2WAY", raw_state="2WAY",
-                                                uptime=uptime(129, 1, certified=False))}
+                                                uptime=uptime(129, 1, certified=True))}
 
 
 @pytest.mark.parametrize("word", ["Full/BDR", "FULLY", "2-WAY"])
@@ -191,13 +191,13 @@ def test_synthetic_unknown_state_word_is_an_unreadable_state(word):
                     ["state"], UNKNOWN_WORD, f"state: {word}", raw_state=word)
 
 
-def test_synthetic_unknown_state_word_on_a_full_neighbor_leaves_its_uptime_uncertified():
-    # The uptime is certified only for a state read as FULL.
+def test_synthetic_unknown_state_word_on_a_full_neighbor_keeps_its_record_age_certified():
+    # Record age certifies incarnation independently of the state word.
     raw = edit_block(TWO_WAY, " Neighbor 10.100.255.2, interface address 10.100.0.2",
                      "State is FULL", "State is FULLY")
     parsed = ios_ospf.parse_neighbor_detail(raw)
     assert_one_part(parsed, two_way(), "10.100.255.2/GigabitEthernet2", ["state"], UNKNOWN_WORD,
-                    "state: FULLY", raw_state="FULLY", uptime=uptime(2071, 1, certified=False))
+                    "state: FULLY", raw_state="FULLY", uptime=uptime(2071, 1, certified=True))
 
 
 def test_synthetic_empty_state_word_is_an_unreadable_state_line():
@@ -513,7 +513,7 @@ def two_way():
         "10.100.255.3/GigabitEthernet5": segment_neighbor(
             "10.100.255.3", "GigabitEthernet5", "10.100.1.3", "10.100.1.2", "0.0.0.0",
             state="2WAY", raw_state="2WAY", neighbor_role="DROTHER", priority=0,
-            state_changes=2, uptime=uptime(127, 1, certified=False)),
+            state_changes=2, uptime=uptime(127, 1, certified=True)),
         "10.100.255.2/GigabitEthernet2": segment_neighbor(
             "10.100.255.2", "GigabitEthernet2", "10.100.0.2", "10.100.0.2", "10.100.0.1",
             neighbor_role="DR", uptime=uptime(2071, 1)),
@@ -554,8 +554,8 @@ def test_the_exstart_capture_reads_exstart_and_the_retransmission_trailer():
     exstart = parsed["10.100.255.2/GigabitEthernet5"]
     assert (exstart["state_changes"], exstart["neighbor_role"]) == (7, "DR")
     # The clock kept counting through EXSTART: it is the record's age, and it is
-    # certified only in FULL.
-    assert exstart["uptime"] == uptime(38 * 60 + 17, 1, certified=False)
+    # certified independently of its state.
+    assert exstart["uptime"] == uptime(38 * 60 + 17, 1, certified=True)
     assert parsed["10.100.255.2/GigabitEthernet2"]["uptime"] == uptime(38 * 60 + 19, 1)
 
 
@@ -637,14 +637,14 @@ def test_synthetic_malformed_extra_neighbor_line_is_refused_not_skipped(name, li
         ios_ospf.parse_neighbor_detail(raw)
 
 
-# A state that is not read leaves the FULL neighbor's uptime uncertified.
-UNCERTIFIED = {"uptime": uptime(2071, 1, certified=False)}
+# An unreadable state does not affect record-age certification.
+RECORD_AGE = {"uptime": uptime(2071, 1, certified=True)}
 
 
 @pytest.mark.parametrize(("good", "bad", "fields", "text", "changes"), [
     ("6 state changes", "6 state changes (new rendering)",
      ["priority", "state", "raw_state", "state_changes"], "priority and state:  (new rendering)",
-     UNCERTIFIED),
+     RECORD_AGE),
     ("DR is 10.100.0.2 BDR is 10.100.0.1", "DR is 10.100.0.2",
      ["dr_address", "bdr_address", "neighbor_role", "raw_role"],
      "DR and BDR: DR is 10.100.0.2", {}),
@@ -778,7 +778,7 @@ def test_synthetic_trailing_text_after_the_interface_priority_is_an_unreadable_p
 @pytest.mark.parametrize(("line", "fields", "name", "changes"), [
     ("Neighbor priority is 1, State is FULL, 6 state changes",
      ["priority", "state", "raw_state", "state_changes"], "priority and state",
-     {"uptime": uptime(118, 1, certified=False)}),
+     {"uptime": uptime(118, 1, certified=True)}),
     ("DR is 10.100.1.2 BDR is 0.0.0.0", ["dr_address", "bdr_address", "neighbor_role", "raw_role"],
      "DR and BDR", {}),
     ("Neighbor is up for 00:01:58", ["uptime"], "uptime", {}),

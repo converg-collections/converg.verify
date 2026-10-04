@@ -51,13 +51,13 @@ def test_observe_sends_exactly_sealed_commands_in_sealed_order(monkeypatch, tmp_
     def two_cells(intents):
         items = derive(intents)
         first = next(item for item in items if item.kind == bgp.PROCESS_PRESENT)
-        second = replace(first, obligation_id="f" * 16, cell=other_cell, rows=())
+        second = replace(first, obligation_id="f" * 16, kind="bgp.process.other", cell=other_cell, rows=())
         return [first, second, replace(first, device="ios-02", obligation_id="e" * 16)]
 
     monkeypatch.setattr(obligations, "derive", two_cells)
-    # Each cell has its own read id; the kind names both and each cell seals its own.
-    monkeypatch.setitem(categories.REGISTRY, "bgp", replace(bgp.CATEGORY, kinds=tuple(
-        replace(kind, reads=("bgp.summary", "bgp.summary_other")) for kind in bgp.KINDS)))
+    # Distinct kinds name their cell reads; each required read is sealed.
+    monkeypatch.setitem(categories.REGISTRY, "bgp", replace(bgp.CATEGORY, kinds=(*bgp.KINDS,
+        replace(bgp.CATEGORY.kind(bgp.PROCESS_PRESENT), name="bgp.process.other", reads=("bgp.summary_other",)))))
     hostvars = {**HOSTVARS, "ios-02": HOSTVARS["ios-01"]}
     plan = planning.build_plan([
         bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"),

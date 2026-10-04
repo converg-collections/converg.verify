@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
-from itertools import pairwise
 
 from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
@@ -429,21 +428,26 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
         return Licence(failures={**failures, "INTEGRITY_FAILED":
                        f"obligation {obligation.obligation_id} has invalid required_samples {required!r}"})
 
-    counter_failures = _counter_failures(obligation, index, policy)
-    if counter_failures:
-        return Licence(failures={**failures, **counter_failures})
-    if (not failures and index.witness_carrying(obligation)
-            and _age_licensed(obligation, final, policy, index)):
-        return Licence("age_witness", "interval", detail=detail)
+    interval = _age_licensed(obligation, final, policy, index) if not failures else None
+    if interval is not None:
+        basis, age_detail = interval
+        return Licence(basis, "interval", detail="; ".join(filter(None, (detail, age_detail))))
     actual = 0
-    for entry in history:
-        actual = actual + 1 if not _row_failures(obligation, entry, index) else 0
+    breaking = {}
+    for number, entry in enumerate(history):
+        pair_failures = _counter_failures(obligation, index, policy, number) if number else {}
+        if pair_failures:
+            actual = 0
+            breaking = pair_failures
+        current = _row_failures(obligation, entry, index)
+        actual = actual + 1 if not current else 0
+        if current:
+            breaking = {}
     sampling = {}
     if actual < required:
-        sampling["CONVERGENCE_TIMEOUT"] = (
+        sampling = breaking or {"CONVERGENCE_TIMEOUT": (
             f"{obligation.kind} required {required} consecutive healthy samples, "
-            f"but the retained sample values prove {actual}"
-        )
+            f"but the retained sample values prove {actual}")}
     return Licence("samples", "points", {**sampling, **failures}, detail if not sampling else "")
 
 
@@ -491,73 +495,175 @@ def _proven_details(obligation, entry):
     return sanitize_message("; ".join(details)) if details else ""
 
 
-def _counter_failures(obligation, index, policy):
-    """A counter increase refutes stability only inside one witnessed incarnation."""
-    category = get(obligation.category)
-    stable = [row for row in category.rows(obligation) if row.temporal == "stable"]
-    counters = [field.name for field in category.fields
+def _accepted(expected, fact):
+    """The value set selected on this fact, with the evaluator's first-match rule."""
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+        Conditional,
+        Equals,
+        OneOf,
+    )
+
+    if isinstance(expected, Conditional):
+        for condition, alternative in expected.alternatives:
+            if condition is None:
+                return _accepted(alternative, fact)
+            if condition.field in fact.unreadable or "*" in fact.unreadable:
+                return ()
+            if condition.field in fact.values and engine.evaluate_expectation(
+                    OneOf(condition.accepted), fact.values[condition.field], fact).status is RowStatus.PROVEN:
+                return _accepted(alternative, fact)
+        return ()
+    if isinstance(expected, Equals):
+        return (expected.value,)
+    return tuple(expected.values) if isinstance(expected, OneOf) else ()
+
+
+def _incarnation(source, first, last, index, obligation, number, policy):
+    if source is None:
+        return "undecidable"
+    low = engine.witness_bounds(source, first, policy.clock_skew_bound_seconds)
+    high = engine.witness_bounds(source, last, policy.clock_skew_bound_seconds)
+    if low is None or high is None:
+        return "undecidable"
+    before = index.witness_bracket(obligation, source.name, number - 1)
+    after = index.witness_bracket(obligation, source.name, number)
+    start0, end0 = before["read_started_monotonic"], before["read_ended_monotonic"]
+    start1, end1 = after["read_started_monotonic"], after["read_ended_monotonic"]
+    overlap = max(start0 - low[1], start1 - high[1]) <= min(end0 - low[0], end1 - high[0])
+    if high[0] > end1 - start0 and overlap:
+        return "same"
+    if start1 - high[1] > end0 or not overlap:
+        return "rebirth"
+    return "undecidable"
+
+
+def _pair(row, first, last, obligation, index, policy, number):
+    """Counters refute without a witness; only a witnessed still pair can link."""
+    if first is None or last is None:
+        return "unlinked", {}
+    source = index.witness_source(obligation, row.witness)
+    incarnation = _incarnation(source, first, last, index, obligation, number, policy)
+    label = f"{row.subject.key} between rounds {number - 1} and {number}"
+    if incarnation == "rebirth":
+        return "refuted", {row.failure_code: f"{label}: the record was rebuilt"}
+    counters = [field.name for field in first.fields
                 if field.role is Role.COUNTER and field.refutes_stability]
-    witness = category.preservation.witness if category.preservation is not None else None
-    if not stable or not counters or witness is None or not index.witness_carrying(obligation):
+    result, failures = "still", {}
+    for name in counters:
+        old, new = first.values.get(name), last.values.get(name)
+        if (name in first.unreadable or name in last.unreadable
+                or "*" in first.unreadable or "*" in last.unreadable
+                or not all(isinstance(value, int) and not isinstance(value, bool) for value in (old, new))):
+            result = "unlinked"
+            continue
+        delta = new - old
+        if delta > 0:
+            if len(_accepted(row.expected, last)) == 1:
+                return "refuted", {row.failure_code: f"{label} / {name}: counter increased by {delta}"}
+            result = "inconclusive"
+        elif delta < 0:
+            if incarnation == "same":
+                result = "clear"
+            else:
+                result = "unknown"
+                failures["EVIDENCE_UNAVAILABLE"] = (
+                    f"{label} / {name}: counter_reset; the counter fell from {old} to {new}; "
+                    "the record may have been rebuilt or the counter cleared, and no witness tells which")
+    if failures:
+        return "unknown", failures
+    if result == "still" and incarnation != "same":
+        result = "unlinked"
+    return result, {}
+
+
+def _counter_failures(obligation, index, policy, pair_number=None):
+    if not any(f.role is Role.COUNTER and f.refutes_stability
+               for f in get(obligation.category).fields):
         return {}
-    history, records = index.history(obligation), index.records_for(obligation)
-    for number, (before, after) in enumerate(pairwise(history)):
-        for row in stable:
-            first, last = before.family.get(row.subject), after.family.get(row.subject)
-            if first is None or last is None:
+    history = index.history(obligation)
+    numbers = range(1, len(history)) if pair_number is None else (pair_number,)
+    for number in numbers:
+        for row in get(obligation.category).rows(obligation):
+            if row.temporal != "stable":
                 continue
-            low = witness.bounds(first, policy.clock_skew_bound_seconds)
-            high = witness.bounds(last, policy.clock_skew_bound_seconds)
-            if low is None or high is None:
-                continue
-            start0 = min(r.rounds[number].timing["read_started_monotonic"] for r in records)
-            end0 = max(r.rounds[number].timing["read_ended_monotonic"] for r in records)
-            start1 = min(r.rounds[number + 1].timing["read_started_monotonic"] for r in records)
-            end1 = max(r.rounds[number + 1].timing["read_ended_monotonic"] for r in records)
-            # The later age must predate the older read, and the possible start intervals overlap.
-            same_incarnation = (high[0] > end1 - start0
-                                and max(start0 - low[1], start1 - high[1])
-                                <= min(end0 - low[0], end1 - high[0]))
-            if not same_incarnation:
-                continue
-            for name in counters:
-                old, new = first.values.get(name), last.values.get(name)
-                if not all(isinstance(value, int) and not isinstance(value, bool)
-                           for value in (old, new)):
-                    continue
-                delta = new - old
-                if delta > 0:
-                    return {row.failure_code: f"{row.subject.key} / {name}: counter increased by {delta} "
-                            f"between rounds {number} and {number + 1} without a witness reset"}
+            first = history[number - 1].family.get(row.subject)
+            last = history[number].family.get(row.subject)
+            _status, failures = _pair(row, first, last, obligation, index, policy, number)
+            if failures:
+                return failures
     return {}
 
 
+def _record_chain(row, obligation, index, policy):
+    history = index.history(obligation)
+    start = len(history) - 1
+    for number in range(len(history) - 1, 0, -1):
+        first, last = (history[n].family.get(row.subject) for n in (number - 1, number))
+        status, _failures = _pair(row, first, last, obligation, index, policy, number)
+        if (status != "still" or engine.evaluate_row(row, first).status is not RowStatus.PROVEN
+                or engine.evaluate_row(row, last).status is not RowStatus.PROVEN):
+            break
+        start = number - 1
+    first = index.witness_bracket(obligation, row.witness, start)
+    last = index.witness_bracket(obligation, row.witness, -1)
+    span = max(0, last["read_started_monotonic"] - first["read_ended_monotonic"])
+    return start, span
+
+
 def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPolicy,
-                  index: FactIndex) -> bool:
+                  index: FactIndex):
     category = get(obligation.category)
     temporal = [row for row in category.rows(obligation) if row.temporal != "point"]
     if not temporal or any(row.ceiling != "interval" or row.witness is None for row in temporal):
-        return False
-    spec = category.preservation
-    if spec is None or spec.witness is None:
-        return False
+        return None
+    basis, details = "age_witness", []
     for row in temporal:
+        source = index.witness_source(obligation, row.witness)
+        if source is None:
+            return None
         fact = entry.family.get(row.subject)
-        if fact is None or not spec.health.holds(fact):
-            return False
-        bounds = spec.witness.bounds(fact, policy.clock_skew_bound_seconds)
-        if bounds is None or bounds[0] < obligation.required_samples * policy.interval:
-            return False
+        if fact is None:
+            return None
+        if engine.witness_vacuous(source, fact):
+            return None
+        bounds = engine.witness_bounds(source, fact, policy.clock_skew_bound_seconds)
+        if bounds is None:
+            return None
+        certified = source.entry_for(fact.values[source.name], fact.values)
+        if source.resets_on_leaving:
+            accepted = _accepted(row.expected, fact)
+            if (certified.when is None or certified.when.field != row.field or not all(
+                    any(type(value) is type(item) and value == item for item in accepted)
+                    for value in certified.when.accepted)):
+                return None
+        target = obligation.required_samples * policy.interval
+        if not source.resets_on_leaving:
+            start, span = _record_chain(row, obligation, index, policy)
+            if span < target:
+                return None
+            basis = "record_age"
+            details.append(f"{row.subject.key}: held from read {start} to read {len(index.history(obligation)) - 1} "
+                           f"({span:.1f} s): same record by {source.name}, refuting counters still")
+            continue
+        if bounds[0] < target:
+            return None
         records = index.records_for(obligation)
         final_start = min(record.rounds[-1].timing["read_started_monotonic"] for record in records)
         lower = final_start - bounds[0]
-        for number, retained in enumerate(index.history(obligation)):
+        history = index.history(obligation)
+        for number, retained in enumerate(history):
             inside = all(lower <= record.rounds[number].timing["read_started_monotonic"]
                          and record.rounds[number].timing["read_ended_monotonic"] <= final_start
                          for record in records)
             if inside and _row_failures(obligation, retained, index):
-                return False
-    return True
+                return None
+            if number and all(record.rounds[number - 1].timing["read_started_monotonic"] >= lower
+                              for record in records):
+                first, last = history[number - 1].family.get(row.subject), retained.family.get(row.subject)
+                counters = [f for f in category.fields if f.role is Role.COUNTER and f.refutes_stability]
+                if counters and _pair(row, first, last, obligation, index, policy, number)[0] != "still":
+                    return None
+    return basis, "; ".join(details)
 
 
 def _failed(obligation: Obligation, failures: dict[str, str]) -> tuple[Finding, set[str]]:

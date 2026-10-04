@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
@@ -28,6 +28,8 @@ class Binding:
     reads: tuple[Read, ...]
     admissions: tuple[Admission, ...]
     adapters: Mapping[str, Any]
+    witnesses: tuple[WitnessSource, ...] = ()
+    kind_reads: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
 
     def read(self, read_id, cell):
         """Return this binding's declaration of one read in one cell."""
@@ -448,7 +450,7 @@ class RowStatus(StrEnum):
 
 
 ROW_REASONS = frozenset({"value_differs", "subject_missing", "condition_unmet", "field_missing"})
-ROW_REASONS |= frozenset({"field_unreadable"})
+ROW_REASONS |= frozenset({"field_unreadable", "counter_reset"})
 
 
 @dataclass(frozen=True)
@@ -460,7 +462,7 @@ class RowOutcome:
     def __post_init__(self):
         object.__setattr__(self, "status", RowStatus(self.status))
         allowed = {RowStatus.PROVEN: {None}, RowStatus.REFUTED: {"value_differs", "subject_missing"},
-                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing", "field_unreadable"}}
+                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing", "field_unreadable", "counter_reset"}}
         if self.reason not in allowed[self.status]:
             raise ValueError("reason does not match row status")
 
@@ -533,17 +535,57 @@ class Health:
             self.expected, fact.values[self.field], fact).status is RowStatus.PROVEN
 
 
+class WitnessKind(StrEnum):
+    DURATION = "duration"
+    EPOCH = "epoch"
+
+
 @dataclass(frozen=True)
-class Witness:
-    field: str
-    bounds: Callable[[FactRecord, float], tuple[float, float] | None]
+class Certified:
+    grain: int
+    low: int
+    high: int
+    when: FieldIn | None
+    semantics: str
+
+
+@dataclass(frozen=True)
+class WitnessSource:
+    name: str
+    kind: WitnessKind
+    basis: str
+    certified: tuple[Certified, ...] = ()
+    vacuous: str | None = None
+    resets_on: tuple[str, ...] = ()
+    anchor_read: str | None = None
+    resets_on_leaving: bool = field(kw_only=True)
+
+    def entry_for(self, age, values):
+        """Recheck the rendering against the source's certified ranges and lemma."""
+        from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
+            finite_nonnegative,
+        )
+
+        if not isinstance(age, Mapping) or age.get("basis") != self.basis:
+            return None
+        grain, seconds = age.get("granularity_seconds"), age.get("seconds")
+        if type(grain) is not int or not finite_nonnegative(seconds):  # pylint: disable=unidiomatic-typecheck
+            return None
+        for entry in self.certified:
+            if (grain == entry.grain and entry.low <= seconds < entry.high
+                    and seconds % grain == 0 and age.get("semantics") == entry.semantics
+                    and (entry.when is None or any(
+                        type(values.get(entry.when.field)) is type(value)
+                        and values.get(entry.when.field) == value for value in entry.when.accepted))):
+                return entry
+        return None
 
 
 @dataclass(frozen=True)
 class PreservationSpec:
     """How a category's unnamed subjects are judged healthy and what the scope is called."""
     health: Health
-    witness: Witness | None
+    witness: str | None
     describe: Callable[[Cell, int | None], str]
 
     def __post_init__(self):
@@ -651,8 +693,7 @@ class Category:
     describe: Callable[[Cell], str]
     # Which subject keys intent may name. A read may declare a wider key domain of its own.
     key_domain: Callable[[str], bool]
-    # None: the category contributes no preservation survivors.
-    preservation: PreservationSpec | None = None
+    preservation: PreservationSpec
     creatable: bool = False
 
     def __post_init__(self):

@@ -32,9 +32,11 @@ POLICY = "preservation_unknown_nonblocking"
 AVAILABILITY_REASONS = frozenset({
     "no_certified_age_witness", "uncertified_clock_basis", "unread_cell",
     "missing_read_timing", "missing_change_start", "timing_uncertainty",
-    "deleted_out_of_band", "unread_cells", "untouched_devices",
+    "deleted_out_of_band", "unread_cells", "untouched_devices", "record_age_needs_baseline", "vacuous_needs_history",
 })
 REASON_TEXT = {
+    "vacuous_needs_history": "never-established record needs pre-change history",
+    "record_age_needs_baseline": "record age needs a pre-change read",
     "no_certified_age_witness": "no certified age witness",
     "uncertified_clock_basis": "uncertified clock basis",
     "unread_cell": "cell not read", "missing_read_timing": "read timing unavailable",
@@ -73,10 +75,6 @@ def transcript_context(tasks: list[CapturedTask], hosts: dict, enabled: bool) ->
             "subjects": [subject.to_dict() for subject in sorted(subjects)]}
 
 
-def _witness_bounds(category, values: Mapping, skew: float) -> tuple[float, float] | None:
-    return category.preservation.witness.bounds(SimpleNamespace(values=values), skew)
-
-
 def _context_valid(context: object) -> bool:
     if isinstance(context, dict) and "subjects" in context:
         try:
@@ -105,8 +103,7 @@ def _declared_domains():
 
 
 def _scope(domains):
-    return "; ".join(category.preservation.scope(cell) for category, cell in domains
-                     if category.preservation is not None)
+    return "; ".join(category.preservation.scope(cell) for category, cell in domains)
 
 
 def _scope_domains(report):
@@ -114,8 +111,6 @@ def _scope_domains(report):
     remaining = report["scope"]
     selected = []
     for category, cell in _declared_domains():
-        if category.preservation is None:
-            continue
         phrase = category.preservation.scope(cell)
         if remaining == phrase:
             selected.append((category, cell))
@@ -184,12 +179,13 @@ def _finding(device: str, peer: str | None, reference: str | None,
     neighbor = fact.values if fact is not None else {}
     spec = category.preservation
     item["evidence"].update(state=neighbor.get(spec.health.field),
-                            age=_plain(neighbor.get(spec.witness.field)) if spec.witness else None)
+                            age=_plain(neighbor.get(spec.witness)) if spec.witness else None)
     timing = index.bracket(device, reference)
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
+    source = index.witness_source(obligation, spec.witness)
     status, bounds = engine.preservation_outcome(
-        category, fact, read, policy.clock_skew_bound_seconds, shortest, longest
+        spec, source, fact, policy.clock_skew_bound_seconds, shortest, longest
     ) if fact is not None else ("UNKNOWN", None)
     if bounds is None:
         item["exclusion_reason"] = "no_certified_age_witness"
@@ -197,6 +193,19 @@ def _finding(device: str, peer: str | None, reference: str | None,
         if read.availability_reason == "uncertified_clock_basis":
             item["exclusion_reason"] = "uncertified_clock_basis"
             item["detail"] = "The EOS clock basis is uncertified; preservation is unknown."
+        if source is not None and fact is not None and engine.witness_vacuous(source, fact):
+            item["exclusion_reason"] = "vacuous_needs_history"
+            item["detail"] = (
+                "The session has not been Established since its record was created, and the record's "
+                "age is not shown; whether it was Established before the change is unknown. "
+                "A pre-change read of the same record and the device's transition history over "
+                "the window would close this."
+            )
+        elif (source is not None and not source.resets_on_leaving and fact is not None
+                and engine.witness_bounds(source, fact, policy.clock_skew_bound_seconds) is not None):
+            item["exclusion_reason"] = "record_age_needs_baseline"
+            item["detail"] = ("The record age predates the change but does not show continuous health; "
+                              "a pre-change read of the same record is needed.")
         return item
     item["evidence"].update(age_bounds_seconds=list(bounds),
                             window_bounds_seconds=[shortest, longest])
@@ -300,9 +309,6 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
             ))
         for key in sorted(groups):
             obligation = groups[key]
-            if get(obligation.category).preservation is None:
-                # No survivor claim for this category yet; the endpoint claim is later work.
-                continue
             reference = next((read for read in obligation.reads
                               if read in index.observations
                               and index.observations[read].device == device), None)
@@ -462,28 +468,30 @@ def _validate_witness_classification(finding: dict, domains) -> None:
         return
     category, cell = _finding_domain(finding, domains)
     spec = category.preservation
-    if spec is None:
-        raise ValueError("preservation finding names a category with no preservation claim")
     neighbor = {spec.health.field: evidence["state"]}
     if spec.witness is not None:
-        neighbor[spec.witness.field] = evidence["age"]
-    # Without a declared witness no read can bound the window.
-    read = None if spec.witness is None else next(
-        (read for binding in bindings.for_category(category.name) for read in binding.reads
-         if read.cell == cell and read.certified and read.witnesses), None)
-    bounds = (_witness_bounds(category, neighbor, evidence["clock_skew_bound_seconds"])
-              if read is not None else None)
+        neighbor[spec.witness] = evidence["age"]
+    age = evidence["age"]
+    source = next((source for binding in bindings.for_category(category.name)
+                   for read in binding.reads if read.cell == cell and read.certified
+                   for source in binding.witnesses if source.name == spec.witness
+                   and source.name in read.witnesses and isinstance(age, Mapping)
+                   and source.basis == age.get("basis")), None)
+    fact = SimpleNamespace(values=neighbor, fields=category.fields)
     timing, start = evidence["read_timing"], evidence["started_monotonic"]
-    if (bounds is None or not valid_read_timing(timing) or not finite_nonnegative(start)
+    if (source is None or not valid_read_timing(timing) or not finite_nonnegative(start)
             or start > timing["read_started_monotonic"]):
         if finding["status"] != "UNKNOWN":
             raise ValueError("finding has no certified window witness")
         return
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
-    expected, _reason = engine.preservation_outcome(
-        category, SimpleNamespace(values=neighbor, fields=category.fields), read,
-        evidence["clock_skew_bound_seconds"], shortest, longest)
+    expected, bounds = engine.preservation_outcome(
+        spec, source, fact, evidence["clock_skew_bound_seconds"], shortest, longest)
+    if bounds is None and finding["status"] != "UNKNOWN":
+        raise ValueError("finding contradicts its retained witness")
+    if bounds is None:
+        return
     if finding["status"] != expected:
         raise ValueError("finding contradicts its retained witness")
     if (evidence["age_bounds_seconds"] != list(bounds)

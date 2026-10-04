@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.plugin_utils import (
-    age,
     artifact,
     bindings,
     categories,
@@ -91,7 +90,7 @@ def probe_inputs(monkeypatch, scenario, *, samples=None, missing_code='STATE_MIS
     rounds = []
     for n, sample in enumerate(case['samples'] if samples is None else samples):
         seconds, transitions = sample
-        witness = age.ios_age(f'{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}', 'Established')
+        witness = ios_bgp._age(f'{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}', 'Established')
         neighbors = {} if case.get('absent') else {'10.100.0.2': {
             'state': 'Established', 'remote_as': 65002, 'prefixes': transitions, 'age': witness}}
         rounds.append(Acquisition(n, {'local_as': 65001, 'neighbors': neighbors}, timing(n * 5, n * 5)))
@@ -151,7 +150,9 @@ def test_absence_needs_enumeration_through_reconcile_and_enforce(tmp_path, monke
 
 def test_counter_delta_refutes_through_reconcile_and_enforce(tmp_path, monkeypatch):
     finding = replay_failure(tmp_path, monkeypatch, 'counter_delta', 'STATE_MISMATCH')
-    assert 'counter increased by 1 between rounds 0 and 1 without a witness reset' in finding.detail
+    assert 'counter increased by 1' in finding.detail
+    assert 'between rounds 0 and 1' in finding.detail
+    assert 'without a witness reset' not in finding.detail
 
 
 def test_conditional_detail_names_alternative_through_reconcile_and_enforce(tmp_path, monkeypatch):
@@ -172,7 +173,7 @@ def test_conditional_detail_names_alternative_through_reconcile_and_enforce(tmp_
 
 
 def test_row_reason_disjoint_from_availability():
-    assert c.ROW_REASONS == {'value_differs', 'subject_missing', 'condition_unmet', 'field_missing', 'field_unreadable'}
+    assert c.ROW_REASONS == {'value_differs', 'subject_missing', 'condition_unmet', 'field_missing', 'field_unreadable', 'counter_reset'}
     assert not c.ROW_REASONS & coverage.AVAILABILITY_REASONS
     assert not c.ROW_REASONS & preservation.AVAILABILITY_REASONS
     assert coverage.AVAILABILITY_REASONS == {
@@ -181,7 +182,7 @@ def test_row_reason_disjoint_from_availability():
         'no_platform_default'}
     assert preservation.AVAILABILITY_REASONS == {
         'no_certified_age_witness', 'uncertified_clock_basis', 'unread_cell', 'missing_read_timing',
-        'missing_change_start', 'timing_uncertainty', 'deleted_out_of_band', 'unread_cells', 'untouched_devices'}
+        'missing_change_start', 'timing_uncertainty', 'deleted_out_of_band', 'unread_cells', 'untouched_devices', 'record_age_needs_baseline', 'vacuous_needs_history'}
     for reason in coverage.AVAILABILITY_REASONS | preservation.AVAILABILITY_REASONS:
         with pytest.raises(ValueError):
             c.RowOutcome(c.RowStatus.UNKNOWN, reason)
@@ -204,15 +205,17 @@ def test_conditional_round_trip_first_match_and_unconditional_detail():
         bool(otherwise)
 
 
-@pytest.mark.parametrize('samples', [
-    [[100, 5], [105, 5], [110, 5]],  # No increase.
-    [[100, 5], [2, 6], [7, 6]],  # Witness reset, a different incarnation.
-    [[100, 5], [105, 4], [110, 4]],  # Counter reset or wrap cannot refute by a positive delta.
-    [[100, 5], [205, 6], [210, 6]],  # Incompatible witness origins cannot establish one incarnation.
+@pytest.mark.parametrize('samples,code', [
+    ([[100, 5], [105, 5], [110, 5]], None),
+    ([[100, 5], [2, 6], [7, 6]], 'STATE_MISMATCH'),
+    ([[100, 5], [105, 4], [110, 4]], 'EVIDENCE_UNAVAILABLE'),
+    ([[100, 5], [205, 6], [210, 6]], 'STATE_MISMATCH'),
 ])
-def test_counter_delta_requires_a_positive_delta_in_one_incarnation(monkeypatch, samples):
+def test_counter_refutation_does_not_need_a_witness(monkeypatch, samples, code):
     plan, fragment = probe_inputs(monkeypatch, 'counter_delta', samples=samples)
-    assert deciding.reconcile(plan, [fragment]).status == 'PASS'
+    result = deciding.reconcile(plan, [fragment])
+    assert result.codes == ([] if code is None else [code])
+    assert result.status == ('PASS' if code is None else 'FAIL')
 
 
 def test_zero_delta_does_not_license_an_insufficient_sample_window(monkeypatch):

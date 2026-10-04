@@ -19,6 +19,8 @@ from read_fixtures import bgp_read, substitute_parse, timing
 from test_deciding import action, decided_run, enforce_action, seal
 from test_preservation import context, integrated, obligation, observation
 
+pytestmark = pytest.mark.usefixtures("synthetic_negative_witness")
+
 
 @pytest.fixture(autouse=True)
 def reset_spool():
@@ -117,20 +119,20 @@ def test_edited_timing_is_refused_by_real_decide_and_enforce(tmp_path, monkeypat
 def test_lengthening_final_window_never_strengthens_preservation():
     seen = set()
     grid = (0, 1, 3, 5, 10, 17, 20, 25, 100)
-    read = bindings.read_for(ios.PLATFORM.platform, "bgp.summary", bgp.CELL)
+    source = bindings.witness_source(ios.PLATFORM.platform, "bgp.summary", bgp.CELL, "age")
     for state, seconds in product(("Idle", "Established"), grid):
         obs = observation(state, seconds)
         fact = bgp.decode("ios-01", {"bgp.summary": obs.rounds[0].value}, bgp.CELL).records[0]
         for shortest, longest in product(grid, repeat=2):
             if shortest > longest:
                 continue
-            before, _ = engine.preservation_outcome(bgp.CATEGORY, fact, read, 1, shortest, longest)
+            before, _ = engine.preservation_outcome(bgp.CATEGORY.preservation, source, fact, 1, shortest, longest)
             seen.add(before)
             for start_delta, end_delta in product((0, 1, 5, 30), repeat=2):
                 if shortest + start_delta > longest + end_delta:
                     continue
                 after, _ = engine.preservation_outcome(
-                    bgp.CATEGORY, fact, read, 1, shortest + start_delta, longest + end_delta)
+                    bgp.CATEGORY.preservation, source, fact, 1, shortest + start_delta, longest + end_delta)
                 if before == "REFUTED":
                     assert after == "REFUTED"
                 if before == "UNKNOWN":

@@ -189,8 +189,6 @@ from collections.abc import Mapping
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
-from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
-from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
 
 CELL = c.Cell((("vrf", "default"), ("afi", "ipv4"), ("safi", "unicast")))
 
@@ -249,32 +247,6 @@ def decode(device, values, cell=CELL):
 def process_fact(device, value, cell=CELL):
     return c.FactRecord(c.SubjectKey(device, cell, ""), FIELDS,
                         {"key": "", "local_as": value.get("local_as"), "present": True})
-
-
-def witness_bounds(fact, skew):
-    neighbor = fact.values
-    state = neighbor.get("state")
-    if state not in _declared("state").values:
-        return None
-    age = neighbor.get("age")
-    if not isinstance(age, Mapping) or age.get("certified") is not True:
-        return None
-    semantics = "established_duration" if state == "Established" else "since_last_established"
-    if age.get("semantics") != semantics:
-        return None
-    if (age.get("basis") != "ios_duration" or type(age.get("granularity_seconds")) is not int):
-        return None
-    seconds = age.get("seconds")
-    grain = age["granularity_seconds"]
-    if not finite_nonnegative(seconds) or not (
-        (grain == 1 and 0 <= seconds < 86400)
-        or (grain == 3600 and 86400 <= seconds < 604800 and seconds % 3600 == 0)
-    ):
-        return None
-    if not finite_nonnegative(skew) or skew < CLOCK_SKEW_BOUND_SECONDS:
-        return None
-    margin = age["granularity_seconds"] + 2 * skew
-    return seconds - margin, seconds + margin
 
 
 ATTRIBUTES = (
@@ -365,7 +337,7 @@ CATEGORY = c.Category(
     name="bgp", cells=("vrf", "afi", "safi"), attributes=ATTRIBUTES, fields=FIELDS, kinds=KINDS,
     omega=omega, rows=rows_for, decode=decode, describe=describe, key_domain=is_canonical_ipv4,
     preservation=c.PreservationSpec(c.Health("state", c.Equals("Established")),
-                                    c.Witness("age", witness_bounds), describe_preservation),
+                                    "age", describe_preservation),
     creatable=True,
 )
 

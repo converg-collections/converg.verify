@@ -78,77 +78,77 @@
   ],
   [
     "certified-witness",
-    "plugins/plugin_utils/categories/bgp.py",
+    "plugins/plugin_utils/engine.py",
     "or age.get(\"certified\") is not True",
     "or False",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "state-conditioned-semantics",
-    "plugins/plugin_utils/categories/bgp.py",
-    "if age.get(\"semantics\") != semantics:",
-    "if False:",
+    "plugins/plugin_utils/contract.py",
+    "and age.get(\"semantics\") == entry.semantics",
+    "and True",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "clock-basis",
-    "plugins/plugin_utils/categories/bgp.py",
-    "age.get(\"basis\") != \"ios_duration\" or ",
-    "",
+    "plugins/plugin_utils/contract.py",
+    "or age.get(\"basis\") != self.basis",
+    "or False",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "grain-type",
-    "plugins/plugin_utils/categories/bgp.py",
-    "type(age.get(\"granularity_seconds\")) is not int",
+    "plugins/plugin_utils/contract.py",
+    "type(grain) is not int",
     "False",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "grain-format",
-    "plugins/plugin_utils/categories/bgp.py",
-    "(grain == 1 and 0 <= seconds < 86400)",
-    "(0 <= seconds < 86400)",
+    "plugins/plugin_utils/contract.py",
+    "grain == entry.grain and",
+    "(entry.grain == 1 or grain == entry.grain) and",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "finite-age",
-    "plugins/plugin_utils/categories/bgp.py",
-    "not finite_nonnegative(seconds) or ",
-    "",
+    "plugins/plugin_utils/contract.py",
+    "or not finite_nonnegative(seconds)",
+    "or False",
     "tests/unit/test_preservation.py::test_uncertified_or_invalid_witness_is_unknown"
   ],
   [
     "age-range",
-    "plugins/plugin_utils/categories/bgp.py",
-    "grain == 1 and 0 <= seconds < 86400",
-    "grain == 1",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(1, 0, 86400, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(1, 0, 999999999, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "finite-skew",
-    "plugins/plugin_utils/categories/bgp.py",
+    "plugins/plugin_utils/engine.py",
     "not finite_nonnegative(skew) or ",
     "",
     "tests/unit/test_preservation.py::test_invalid_sealed_skew_cannot_license_preservation"
   ],
   [
     "skew-minimum",
-    "plugins/plugin_utils/categories/bgp.py",
+    "plugins/plugin_utils/engine.py",
     "or skew < CLOCK_SKEW_BOUND_SECONDS",
     "or False",
     "tests/unit/test_preservation.py::test_invalid_sealed_skew_cannot_license_preservation"
   ],
   [
     "grain-margin",
-    "plugins/plugin_utils/categories/bgp.py",
+    "plugins/plugin_utils/engine.py",
     "margin = age[\"granularity_seconds\"] + 2 * skew",
     "margin = 2 * skew",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
     "twice-skew",
-    "plugins/plugin_utils/categories/bgp.py",
+    "plugins/plugin_utils/engine.py",
     "margin = age[\"granularity_seconds\"] + 2 * skew",
     "margin = age[\"granularity_seconds\"] + skew",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
@@ -170,8 +170,8 @@
   [
     "whole-read-bracket",
     "plugins/plugin_utils/preservation.py",
-    "longest = timing[\"read_ended_monotonic\"] - start\n    status, bounds",
-    "longest = timing[\"read_started_monotonic\"] - start\n    status, bounds",
+    "longest = timing[\"read_ended_monotonic\"] - start\n    source =",
+    "longest = timing[\"read_started_monotonic\"] - start\n    source =",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
@@ -373,8 +373,8 @@
   [
     "event-earliest-read",
     "plugins/plugin_utils/preservation.py",
-    "shortest = timing[\"read_started_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    status, bounds",
-    "shortest = timing[\"read_ended_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    status, bounds",
+    "shortest = timing[\"read_started_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    source =",
+    "shortest = timing[\"read_ended_monotonic\"] - start\n    longest = timing[\"read_ended_monotonic\"] - start\n    source =",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
@@ -471,8 +471,8 @@
   [
     "category-witness-replay-cannot-downgrade",
     "plugins/plugin_utils/preservation.py",
-    "if read.cell == cell and read.certified and read.witnesses",
-    "if read.cell == cell",
+    "if source.name == spec.witness",
+    "if False",
     "tests/unit/test_preservation_categories.py::test_other_category_refutation_cannot_be_relabelled_unknown"
   ],
   [
@@ -554,58 +554,51 @@
   ],
   [
     "hour-grain-format",
-    "plugins/plugin_utils/categories/bgp.py",
-    "grain == 3600 and 86400 <= seconds < 604800",
-    "86400 <= seconds < 604800",
+    "plugins/plugin_utils/contract.py",
+    "grain == entry.grain and",
+    "(entry.grain == 3600 or grain == entry.grain) and",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "hour-age-minimum",
-    "plugins/plugin_utils/categories/bgp.py",
-    "86400 <= seconds < 604800",
-    "seconds < 604800",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(3600, 0, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "hour-age-maximum",
-    "plugins/plugin_utils/categories/bgp.py",
-    "86400 <= seconds < 604800",
-    "86400 <= seconds",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(3600, 86400, 999999999, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "hour-age-alignment",
-    "plugins/plugin_utils/categories/bgp.py",
-    "and seconds % 3600 == 0",
-    "and True",
+    "plugins/plugin_utils/contract.py",
+    "seconds % grain == 0",
+    "True",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "second-pair-admitted",
-    "plugins/plugin_utils/categories/bgp.py",
-    "grain == 1 and 0 <= seconds < 86400",
-    "False and 0 <= seconds < 86400",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(1, 0, 86400, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(1, 86400, 86400, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "hour-pair-admitted",
-    "plugins/plugin_utils/categories/bgp.py",
-    "grain == 3600 and 86400 <= seconds < 604800",
-    "False and 86400 <= seconds < 604800",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(3600, 604800, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
     "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "witness-state-partition",
-    "plugins/plugin_utils/categories/bgp.py",
-    "\n    if state not in _declared(\"state\").values:",
-    "\n    if False:",
-    "tests/unit/test_preservation.py::test_unknown_normalized_state_is_not_unhealthy_evidence"
-  ],
-  [
-    "no-survivors-without-preservation",
-    "plugins/plugin_utils/preservation.py",
-    "            if get(obligation.category).preservation is None:",
-    "            if False:",
-    "tests/unit/test_preservation_categories.py::test_category_without_a_preservation_claim_contributes_no_survivors"
+    "plugins/plugin_utils/contract.py",
+    "(entry.when is None or any(\n                        type(values.get(entry.when.field)) is type(value)\n                        and values.get(entry.when.field) == value for value in entry.when.accepted))",
+    "True",
+    "tests/unit/test_witness_sources.py::test_witness_lemma_rechecks_unknown_state"
   ]
 ]

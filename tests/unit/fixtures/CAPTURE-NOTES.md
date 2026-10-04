@@ -1029,3 +1029,13 @@ These are summary-state fixtures; they do not certify the EOS epoch clock.
 |---|---|---|
 | `eos_bgp_summary_admin_down.json` | `c-eos-local_0.txt` | `50f743e856a3aa15ab6b4cf23acc15b90d2d4f6250f9eabf0508216550c016f0` |
 | `eos_bgp_summary_remote_shutdown.json` | `c-eos-remote2_0.txt` | `bedb8ad3e349176ac42ed1b5b1e9bc02f84f146fa21e84680893a68cd9077308` |
+
+
+## Record-age histories from 2026-09-27
+
+The chain, rebirth, young and refute neighbor-detail fixtures are byte-exact IOS reads
+from the local and far-end OSPF clear experiments. `ospf_record_age_timing.json` records
+the source path, SHA-256 and original UTC read brackets from each burst timing log.
+The chain is 026, 032, 038, 044; the schedule-valid refutation case is 019, 025, 032.
+The rebirth has equal counters. The young records test the uncertainty at age zero.
+These captures certify record incarnation, independently of adjacency state.

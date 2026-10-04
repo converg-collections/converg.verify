@@ -279,6 +279,9 @@ def test_the_normaliser_refuses_a_part_whose_key_is_outside_the_read_domain():
 
 
 CAPTURES = [
+    *((IOS, NEIGHBOR_READ, f"ios_ospf_neighbor_detail_{group}_{number}.txt")
+      for group, count in (("chain", 4), ("rebirth", 2), ("young", 4), ("refute", 3))
+      for number in range(count)),
     *((IOS, NEIGHBOR_READ, name) for name in (
         "ios_ospf_neighbor_detail_1d.txt", "ios_ospf_neighbor_detail_2way_drother.txt",
         "ios_ospf_neighbor_detail_4d.txt", "ios_ospf_neighbor_detail_absent.txt",

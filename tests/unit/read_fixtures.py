@@ -40,7 +40,9 @@ def reads_for(items, observations=()):
                          if obs.device == item.device), ios.PLATFORM.platform)
         category = categories.get(item.category)
         try:
-            read_ids = category.kind(item.kind).reads
+            kind = category.kind(item.kind)
+            binding = bindings.get(category.name, platform)
+            read_ids = kind.reads + (binding.kind_reads.get(kind.name, ()) if binding else ())
         except ValueError:
             # A test of an undeclared kind reads what its category's kinds read.
             read_ids = tuple(dict.fromkeys(r for kind in category.kinds for r in kind.reads))

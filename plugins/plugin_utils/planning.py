@@ -286,17 +286,26 @@ def build_plan(
             plan.sampling_policy.required_samples if obligation.kind in category.temporal_kinds else None))
         plan.obligations[index] = obligation
         platform = hosts[obligation.device]
-        # Seal every read the kind names that this platform declares for the cell, in the
-        # kind's order, including reads another category declares; the index waits for all
-        # of them. A kind names its reads for every platform, so one platform may lack one.
+        # Required kind reads and platform additions must all seal in declared order.
         instances = []
-        for read_id in category.kind(obligation.kind).reads:
+        kind = category.kind(obligation.kind)
+        binding = bindings.get(category.name, platform)
+        required = kind.reads + (binding.kind_reads.get(kind.name, ()) if binding else ())
+        missing = False
+        for read_id in required:
             try:
                 declared = bindings.read_for(platform, read_id, obligation.cell)
             except ReadUnavailableError:
+                plan.problems.append(("INTEGRITY_FAILED",
+                                      (f"no declared read {read_id} for {obligation.device} on {platform} "
+                                       f"in cell {obligation.cell.dimensions!r} needed by claim kind {kind.name}")))
+                missing = True
                 continue
             instances.append(ReadInstance.create(obligation.device, platform, declared.read_id,
                                                  obligation.cell, {}, declared.command))
+        if missing:
+            plan.obligations[index] = replace(obligation, reads=())
+            continue
         if not instances:
             plan.problems.append((
                 "INTEGRITY_FAILED",

@@ -21,7 +21,7 @@ def declaration():
         omega=lambda assertions: (), rows=lambda obligation: (), decode=lambda value: (),
         describe=lambda cell: "probe subjects", key_domain=lambda key: isinstance(key, str) and bool(key),
         preservation=c.PreservationSpec(c.Health("healthy", c.Equals(True)),
-                                        c.Witness("age", lambda fact, skew: (97, 103)),
+                                        "age",
                                         lambda cell, count: "probe subjects present at read"),
         creatable=True,
     )
@@ -32,7 +32,7 @@ def probe_binding():
     return c.Binding(
         "probe", "platform", (c.Read("probe.read", cell, "show probe", lambda raw: {}, True, ("age",)),),
         tuple(c.Admission(a.name, "configured", "Sigma-probe", "negative.txt",
-                          "show probe / configured") for a in declaration().attributes), {},
+                          "show probe / configured") for a in declaration().attributes), {}, witnesses=(probe_source(),),
     )
 
 
@@ -98,11 +98,12 @@ def test_default_fill_is_platform_scoped_and_does_not_override_expression():
     category = declaration()
     attr = replace(category.attributes[0], defaults=(c.DefaultFill("platform", True, "Sigma-default"),))
     category = replace(category, attributes=(attr,))
-    empty = engine.assert_named(category, probe_binding(), subject(), {})
+    empty = engine.assert_named(category, probe_binding(), subject(), {}, state="replaced")
+    assert not engine.fill_defaults(category, probe_binding(), replace(empty, state="merged")).assertions
     filled = engine.fill_defaults(category, probe_binding(), empty)
     assert filled.enabled is True
     assert filled.assertions[0].polarity == c.Polarity.DEFAULT
-    explicit = engine.assert_named(category, probe_binding(), subject(), {"enabled": False})
+    explicit = engine.assert_named(category, probe_binding(), subject(), {"enabled": False}, state="replaced")
     assert engine.fill_defaults(category, probe_binding(), explicit).enabled is False
     assert not engine.fill_defaults(category, probe_binding(), replace(empty, platform="other")).assertions
 
@@ -142,13 +143,28 @@ def test_fact_schema_and_admission_evidence():
 
 def test_preservation_uses_health_witness_and_full_subject_keys():
     category = declaration()
-    read = probe_binding().reads[0]
+    source = probe_source()
     record = fact()
     assert engine.preservation_population([record], {subject("two")}) == [record]
     assert engine.preservation_population([fact()], {subject()}) == []
-    assert engine.preservation_outcome(category, fact(), read, 1, 20, 25)[0] == "PRESERVED"
-    assert engine.preservation_outcome(category, fact(), read, 1, 104, 105)[0] == "REESTABLISHED"
-    assert engine.preservation_outcome(category, fact(healthy=False), read, 1, 104, 105)[0] == "REFUTED"
-    assert engine.preservation_outcome(category, fact(), read, 1, 95, 100)[0] == "UNKNOWN"
-    assert engine.preservation_outcome(category, fact(), replace(read, witnesses=()),
+    assert engine.preservation_outcome(category.preservation, source, age_fact(), 1, 20, 25)[0] == "PRESERVED"
+    assert engine.preservation_outcome(category.preservation, source, age_fact(), 1, 104, 105)[0] == "REESTABLISHED"
+    assert engine.preservation_outcome(category.preservation, source, age_fact(healthy=False), 1, 104, 105)[0] == "REFUTED"
+    assert engine.preservation_outcome(category.preservation, source, age_fact(), 1, 95, 100)[0] == "UNKNOWN"
+    assert engine.preservation_outcome(category.preservation, None, age_fact(),
                                        1, 20, 25) == ("UNKNOWN", None)
+
+
+def probe_source():
+    return c.WitnessSource("age", c.WitnessKind.DURATION, "probe_duration", resets_on_leaving=True, certified=(
+        c.Certified(1, 0, 86400, None, "duration"),))
+
+
+def duration(seconds):
+    return {"seconds": seconds, "granularity_seconds": 1, "basis": "probe_duration",
+            "semantics": "duration", "certified": True}
+
+
+def age_fact(healthy=True):
+    from types import SimpleNamespace
+    return SimpleNamespace(values={"healthy": healthy, "age": duration(100)}, fields=declaration().fields)

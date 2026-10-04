@@ -1,4 +1,5 @@
 """Preservation must use the observed obligation's category and complete cell."""
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
@@ -25,10 +26,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Observation,
 )
 from read_fixtures import preservation_evaluate, record
-from test_contract import declaration
+from test_contract import declaration, duration, probe_source
 from test_deciding import action, enforce_action, stored_run
 from test_preservation import context, integrated, obligation, observation, report
 from test_seal_logic import bgp_task
+
+pytestmark = pytest.mark.usefixtures("synthetic_negative_witness")
 
 
 @pytest.fixture
@@ -36,22 +39,18 @@ def probe(monkeypatch):
     base = declaration()
     cells = (c.Cell.from_dict({'partition': 'one'}), c.Cell.from_dict({'partition': 'two'}))
     fields = (c.FactField('healthy', c.Role.STATE, lambda value: type(value) is bool),
-              c.FactField('elapsed', c.Role.WITNESS, lambda value: type(value) is int))
+              c.FactField('elapsed', c.Role.WITNESS, lambda value: isinstance(value, Mapping)))
 
     def decode(device, value, cell):
         return c.FamilyFacts(tuple(c.FactRecord(c.SubjectKey(device, cell, key), fields, values)
                                   for key, values in value['probe.subjects']['subjects'].items()))
-
-    def bounds(fact, skew):
-        elapsed = fact.values.get('elapsed')
-        return (elapsed - 3, elapsed + 3) if type(elapsed) is int else None
 
     # The probe keeps BGP's session kind so its obligations reuse the BGP fixtures.
     category = replace(
         base, fields=fields, decode=decode,
         kinds=(c.ClaimKind(bgp.SESSION_ESTABLISHED, ('probe.subjects',), temporal=True),),
         preservation=c.PreservationSpec(
-            c.Health('healthy', c.Equals(True)), c.Witness('elapsed', bounds),
+            c.Health('healthy', c.Equals(True)), 'elapsed',
             lambda cell, count: (
                 f"{'subjects' if count is None else str(count) + ' subjects'} present at read "
                 f"outside transcript intent in partition {cell.to_dict()['partition']}")))
@@ -60,7 +59,7 @@ def probe(monkeypatch):
         binding = c.Binding(category.name, platform, tuple(
             c.Read('probe.subjects', cell, 'show probe', lambda raw: {}, True,
                    ('elapsed',) if platform == ios.PLATFORM.platform else ())
-            for cell in cells), (), {})
+            for cell in cells), (), {}, witnesses=(replace(probe_source(), name="elapsed"),))
         monkeypatch.setitem(bindings.REGISTRY, (category.name, platform), binding)
     return category
 
@@ -73,7 +72,7 @@ def probe_input(probe, partition='one', *, healthy=False, elapsed=5):
     read = ReadInstance.create('ios-01', ios.PLATFORM.platform, declared.read_id, cell, {}, declared.command)
     item = replace(obligation(), category=probe.name, cell=cell, reads=(read.read,),
                    obligation_id='bbbbbbbbbbbbbbbb' if partition == 'one' else 'cccccccccccccccc')
-    values = {'subjects': {'10.100.0.3': {'healthy': healthy, 'elapsed': elapsed}}}
+    values = {'subjects': {'10.100.0.3': {'healthy': healthy, 'elapsed': duration(elapsed)}}}
     obs = record(values, count=1, bracket=observation().rounds[-1].timing, read=read)
     return item, obs
 
@@ -113,7 +112,7 @@ def test_preservation_without_bgp_uses_declared_health_and_witness(probe, monkey
     assert finding['category'] == probe.name
     assert finding['status'] == status
     assert finding['evidence']['state'] is healthy
-    assert finding['evidence']['age'] == elapsed
+    assert finding['evidence']['age'] == duration(elapsed)
     preservation.validate_result(result, 'FAIL' if status == 'REFUTED' else 'PASS',
                                  ['PRESERVATION_REFUTED'] if status == 'REFUTED' else [])
 
@@ -223,7 +222,7 @@ def test_seal_uses_the_supplied_category_and_cell(probe, platform, monkeypatch):
     assert read.platform == platform and read.cell == cell and read.command == 'show probe'
     facts = probe.decode('router', {'probe.subjects': obs.rounds[-1].value}, cell)
     assert facts.records[0].subject == c.SubjectKey('router', cell, '10.100.0.3')
-    assert facts.records[0].values == {'healthy': False, 'elapsed': 5}
+    assert facts.records[0].values == {'healthy': False, 'elapsed': duration(5)}
     monkeypatch.setattr(planning.obligations_module, 'derive',
                         lambda intents: [replace(item, cell=bgp.CELL)])
     failed = planning.build_plan([task], hosts)
@@ -263,14 +262,11 @@ def test_category_must_name_its_preservation_scope(probe, monkeypatch, renderer)
         preservation_evaluate(context(), ['ios-01'], [obs], [item])
 
 
-def test_category_without_a_preservation_claim_contributes_no_survivors(probe, monkeypatch):
-    category = replace(probe, preservation=None)
-    monkeypatch.setitem(categories.REGISTRY, category.name, category)
-    item, obs = probe_input(category, healthy=True, elapsed=100)
-    ctx = {**context(), 'subjects': [], 'excluded': {}}
-    result = preservation_evaluate(ctx, ['ios-01'], [observation(), obs], [obligation(), item])
-    assert [finding['category'] for finding in result['findings']] == ['bgp']
-    assert 'partition' not in result['scope']
+def test_preservation_is_required():
+    values = dict(declaration().__dict__)
+    del values["preservation"]
+    with pytest.raises(TypeError, match="preservation"):
+        c.Category(**values)
 
 
 def test_scope_cannot_switch_the_category_of_a_retained_refutation(probe):

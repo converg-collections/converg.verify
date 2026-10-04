@@ -107,6 +107,8 @@ def compose(category, assertion_sets, bindings_by_platform):
 
 
 def fill_defaults(category, binding, item):
+    if STATE_SEMANTICS[item.state].unnamed_attributes is not Polarity.DEFAULT:
+        return item
     assertions = list(item.assertions)
     named = {a.attribute for a in assertions}
     for spec in category.attributes:
@@ -150,7 +152,7 @@ def validate_admission(category, binding, admission):
     if (read is None or not read.certified or not admission.justification
             or not admission.negative_fixture or not admission.human_read):
         raise ValueError("incomplete admission evidence")
-    if admission.witness and not read.witnesses:
+    if admission.witness and admission.witness not in read.witnesses:
         raise ValueError("point-only platform cannot admit an interval")
     return evidence_ceiling(category.fields, admission.field, witness=admission.witness)
 
@@ -296,16 +298,42 @@ def preservation_population(facts, named_subjects):
     return [fact for fact in facts if fact.subject not in set(named_subjects)]
 
 
-def preservation_outcome(category, fact, read, skew, shortest, longest):
-    spec = category.preservation
-    if not read.certified or not read.witnesses or spec is None or spec.witness is None:
+def witness_bounds(source, fact, skew):
+    from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
+    from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
+
+    age = fact.values.get(source.name)
+    if not isinstance(age, Mapping) or age.get("certified") is not True:
+        return None
+    if source.entry_for(age, fact.values) is None:
+        return None
+    if not finite_nonnegative(skew) or skew < CLOCK_SKEW_BOUND_SECONDS:
+        return None
+    margin = age["granularity_seconds"] + 2 * skew
+    return age["seconds"] - margin, age["seconds"] + margin
+
+
+def witness_vacuous(source, fact):
+    age = fact.values.get(source.name)
+    return (source.vacuous is not None and isinstance(age, Mapping)
+            and age.get("semantics") == source.vacuous)
+
+
+def preservation_outcome(spec, source, fact, skew, shortest, longest):
+    if source is None or spec.witness is None:
         return "UNKNOWN", None
-    evidence_ceiling(fact.fields, spec.health.field, witness=spec.witness.field)
-    bounds = spec.witness.bounds(fact, skew)
+    if witness_vacuous(source, fact):
+        return "UNKNOWN", None
+    evidence_ceiling(fact.fields, spec.health.field, witness=spec.witness)
+    bounds = witness_bounds(source, fact, skew)
     if bounds is None:
         return "UNKNOWN", None
     low, high = bounds
     healthy = spec.health.holds(fact)
+    if not source.resets_on_leaving:
+        if high < shortest:
+            return ("REESTABLISHED" if healthy else "REFUTED"), bounds
+        return "UNKNOWN", None
     status = ("PRESERVED" if low >= longest else
               ("REESTABLISHED" if healthy else "REFUTED") if high < shortest else "UNKNOWN")
     return status, bounds

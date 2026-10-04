@@ -181,4 +181,8 @@ ADAPTERS = {
     ),
 }
 
-BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS)
+BINDING = c.Binding(
+    "bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS,
+    witnesses=(c.WitnessSource("age", c.WitnessKind.EPOCH, "eos_epoch_without_clock",
+                               resets_on_leaving=True),),
+)

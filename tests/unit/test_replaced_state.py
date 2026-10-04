@@ -47,7 +47,7 @@ def probe_category():
                            {"enabled": (item.get("enabled"), next(
                                a.polarity.value for a in item.assertions if a.attribute == "enabled"))},
                            cell=item.cell, category="probe", rows=())
-                for item in intents]
+                for item in intents if any(a.attribute == "enabled" for a in item.assertions)]
 
     return replace(declaration(), attributes=attributes, rows=rows, omega=omega,
                    kinds=(c.ClaimKind("probe.enabled", ("probe.read",)),))

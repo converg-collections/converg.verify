@@ -10,10 +10,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
     bindings,
     categories,
+    engine,
     observing,
     planning,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp as bgp_category
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PACK as EOS
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PACK as IOS
@@ -104,7 +106,7 @@ def test_unavailable_short_or_uncertified_age_uses_three_samples(rendering):
     ("1w2d", 777600, 86400), ("1y3w", 33350400, 604800),
 ])
 def test_week_and_year_unit_arithmetic_is_never_certification(rendering, seconds, grain):
-    parsed = age.ios_age(rendering, "Established")
+    parsed = ios_bgp._age(rendering, "Established")
     assert parsed["seconds"] == seconds
     assert parsed["granularity_seconds"] == grain
     assert parsed["certified"] is False
@@ -113,7 +115,7 @@ def test_week_and_year_unit_arithmetic_is_never_certification(rendering, seconds
 @pytest.mark.parametrize("rendering", ["24:00:00", "00:60:00", "00:00:60", "1:02:03",
                                         "1d24h", "1w7d", "1y99w", "2h", "1.2d", "-1"])
 def test_invalid_or_unknown_renderings_have_no_age(rendering):
-    parsed = age.ios_age(rendering, "Established")
+    parsed = ios_bgp._age(rendering, "Established")
     assert parsed["seconds"] is None
     assert parsed["certified"] is False
 
@@ -231,7 +233,7 @@ def test_licensed_duration_itself_requires_established_state():
     peer = data["neighbors"][ITEM.peer]
     peer["state"], peer["prefixes"] = "Idle", None
     fact = bgp_category.decode("ios-01", {"bgp.summary": data}).records[0]
-    assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
+    assert engine.witness_bounds(ios_bgp.AGE, fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
 def test_age_acceptance_requires_full_obligation_predicate():
@@ -274,6 +276,9 @@ def test_artifact_rejects_samples_labeled_as_an_interval():
     changed = replace(decision, findings=[replace(decision.findings[0], evidence_scope="interval")])
     with pytest.raises(artifact.ArtifactError, match="evidence basis or scope"):
         artifact._validate_decision(changed)
+    accepted = replace(decision, findings=[replace(decision.findings[0],
+                        evidence_basis="record_age", evidence_scope="interval")])
+    artifact._validate_decision(accepted)
 
 
 def test_age_does_not_license_configuration_continuity():
@@ -285,7 +290,7 @@ def test_boolean_age_is_not_a_licensed_interval():
     data = value()
     data["neighbors"][ITEM.peer]["age"]["seconds"] = True
     fact = bgp_category.decode("ios-01", {"bgp.summary": data}).records[0]
-    assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
+    assert engine.witness_bounds(ios_bgp.AGE, fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
 def test_measured_read_counts_with_and_without_age(monkeypatch):
@@ -347,7 +352,7 @@ def test_missing_age_cannot_license_an_interval():
     data = value()
     data["neighbors"][ITEM.peer].pop("age")
     fact = bgp_category.decode("ios-01", {"bgp.summary": data}).records[0]
-    assert bgp_category.witness_bounds(fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
+    assert engine.witness_bounds(ios_bgp.AGE, fact, age.CLOCK_SKEW_BOUND_SECONDS) is None
 
 
 @pytest.mark.parametrize("policy", [None, {}, {"interval": 5}, {**POLICY.to_dict(), "interval": True}])
@@ -397,7 +402,8 @@ def test_a_sealed_nondefault_policy_is_what_the_observation_must_match():
     assert result.status == "PASS", result.problems
 
 
-def test_a_temporal_row_without_an_interval_ceiling_cannot_use_an_age_witness(monkeypatch):
+@pytest.mark.parametrize("keep_witness", [False, True])
+def test_a_temporal_row_without_an_interval_ceiling_cannot_use_an_age_witness(monkeypatch, keep_witness):
     """No category may license an interval from a row that does not carry one.
 
     Nothing shipped reaches this today. The only samples-temporal kind is
@@ -411,7 +417,7 @@ def test_a_temporal_row_without_an_interval_ceiling_cannot_use_an_age_witness(mo
 
     def weakened(obligation):
         return tuple(
-            replace(row, ceiling="points", witness=None) if row.temporal != "point" else row
+            replace(row, ceiling="points", witness=row.witness if keep_witness else None) if row.temporal != "point" else row
             for row in bgp_category.rows_for(obligation)
         )
 
@@ -447,7 +453,7 @@ def test_observation_refuses_removed_fields(field, value):
 @pytest.mark.parametrize("hours", [0, 1, 2, 23])
 def test_established_day_hour_age_is_certified(days, hours):
     # Synthetic boundary inputs exercise the rule certified by the real captures.
-    parsed = age.ios_age(f"{days}d{hours:02}h", "Established")
+    parsed = ios_bgp._age(f"{days}d{hours:02}h", "Established")
     assert parsed == {
         "seconds": days * 86400 + hours * 3600, "granularity_seconds": 3600,
         "semantics": "established_duration", "certified": True,
@@ -457,14 +463,14 @@ def test_established_day_hour_age_is_certified(days, hours):
 
 @pytest.mark.parametrize("days", [0, 7, 8, 99])
 def test_day_hour_age_outside_certified_day_range(days):
-    parsed = age.ios_age(f"{days}d00h", "Established")
+    parsed = ios_bgp._age(f"{days}d00h", "Established")
     assert parsed["certified"] is False
     assert parsed["seconds"] == (days * 86400 if days else None)
 
 
 @pytest.mark.parametrize("state", ["Idle", "Idle (Admin)", "Active", "Connect", "unknown"])
 def test_non_established_day_hour_age_is_uncertified(state):
-    parsed = age.ios_age("1d00h", state)
+    parsed = ios_bgp._age("1d00h", state)
     assert parsed["seconds"] == 86400
     assert parsed["granularity_seconds"] == 3600
     assert parsed["semantics"] == "since_last_established"
@@ -507,7 +513,7 @@ def test_witness_bounds_admits_only_certified_grain_range_pairings(grain, second
     })
     if expected is not None:
         expected = (expected[0] - 2 * (skew - 1), expected[1] + 2 * (skew - 1))
-    assert bgp_category.witness_bounds(fact, skew) == expected
+    assert engine.witness_bounds(ios_bgp.AGE, fact, skew) == expected
 
 
 def test_day_capture_preservation_through_real_actions(tmp_path, monkeypatch):

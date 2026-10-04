@@ -30,8 +30,7 @@ from test_seal_logic import HOSTVARS, bgp_task
 def value(state="Established", remote_as=65002, seconds=None):
     peer = {"state": state, "prefixes": 0 if state == "Established" else None, "remote_as": remote_as}
     if seconds is not None:
-        from ansible_collections.converg.verify.plugins.plugin_utils import age
-        peer["age"] = {**age.ios_age("00:00:20", state), "seconds": seconds}
+        peer["age"] = {**ios_bgp._age("00:00:20", state), "seconds": seconds}
     return {"local_as": 65001, "neighbors": {"10.100.0.2": peer}}
 
 
@@ -400,7 +399,7 @@ def test_foreign_device_read_cannot_prove_a_local_obligation():
     assert result.codes == ["OBSERVATION_FAILED"]
 
 
-def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch):
+def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch, synthetic_negative_witness):
     from ansible_collections.converg.verify.plugins.plugin_utils import preservation
     from test_preservation import observation
 

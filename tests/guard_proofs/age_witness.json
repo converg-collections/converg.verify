@@ -8,9 +8,9 @@
   ],
   [
     "coarse-certification",
-    "plugins/plugin_utils/age.py",
-    "small == 3600 and 1 <= major <= 6",
-    "1 <= major <= 6",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\"),\n        c.Certified(86400, 604800, 31536000, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
     "tests/unit/test_age_witness.py::test_week_and_year_unit_arithmetic_is_never_certification"
   ],
   [
@@ -22,16 +22,16 @@
   ],
   [
     "timer-conditioning",
-    "plugins/plugin_utils/age.py",
-    "            certified = state == \"Established\"\n",
-    "            certified = True\n",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(1, 0, 86400, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(1, 0, 86400, None, \"since_last_established\")",
     "tests/unit/test_age_witness.py::test_active_duration_does_not_witness_established"
   ],
   [
     "never-undefined",
-    "plugins/plugin_utils/age.py",
-    "semantics = \"never_established\"",
-    "semantics = \"never_established\"\n        seconds = 0",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "\"never_established\" if never else",
+    "\"established_duration\" if never else",
     "tests/unit/test_age_witness.py::test_committed_ios_fixture_supplies_a_state_conditioned_witness"
   ],
   [
@@ -51,22 +51,22 @@
   [
     "age-predicate",
     "plugins/plugin_utils/verdict.py",
-    "not failures and index.witness_carrying(obligation)",
-    "index.witness_carrying(obligation)",
+    "_age_licensed(obligation, final, policy, index) if not failures else None",
+    "_age_licensed(obligation, final, policy, index)",
     "tests/unit/test_age_witness.py::test_age_acceptance_requires_full_obligation_predicate"
   ],
   [
     "age-target",
     "plugins/plugin_utils/verdict.py",
-    "bounds[0] < obligation.required_samples * policy.interval",
-    "bounds[0] < 0",
+    "if bounds[0] < target:",
+    "if bounds[0] < 0:",
     "tests/unit/test_age_witness.py::test_granularity_and_twice_skew_are_subtracted"
   ],
   [
     "age-context",
     "plugins/plugin_utils/verdict.py",
-    "and _age_licensed(obligation, final, policy, index)",
-    "and True",
+    "interval = _age_licensed(obligation, final, policy, index) if not failures else None",
+    "interval = (\"age_witness\", \"\") if not failures else None",
     "tests/unit/test_age_witness.py::test_verdict_rechecks_age_guards"
   ],
   [
@@ -114,7 +114,7 @@
   [
     "retained-predicate",
     "plugins/plugin_utils/verdict.py",
-    "actual = actual + 1 if not _row_failures(obligation, entry, index) else 0",
+    "actual = actual + 1 if not current else 0",
     "actual = actual + 1",
     "tests/unit/test_verdict.py::test_forged_streak_is_recomputed_from_full_sample_predicates"
   ],
@@ -163,8 +163,8 @@
   [
     "unknown-age",
     "plugins/plugin_utils/age.py",
-    "seconds, grain, certified = None, None, False",
-    "seconds, grain, certified = 999, 1, True",
+    "seconds, grain, never = None, None, False",
+    "seconds, grain, never = 999, 1, False",
     "tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age"
   ],
   [
@@ -176,44 +176,44 @@
   ],
   [
     "day-minimum",
-    "plugins/plugin_utils/age.py",
-    "1 <= major <= 6",
-    "0 <= major <= 6",
-    "tests/unit/test_age_witness.py::test_day_hour_age_outside_certified_day_range"
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(3600, 0, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "tests/unit/test_age_witness.py::test_witness_bounds_admits_only_certified_grain_range_pairings"
   ],
   [
     "day-maximum",
-    "plugins/plugin_utils/age.py",
-    "1 <= major <= 6",
-    "1 <= major",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(3600, 86400, 999999999, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
     "tests/unit/test_age_witness.py::test_day_hour_age_outside_certified_day_range"
   ],
   [
     "day-established-only",
-    "plugins/plugin_utils/age.py",
-    "and state == \"Established\")",
-    "and True)",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(3600, 86400, 604800, None, \"since_last_established\")",
     "tests/unit/test_age_witness.py::test_non_established_day_hour_age_is_uncertified"
   ],
   [
     "day-hour-range",
     "plugins/plugin_utils/age.py",
-    "and minor < 24",
-    "and True",
+    "minor * small < large",
+    "(small == 3600 or minor * small < large)",
     "tests/unit/test_age_witness.py::test_invalid_or_unknown_renderings_have_no_age"
   ],
   [
     "day-certification-enabled",
-    "plugins/plugin_utils/age.py",
-    "small == 3600 and 1 <= major <= 6",
-    "False and 1 <= major <= 6",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "c.Certified(3600, 86400, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
+    "c.Certified(3600, 604800, 604800, c.FieldIn(\"state\", {\"Established\"}), \"established_duration\")",
     "tests/unit/test_age_witness.py::test_established_day_hour_age_is_certified"
   ],
   [
     "day-fixture-binding",
     "plugins/plugin_utils/bindings/ios_bgp.py",
-    "\"age\": ios_age(fields[8], state)",
-    "\"age\": ios_age(\"never\", state)",
+    "\"age\": _age(fields[8], state)",
+    "\"age\": _age(\"never\", state)",
     "tests/unit/test_age_witness.py::test_committed_ios_day_fixture_supplies_certified_age"
   ]
 ]

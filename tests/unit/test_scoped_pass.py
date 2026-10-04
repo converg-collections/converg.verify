@@ -17,6 +17,8 @@ from support.ledger import anchor_run
 from test_deciding import action, enforce_action, stored_run
 from test_preservation import integrated, observation, report
 
+pytestmark = pytest.mark.usefixtures("synthetic_negative_witness")
+
 
 def unknown_report():
     obs = observation().to_dict()
@@ -187,7 +189,8 @@ def test_enforce_requires_explicit_policy_even_with_matching_scope(tmp_path, mon
     ("in_scope_reason", "in-scope findings cannot carry exclusions"),
     ("unknown_in_scope", "unknown findings cannot claim proof"),
     ("observed_excluded", "observed outcomes cannot be excluded"),
-    ("no_witness", "no certified window witness"),
+    ("no_witness", "finding contradicts its retained witness"),
+    ("no_source", "no certified window witness"),
     ("bounds", "alters its witness bounds"),
 ])
 def test_scope_and_witness_guards(part, message):
@@ -203,6 +206,8 @@ def test_scope_and_witness_guards(part, message):
         item.update(in_scope=False, exclusion_reason="no_certified_age_witness")
     elif part == "no_witness":
         item["evidence"]["age"]["certified"] = False
+    elif part == "no_source":
+        item["evidence"]["age"]["basis"] = "undeclared_source"
     else:
         item["evidence"]["age_bounds_seconds"] = [999, 1000]
     with pytest.raises(ValueError, match=message):
@@ -286,7 +291,7 @@ def hsrp_category(monkeypatch):
         describe=lambda cell: f'hsrp groups on vlan {cell.to_dict()["vlan"]}',
         key_domain=lambda key: isinstance(key, str) and key.isdigit(),
         preservation=c.PreservationSpec(
-            c.Health('active', c.Equals(True)), c.Witness('unused', lambda fact, skew: None),
+            c.Health('active', c.Equals(True)), None,
             lambda cell, count: (
                 f"{'groups' if count is None else str(count) + ' groups'} present at read "
                 f"outside transcript intent on vlan {cell.to_dict()['vlan']}")))

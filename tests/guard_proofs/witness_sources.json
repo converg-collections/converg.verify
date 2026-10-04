@@ -1,0 +1,254 @@
+[
+  [
+    "kind-reads-required",
+    "plugins/plugin_utils/planning.py",
+    "                missing = True\n                continue",
+    "                continue",
+    "tests/unit/test_witness_sources.py::test_required_kind_reads_are_never_skipped"
+  ],
+  [
+    "platform-kind-reads-sealed",
+    "plugins/plugin_utils/planning.py",
+    "kind.reads + (binding.kind_reads.get(kind.name, ()) if binding else ())",
+    "kind.reads",
+    "tests/unit/test_witness_sources.py::test_platform_kind_reads_are_sealed_and_owned"
+  ],
+  [
+    "platform-kind-reads-declared",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if name not in kinds or any(not any(",
+    "if False and (name not in kinds) or any(not any(",
+    "tests/unit/test_witness_sources.py::test_witness_registry_refuses_inconsistent_declarations"
+  ],
+  [
+    "default-fill-follows-state",
+    "plugins/plugin_utils/engine.py",
+    "    if STATE_SEMANTICS[item.state].unnamed_attributes is not Polarity.DEFAULT:\n        return item",
+    "    if False:\n        return item",
+    "tests/unit/test_contract.py::test_default_fill_is_platform_scoped_and_does_not_override_expression"
+  ],
+  [
+    "preservation-required",
+    "plugins/plugin_utils/contract.py",
+    "    preservation: PreservationSpec\n",
+    "    preservation: PreservationSpec | None = None\n",
+    "tests/unit/test_preservation_categories.py::test_preservation_is_required"
+  ],
+  [
+    "licence-source-from-row-witness",
+    "plugins/plugin_utils/verdict.py",
+    "        source = index.witness_source(obligation, row.witness)",
+    "        source = index.witness_source(obligation, \"age\")",
+    "tests/unit/test_witness_sources.py::test_licence_source_from_row_witness"
+  ],
+  [
+    "catalogue-ceiling-mirrors-licence",
+    "plugins/plugin_utils/catalogue.py",
+    "if source is not None and source.certified:",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_catalogue_ceiling_mirrors_licence"
+  ],
+  [
+    "interval-lemma-implies-row",
+    "plugins/plugin_utils/verdict.py",
+    "for value in certified.when.accepted)):",
+    "for value in ())):",
+    "tests/unit/test_witness_sources.py::test_interval_lemma_implies_row"
+  ],
+  [
+    "witness-source-declared",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if not set(read.witnesses) <= sources.keys():",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_witness_registry_refuses_inconsistent_declarations"
+  ],
+  [
+    "witness-source-is-witness-field",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if not any(f.name == source.name and f.role is Role.WITNESS for f in category.fields):",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_witness_registry_refuses_inconsistent_declarations"
+  ],
+  [
+    "witness-one-read-per-name",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if len(names) != len(set(names)):",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_witness_registry_refuses_inconsistent_declarations"
+  ],
+  [
+    "kind-ceiling-needs-certified-source",
+    "plugins/plugin_utils/catalogue.py",
+    "if source is not None and source.certified:",
+    "if source is not None:",
+    "tests/unit/test_witness_sources.py::test_catalogue_needs_certified_source"
+  ],
+  [
+    "admission-witness-named",
+    "plugins/plugin_utils/engine.py",
+    "if admission.witness and admission.witness not in read.witnesses:",
+    "if admission.witness and not read.witnesses:",
+    "tests/unit/test_witness_sources.py::test_admission_witness_must_be_named"
+  ],
+  [
+    "bounds-need-certified-flag",
+    "plugins/plugin_utils/engine.py",
+    "or age.get(\"certified\") is not True:",
+    "or False:",
+    "tests/unit/test_witness_sources.py::test_bounds_need_certified_flag_and_recheck_declaration"
+  ],
+  [
+    "bounds-recheck-declaration",
+    "plugins/plugin_utils/engine.py",
+    "if source.entry_for(age, fact.values) is None:",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_bounds_need_certified_flag_and_recheck_declaration"
+  ],
+  [
+    "counter-increase-refutes-without-witness",
+    "plugins/plugin_utils/verdict.py",
+    "if delta > 0:",
+    "if delta > 0 and source is not None:",
+    "tests/unit/test_row_outcomes.py::test_counter_delta_refutes_through_reconcile_and_enforce"
+  ],
+  [
+    "counter-decrease-unknown-without-witness",
+    "plugins/plugin_utils/verdict.py",
+    "elif delta < 0:",
+    "elif False:",
+    "tests/unit/test_row_outcomes.py::test_counter_refutation_does_not_need_a_witness"
+  ],
+  [
+    "interval-needs-still-counters",
+    "plugins/plugin_utils/verdict.py",
+    "if counters and _pair(row, first, last, obligation, index, policy, number)[0] != \"still\":",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_interval_needs_still_counters"
+  ],
+  [
+    "counter-inconclusive-denies-interval",
+    "plugins/plugin_utils/verdict.py",
+    "result = \"inconclusive\"",
+    "result = \"still\"",
+    "tests/unit/test_witness_sources.py::test_counter_inconclusive_denies_interval"
+  ],
+  [
+    "counter-check-covers-licence-span",
+    "plugins/plugin_utils/verdict.py",
+    "if pair_failures:\n            actual = 0",
+    "if pair_failures and number == len(history) - 1:\n            actual = 0",
+    "tests/unit/test_witness_sources.py::test_counter_check_covers_licence_span"
+  ],
+  [
+    "record-age-witness-needs-counter",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if not source.resets_on_leaving and not any(",
+    "if False and not any(",
+    "tests/unit/test_witness_sources.py::test_witness_registry_refuses_inconsistent_declarations"
+  ],
+  [
+    "counter-reset-is-row-reason",
+    "plugins/plugin_utils/contract.py",
+    "\"field_unreadable\", \"counter_reset\"})",
+    "\"field_unreadable\"})",
+    "tests/unit/test_row_outcomes.py::test_row_reason_disjoint_from_availability"
+  ],
+  [
+    "record-age-never-licenses-before-first-read",
+    "plugins/plugin_utils/verdict.py",
+    "            start, span = _record_chain(row, obligation, index, policy)",
+    "            start, span = 0, bounds[0]",
+    "tests/unit/test_record_age_history.py::test_record_age_never_licenses_before_first_read"
+  ],
+  [
+    "record-age-chain-spans-target",
+    "plugins/plugin_utils/verdict.py",
+    "if span < target:",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_record_age_chain_spans_target"
+  ],
+  [
+    "record-age-span-from-chain-start",
+    "plugins/plugin_utils/verdict.py",
+    "first = index.witness_bracket(obligation, row.witness, start)",
+    "first = index.witness_bracket(obligation, row.witness, 0)",
+    "tests/unit/test_witness_sources.py::test_record_age_span_from_chain_start"
+  ],
+  [
+    "equal-counter-rebirth-refutes",
+    "plugins/plugin_utils/verdict.py",
+    "if incarnation == \"rebirth\":",
+    "if False:",
+    "tests/unit/test_record_age_history.py::test_real_equal_counter_rebirth_refutes"
+  ],
+  [
+    "young-record-cannot-start-chain",
+    "plugins/plugin_utils/verdict.py",
+    "if high[0] > end1 - start0 and overlap:",
+    "if overlap:",
+    "tests/unit/test_witness_sources.py::test_young_record_cannot_start_chain"
+  ],
+  [
+    "counter-clear-is-not-a-link",
+    "plugins/plugin_utils/verdict.py",
+    "result = \"clear\"",
+    "result = \"still\"",
+    "tests/unit/test_witness_sources.py::test_rebirth_refutes_and_clear_does_not_link"
+  ],
+  [
+    "record-age-preservation-never-preserved",
+    "plugins/plugin_utils/engine.py",
+    "if not source.resets_on_leaving:",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_record_age_preservation_never_preserved"
+  ],
+  [
+    "witness-reset-semantics-required",
+    "plugins/plugin_utils/contract.py",
+    "    resets_on_leaving: bool = field(kw_only=True)",
+    "    resets_on_leaving: bool = True",
+    "tests/unit/test_witness_sources.py::test_reset_semantics_must_be_explicit"
+  ],
+  [
+    "registered-preservation-required",
+    "plugins/plugin_utils/categories/__init__.py",
+    "if not isinstance(category.preservation, PreservationSpec):",
+    "if False:",
+    "tests/unit/test_witness_sources.py::test_registered_category_needs_preservation"
+  ],
+  [
+    "interval-ignores-pairs-before-witness-span",
+    "plugins/plugin_utils/verdict.py",
+    "            if number and all(record.rounds[number - 1].timing[\"read_started_monotonic\"] >= lower\n                              for record in records):",
+    "            if number and any(record.rounds[number].timing[\"read_ended_monotonic\"] >= lower\n                              for record in records):",
+    "tests/unit/test_witness_sources.py::test_interval_ignores_pairs_before_witness_span"
+  ],
+  [
+    "vacuous-never-licenses-claim",
+    "plugins/plugin_utils/verdict.py",
+    "        if engine.witness_vacuous(source, fact):\n            return None\n",
+    "",
+    "tests/unit/test_vacuous_witness.py::test_vacuous_never_licenses_claim"
+  ],
+  [
+    "vacuous-is-unknown",
+    "plugins/plugin_utils/engine.py",
+    "    if witness_vacuous(source, fact):\n        return \"UNKNOWN\", None\n",
+    "    if witness_vacuous(source, fact):\n        return \"PRESERVED\", None\n",
+    "tests/unit/test_vacuous_witness.py::test_never_is_unknown_with_a_named_reason_through_reconcile_and_enforce"
+  ],
+  [
+    "vacuous-reason-named",
+    "plugins/plugin_utils/preservation.py",
+    "            item[\"exclusion_reason\"] = \"vacuous_needs_history\"\n",
+    "",
+    "tests/unit/test_vacuous_witness.py::test_never_is_unknown_with_a_named_reason_through_reconcile_and_enforce"
+  ],
+  [
+    "vacuous-replay-refuses-preserved",
+    "plugins/plugin_utils/preservation.py",
+    "if bounds is None and finding[\"status\"] != \"UNKNOWN\":",
+    "if False:",
+    "tests/unit/test_vacuous_witness.py::test_never_replay_refuses_a_preserved_finding"
+  ]
+]

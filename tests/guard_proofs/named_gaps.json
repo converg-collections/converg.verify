@@ -184,8 +184,8 @@
   [
     "missing-read-instantiation-keeps-integrity-code",
     "plugins/plugin_utils/planning.py",
-    "if not instances:\n            plan.problems.append((\n                \"INTEGRITY_FAILED\",",
-    "if not instances:\n            plan.problems.append((\n                \"NO_VERIFIABLE_INTENT\",",
+    "plan.problems.append((\"INTEGRITY_FAILED\",\n                                      (f\"no declared read {read_id}",
+    "plan.problems.append((\"NO_VERIFIABLE_INTENT\",\n                                      (f\"no declared read {read_id}",
     "tests/unit/test_sealed_reads.py::test_uninstantiable_read_seals_an_integrity_problem[instantiation]"
   ]
 ]

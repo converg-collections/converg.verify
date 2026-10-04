@@ -99,7 +99,7 @@ def test_age_licence_respects_retained_rounds(unhealthy, final_start, expected):
         assert "prove 1" in licence.failures["CONVERGENCE_TIMEOUT"]
 
 
-def test_preservation_read_order_follows_obligation(monkeypatch):
+def test_preservation_read_order_follows_obligation(monkeypatch, synthetic_negative_witness):
     first = ios_bgp.BINDING.reads[0]
     second = replace(first, read_id="second", command="show second")
 

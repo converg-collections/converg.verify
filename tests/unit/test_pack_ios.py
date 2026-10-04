@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings, packs
-from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_age
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings.ios_bgp import _age as ios_age
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 
 FIXTURES = Path(__file__).parent / "fixtures"

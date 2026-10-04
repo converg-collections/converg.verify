@@ -98,7 +98,8 @@ class FactIndex:
         owned = set()
         for read in sealed:
             binding = bindings.get(category.name, read.platform)
-            if (read.read_id in named and binding is not None
+            platform_named = named | {rid for extra in binding.kind_reads.values() for rid in extra} if binding else named
+            if (read.read_id in platform_named and binding is not None
                     and any(declared.read_id == read.read_id and declared.cell == read.cell
                             for declared in binding.reads)):
                 owned.add(read.read_id)
@@ -168,18 +169,30 @@ class FactIndex:
         if (sealed is not None and sealed.device == obligation.device
                 and sealed.cell == obligation.cell):
             try:
-                if sealed.read_id in categories.get(obligation.category).kind(obligation.kind).reads:
+                kind = categories.get(obligation.category).kind(obligation.kind)
+                binding = bindings.get(obligation.category, sealed.platform)
+                required = kind.reads + (binding.kind_reads.get(kind.name, ()) if binding else ())
+                if sealed.read_id in required:
                     return bindings.read_for(sealed.platform, sealed.read_id, sealed.cell)
             except ValueError:
                 pass
         raise ValueError("No declared read covers the obligation cell")
 
-    def witness_carrying(self, obligation: Obligation) -> bool:
+    def witness_source(self, obligation, name):
         for reference in obligation.reads:
             try:
                 read = self.read_for(obligation, reference)
             except ValueError:
-                return False
-            if not read.witnesses:
-                return False
-        return bool(obligation.reads)
+                return None
+            sealed = self.reads[reference]
+            source = bindings.witness_source(sealed.platform, read.read_id, read.cell, name)
+            if source is not None:
+                return source
+        return None
+
+    def witness_bracket(self, obligation, name, number):
+        for reference in obligation.reads:
+            read = self.read_for(obligation, reference)
+            if name in read.witnesses:
+                return self.bracket(obligation.device, reference, number)
+        return {}

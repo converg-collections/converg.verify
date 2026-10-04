@@ -33,7 +33,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from ansible.module_utils.connection import Connection
-from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age, ios_age
+from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings.ios_bgp import _age as ios_age
 
 REPO = Path(__file__).resolve().parents[2]
 ANSIBLE_PLAYBOOK = REPO / ".venv-dev/bin/ansible-playbook"
