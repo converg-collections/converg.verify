@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import obligations
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
-from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
+from assertion_fixtures import bgp_intent
 
 
 def present_intent(
@@ -12,8 +12,8 @@ def present_intent(
     local_as: int = 65001,
     remote_as: int = 65002,
     enabled: bool | None = None,
-) -> NeighborIntent:
-    return NeighborIntent(
+):
+    return bgp_intent(
         device=device,
         peer=peer,
         local_as=local_as,
@@ -93,7 +93,7 @@ def test_different_obligations_with_the_same_identifier_raise(monkeypatch):
 
 
 def test_an_absent_neighbor_requires_absence_and_no_established_session():
-    intent = NeighborIntent(
+    intent = bgp_intent(
         device="ios-01",
         peer="10.100.0.2",
         local_as=65001,
@@ -111,7 +111,7 @@ def test_an_absent_neighbor_requires_absence_and_no_established_session():
 
 
 def test_unspecified_presence_cannot_be_derived_as_absence():
-    unspecified = NeighborIntent(
+    unspecified = bgp_intent(
         device="ios-01",
         peer="10.100.0.2",
         local_as=65001,
@@ -129,7 +129,7 @@ def test_unspecified_presence_cannot_be_derived_as_absence():
     [(None, 65002, "local_as"), (65001, None, "remote_as")],
 )
 def test_none_as_expectations_are_refused(local_as, remote_as, missing):
-    incomplete = NeighborIntent(
+    incomplete = bgp_intent(
         device="ios-01",
         peer="10.100.0.2",
         local_as=local_as,

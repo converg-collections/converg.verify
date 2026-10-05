@@ -28,7 +28,7 @@ def reset_capture():
 @pytest.mark.parametrize("failure", ["missing", "Idle", "read_error"])
 def test_refuted_obligation_never_becomes_unclaimed(failure):
     good = Obligation(**PLAN["obligations"][0])
-    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
+    bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
                   reads=(bgp_read("ios-02").read,))
     observed = Observation(**fragment()["observations"][0])
     observations = [observed]
@@ -168,7 +168,7 @@ def test_decision_boundary_rejects_outcome_selected_scope(monkeypatch, change):
 
     monkeypatch.setattr(verdict, "_decide", forget)
     good = Obligation(**PLAN["obligations"][0])
-    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
+    bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
                   reads=(bgp_read("ios-02").read,))
     decision = decide_observations([good, bad], [Observation(**fragment()["observations"][0])], [])
     assert decision.status == "FAIL"
@@ -424,7 +424,7 @@ def test_evaluator_cannot_shrink_its_obligation_input(monkeypatch, failure):
 
     monkeypatch.setattr(verdict, "_decide", forget_last)
     good = Obligation(**PLAN["obligations"][0])
-    bad = replace(good, obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
+    bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
                   reads=(bgp_read("ios-02").read,))
     items = [good, bad]
     observations = [Observation(**fragment()["observations"][0])]

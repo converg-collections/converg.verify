@@ -11,6 +11,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
     BgpGlobalAdapter,
+    validate_summary,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PLATFORM
@@ -140,6 +141,7 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
 
     return {
         "state": normalized_state,
+        "raw_state": state,
         "remote_as": remote_as,
         "prefixes": prefixes,
         "age": eos_age(data.get("upDownTime"), normalized_state),
@@ -149,7 +151,7 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
 READS = (
     c.Read("bgp.summary", CELL, "show ip bgp summary vrf default | json",
            _summary, True, (),
-           "uncertified_clock_basis", enumerates=True, key_domain=is_canonical_ipv4),
+           "uncertified_clock_basis", enumerates=True, key_domain=is_canonical_ipv4, schema=validate_summary),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope"

@@ -48,6 +48,7 @@ def test_an_established_session_uses_the_numeric_prefix_column():
         "neighbors": {
             "10.100.0.2": {
                 "state": "Established",
+                "raw_state": "0",
                 "remote_as": 65002,
                 "prefixes": 0,
                 "age": ios_age("00:01:57", "Established"),
@@ -63,6 +64,7 @@ def test_an_idle_session_normalizes_as_idle_despite_shifted_spacing():
 
     assert value["neighbors"]["10.100.0.2"] == {
         "state": "Idle",
+        "raw_state": "Idle",
         "remote_as": 65002,
         "prefixes": None,
         "age": ios_age("never", "Idle"),
@@ -110,6 +112,7 @@ def test_real_session_vocabulary_requires_numeric_prefix_counts(state):
     value = bindings.normalize(packs.for_platform("cisco.ios.ios").platform, "bgp.summary", raw)
     assert value["neighbors"]["10.100.0.2"] == {
         "state": "Established" if state.isdigit() else ("Idle (Admin)" if state == "Idle (Admin)" else "Idle"),
+        "raw_state": state,
         "remote_as": 65002,
         "prefixes": int(state) if state.isdigit() else None,
         "age": ios_age("never", "Established" if state.isdigit() else "Idle"),

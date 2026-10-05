@@ -107,31 +107,6 @@ class CapturedTask:
         return cls(**payload)
 
 
-@dataclass(frozen=True)
-class NeighborIntent:
-    """What the automation expressed about one BGP neighbor on one device."""
-
-    device: str
-    peer: str
-    local_as: int | None = None
-    remote_as: int | None = None
-    present: bool | None = None
-    enabled: bool | None = None
-    ipv4_unicast: bool = True
-    sources: tuple[int, ...] = ()
-    cell: Cell = field(kw_only=True)
-
-    @property
-    def subject(self):
-        return SubjectKey(self.device, self.cell, self.peer)
-
-    def to_dict(self) -> dict[str, Any]:
-        data = asdict(self)
-        data["sources"] = list(self.sources)
-        data["cell"] = self.cell.to_dict()
-        return data
-
-
 def _read_identity(device: str, platform: str, read_id: str, cell: Cell,
                    parameters: Mapping[str, str]) -> str:
     parts = (device, platform, read_id, repr(cell.dimensions),

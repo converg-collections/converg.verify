@@ -9,8 +9,8 @@ file.
 from __future__ import annotations
 
 import hashlib
-import ipaddress
 import json
+import math
 import os
 import re
 from collections.abc import Mapping
@@ -20,6 +20,7 @@ from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
+    categories,
     engine,
     packs,
     preservation,
@@ -33,25 +34,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text impor
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.records import SCHEMA_VERSION
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
-    finite_nonnegative,
     valid_read_timing,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.verdict import CODE_PRECEDENCE
 
 _BODY_FIELDS = frozenset({"intent", "obligations", "observations", "reads"})
 _READ_FIELDS = frozenset({"read", "device", "platform", "read_id", "cell", "parameters", "command"})
-_INTENT_FIELDS = frozenset(
-    {
-        "device",
-        "peer",
-        "local_as",
-        "remote_as",
-        "present",
-        "enabled",
-        "ipv4_unicast",
-        "sources",
-    }
-)
 _OBLIGATION_FIELDS = frozenset(
     {
         "obligation_id",
@@ -61,6 +49,9 @@ _OBLIGATION_FIELDS = frozenset(
         "expected",
         "required_samples",
         "reads",
+        "cell",
+        "category",
+        "rows",
     }
 )
 _OBSERVATION_FIELDS = frozenset({
@@ -70,22 +61,8 @@ _ACQUISITION_FIELDS = frozenset({"round", "value", "timing"})
 _AGE_FIELDS = frozenset({
     "seconds", "semantics", "granularity_seconds", "certified", "basis", "transition_epoch",
 })
-_SUMMARY_FIELDS = frozenset({"local_as", "neighbors"})
-_NEIGHBOR_FIELDS = frozenset({"state", "remote_as", "prefixes"})
 _RUNTIME_FIELDS = frozenset({"ansible_core", "collection"})
 _COUNT_FIELDS = frozenset({"tasks", "obligations", "observations"})
-_EXPECTED_FIELDS = frozenset({"local_as", "remote_as"})
-_OBLIGATION_KINDS = frozenset(
-    {
-        "bgp.process.present",
-        "bgp.neighbor.configured",
-        "bgp.neighbor.absent",
-        "bgp.neighbor.ipv4_unicast_active",
-        "bgp.session.established",
-        "bgp.session.not_established",
-        "bgp.session.admin_down",
-    }
-)
 _SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _OBLIGATION_ID = re.compile(r"[0-9a-f]{16}")
@@ -149,36 +126,9 @@ def _safe_message(value: Any, label: str, *, allow_empty: bool = False) -> str:
     return value
 
 
-def _optional_bool(value: Any, label: str) -> None:
-    if value is not None and not isinstance(value, bool):
-        raise ArtifactError(f"{label} must be true, false, or null")
-
-
 def _integer(value: Any, label: str, *, minimum: int = 0) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
         raise ArtifactError(f"{label} must be an integer of at least {minimum}")
-    return value
-
-
-def _as_number(value: Any, label: str, *, optional: bool = False) -> None:
-    if optional and value is None:
-        return
-    number = _integer(value, label, minimum=1)
-    if number > 4_294_967_295:
-        raise ArtifactError(f"{label} exceeds the BGP autonomous system number range")
-
-
-def _ipv4(value: Any, label: str, *, allow_empty: bool = False) -> str:
-    if allow_empty and value == "":
-        return ""
-    if not isinstance(value, str):
-        raise ArtifactError(f"{label} must be an IPv4 address")
-    try:
-        parsed = ipaddress.ip_address(value)
-    except ValueError as error:
-        raise ArtifactError(f"{label} must be an IPv4 address") from error
-    if parsed.version != 4 or str(parsed) != value:
-        raise ArtifactError(f"{label} must be a canonical IPv4 address")
     return value
 
 
@@ -201,7 +151,7 @@ def _validate_intent(value: Any, index: int) -> None:
         category = get(item["category"])
         subject = _mapping(item["subject"], label + ".subject", frozenset({"device", "cell", "key"}))
         _safe_text(subject["device"], label + ".device")
-        _ipv4(subject["key"], label + ".key")
+        _subject_key(category, subject["key"], label + ".key")
         key = SubjectKey.from_dict(subject)
         bindings.require_cell(item["category"], item["platform"], key.cell)
         seen = set()
@@ -217,25 +167,35 @@ def _validate_intent(value: Any, index: int) -> None:
         for source in _list(item["sources"], label + ".sources"):
             _integer(source, label + ".source", minimum=1)
         return
-    item = _mapping(value, label, _INTENT_FIELDS | ({"cell"} if "cell" in value else set()))
-    if "cell" in item and Cell.from_dict(item["cell"]) not in readable_cells():
-        raise ArtifactError("unsupported intent cell")
-    _safe_text(item["device"], f"{label}.device")
-    _ipv4(item["peer"], f"{label}.peer")
-    _as_number(item["local_as"], f"{label}.local_as", optional=True)
-    _as_number(item["remote_as"], f"{label}.remote_as", optional=True)
-    _optional_bool(item["present"], f"{label}.present")
-    _optional_bool(item["enabled"], f"{label}.enabled")
-    if not isinstance(item["ipv4_unicast"], bool):
-        raise ArtifactError(f"{label}.ipv4_unicast must be true or false")
-    for source_index, source in enumerate(_list(item["sources"], f"{label}.sources")):
-        _integer(source, f"{label}.sources[{source_index}]", minimum=1)
+    raise ArtifactError(f"{label} must be an AssertionSet")
+
+
+def _subject_key(category, key, label, *, allow_empty=False):
+    if allow_empty and key == "":
+        return
+    if not isinstance(key, str) or not category.key_domain(key):
+        raise ArtifactError(f"{label} is outside the category key domain")
+
+
+def _key_for_cell(key, cell, label):
+    dimensions = {name for name, _value in cell.dimensions}
+    candidates = [category for category in categories.REGISTRY.values()
+                  if set(category.cells) == dimensions]
+    if not isinstance(key, str) or not any(category.key_domain(key) for category in candidates):
+        raise ArtifactError(f"{label} is outside the cell key domain")
 
 
 def _validate_expected(value: Any, label: str) -> None:
-    expected = _mapping(value, label, _EXPECTED_FIELDS, allow_subset=True)
-    for field_name, field_value in expected.items():
-        _as_number(field_value, f"{label}.{field_name}")
+    if not isinstance(value, Mapping):
+        raise ArtifactError(f"{label} must be an object")
+    for key, scalar in value.items():
+        _safe_text(key, f"{label} key")
+        if scalar is not None and type(scalar) not in (str, bool, int, float):
+            raise ArtifactError(f"{label}.{key} must be a JSON scalar")
+        if isinstance(scalar, str):
+            _safe_message(scalar, f"{label}.{key}", allow_empty=True)
+        if isinstance(scalar, float) and not math.isfinite(scalar):
+            raise ArtifactError(f"{label}.{key} must be finite")
 
 
 def _validate_read(value: Any, index: int) -> tuple[str, str]:
@@ -255,80 +215,45 @@ def _validate_read(value: Any, index: int) -> tuple[str, str]:
     for key, parameter in parameters.items():
         _safe_text(key, f"{label}.parameters key")
         _safe_message(parameter, f"{label}.parameters value")
-    _safe_message(item["command"], f"{label}.command")
+    declared = bindings.declared_read(item["platform"], item["read_id"])
+    if declared is None or item["command"] != declared.command:
+        raise ArtifactError(f"{label}.command differs from its declaration")
     return device, identity
 
 
 def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) -> None:
     label = f"body.obligations[{index}]"
-    extra = {"cell", "category", "rows"} & set(value)
-    item = _mapping(value, label, _OBLIGATION_FIELDS | extra)
-    if extra:
-        from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
-        from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+    item = _mapping(value, label, _OBLIGATION_FIELDS)
+    kinds = {kind.name for category in categories.REGISTRY.values() for kind in category.kinds}
+    if item["kind"] not in kinds:
+        raise ArtifactError(f"{label}.kind is not a supported obligation")
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
-        try:
-            obligation = Obligation(**dict(item))
-            category = get(obligation.category)
-            if not any(obligation.cell == read.cell
-                       for binding in bindings.for_category(category.name) for read in binding.reads):
-                raise ValueError("unsupported obligation cell")
-            if obligation.rows and obligation.rows != category.rows(obligation):
-                raise ValueError("altered obligation rows")
-        except (ValueError, TypeError, KeyError) as error:
-            raise ArtifactError(str(error)) from error
+    try:
+        obligation = Obligation(**dict(item))
+        category = categories.get(obligation.category)
+        category.kind(obligation.kind)
+        if not any(obligation.cell == read.cell
+                   for binding in bindings.for_category(category.name) for read in binding.reads):
+            raise ValueError("unsupported obligation cell")
+        if obligation.rows != category.rows(obligation):
+            raise ValueError("altered obligation rows")
+    except (ValueError, TypeError, KeyError) as error:
+        raise ArtifactError(str(error)) from error
     _safe_text(item["obligation_id"], f"{label}.obligation_id", pattern=_OBLIGATION_ID)
     _safe_text(item["device"], f"{label}.device")
-    if item["kind"] not in _OBLIGATION_KINDS:
-        raise ArtifactError(f"{label}.kind is not a supported obligation")
     for read in _list(item["reads"], f"{label}.reads"):
         _safe_text(read, f"{label}.reads id", pattern=_OBLIGATION_ID)
         if (item["device"], read) not in reads:
             raise ArtifactError(f"{label} read is not listed for its device")
-    _ipv4(item["peer"], f"{label}.peer", allow_empty=True)
+    _subject_key(category, item["peer"], f"{label}.peer", allow_empty=True)
     _validate_expected(item["expected"], f"{label}.expected")
     required = item["required_samples"]
     if required is not None:
         _integer(required, f"{label}.required_samples", minimum=1)
 
 
-def _validate_neighbor(value: Any, label: str) -> None:
-    neighbor = _mapping(value, label, _NEIGHBOR_FIELDS | {"age"}, allow_subset=True)
-    if not _NEIGHBOR_FIELDS <= set(neighbor):
-        raise ArtifactError(f"{label} is missing neighbor fields")
-    if "age" in neighbor:
-        age = _mapping(neighbor["age"], f"{label}.age", _AGE_FIELDS)
-        if age["semantics"] not in {
-            "established_duration", "since_last_established", "never_established", "unknown",
-        } or age["basis"] not in {"ios_duration", "eos_epoch_without_clock"}:
-            raise ArtifactError(f"{label}.age has invalid semantics or basis")
-        if not isinstance(age["certified"], bool):
-            raise ArtifactError(f"{label}.age.certified must be boolean")
-        for name in ("seconds", "granularity_seconds", "transition_epoch"):
-            if age[name] is not None and not finite_nonnegative(age[name]):
-                raise ArtifactError(f"{label}.age.{name} must be finite and nonnegative")
-    if neighbor["state"] not in {"Established", "Idle", "Idle (Admin)"}:
-        raise ArtifactError(f"{label}.state is not normalized")
-    _as_number(neighbor["remote_as"], f"{label}.remote_as")
-    prefixes = neighbor["prefixes"]
-    if neighbor["state"] == "Established":
-        _integer(prefixes, f"{label}.prefixes")
-    elif prefixes is not None:
-        raise ArtifactError(f"{label}.prefixes must be null when the state is Idle")
-
-
-def _validate_summary(value: Any, label: str) -> None:
-    summary = _mapping(value, label, _SUMMARY_FIELDS)
-    _as_number(summary["local_as"], f"{label}.local_as", optional=True)
-    neighbors = summary["neighbors"]
-    if not isinstance(neighbors, Mapping):
-        raise ArtifactError(f"{label}.neighbors must be an object")
-    for peer, neighbor in neighbors.items():
-        _ipv4(peer, f"{label}.neighbors key")
-        _validate_neighbor(neighbor, f"{label}.neighbors[{peer!r}]")
-
-
-def _validate_observation(value: Any, index: int, reads: set[tuple[str, str]]) -> str:
+def _validate_observation(value: Any, index: int, reads: Mapping[tuple[str, str], Any]) -> str:
     label = f"body.observations[{index}]"
     item = _mapping(value, label, _OBSERVATION_FIELDS)
     _safe_text(item["read"], f"{label}.read", pattern=_OBLIGATION_ID)
@@ -347,7 +272,11 @@ def _validate_observation(value: Any, index: int, reads: set[tuple[str, str]]) -
         _integer(acquisition["round"], f"{location}.round")
         if not valid_read_timing(acquisition["timing"]):
             raise ArtifactError(f"{location}.timing is invalid")
-        _validate_summary(acquisition["value"], f"{location}.value")
+        read = reads[(item["device"], item["read"])]
+        try:
+            read.schema(acquisition["value"])
+        except ValueError as error:
+            raise ArtifactError(f"{location}.value: {error}") from error
     if item["error"] is not None:
         _safe_message(item["error"], f"{label}.error")
     return declaration.platform
@@ -357,8 +286,9 @@ def _validate_body(body: Any) -> tuple[str, ...]:
     document = _mapping(body, "body", _BODY_FIELDS)
     for index, item in enumerate(_list(document["intent"], "body.intent")):
         _validate_intent(item, index)
-    reads = {_validate_read(item, index)
-             for index, item in enumerate(_list(document["reads"], "body.reads"))}
+    reads = {_validate_read(item, index): bindings.read_for(
+        item["platform"], item["read_id"], Cell.from_dict(item["cell"]))
+        for index, item in enumerate(_list(document["reads"], "body.reads"))}
     for index, item in enumerate(_list(document["obligations"], "body.obligations")):
         _validate_obligation(item, index, reads)
     vendors = {
@@ -372,6 +302,17 @@ def _validate_runtime(runtime: Any) -> None:
     values = _mapping(runtime, "runtime", _RUNTIME_FIELDS, allow_subset=True)
     for field_name, value in values.items():
         _safe_message(value, f"runtime.{field_name}")
+
+
+def _finding_dimensions(finding):
+    if finding["category"] is not None:
+        return frozenset(categories.get(finding["category"]).cells)
+    # An unread cell can have no resolved category. Its UNKNOWN outcome is checked
+    # by preservation replay; any retained dimensions still name a declared cell.
+    dimensions = frozenset(finding) & {name for category in categories.REGISTRY.values() for name in category.cells}
+    if dimensions and not any(set(category.cells) == dimensions for category in categories.REGISTRY.values()):
+        raise ArtifactError("unresolved preservation finding has invalid dimensions")
+    return dimensions
 
 
 def _validate_decision(decision: Any) -> None:
@@ -394,11 +335,15 @@ def _validate_decision(decision: Any) -> None:
             for device, peers in report["context"]["excluded"].items():
                 _safe_text(device, "preservation.excluded.device")
                 for peer in peers:
-                    _ipv4(peer, "preservation.excluded.peer")
+                    if not any(category.key_domain(peer) for category, _cell in preservation._scope_domains(report)):
+                        raise ArtifactError("preservation.excluded.peer is outside the category key domain")
+            for subject in report["context"].get("subjects", []):
+                _key_for_cell(subject["key"], Cell.from_dict(subject["cell"]), "preservation.subject.key")
             for cell in report["cells"]:
-                _mapping(cell, "preservation.cell", frozenset({
-                    "device", "vrf", "afi", "safi", "population",
-                }))
+                dimensions = set(cell) & {name for category in categories.REGISTRY.values() for name in category.cells}
+                if not any(set(category.cells) == dimensions for category in categories.REGISTRY.values()):
+                    raise ArtifactError("preservation cell has no declared dimensions")
+                _mapping(cell, "preservation.cell", frozenset({"device", "population"}) | dimensions)
                 _safe_text(cell["device"], "preservation.cell.device")
                 # Look only at declared dimension names. Reading "everything else"
                 # would make this check reject junk keys too, which is the field
@@ -416,19 +361,24 @@ def _validate_decision(decision: Any) -> None:
                 _safe_message(hole["closing_evidence"], "preservation.open.closing_evidence")
             for finding in report["findings"]:
                 _mapping(finding, "preservation.finding", frozenset({
-                    "claim_class", "category", "device", "peer", "vrf", "afi", "safi", "status",
+                    "claim_class", "category", "device", "peer", "status",
                     "detail", "healthy_at_start", "claim", "evidence", "in_scope", "exclusion_reason",
-                }))
+                    "evidence_scope",
+                }) | _finding_dimensions(finding))
                 evidence = _mapping(finding["evidence"], "preservation.evidence", frozenset({
                     "started_monotonic", "read_timing", "age", "state", "age_bounds_seconds",
-                    "window_bounds_seconds", "clock_skew_bound_seconds",
+                    "window_bounds_seconds", "clock_skew_bound_seconds", "counter", "fields",
                 }))
                 if evidence["age"] is not None:
                     _mapping(evidence["age"], "preservation.age", _AGE_FIELDS)
                 _safe_message(finding["detail"], "preservation.detail")
                 _safe_text(finding["device"], "preservation.device")
                 if finding["peer"] is not None:
-                    _ipv4(finding["peer"], "preservation.peer")
+                    if finding["category"] is None:
+                        _key_for_cell(finding["peer"], Cell.from_dict({
+                            name: finding[name] for name in _finding_dimensions(finding)}), "preservation.peer")
+                    else:
+                        _subject_key(categories.get(finding["category"]), finding["peer"], "preservation.peer")
         except (KeyError, TypeError, ValueError) as error:
             raise ArtifactError(str(error)) from error
     try:

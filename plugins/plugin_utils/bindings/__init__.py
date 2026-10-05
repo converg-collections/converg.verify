@@ -119,6 +119,16 @@ def _check_kind_reads(category_registry, registry):
                     raise ValueError(
                         f"claim kind {kind.name!r} names read {read_id!r}, which no binding declares")
 
+    for binding in registry.values():
+        category = category_registry.get(binding.category)
+        if category is None:
+            continue
+        named = {rid for kind in category.kinds for rid in kind.reads + binding.kind_reads.get(kind.name, ())}
+        for other in registry.values():
+            for read in other.reads:
+                if other.platform == binding.platform and read.read_id in named and not callable(read.schema):
+                    raise ValueError(f"read {read.read_id} needs a declared evidence schema")
+
 
 def accepts_parts(decoder):
     parameters = signature(decoder).parameters

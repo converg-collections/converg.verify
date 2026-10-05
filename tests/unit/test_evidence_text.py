@@ -60,6 +60,8 @@ def test_external_error_is_sanitized_before_spool_and_evidence(monkeypatch, raw,
     pack = SimpleNamespace(name=real.name, version=real.version)
     item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
                       {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)
+    from dataclasses import replace
+    item = replace(item, rows=bgp.rows_for(item))
     observations, samples = observing.observe_device(
         "ios-01", pack, [item.to_dict()], broken if source == "reader" else lambda *args: "",
         reads=[bgp_read()], policy=planning.SamplingPolicy(initial_delay=0, deadline=0),

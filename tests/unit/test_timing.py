@@ -1,5 +1,10 @@
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import artifact, observing, planning
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    artifact,
+    bindings,
+    observing,
+    planning,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PACK
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import valid_read_timing
@@ -32,7 +37,7 @@ def test_read_brackets_use_monotonic_time_and_preserve_utc():
         timing["read_ended_monotonic"] = 2
     # UTC can move backwards. Interval arithmetic uses only monotonic time.
     assert valid_read_timing(timing)
-    artifact._validate_observation(records[0].to_dict(), 0, {("ios-01", bgp_read().read)})
+    artifact._validate_observation(records[0].to_dict(), 0, {("ios-01", bgp_read().read): bindings.declared_read("cisco.ios.ios", "bgp.summary")})
 
 
 @pytest.mark.parametrize("key,value", [
@@ -50,13 +55,13 @@ def test_invalid_timing_is_rejected(key, value):
     assert not valid_read_timing(timing)
     observed = record({"local_as": None, "neighbors": {}}, bracket=timing, count=1)
     with pytest.raises(artifact.ArtifactError, match="timing"):
-        artifact._validate_observation(observed.to_dict(), 0, {("ios-01", bgp_read().read)})
+        artifact._validate_observation(observed.to_dict(), 0, {("ios-01", bgp_read().read): bindings.declared_read("cisco.ios.ios", "bgp.summary")})
 
 
 def test_timing_cannot_be_missing_from_retained_samples():
     observed = record({"local_as": None, "neighbors": {}}, bracket={}, count=1)
     with pytest.raises(artifact.ArtifactError, match="timing"):
-        artifact._validate_observation(observed.to_dict(), 0, {("ios-01", bgp_read().read)})
+        artifact._validate_observation(observed.to_dict(), 0, {("ios-01", bgp_read().read): bindings.declared_read("cisco.ios.ios", "bgp.summary")})
 
 
 def test_retained_sample_brackets_are_validated():
@@ -69,7 +74,7 @@ def test_retained_sample_brackets_are_validated():
     data = records[0].to_dict()
     data["rounds"][0]["timing"]["read_ended_monotonic"] = "not a clock"
     with pytest.raises(artifact.ArtifactError, match="timing"):
-        artifact._validate_observation(data, 0, {("ios-01", bgp_read().read)})
+        artifact._validate_observation(data, 0, {("ios-01", bgp_read().read): bindings.declared_read("cisco.ios.ios", "bgp.summary")})
 
 
 def test_read_brackets_reject_extra_fields():

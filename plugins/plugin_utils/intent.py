@@ -4,9 +4,7 @@
 from __future__ import annotations
 
 from ansible_collections.converg.verify.plugins.plugin_utils import adapters, bindings
-from ansible_collections.converg.verify.plugins.plugin_utils.records import (
-    NeighborIntent,
-)
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import AssertionSet
 
 
 class IntentConflict(Exception):
@@ -59,6 +57,6 @@ def compile_intent(supported_tasks):
     return result
 
 
-def affected_devices(intents: list[NeighborIntent]) -> list[str]:
+def affected_devices(intents: list[AssertionSet]) -> list[str]:
     """Return devices that have compiled intent in stable order."""
     return sorted({item.device for item in intents})

@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_dura
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
     BgpGlobalAdapter,
+    validate_summary,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PLATFORM
@@ -80,6 +81,7 @@ def _summary(raw: str) -> dict:
 
         neighbors[peer] = {
             "state": state,
+            "raw_state": session_value,
             "remote_as": int(remote_as),
             "prefixes": prefixes,
             "age": _age(fields[8], state),
@@ -93,7 +95,7 @@ def _summary(raw: str) -> dict:
 
 READS = (
     c.Read("bgp.summary", CELL, "show bgp ipv4 unicast summary",
-           _summary, True, ("age",), enumerates=True, key_domain=is_canonical_ipv4),
+           _summary, True, ("age",), enumerates=True, key_domain=is_canonical_ipv4, schema=validate_summary),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-ios-ipv4-default: bgp default ipv4-unicast is on"

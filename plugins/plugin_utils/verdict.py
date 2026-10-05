@@ -32,6 +32,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.facts import CellFa
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     DEADLINE_EXPIRED,
+    HORIZON_EXPIRED,
     Finding,
     Obligation,
 )
@@ -406,6 +407,9 @@ def _evaluate(obligation: Obligation, index: FactIndex, policy: SamplingPolicy) 
                     detail=licence.detail, evidence_basis=licence.basis, evidence_scope=licence.scope), set())
 
 
+_EXPIRED = {DEADLINE_EXPIRED: "CONVERGENCE_TIMEOUT", HORIZON_EXPIRED: "OBSERVATION_FAILED"}
+
+
 def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy) -> Licence:
     """Derive the strongest available licence from retained facts and sealed policy."""
     records = index.records_for(obligation)
@@ -417,7 +421,10 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
             return Licence(failures=failures)
         if "field_unreadable" in failures.get("EVIDENCE_UNAVAILABLE", ""):
             return Licence(failures=failures)
-    if not records or error or not history:
+    # Time running out after at least one complete round is not a failed read: a point
+    # claim is judged on the last complete round, and a temporal claim did not settle.
+    expired = error in _EXPIRED and bool(history)
+    if not records or not history or (error and not expired):
         detail = error or "no observation was returned"
         missing = get(obligation.category).vocabulary.get(obligation.kind, obligation.kind)
         return Licence(failures={
@@ -433,6 +440,15 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
     if isinstance(required, bool) or not isinstance(required, int) or required < 1:
         return Licence(failures={**failures, "INTEGRITY_FAILED":
                        f"obligation {obligation.obligation_id} has invalid required_samples {required!r}"})
+    if expired:
+        # A temporal row that only says "not yet" is the expiry's own failure; a row that
+        # refutes keeps its code.
+        missing = get(obligation.category).vocabulary.get(obligation.kind, obligation.kind)
+        kept = {code: text for code, text in failures.items() if code != "CONVERGENCE_TIMEOUT"}
+        pending = failures.get("CONVERGENCE_TIMEOUT")
+        return Licence("samples", "points", {**kept, _EXPIRED[error]:
+                       f"{missing} did not settle before the observation ended"
+                       f"{f' ({pending})' if pending else ''}: {error}"})
 
     interval = _age_licensed(obligation, final, policy, index) if not failures else None
     if interval is not None:
@@ -559,7 +575,7 @@ def _pair(row, first, last, obligation, index, policy, number):
     incarnation = _incarnation(source, first, last, index, obligation, number, policy)
     label = f"{row.subject.key} between rounds {number - 1} and {number}"
     if incarnation == "rebirth":
-        return "refuted", {row.failure_code: f"{label}: the record was rebuilt"}
+        return "refuted", {"STATE_MISMATCH": f"{label}: the record was rebuilt"}
     counters = [field.name for field in first.fields
                 if field.role is Role.COUNTER and field.refutes_stability]
     result, failures = "still", {}
@@ -573,7 +589,7 @@ def _pair(row, first, last, obligation, index, policy, number):
         delta = new - old
         if delta > 0:
             if len(_accepted(row.expected, last)) == 1:
-                return "refuted", {row.failure_code: f"{label} / {name}: counter increased by {delta}"}
+                return "refuted", {"STATE_MISMATCH": f"{label} / {name}: counter increased by {delta}"}
             result = "inconclusive"
         elif delta < 0:
             if incarnation == "same":

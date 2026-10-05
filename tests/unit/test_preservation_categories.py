@@ -88,7 +88,7 @@ def test_two_categories_and_cells_keep_populations_separate(probe):
                                    [first, bgp_item, second])
     assert [(item.get('partition'), item['status']) for item in result['findings']] == [
         (None, 'PRESERVED'), ('two', 'REFUTED')]
-    assert result['counts'] == {'preserved': 1, 'reestablished': 0, 'unknown': 0, 'refuted': 1}
+    assert result['counts'] == {"healthy_at_read": 0, 'preserved': 1, 'reestablished': 0, 'unknown': 0, 'refuted': 1}
     assert len(result['cells']) == 3
     assert 'partition one' in result['scope'] and 'partition two' in result['scope']
     decision = preservation.apply(verdict.Verdict('PASS', 'intent met'), result)
@@ -122,7 +122,7 @@ def test_other_category_refutation_cannot_be_relabelled_unknown(probe, reason):
     item, obs = probe_input(probe)
     result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
     assert result['findings'][0]['status'] == 'REFUTED'
-    result['findings'][0].update(status='UNKNOWN', in_scope=False, exclusion_reason=reason)
+    result['findings'][0].update(status='UNKNOWN', evidence_scope='none', in_scope=False, exclusion_reason=reason)
     result['counts'].update(refuted=0, unknown=1)
     with pytest.raises(ValueError, match='contradicts its retained witness'):
         preservation.validate_result(result, 'PASS', [])
@@ -273,7 +273,7 @@ def test_scope_cannot_switch_the_category_of_a_retained_refutation(probe):
     item, obs = probe_input(probe)
     result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
     result['scope'] = bgp.CATEGORY.preservation.scope(bgp.CELL)
-    result['findings'][0].update(status='UNKNOWN', in_scope=False,
+    result['findings'][0].update(status='UNKNOWN', evidence_scope='none', in_scope=False,
                                  exclusion_reason='no_certified_age_witness')
     result['counts'].update(refuted=0, unknown=1)
     with pytest.raises(ValueError, match='preservation cell'):
@@ -315,7 +315,7 @@ def test_cell_dimensions_must_match_completely_when_categories_overlap(probe, mo
     assert '2 probe subjects' not in summary
     # A category with fewer dimensions must not accept a larger cell as its own.
     corrupted = deepcopy(result)
-    corrupted['findings'][0].update(category=category.name, status='UNKNOWN', in_scope=False,
+    corrupted['findings'][0].update(category=category.name, status='UNKNOWN', evidence_scope='none', in_scope=False,
                                      exclusion_reason='no_certified_age_witness')
     corrupted['counts'].update(preserved=1, unknown=1)
     with pytest.raises(ValueError, match='preservation cell'):
@@ -324,11 +324,14 @@ def test_cell_dimensions_must_match_completely_when_categories_overlap(probe, mo
 
 @pytest.fixture
 def redirected_refutation(probe, monkeypatch):
-    # Use BGP's flattened field names to reach publication without a schema failure.
+    # Match cell and retained health fields so only evidence replay catches the
+    # forged category, rather than rejecting an unrelated schema mismatch first.
     cell = c.Cell.from_dict({**bgp.CELL.to_dict(), 'vrf': 'probe'})
     category = replace(
         probe, cells=bgp.CATEGORY.cells,
-        preservation=replace(probe.preservation, describe=lambda cell, count: (
+        fields=(*probe.fields, next(field for field in bgp.CATEGORY.fields if field.name == 'state')),
+        preservation=replace(probe.preservation, health=bgp.CATEGORY.preservation.health,
+                             describe=lambda cell, count: (
             f"{'subjects' if count is None else str(count) + ' subjects'} present at read "
             f"outside transcript intent in vrf {cell.to_dict()['vrf']}")))
     for binding in bindings.for_category(probe.name):
@@ -341,7 +344,7 @@ def redirected_refutation(probe, monkeypatch):
     finding = result['findings'][0]
     assert finding['status'] == 'REFUTED'
     retained = deepcopy(finding['evidence'])
-    finding.update(**cell.to_dict(), status='UNKNOWN', in_scope=False,
+    finding.update(**cell.to_dict(), status='UNKNOWN', evidence_scope='none', in_scope=False,
                    exclusion_reason='no_certified_age_witness')
     result['counts'].update(refuted=0, unknown=1)
     result['scope'] += '; ' + category.preservation.scope(cell)
@@ -402,7 +405,7 @@ def test_carried_categories_disambiguate_identical_cells(probe, monkeypatch, sel
 def test_named_category_cannot_use_the_unresolved_bypass(change):
     result = report()
     finding = result['findings'][0]
-    finding.update(status='UNKNOWN', in_scope=False, exclusion_reason='unread_cell')
+    finding.update(status='UNKNOWN', evidence_scope='none', in_scope=False, exclusion_reason='unread_cell')
     finding['evidence'].update(state=None, age=None, age_bounds_seconds=None,
                                window_bounds_seconds=None)
     result['counts'].update(preserved=0, unknown=1)
@@ -432,7 +435,7 @@ def test_unresolved_category_cannot_claim_proof(status):
 def test_unresolved_category_cannot_keep_an_observation(retained):
     result = report()
     finding = result['findings'][0]
-    finding.update(category=None, status='UNKNOWN', in_scope=False, exclusion_reason='unread_cell')
+    finding.update(category=None, status='UNKNOWN', evidence_scope='none', in_scope=False, exclusion_reason='unread_cell')
     finding['evidence']['age' if retained == 'state' else 'state'] = None
     result['counts'].update(preserved=0, unknown=1)
     with pytest.raises(ValueError, match='unresolved preservation category'):

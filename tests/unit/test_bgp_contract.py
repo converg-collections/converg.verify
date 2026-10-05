@@ -98,8 +98,9 @@ def test_point_only_platform_cannot_borrow_an_ios_witness():
     obs = Observation(**{**observation().to_dict(), "pack": "converg.verify.eos", "read": read.read})
     result = preservation_evaluate({"enabled": True, "excluded": {}, "started_monotonic": 10},
                                    ["ios-01"], [obs], [replace(obligation(), reads=(read.read,))])
-    assert result["findings"][0]["status"] == "UNKNOWN"
-    assert result["findings"][0]["exclusion_reason"] == "uncertified_clock_basis"
+    assert result["findings"][0]["status"] == "HEALTHY_AT_READ"
+    assert result["findings"][0]["exclusion_reason"] is None
+    assert "the EOS clock basis is uncertified" in result["findings"][0]["detail"]
     assert bool(bindings.read_for(eos.PLATFORM.platform, "bgp.summary", CELL).witnesses) is False
     item = replace(session_obligation(), reads=(bgp_read(platform=eos.PLATFORM.platform).read,))
     observed = record(value(), platform=eos.PLATFORM.platform, count=1)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp as bgp_category
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PACK as EOS
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PACK as IOS
@@ -28,6 +30,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 ITEM = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
                   {"remote_as": 65002}, 3, cell=bgp_category.CELL, category=bgp_category.CATEGORY.name, reads=(bgp_read().read,))
 POLICY = planning.SamplingPolicy(initial_delay=0, interval=5, deadline=120)
+
 
 
 def raw():
@@ -75,7 +78,7 @@ def test_one_read_replaces_three_and_records_interval_evidence(tmp_path):
     assert decision.findings[0].evidence_basis == "age_witness"
     assert decision.findings[0].evidence_scope == "interval"
     written = artifact.write(tmp_path, "age-test", decision, {
-        "intent": [], "reads": [bgp_read().to_dict()], "obligations": [ITEM.to_dict()],
+        "intent": [], "reads": [bgp_read().to_dict()], "obligations": [replace(ITEM, rows=bgp.rows_for(ITEM)).to_dict()],
         "observations": [r.to_dict() for r in records],
     }, {})
     persisted = json.loads(written.path.read_text())
@@ -265,7 +268,7 @@ def test_artifact_rejects_invalid_age_or_evidence_fields(location, field, bad):
     target = data["rounds"][0]["value"]["neighbors"][ITEM.peer]["age"] if location == "age" else data
     target[field] = bad
     with pytest.raises(artifact.ArtifactError):
-        artifact._validate_observation(data, 0, {("ios-01", bgp_read().read)})
+        artifact._validate_observation(data, 0, {("ios-01", bgp_read().read): ios_bgp.BINDING.reads[0]})
 
 
 def test_artifact_rejects_samples_labeled_as_an_interval():
@@ -364,7 +367,7 @@ def test_age_requires_a_complete_sealed_policy(policy):
     plan = seal({
         "coverage": [], "run_id": "age-test", "observation_started_at": 0, "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
         "reads": [bgp_read().to_dict()],
-        "obligations": [ITEM.to_dict()], "intents": [], "problems": [],
+        "obligations": [replace(ITEM, rows=bgp.rows_for(ITEM)).to_dict()], "intents": [], "problems": [],
         "sampling_policy": policy,
     })
     fragment = {"device": "ios-01", "plan_digest": plan["digest"],
@@ -392,7 +395,7 @@ def test_a_sealed_nondefault_policy_is_what_the_observation_must_match():
     plan = seal({
         "coverage": [], "run_id": "age-test", "observation_started_at": 0, "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
         "reads": [bgp_read().to_dict()],
-        "obligations": [ITEM.to_dict()], "intents": [], "problems": [],
+        "obligations": [replace(ITEM, rows=bgp.rows_for(ITEM)).to_dict()], "intents": [], "problems": [],
         "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
         "sampling_policy": policy.to_dict(),
     })
@@ -481,7 +484,7 @@ def test_committed_ios_day_fixture_supplies_certified_age():
     parsed = bindings.normalize(IOS.platform,
         "bgp.summary", (FIXTURES / "ios_bgp_summary_established_1d.txt").read_text())
     assert parsed["neighbors"]["10.100.255.2"] == {
-        "state": "Established", "remote_as": 65002, "prefixes": 0,
+        "state": "Established", "raw_state": "0", "remote_as": 65002, "prefixes": 0,
         "age": {
             "seconds": 86400, "granularity_seconds": 3600,
             "semantics": "established_duration", "certified": True,
@@ -538,6 +541,7 @@ def test_day_capture_preservation_through_real_actions(tmp_path, monkeypatch):
             cell=bgp_category.CELL, category=bgp_category.CATEGORY.name,
             reads=(bgp_read().read,),
         )
+        item = replace(item, rows=bgp_category.rows_for(item))
         plan = planning.Plan(
             run_id=stored.token, observation_started_at=started,
             devices=["ios-01"], packs={"ios-01": IOS.platform},

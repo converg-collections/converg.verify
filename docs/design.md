@@ -394,9 +394,11 @@ misconfiguration, or by automation that quietly does something other than what i
 - A failure hidden from Ansible's own summary by `ignore_errors`.
 - Secrets reaching the spool, the result, the evidence file, or a log. Argument values are
   recorded only for the specific leaf fields a vendor adapter claims, so leakage is a
-  property of the design rather than a filter that has to catch every case. No obligation
-  requires reading running configuration, so configuration text is never read, stored, or
-  digested.
+  property of the design rather than a filter that has to catch every case. A category may
+  declare a configuration read. Its declared schema admits only subject keys, names and flags,
+  so configuration text never leaves the normaliser, is never stored, and never enters a digest.
+  `observe` sends only the declared command, and the evidence validator refuses a read whose
+  command differs from its declaration.
 - A task, a script, or a person changing converg's stored evidence during the run. Every
   document converg writes (the sealed plan, each device's observations, the verdict, the task
   stream, and the evidence file) is anchored by the controller process at the moment it is

@@ -102,11 +102,11 @@ def test_enforce_rejects_rewritten_preservation_availability(tmp_path, monkeypat
     report = record["preservation"]
     finding = report["findings"][0]
     assert finding["status"] == "REFUTED"
-    finding.update(status="UNKNOWN", in_scope=False, exclusion_reason=reason)
+    finding.update(status="UNKNOWN", evidence_scope="none", in_scope=False, exclusion_reason=reason)
     report["counts"].update(refuted=0, unknown=1)
     if reason == "unread_cell":
         finding["category"] = None
-        finding["evidence"].update(state=None, age=None)
+        finding["evidence"].update(state=None, age=None, fields={})
     elif reason == "missing_read_timing":
         finding["evidence"]["read_timing"] = {}
     else:

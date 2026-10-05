@@ -347,6 +347,7 @@ def read_result(run):
         assert observation["read"] == plan["reads"][0]["read"]
         expected_neighbors = {run.settings["peer"]: {
             "state": "Established", "remote_as": run.settings["remote_as"], "prefixes": 0,
+            "raw_state": "0" if run.host == "ios-01" else "Established",
             "age": (ios_age("1d00h" if run.day_capture else "00:01:57", "Established") if run.host == "ios-01"
                     else eos_age(1789589180.540305, "Established")),
         }}
@@ -525,7 +526,7 @@ def test_two_file_verification_has_no_premature_missing_verdict_warning(replay):
 
 
 @pytest.mark.parametrize("vendor,age,status", [
-    ("ios", "old", "PRESERVED"), ("ios", "young", "REESTABLISHED"), ("eos", "old", "UNKNOWN"),
+    ("ios", "old", "PRESERVED"), ("ios", "young", "REESTABLISHED"), ("eos", "old", "HEALTHY_AT_READ"),
 ])
 def test_preservation_through_role_and_persistent_transport(replay, vendor, age, status):
     run = run_playbook(replay, vendor=vendor, extra_peer=age)
@@ -538,6 +539,12 @@ def test_preservation_through_role_and_persistent_transport(replay, vendor, age,
     assert finding["peer"] == "10.100.0.3"
     assert finding["status"] == status
     assert report["counts"][status.lower()] == 1
+    if status == "HEALTHY_AT_READ":
+        assert finding["evidence_scope"] == "point"
+        assert finding["healthy_at_start"] == "UNKNOWN"
+        assert finding["in_scope"] is True
+        assert finding["exclusion_reason"] is None
+        assert "1 healthy at the final read" in result["summary"]
     if status == "REESTABLISHED":
         assert "1 re-established during the change window" in result["summary"]
         assert "does not distinguish a flap from recovery" in result["summary"]
@@ -738,7 +745,9 @@ def test_late_device_that_never_settles_times_out_on_its_own_budget(replay):
     assert late["last_round_start"] > policy["deadline"]
     assert late["last_read_end"] < late["first_read"] + policy["acquisition_budget"]
     for finding in fleet.evidence["findings"]:
-        if finding["device"] == "eos-03":
+        if (finding["device"] == "eos-03" and any(
+                item["obligation_id"] == finding["obligation_id"] and item["required_samples"] is not None
+                for item in fleet.plan["obligations"])):
             assert finding["code"] == "CONVERGENCE_TIMEOUT"
         else:
             assert finding["status"] == "met" and finding["code"] is None, finding

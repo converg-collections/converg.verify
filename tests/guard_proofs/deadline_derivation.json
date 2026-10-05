@@ -1,0 +1,72 @@
+[
+  [
+    "expired-point-judged-on-last-round",
+    "plugins/plugin_utils/verdict.py",
+    "expired = error in _EXPIRED and bool(history)",
+    "expired = False",
+    "tests/unit/test_deadline_derivation.py::test_expired_healthy_history_never_licenses_temporal_claim"
+  ],
+  [
+    "expired-temporal-never-licensed",
+    "plugins/plugin_utils/verdict.py",
+    "    if expired:\n",
+    "    if False:\n",
+    "tests/unit/test_deadline_derivation.py::test_expired_healthy_history_never_licenses_temporal_claim"
+  ],
+  [
+    "horizon-is-observation-failure",
+    "plugins/plugin_utils/verdict.py",
+    "HORIZON_EXPIRED: \"OBSERVATION_FAILED\"",
+    "HORIZON_EXPIRED: \"CONVERGENCE_TIMEOUT\"",
+    "tests/unit/test_device_schedule.py::test_horizon_cut_is_an_observation_failure_never_a_convergence_timeout"
+  ],
+  [
+    "expired-keeps-refuting-rows",
+    "plugins/plugin_utils/verdict.py",
+    "kept = {code: text for code, text in failures.items() if code != \"CONVERGENCE_TIMEOUT\"}",
+    "kept = {}",
+    "tests/unit/test_deadline_derivation.py::test_expired_missing_neighbor_keeps_refutation"
+  ],
+  [
+    "expired-final-round-usable-for-preservation",
+    "plugins/plugin_utils/preservation.py",
+    "if obs.error and obs.error not in EXPIRED:",
+    "if obs.error:",
+    "tests/unit/test_preservation_error_paths.py::test_error_path_preservation_uses_last_completed_round[later-round-deadline]"
+  ],
+  [
+    "expired-cell-listed",
+    "plugins/plugin_utils/preservation.py",
+    "if entry is not None and index.observations[reference].error in (None, *EXPIRED):",
+    "if entry is not None and not index.observations[reference].error:",
+    "tests/unit/test_preservation_error_paths.py::test_error_path_preservation_uses_last_completed_round[later-round-deadline]"
+  ],
+  [
+    "rebirth-refutation-is-mismatch",
+    "plugins/plugin_utils/verdict.py",
+    "{\"STATE_MISMATCH\": f\"{label}: the record was rebuilt\"}",
+    "{row.failure_code: f\"{label}: the record was rebuilt\"}",
+    "tests/unit/test_ospf_set_gate.py::test_equal_counter_rebirth_refutes_the_set"
+  ],
+  [
+    "counter-refutation-is-mismatch",
+    "plugins/plugin_utils/verdict.py",
+    "{\"STATE_MISMATCH\": f\"{label} / {name}: counter increased by {delta}\"}",
+    "{row.failure_code: f\"{label} / {name}: counter increased by {delta}\"}",
+    "tests/unit/test_deadline_derivation.py::test_counter_increase_keeps_mismatch_with_timeout_row"
+  ],
+  [
+    "finding-skips-undeclared-reference",
+    "plugins/plugin_utils/preservation.py",
+    "        except ValueError:\n            continue",
+    "        except ValueError:\n            raise",
+    "tests/unit/test_preservation_error_paths.py::test_error_path_preservation_uses_last_completed_round[later-round-deadline]"
+  ],
+  [
+    "set-pending-row-times-out",
+    "tests/unit/ospf_set_gate.py",
+    "failure_code='CONVERGENCE_TIMEOUT'",
+    "failure_code='STATE_MISMATCH'",
+    "tests/unit/test_ospf_set_gate.py::test_transitional_capture_at_deadline_times_out"
+  ]
+]

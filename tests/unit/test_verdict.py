@@ -9,9 +9,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
-from ansible_collections.converg.verify.plugins.plugin_utils.records import (
-    NeighborIntent,
-)
+from assertion_fixtures import bgp_intent
 from read_fixtures import bgp_read, decide_observations, record
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -21,7 +19,7 @@ def established_obligations():
     from dataclasses import replace
     derived = bgp.omega(
         [
-            NeighborIntent(
+            bgp_intent(
                 device="ios-01",
                 peer="10.100.0.2",
                 local_as=65001,

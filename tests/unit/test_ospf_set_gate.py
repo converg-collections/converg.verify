@@ -142,7 +142,7 @@ def test_parser_fails_closed_on_truncated_tail_through_reconcile(monkeypatch):
 def test_two_way_on_a_dr_link_refutes_in_scope(monkeypatch):
     peer = raw(FULL[IOS][2]).replace('State is FULL', 'State is 2WAY')
     result, _, _ = reconcile(monkeypatch, IOS, ['GigabitEthernet2'], raw(FULL[IOS][1]), [peer]*3)
-    assert result.status == 'FAIL' and 'STATE_MISMATCH' in result.codes
+    assert result.status == 'FAIL' and 'CONVERGENCE_TIMEOUT' in result.codes
     assert result.scope['intent']['proven'] == []
 
 
@@ -220,8 +220,9 @@ def test_set_scope_names_members_for_preservation(monkeypatch):
     assert result.status == 'PASS'
     findings = result.preservation['findings']
     assert len(findings) == 1 and findings[0]['peer'] == '10.100.255.2/GigabitEthernet2'
-    assert findings[0]['status'] == 'UNKNOWN'
-    assert findings[0]['exclusion_reason'] == 'record_age_needs_baseline'
+    assert findings[0]['status'] == 'HEALTHY_AT_READ'
+    assert findings[0]['exclusion_reason'] is None
+    assert 'record age needs a pre-change read' in findings[0]['detail']
     assert findings[0]['evidence']['read_timing'] == dict(observed[1].rounds[-1].timing)
 
 
@@ -230,7 +231,7 @@ def test_eos_survivor_names_its_uncertified_clock_basis(monkeypatch):
         [raw('eos_ospf_neighbor_detail_bdr_drother.json')]*3, preservation=True)
     assert result.status == 'PASS'
     assert result.preservation['findings']
-    assert all(finding['status'] == 'UNKNOWN' and finding['exclusion_reason'] == 'uncertified_clock_basis'
+    assert all(finding['status'] == 'HEALTHY_AT_READ' and 'the EOS clock basis is uncertified' in finding['detail']
                for finding in result.preservation['findings'])
 
 
@@ -238,7 +239,7 @@ def test_schedule_valid_counter_refutation_in_set_span(monkeypatch):
     names = [f'ios_ospf_neighbor_detail_refute_{n}.txt' for n in range(3)]
     result, _, _ = reconcile(monkeypatch, IOS, ['GigabitEthernet5'],
         raw('ios_ospf_interface_loopback_drother.txt'), [raw(name) for name in names], captured_names=names)
-    assert result.status == 'FAIL' and 'STATE_MISMATCH' in result.codes
+    assert result.status == 'FAIL' and 'CONVERGENCE_TIMEOUT' in result.codes
     assert result.scope['intent']['proven'] == []
     # The final 2WAY/unknown-role member also refutes; summary keeps that row detail.
 

@@ -64,7 +64,7 @@ def rows(item):
             (c.FieldIn('pair_role', {'DROTHER/DROTHER'}), c.OneOf({'FULL', '2WAY'})),
             (None, c.Equals('FULL')))), c.Polarity.ASSERTED,
         'stable', 'interval', 'ospf.neighbor / state', witness='uptime',
-        failure_code='STATE_MISMATCH', detail=f"adjacency on {item.expected['interface']} contradicts its role",
+        failure_code='CONVERGENCE_TIMEOUT', detail=f"adjacency on {item.expected['interface']} contradicts its role",
         missing_code='CONVERGENCE_TIMEOUT',
         missing_detail=f"no adjacency on {item.expected['interface']} in area {item.expected['area']} reached FULL"),)
 
@@ -108,8 +108,71 @@ CATEGORY = replace(bgp.CATEGORY, name='ospf', cells=('vrf', 'protocol', 'process
     fields=FIELDS, decode=decode, rows=rows, key_domain=f.is_neighbor_key,
     kinds=(c.ClaimKind(KIND, (f.INTERFACE_READ, f.NEIGHBOR_READ), True, witness='uptime'),),
     describe=lambda cell: 'OSPF adjacencies in default VRF, process 1',
-    preservation=c.PreservationSpec(c.Health('state', c.Equals('FULL')), 'uptime',
-                                    lambda cell, count=None: 'OSPF neighbors present at read'))
+    preservation=c.PreservationSpec(c.Health('state', c.Conditional((
+        (c.FieldIn('pair_role', {'DROTHER/DROTHER'}), c.OneOf({'FULL', '2WAY'})),
+        (None, c.Equals('FULL'))))), 'uptime',
+                                    lambda cell, count=None: (('OSPF neighbors' if count is None else f'{count} OSPF neighbors')
+                                                             + ' present at read')))
+
+
+def _text(value):
+    from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import UNSAFE_MESSAGE
+    return (isinstance(value, str) and bool(value) and len(value) <= 1024
+            and not any(char in value for char in "\n\r{}") and not UNSAFE_MESSAGE.search(value))
+
+
+def _age(value):
+    from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
+    return (isinstance(value, Mapping) and set(value) == {
+        'seconds', 'semantics', 'granularity_seconds', 'certified', 'basis', 'transition_epoch'}
+        and value['semantics'] in {'neighbor_up_duration', 'since_last_state_change'}
+        and value['basis'] in {'ios_duration', 'eos_epoch_without_clock'}
+        and type(value['certified']) is bool
+        and all(value[name] is None or finite_nonnegative(value[name])
+                for name in ('seconds', 'granularity_seconds', 'transition_epoch')))
+
+
+SCHEMA_FIELDS = {
+    f.NEIGHBOR_READ: (
+        *(c.FactField(name, c.Role.CONFIG, _text) for name in (
+            'router_id', 'interface', 'address', 'area', 'raw_area', 'raw_state', 'raw_role')),
+        c.FactField('state', c.Role.STATE, values=f.STATES),
+        c.FactField('neighbor_role', c.Role.STATE, values=f.ROLES | {None}),
+        *(c.FactField(name, c.Role.CONFIG, lambda value: value is None or _text(value))
+          for name in ('dr_address', 'bdr_address')),
+        *(c.FactField(name, c.Role.COUNTER, lambda value: type(value) is int and value >= 0)
+          for name in ('priority', 'state_changes')),
+        c.FactField('uptime', c.Role.WITNESS, _age),
+    ),
+    f.INTERFACE_READ: (
+        *(c.FactField(name, c.Role.CONFIG, lambda value: value is None or _text(value)) for name in (
+            'interface', 'line_status', 'line_protocol', 'area', 'raw_area', 'address', 'process',
+            'router_id', 'raw_network_type', 'raw_local_state', 'dr_router_id', 'bdr_router_id')),
+        c.FactField('local_role', c.Role.STATE, values=f.ROLES | {None}),
+        c.FactField('network_type', c.Role.STATE, values=f.NETWORK_TYPES),
+        c.FactField('passive', c.Role.CONFIG, lambda value: value is None or type(value) is bool),
+        *(c.FactField(name, c.Role.COUNTER, lambda value: value is None or type(value) is int and value >= 0)
+          for name in ('prefix_length', 'cost', 'priority', 'neighbor_count', 'adjacent_count')),
+        c.FactField('adjacent_neighbors', c.Role.CONFIG,
+                    lambda value: value is None or isinstance(value, (list, tuple)) and all(_text(v) for v in value)),
+    ),
+}
+
+
+def schema(read_id, value):
+    """Admit only the fields and key domains emitted by each OSPF read."""
+    domain = f.is_interface_key if read_id == f.INTERFACE_READ else f.is_neighbor_key
+    fields = SCHEMA_FIELDS[read_id]
+    if not isinstance(value, Mapping):
+        raise ValueError('OSPF read must be a mapping')  # noqa: TRY004
+    for key, record in value.items():
+        if not domain(key) or not isinstance(record, Mapping):
+            raise ValueError('invalid OSPF record key or value')
+        if not set(record) <= {field.name for field in fields}:
+            raise ValueError('undeclared OSPF field')
+        for field in fields:
+            if field.name in record and not field.domain(record[field.name]):
+                raise ValueError(f'invalid OSPF field {field.name}')
 
 
 def install(monkeypatch, platform):
@@ -119,11 +182,11 @@ def install(monkeypatch, platform):
                        partial(module.parse_neighbor_detail, vrf='default', process='1'))
     reads = (
         c.Read(f.INTERFACE_READ, CELL, 'show ip ospf interface'+suffix, module.parse_interface,
-               True, key_domain=f.is_interface_key),
+               True, key_domain=f.is_interface_key, schema=partial(schema, f.INTERFACE_READ)),
         c.Read(f.NEIGHBOR_READ, CELL, 'show ip ospf neighbor detail'+suffix, neighbor_parser,
                True, ('uptime',) if platform == IOS else (),
                availability_reason='no_certified_age_witness' if platform == IOS else 'uncertified_clock_basis',
-               key_domain=f.is_neighbor_key),
+               key_domain=f.is_neighbor_key, schema=partial(schema, f.NEIGHBOR_READ)),
     )
     source = (ios_ospf.UPTIME if platform == IOS else c.WitnessSource(
         'uptime', c.WitnessKind.EPOCH, 'eos_epoch_without_clock', resets_on_leaving=False))
@@ -132,6 +195,8 @@ def install(monkeypatch, platform):
     monkeypatch.setitem(bindings.REGISTRY, ('ospf', platform), binding)
     bindings._check_witnesses({('ospf', platform): binding})
     bindings._check_consumed_reads(categories.REGISTRY, {('ospf', platform): binding})
+    for read in binding.reads:
+        monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read.read_id), read)
     return binding
 
 

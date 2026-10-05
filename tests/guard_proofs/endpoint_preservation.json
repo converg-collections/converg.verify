@@ -1,0 +1,170 @@
+[
+  [
+    "claim-kind-from-declared-witness",
+    "plugins/plugin_utils/preservation.py",
+    "and source.certified and source.resets_on_leaving:",
+    "and source.certified:",
+    "tests/unit/test_endpoint_preservation.py::test_record_age_cell_can_only_claim_endpoint_health"
+  ],
+  [
+    "point-cell-never-preserved",
+    "plugins/plugin_utils/preservation.py",
+    "raise ValueError(\"a point cell cannot prove preservation over the window\")",
+    "pass",
+    "tests/unit/test_endpoint_preservation.py::test_point_cell_cannot_be_labelled_preserved"
+  ],
+  [
+    "healthy-at-read-needs-health",
+    "plugins/plugin_utils/preservation.py",
+    "if claim == \"point\" and status == \"UNKNOWN\" and fact is not None and spec.health.holds(fact):",
+    "if claim == \"point\" and status == \"UNKNOWN\" and fact is not None:",
+    "tests/unit/test_endpoint_preservation.py::test_unhealthy_endpoint_stays_unknown"
+  ],
+  [
+    "healthy-at-read-replay",
+    "plugins/plugin_utils/preservation.py",
+    "if not healthy or not any(claim_kind(category, platform, cell) == \"point\" for platform in platforms):",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_unhealthy_endpoint_cannot_be_relabelled_healthy"
+  ],
+  [
+    "survivor-counter-increase-refutes",
+    "plugins/plugin_utils/preservation.py",
+    "if moved[\"direction\"] == \"increase\":",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_survivor_counter_increase_refutes_and_enforce_refuses"
+  ],
+  [
+    "survivor-counter-decrease-unknown",
+    "plugins/plugin_utils/preservation.py",
+    "        item[\"exclusion_reason\"] = \"counter_reset_in_window\"\n",
+    "",
+    "tests/unit/test_endpoint_preservation.py::test_survivor_counter_decrease_is_unknown"
+  ],
+  [
+    "counter-replay",
+    "plugins/plugin_utils/preservation.py",
+    "    if counter is not None:\n",
+    "    if False:\n",
+    "tests/unit/test_endpoint_preservation.py::test_counter_refutation_cannot_be_relabelled_unknown"
+  ],
+  [
+    "evidence-scope-fits-status",
+    "plugins/plugin_utils/preservation.py",
+    "if finding.get(\"evidence_scope\") not in allowed:",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_endpoint_scope_must_be_point_through_enforce"
+  ],
+  [
+    "healthy-at-read-counted",
+    "plugins/plugin_utils/preservation.py",
+    "if counts[\"healthy_at_read\"]:",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_eos_endpoint_health_is_published_and_replayed"
+  ],
+  [
+    "health-fields-retained",
+    "plugins/plugin_utils/preservation.py",
+    "fields={name: _plain(neighbor.get(name)) for name in health_fields(spec.health)\n                                    if fact is not None and name in neighbor}",
+    "fields={}",
+    "tests/unit/test_endpoint_preservation.py::test_conditional_health_fields_survive_publication"
+  ],
+  [
+    "replay-fact-has-unreadable",
+    "plugins/plugin_utils/preservation.py",
+    "fields=category.fields,\n                                                    unreadable=frozenset()",
+    "fields=category.fields",
+    "tests/unit/test_endpoint_preservation.py::test_conditional_health_fields_survive_publication"
+  ],
+  [
+    "artifact-finding-evidence-scope",
+    "plugins/plugin_utils/artifact.py",
+    "                    \"evidence_scope\",\n",
+    "",
+    "tests/unit/test_endpoint_preservation.py::test_eos_endpoint_health_is_published_and_replayed"
+  ],
+  [
+    "later-refutation-overrides-reset",
+    "plugins/plugin_utils/preservation.py",
+    "                    if value > before:\n                        return moved",
+    "                    return moved",
+    "tests/unit/test_endpoint_preservation.py::test_reset_cannot_hide_a_later_counter_refutation"
+  ],
+  [
+    "counter-shape",
+    "plugins/plugin_utils/preservation.py",
+    "if not isinstance(counter, Mapping) or set(counter) != {\"field\", \"values\", \"reads\", \"direction\"}:",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[fields]"
+  ],
+  [
+    "counter-declared-refuter",
+    "plugins/plugin_utils/preservation.py",
+    "if not any(field.name == counter[\"field\"] and field.role is Role.COUNTER and field.refutes_stability\n               for field in category.fields):",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[field]"
+  ],
+  [
+    "counter-values",
+    "plugins/plugin_utils/preservation.py",
+    "if (not isinstance(values, list) or len(values) != 2\n            or any(type(value) is not int or value < 0 for value in values)\n            or values[0] == values[1]):",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[values]"
+  ],
+  [
+    "counter-read-order",
+    "plugins/plugin_utils/preservation.py",
+    "if (not isinstance(reads, list) or len(reads) != 2\n            or any(type(number) is not int or number < 0 for number in reads)\n            or reads[1] != reads[0] + 1):",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[reads]"
+  ],
+  [
+    "counter-direction",
+    "plugins/plugin_utils/preservation.py",
+    "if counter[\"direction\"] != (\"increase\" if values[1] > values[0] else \"decrease\"):",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[direction]"
+  ],
+  [
+    "retained-health-fields",
+    "plugins/plugin_utils/preservation.py",
+    "    if (not isinstance(retained, Mapping) or not set(retained) <= set(health_fields(spec.health))\n            or any(not next(field for field in category.fields if field.name == name).domain(value)\n                   for name, value in retained.items())\n            or spec.health.field in retained and retained[spec.health.field] != evidence[\"state\"]):",
+    "    if False:",
+    "tests/unit/test_endpoint_preservation.py::test_health_evidence_rejects_undeclared_fields"
+  ],
+  [
+    "endpoint-claim-is-distinct",
+    "plugins/plugin_utils/preservation.py",
+    "if (finding[\"status\"] == \"HEALTHY_AT_READ\") != (finding.get(\"claim\") == \"healthy_at_read\"):",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_endpoint_claim_cannot_describe_window_health[claim]"
+  ],
+  [
+    "endpoint-start-is-unknown",
+    "plugins/plugin_utils/preservation.py",
+    "if finding[\"status\"] == \"HEALTHY_AT_READ\" and finding.get(\"healthy_at_start\") != \"UNKNOWN\":",
+    "if False:",
+    "tests/unit/test_endpoint_preservation.py::test_endpoint_claim_cannot_describe_window_health[start]"
+  ],
+  [
+    "endpoint-cannot-be-excluded",
+    "plugins/plugin_utils/preservation.py",
+    "if finding[\"status\"] in {\"PRESERVED\", \"REESTABLISHED\", \"HEALTHY_AT_READ\"} and not finding[\"in_scope\"]:",
+    "if finding[\"status\"] in {\"PRESERVED\", \"REESTABLISHED\"} and not finding[\"in_scope\"]:",
+    "tests/unit/test_endpoint_preservation.py::test_endpoint_claim_cannot_describe_window_health[excluded]"
+  ],
+  [
+    "survivor-counter-needs-readable-field",
+    "plugins/plugin_utils/preservation.py",
+    "and name not in fact.unreadable and \"*\" not in fact.unreadable",
+    "",
+    "tests/unit/test_endpoint_preservation.py::test_unreadable_counter_cannot_refute_a_survivor"
+  ],
+  [
+    "ospf-preservation-counts-visible",
+    "tests/unit/ospf_set_gate.py",
+    "('OSPF neighbors' if count is None else f'{count} OSPF neighbors')",
+    "'OSPF neighbors'",
+    "tests/unit/test_endpoint_preservation.py::test_record_age_cell_can_only_claim_endpoint_health"
+  ]
+]

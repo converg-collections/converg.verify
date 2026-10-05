@@ -53,6 +53,10 @@ def seal(plan):
     return plan
 
 
+from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+for item in PLAN['obligations']:
+    item['rows'] = [row.to_dict() for row in bgp.rows_for(Obligation(**item))]
 seal(PLAN)
 
 

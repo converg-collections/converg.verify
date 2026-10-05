@@ -8,10 +8,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import b
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Acquisition,
     CapturedTask,
-    NeighborIntent,
     Obligation,
     Observation,
 )
+from assertion_fixtures import bgp_intent
 
 
 @pytest.fixture(autouse=True)
@@ -113,7 +113,7 @@ def test_observation_payload_is_detached_and_serializes_to_plain_dicts():
 
 @pytest.mark.parametrize("value", [None, True, False])
 def test_neighbor_intent_preserves_present_and_enabled_tri_state(value):
-    intent = NeighborIntent(
+    intent = bgp_intent(
         device="ios-01",
         peer="10.100.0.2",
         present=value,
@@ -123,5 +123,6 @@ def test_neighbor_intent_preserves_present_and_enabled_tri_state(value):
 
     assert intent.present is value
     assert intent.enabled is value
-    assert intent.to_dict()["present"] is value
-    assert intent.to_dict()["enabled"] is value
+    stored = {item["attribute"]: item["value"] for item in intent.to_dict()["assertions"]}
+    assert stored.get("present") is value
+    assert stored.get("enabled") is value

@@ -45,7 +45,7 @@ def test_refuted_finding_cannot_be_excluded():
 @pytest.mark.parametrize("reason", sorted(preservation.REASON_TEXT))
 def test_refuted_witness_cannot_be_relabeled_unknown(reason):
     result = report(observation("Idle", 5))
-    result["findings"][0].update(status="UNKNOWN", in_scope=False, exclusion_reason=reason)
+    result["findings"][0].update(status="UNKNOWN", evidence_scope="none", in_scope=False, exclusion_reason=reason)
     result["counts"].update(refuted=0, unknown=1)
     with pytest.raises(ValueError, match="contradicts its retained witness"):
         preservation.validate_result(result, "PASS", [])
@@ -69,7 +69,7 @@ def test_reestablishment_requires_strict_upper_bound(seconds, status):
 def test_reestablished_fleet_is_visible_and_not_excluded():
     decision, _, _ = integrated(seconds=5)
     assert decision.status == "PASS"
-    assert decision.preservation["counts"] == {
+    assert decision.preservation["counts"] == {"healthy_at_read": 0,
         "preserved": 0, "reestablished": 1, "unknown": 0, "refuted": 0}
     assert decision.preservation["findings"][0]["exclusion_reason"] is None
     assert "1 re-established during the change window" in decision.summary
@@ -134,7 +134,7 @@ def test_enforce_independently_rejects_tampered_policy(tmp_path, monkeypatch, pa
             in_scope=False, exclusion_reason="no_certified_age_witness")
     elif part == "relabel":
         decision.preservation["findings"][0].update(
-            status="UNKNOWN", in_scope=False, exclusion_reason="no_certified_age_witness")
+            status="UNKNOWN", evidence_scope="none", in_scope=False, exclusion_reason="no_certified_age_witness")
         decision.preservation["counts"].update(refuted=0, unknown=1)
     elif part == "counts":
         decision.preservation["counts"]["refuted"] = 0
@@ -284,6 +284,14 @@ def hsrp_category(monkeypatch):
             c.FactRecord(c.SubjectKey(device, cell, key), fields, {'active': active})
             for key, active in value['hsrp.groups']['groups'].items()))
 
+    def schema(value):
+        from collections.abc import Mapping
+        if (not isinstance(value, Mapping) or set(value) != {'groups'}
+                or not isinstance(value['groups'], Mapping)
+                or any(not isinstance(key, str) or not key.isdigit() or type(active) is not bool
+                       for key, active in value['groups'].items())):
+            raise ValueError('invalid HSRP groups')
+
     category = c.Category(
         name='hsrp', cells=('vlan',),
         attributes=(c.Attribute('enabled', c.Kind.SCALAR, boolean, 'boolean'),), fields=fields,
@@ -297,10 +305,11 @@ def hsrp_category(monkeypatch):
                 f"outside transcript intent on vlan {cell.to_dict()['vlan']}")))
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     binding = c.Binding(category.name, ios.PLATFORM.platform,
-        tuple(c.Read('hsrp.groups', cell, 'show hsrp', lambda raw: {}, True) for cell in cells),
+        tuple(c.Read('hsrp.groups', cell, 'show hsrp', lambda raw: {}, True, schema=schema) for cell in cells),
         (c.Admission('enabled', 'active', 'test declaration', 'negative fixture',
                      'show hsrp / active'),), {})
     monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), binding)
+    monkeypatch.setitem(bindings._READ_REGISTRY, (binding.platform, 'hsrp.groups'), binding.reads[0])
     return category
 
 
@@ -316,7 +325,7 @@ def hsrp_inputs(category, vlan='10', count=5):
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
     declared = bindings.read_for(ios.PLATFORM.platform, 'hsrp.groups', items[0].cell)
     read = ReadInstance.create('ios-02', ios.PLATFORM.platform, declared.read_id, declared.cell, {}, declared.command)
-    items = [replace(item, reads=(read.read,)) for item in items]
+    items = [replace(item, reads=(read.read,), rows=category.rows(item)) for item in items]
     observations = [record(value, device='ios-02', read=read, count=1)]
     return items, observations
 
@@ -366,25 +375,14 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
         spool.write_document(run, observing.observation_document_name(device), frag)
     decision = deciding.reconcile(plan, fragments, run_id=run.token)
     assert decision.status == 'PASS'
-    # The synthetic HSRP body is outside the artifact schema. Project the genuine
-    # reconciled decision directly, without claiming an artifact was written.
-    import hashlib
-    evidence_path = run.path / f'converg-{run.token}.json'
-    evidence_path.write_text('{}')
+    body, counts = deciding.build_body_and_counts(plan, fragments)
+    written = artifact.write(run.path, run.token, decision, body, {})
+    public = artifact.public_result(run.token, decision, written, {"tasks": 0, **counts})
+    assert artifact.recomputed_result(decision, body)['status'] == 'PASS'
     spool.seal_run(run)
-    written = artifact.WrittenArtifact(evidence_path, hashlib.sha256(b'{}').hexdigest(),
-                                        ('cisco.ios.ios',))
-    public = artifact.public_result(run.token, decision, written,
-        {'tasks': 0, 'obligations': len(hsrp + bgp), 'observations': len(hsrp + bgp)})
     spool.write_document(run, 'verdict', public)
-    anchor_run(run, evidence_path=evidence_path)
-    # Replay now validates the body that this synthetic publication bypassed.
-    with pytest.raises(
-        AnsibleError, match="stored converg verdict does not match the evidence",
-    ) as failure:
-        action(enforce_action, monkeypatch).run()
-    assert isinstance(failure.value.__cause__, artifact.ArtifactError)
-    assert "kind is not a supported obligation" in str(failure.value.__cause__)
+    anchor_run(run, evidence_path=written.path)
+    assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
 
 
 def test_domain_counts_keep_refuted_obligations_and_sort_cells(hsrp_category):

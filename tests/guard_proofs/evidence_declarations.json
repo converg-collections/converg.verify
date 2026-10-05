@@ -1,0 +1,296 @@
+[
+  [
+    "obligation-kinds-from-declarations",
+    "plugins/plugin_utils/artifact.py",
+    "kinds = {kind.name for category in categories.REGISTRY.values() for kind in category.kinds}",
+    "kinds = {'bgp.process.present', 'bgp.neighbor.configured', 'bgp.session.established', 'bgp.neighbor.ipv4_unicast_active'}",
+    "tests/unit/test_scoped_pass.py::test_two_categories_use_their_own_read_and_counted_domain"
+  ],
+  [
+    "subject-key-by-category-domain",
+    "plugins/plugin_utils/artifact.py",
+    "not category.key_domain(key)",
+    "False",
+    "tests/unit/test_evidence_declarations.py::test_obligation_key_uses_its_category_domain"
+  ],
+  [
+    "assertion-subject-domain",
+    "plugins/plugin_utils/artifact.py",
+    "        _subject_key(category, subject[\"key\"], label + \".key\")",
+    "        pass",
+    "tests/unit/test_evidence_declarations.py::test_assertion_subject_key_uses_its_category_domain"
+  ],
+  [
+    "read-schema-required",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if other.platform == binding.platform and read.read_id in named and not callable(read.schema):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_read_requires_schema_at_registration"
+  ],
+  [
+    "acquisition-value-by-read-schema",
+    "plugins/plugin_utils/artifact.py",
+    "            read.schema(acquisition[\"value\"])",
+    "            pass",
+    "tests/unit/test_artifact.py::test_retained_sample_values_cannot_bypass_evidence_validation"
+  ],
+  [
+    "read-command-equals-declaration",
+    "plugins/plugin_utils/artifact.py",
+    "if declared is None or item[\"command\"] != declared.command:",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_read_command_must_equal_its_declaration"
+  ],
+  [
+    "declared-configuration-command",
+    "plugins/plugin_utils/artifact.py",
+    "    declared = bindings.declared_read(item[\"platform\"], item[\"read_id\"])",
+    "    _safe_message(item[\"command\"], f\"{label}.command\")\n    declared = bindings.declared_read(item[\"platform\"], item[\"read_id\"])",
+    "tests/unit/test_evidence_declarations.py::test_declared_configuration_read_admits_only_keys"
+  ],
+  [
+    "raw-state-published-ios",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "            \"raw_state\": session_value,\n",
+    "",
+    "tests/unit/test_pack_ios.py::test_real_session_vocabulary_requires_numeric_prefix_counts"
+  ],
+  [
+    "raw-state-published-eos",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "        \"raw_state\": state,\n",
+    "",
+    "tests/unit/test_pack_eos.py::test_an_established_session_normalizes_string_as_numbers_to_integers"
+  ],
+  [
+    "preservation-fields-from-category-cells",
+    "plugins/plugin_utils/artifact.py",
+    "return frozenset(categories.get(finding[\"category\"]).cells)",
+    "return frozenset({\"vrf\", \"afi\", \"safi\"})",
+    "tests/unit/test_evidence_declarations.py::test_ospf_preservation_publishes_and_enforces"
+  ],
+  [
+    "legacy-intent-refused",
+    "plugins/plugin_utils/artifact.py",
+    "    raise ArtifactError(f\"{label} must be an AssertionSet\")",
+    "    return",
+    "tests/unit/test_evidence_declarations.py::test_legacy_intent_is_refused"
+  ],
+  [
+    "sealed-rows-required",
+    "plugins/plugin_utils/artifact.py",
+    "if obligation.rows != category.rows(obligation):",
+    "if obligation.rows and obligation.rows != category.rows(obligation):",
+    "tests/unit/test_evidence_declarations.py::test_empty_rows_cannot_bypass_declared_meaning"
+  ],
+  [
+    "unknown-kind-refused",
+    "plugins/plugin_utils/artifact.py",
+    "if item[\"kind\"] not in kinds:",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_unknown_obligation_kind_is_refused"
+  ],
+  [
+    "expected-json-scalars",
+    "plugins/plugin_utils/artifact.py",
+    "if scalar is not None and type(scalar) not in (str, bool, int, float):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
+  ],
+  [
+    "expected-finite-number",
+    "plugins/plugin_utils/artifact.py",
+    "if isinstance(scalar, float) and not math.isfinite(scalar):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
+  ],
+  [
+    "expected-safe-key",
+    "plugins/plugin_utils/artifact.py",
+    "        _safe_text(key, f\"{label} key\")",
+    "        pass",
+    "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
+  ],
+  [
+    "raw-state-safe-text",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        _safe_message(neighbor[\"raw_state\"], f\"{label}.raw_state\")",
+    "        pass",
+    "tests/unit/test_evidence_declarations.py::test_raw_state_is_safe_text"
+  ],
+  [
+    "bgp-summary-fields",
+    "plugins/plugin_utils/categories/bgp.py",
+    "summary = _mapping(value, label, _SUMMARY_FIELDS)",
+    "summary = value",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
+  ],
+  [
+    "bgp-neighbor-fields",
+    "plugins/plugin_utils/categories/bgp.py",
+    "neighbor = _mapping(value, label, _NEIGHBOR_FIELDS | {\"age\", \"raw_state\"}, allow_subset=True)",
+    "neighbor = value",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
+  ],
+  [
+    "bgp-neighbor-required-fields",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if not _NEIGHBOR_FIELDS <= set(neighbor):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
+  ],
+  [
+    "bgp-neighbor-key-domain",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        _ipv4(peer, f\"{label}.neighbors key\")",
+    "        pass",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
+  ],
+  [
+    "bgp-normalized-state",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if neighbor[\"state\"] not in {\"Established\", \"Idle\", \"Idle (Admin)\"}:",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
+  ],
+  [
+    "bgp-as-number-range",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if number > 4_294_967_295:",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
+  ],
+  [
+    "bgp-as-number-integer",
+    "plugins/plugin_utils/categories/bgp.py",
+    "type(value) is not int or value < minimum",
+    "False",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
+  ],
+  [
+    "bgp-prefixes-state",
+    "plugins/plugin_utils/categories/bgp.py",
+    "elif prefixes is not None:",
+    "elif False:",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
+  ],
+  [
+    "bgp-mapping-object",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if not isinstance(value, Mapping):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_rejects_nonobjects[summary]"
+  ],
+  [
+    "bgp-mapping-closed-fields",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if not (set(value) <= fields if allow_subset else set(value) == fields):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals[summary-extra]"
+  ],
+  [
+    "bgp-neighbors-object",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if not isinstance(neighbors, Mapping):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_rejects_nonobjects[neighbors]"
+  ],
+  [
+    "bgp-local-as-validated",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    _as_number(summary[\"local_as\"], f\"{label}.local_as\", optional=True)",
+    "    pass",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_numbers_are_validated_at_each_location[local-as]"
+  ],
+  [
+    "bgp-prefix-count-validated",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        _integer(prefixes, f\"{label}.prefixes\")",
+    "        pass",
+    "tests/unit/test_evidence_declarations.py::test_declared_bgp_numbers_are_validated_at_each_location[prefixes]"
+  ],
+  [
+    "bgp-expected-declared-fields",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if not set(expected) <= {\"local_as\", \"remote_as\"}:",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_bgp_expected_envelope_keeps_its_declared_fields_and_domains"
+  ],
+  [
+    "bgp-expected-as-domains",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if any(not _asn(value) or value < 1 for value in expected.values()):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_bgp_expected_envelope_keeps_its_declared_fields_and_domains"
+  ],
+  [
+    "ospf-schema-mapping",
+    "tests/unit/ospf_set_gate.py",
+    "if not isinstance(value, Mapping):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_ospf_acquisition_schema_rejects_undeclared_shapes[mapping]"
+  ],
+  [
+    "ospf-schema-key-and-record",
+    "tests/unit/ospf_set_gate.py",
+    "if not domain(key) or not isinstance(record, Mapping):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_ospf_acquisition_schema_rejects_undeclared_shapes[key]"
+  ],
+  [
+    "ospf-schema-closed-fields",
+    "tests/unit/ospf_set_gate.py",
+    "if not set(record) <= {field.name for field in fields}:",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_ospf_acquisition_schema_rejects_undeclared_shapes[extra]"
+  ],
+  [
+    "ospf-schema-field-domains",
+    "tests/unit/ospf_set_gate.py",
+    "if field.name in record and not field.domain(record[field.name]):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_ospf_acquisition_schema_rejects_undeclared_shapes[domain]"
+  ],
+  [
+    "hsrp-schema-closed-shape",
+    "tests/unit/test_scoped_pass.py",
+    "if (not isinstance(value, Mapping) or set(value) != {'groups'}\n                or not isinstance(value['groups'], Mapping)\n                or any(not isinstance(key, str) or not key.isdigit() or type(active) is not bool\n                       for key, active in value['groups'].items())):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_hsrp_schema_is_closed"
+  ],
+  [
+    "obligation-kind-owned-by-category",
+    "plugins/plugin_utils/artifact.py",
+    "        category.kind(obligation.kind)",
+    "        pass",
+    "tests/unit/test_evidence_declarations.py::test_registered_kind_must_belong_to_obligation_category"
+  ],
+  [
+    "subject-cell-key-domain",
+    "plugins/plugin_utils/artifact.py",
+    "if not isinstance(key, str) or not any(category.key_domain(key) for category in candidates):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_category_free_subject_key_still_uses_its_cell_domain"
+  ],
+  [
+    "unresolved-finding-dimensions",
+    "plugins/plugin_utils/artifact.py",
+    "if dimensions and not any(set(category.cells) == dimensions for category in categories.REGISTRY.values()):",
+    "if False:",
+    "tests/unit/test_evidence_declarations.py::test_unresolved_finding_cannot_mix_category_dimensions"
+  ],
+  [
+    "expected-mapping",
+    "plugins/plugin_utils/artifact.py",
+    "def _validate_expected(value: Any, label: str) -> None:\n    if not isinstance(value, Mapping):",
+    "def _validate_expected(value: Any, label: str) -> None:\n    if False:",
+    "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
+  ],
+  [
+    "expected-safe-value",
+    "plugins/plugin_utils/artifact.py",
+    "            _safe_message(scalar, f\"{label}.{key}\", allow_empty=True)",
+    "            pass",
+    "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
+  ]
+]

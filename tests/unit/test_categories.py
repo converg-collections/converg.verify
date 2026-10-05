@@ -15,7 +15,6 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import b
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
-    NeighborIntent,
     Obligation,
 )
 from test_contract import declaration, probe_binding
@@ -84,7 +83,7 @@ def test_derivation_requires_a_named_category(category):
 
 
 def test_derivation_names_an_item_that_has_no_category():
-    item = NeighborIntent('named-device', 'peer', cell=bgp.CELL)
+    item = SimpleNamespace(device='named-device')
     with pytest.raises(obligations.ObligationDerivationError, match='named-device.*no category'):
         obligations.derive([item])
 
@@ -98,6 +97,7 @@ def test_obligations_require_explicit_category_and_cell(missing):
         Obligation(**fields)
 
 
-def test_neighbor_intent_requires_an_explicit_cell():
+def test_subject_key_requires_an_explicit_cell():
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
     with pytest.raises(TypeError, match='cell'):
-        NeighborIntent('device', 'peer')
+        SubjectKey(device='device', key='peer')

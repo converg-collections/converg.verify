@@ -23,6 +23,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     spool,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     DEADLINE_EXPIRED,
@@ -71,7 +72,7 @@ def observe(monkeypatch, sealed, *, queued=0.0, state="Established", read_second
 def sealed_plan(sealed: planning.SamplingPolicy) -> dict:
     plan = planning.Plan(
         run_id="device-schedule", observation_started_at=0, devices=["ios-01"], reads=[bgp_read()],
-        obligations=[temporal()], packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=sealed,
+        obligations=[replace(temporal(), rows=bgp.rows_for(temporal()))], packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=sealed,
         preservation={"enabled": False, "started_monotonic": None, "excluded": {}})
     return {**plan.to_dict(), "digest": plan.digest()}
 
@@ -163,6 +164,7 @@ def test_horizon_cut_is_an_observation_failure_never_a_convergence_timeout(monke
     assert starts == [100 + 5 * n for n in range(10)]
     assert clock.seconds == 150
     assert observed[0].error == HORIZON_EXPIRED
+    assert observed[0].error != DEADLINE_EXPIRED
     result = reconcile(sealed, observed)
     assert result.status == "FAIL"
     assert "OBSERVATION_FAILED" in result.codes

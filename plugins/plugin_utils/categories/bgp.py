@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
@@ -13,11 +14,14 @@ from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
     _argspec_alias_paths,
     _set_key_paths,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
+from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import UNSAFE_MESSAGE
 from ansible_collections.converg.verify.plugins.plugin_utils.obligations import (
     ObligationDerivationError,
     ObligationIdCollision,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
 
 PROCESS_PRESENT = "bgp.process.present"
 NEIGHBOR_CONFIGURED = "bgp.neighbor.configured"
@@ -185,10 +189,7 @@ def for_device(items, device):
     return [item for item in items if item.device == device]
 
 
-from collections.abc import Mapping
-
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
-from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 
 CELL = c.Cell((("vrf", "default"), ("afi", "ipv4"), ("safi", "unicast")))
 
@@ -262,6 +263,10 @@ def rows_for(obligation):
     """The conjuncts of each legacy obligation group, with explicit evidence ceilings."""
     subject = obligation.subject
     expected = obligation.expected
+    if not set(expected) <= {"local_as", "remote_as"}:
+        raise ValueError("BGP expectation has undeclared fields")
+    if any(not _asn(value) or value < 1 for value in expected.values()):
+        raise ValueError("BGP expectation has an invalid autonomous system number")
     peer = subject.key
     read_id = "bgp.summary"
 
@@ -544,3 +549,81 @@ class BgpGlobalAdapter:
 
     def to_intent(self, device, fields, binding):
         return self.to_assertions(device, fields, binding)
+
+
+_AGE_FIELDS = frozenset({
+    "seconds", "semantics", "granularity_seconds", "certified", "basis", "transition_epoch",
+})
+_SUMMARY_FIELDS = frozenset({"local_as", "neighbors"})
+_NEIGHBOR_FIELDS = frozenset({"state", "remote_as", "prefixes"})
+
+
+def _mapping(value, label, fields, *, allow_subset=False):
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{label} must be an object")  # noqa: TRY004
+    if not (set(value) <= fields if allow_subset else set(value) == fields):
+        raise ValueError(f"{label} has invalid fields")
+    return value
+
+
+def _integer(value, label, *, minimum=0):
+    if type(value) is not int or value < minimum:
+        raise ValueError(f"{label} must be an integer of at least {minimum}")
+    return value
+
+
+def _as_number(value, label, *, optional=False):
+    if optional and value is None:
+        return
+    number = _integer(value, label, minimum=1)
+    if number > 4_294_967_295:
+        raise ValueError(f"{label} exceeds the BGP autonomous system number range")
+
+
+def _ipv4(value, label):
+    if not is_canonical_ipv4(value):
+        raise ValueError(f"{label} must be a canonical IPv4 address")
+
+
+def _safe_message(value, label):
+    if (not isinstance(value, str) or not value or len(value) > 1024
+            or any(char in value for char in "\n\r{}") or UNSAFE_MESSAGE.search(value)):
+        raise ValueError(f"{label} is not safe evidence text")
+
+
+def _validate_neighbor(value: Any, label: str) -> None:
+    neighbor = _mapping(value, label, _NEIGHBOR_FIELDS | {"age", "raw_state"}, allow_subset=True)
+    if not _NEIGHBOR_FIELDS <= set(neighbor):
+        raise ValueError(f"{label} is missing neighbor fields")
+    if "age" in neighbor:
+        age = _mapping(neighbor["age"], f"{label}.age", _AGE_FIELDS)
+        if age["semantics"] not in {
+            "established_duration", "since_last_established", "never_established", "unknown",
+        } or age["basis"] not in {"ios_duration", "eos_epoch_without_clock"}:
+            raise ValueError(f"{label}.age has invalid semantics or basis")
+        if not isinstance(age["certified"], bool):
+            raise ValueError(f"{label}.age.certified must be boolean")
+        for name in ("seconds", "granularity_seconds", "transition_epoch"):
+            if age[name] is not None and not finite_nonnegative(age[name]):
+                raise ValueError(f"{label}.age.{name} must be finite and nonnegative")
+    if neighbor["state"] not in {"Established", "Idle", "Idle (Admin)"}:
+        raise ValueError(f"{label}.state is not normalized")
+    if "raw_state" in neighbor:
+        _safe_message(neighbor["raw_state"], f"{label}.raw_state")
+    _as_number(neighbor["remote_as"], f"{label}.remote_as")
+    prefixes = neighbor["prefixes"]
+    if neighbor["state"] == "Established":
+        _integer(prefixes, f"{label}.prefixes")
+    elif prefixes is not None:
+        raise ValueError(f"{label}.prefixes must be null when the state is Idle")
+
+
+def validate_summary(value: Any, label: str = "summary") -> None:
+    summary = _mapping(value, label, _SUMMARY_FIELDS)
+    _as_number(summary["local_as"], f"{label}.local_as", optional=True)
+    neighbors = summary["neighbors"]
+    if not isinstance(neighbors, Mapping):
+        raise ValueError(f"{label}.neighbors must be an object")  # noqa: TRY004
+    for peer, neighbor in neighbors.items():
+        _ipv4(peer, f"{label}.neighbors key")
+        _validate_neighbor(neighbor, f"{label}.neighbors[{peer!r}]")

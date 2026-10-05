@@ -324,6 +324,7 @@ def test_two_healthy_reads_then_error_retains_only_completed_rounds(tmp_path):
         return ios_text("ios_bgp_summary_established.txt")
 
     items = [{**PLAN_OBLIGATIONS[0], "obligation_id": "a" * 16}]
+    items[0]["rows"] = [row.to_dict() for row in bgp.rows_for(Obligation(**items[0]))]
     observations, samples = observe(reader, sample_policy=policy(deadline=10, required_samples=3),
                                     obligations=items)
     assert calls == 3

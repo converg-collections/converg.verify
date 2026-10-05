@@ -120,14 +120,14 @@
   ],
   [
     "artifact-age-numeric",
-    "plugins/plugin_utils/artifact.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "if age[name] is not None and not finite_nonnegative(age[name]):",
     "if False:",
     "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
   ],
   [
     "artifact-age-certification",
-    "plugins/plugin_utils/artifact.py",
+    "plugins/plugin_utils/categories/bgp.py",
     "if not isinstance(age[\"certified\"], bool):",
     "if False:",
     "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"

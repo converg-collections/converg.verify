@@ -152,3 +152,35 @@ Refuted:
 ```text
 converg FAIL: PRESERVATION_REFUTED: 1 obligation met on 1 device; ios-01 neighbor 10.100.0.3: The session is not Established at the read. The witness places a transition to unhealthy or a peer recreation or reboot inside the window. Whether it was healthy at the start is unknown.; scope: 1/1 obligations proven for transcript intent in ipv4 unicast (default vrf) on 1 device (evidence: sampled reads); preservation proven for 0 sessions present at read outside transcript intent in ipv4 unicast (default vrf) over the change window; 1 refuted; not covered: deletions, other cells, other devices
 ```
+
+## Endpoint health and survivor counters
+
+These guards use declared category health rules, real BGP and OSPF captures, and
+explicitly labelled synthetic counter edits. They do not certify new device behavior.
+
+| Guard | Named test |
+| --- | --- |
+| `claim-kind-from-declared-witness` | `tests/unit/test_endpoint_preservation.py::test_record_age_cell_can_only_claim_endpoint_health` |
+| `point-cell-never-preserved` | `tests/unit/test_endpoint_preservation.py::test_point_cell_cannot_be_labelled_preserved` |
+| `healthy-at-read-needs-health` | `tests/unit/test_endpoint_preservation.py::test_unhealthy_endpoint_stays_unknown` |
+| `healthy-at-read-replay` | `tests/unit/test_endpoint_preservation.py::test_unhealthy_endpoint_cannot_be_relabelled_healthy` |
+| `survivor-counter-increase-refutes` | `tests/unit/test_endpoint_preservation.py::test_survivor_counter_increase_refutes_and_enforce_refuses` |
+| `survivor-counter-decrease-unknown` | `tests/unit/test_endpoint_preservation.py::test_survivor_counter_decrease_is_unknown` |
+| `counter-replay` | `tests/unit/test_endpoint_preservation.py::test_counter_refutation_cannot_be_relabelled_unknown` |
+| `evidence-scope-fits-status` | `tests/unit/test_endpoint_preservation.py::test_endpoint_scope_must_be_point_through_enforce` |
+| `healthy-at-read-counted` | `tests/unit/test_endpoint_preservation.py::test_eos_endpoint_health_is_published_and_replayed` |
+| `health-fields-retained` | `tests/unit/test_endpoint_preservation.py::test_conditional_health_fields_survive_publication` |
+| `replay-fact-has-unreadable` | `tests/unit/test_endpoint_preservation.py::test_conditional_health_fields_survive_publication` |
+| `artifact-finding-evidence-scope` | `tests/unit/test_endpoint_preservation.py::test_eos_endpoint_health_is_published_and_replayed` |
+| `later-refutation-overrides-reset` | `tests/unit/test_endpoint_preservation.py::test_reset_cannot_hide_a_later_counter_refutation` |
+| `counter-shape` | `tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[fields]` |
+| `counter-declared-refuter` | `tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[field]` |
+| `counter-values` | `tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[values]` |
+| `counter-read-order` | `tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[reads]` |
+| `counter-direction` | `tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[direction]` |
+| `retained-health-fields` | `tests/unit/test_endpoint_preservation.py::test_health_evidence_rejects_undeclared_fields` |
+| `endpoint-claim-is-distinct` | `tests/unit/test_endpoint_preservation.py::test_endpoint_claim_cannot_describe_window_health[claim]` |
+| `endpoint-start-is-unknown` | `tests/unit/test_endpoint_preservation.py::test_endpoint_claim_cannot_describe_window_health[start]` |
+| `endpoint-cannot-be-excluded` | `tests/unit/test_endpoint_preservation.py::test_endpoint_claim_cannot_describe_window_health[excluded]` |
+| `survivor-counter-needs-readable-field` | `tests/unit/test_endpoint_preservation.py::test_unreadable_counter_cannot_refute_a_survivor` |
+| `ospf-preservation-counts-visible` | `tests/unit/test_endpoint_preservation.py::test_record_age_cell_can_only_claim_endpoint_health` |

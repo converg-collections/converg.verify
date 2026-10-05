@@ -355,7 +355,11 @@ def test_partial_round_is_dropped_for_every_read_and_every_obligation_fails(monk
         "device": "ios-01", "plan_digest": plan.digest(), "observations": [o.to_dict() for o in observed]}])
     expected = "OBSERVATION_FAILED" if failure == "read" else "CONVERGENCE_TIMEOUT"
     assert result.codes == [expected]
-    assert all(f.code == expected for f in result.findings)
+    for finding, obligation in zip(result.findings, plan.obligations):
+        if failure == "deadline" and obligation.required_samples is None:
+            assert finding.status == "met" and finding.evidence_scope == "point"
+        else:
+            assert finding.code == expected
 
 
 def test_sealed_skew_controls_both_licence_and_preservation():
@@ -513,5 +517,6 @@ def test_preservation_read_uses_sealed_platform_instead_of_record_pack():
     observed = replace(observation(), read=read.read)
     index = FactIndex([read], [observed], [item])
     result = preservation.evaluate(context(), ["ios-01"], index, [item], planning.SamplingPolicy())
-    assert result["findings"][0]["status"] == "UNKNOWN"
-    assert result["findings"][0]["exclusion_reason"] == "uncertified_clock_basis"
+    assert result["findings"][0]["status"] == "HEALTHY_AT_READ"
+    assert result["findings"][0]["exclusion_reason"] is None
+    assert "the EOS clock basis is uncertified" in result["findings"][0]["detail"]

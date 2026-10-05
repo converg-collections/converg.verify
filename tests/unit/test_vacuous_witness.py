@@ -67,7 +67,7 @@ def test_never_is_unknown_with_a_named_reason_through_reconcile_and_enforce(tmp_
 def test_never_replay_refuses_a_preserved_finding():
     sealed, fragment = never_inputs()
     result = deciding.reconcile(sealed, [fragment])
-    result.preservation['findings'][0].update(status='PRESERVED', in_scope=True, exclusion_reason=None)
+    result.preservation['findings'][0].update(status='PRESERVED', evidence_scope='interval', in_scope=True, exclusion_reason=None)
     with pytest.raises(ValueError, match='finding contradicts its retained witness'):
         preservation.validate_result(result.preservation, result.status, result.codes)
 

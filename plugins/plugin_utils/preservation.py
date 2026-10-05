@@ -17,12 +17,15 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Cell,
+    Role,
     RowOutcome,
     SetRow,
     SubjectKey,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+    DEADLINE_EXPIRED,
+    HORIZON_EXPIRED,
     CapturedTask,
     Obligation,
     _plain,
@@ -33,15 +36,21 @@ from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
 )
 
 POLICY = "preservation_unknown_nonblocking"
+EXPIRED = frozenset({DEADLINE_EXPIRED, HORIZON_EXPIRED})
 # Exclusions describe unavailable evidence, never an observed outcome.
 AVAILABILITY_REASONS = frozenset({
     "no_certified_age_witness", "uncertified_clock_basis", "unread_cell",
     "missing_read_timing", "missing_change_start", "timing_uncertainty",
     "deleted_out_of_band", "unread_cells", "untouched_devices", "record_age_needs_baseline", "vacuous_needs_history",
+    "counter_reset_in_window",
 })
+STATUSES = frozenset({"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ", "UNKNOWN", "REFUTED"})
+EVIDENCE_SCOPES = frozenset({"none", "point", "points", "interval"})
+COUNTS = ("preserved", "reestablished", "healthy_at_read", "unknown", "refuted")
 REASON_TEXT = {
     "vacuous_needs_history": "never-established record needs pre-change history",
     "record_age_needs_baseline": "record age needs a pre-change read",
+    "counter_reset_in_window": "a refuting counter was reset inside the window",
     "no_certified_age_witness": "no certified age witness",
     "uncertified_clock_basis": "uncertified clock basis",
     "unread_cell": "cell not read", "missing_read_timing": "read timing unavailable",
@@ -142,11 +151,79 @@ def _finding_domain(finding, domains):
     return matches[0]
 
 
+def claim_kind(category, platform, cell) -> str:
+    """The preservation claim a cell can make, from the sealed read's declared witness.
+
+    `interval` needs a certified witness whose age resets when the subject leaves
+    health; a record age proves only the record's life and stays `point` until a
+    pre-change read of the same record exists. Derived from sealed data and the
+    registry alone, so decide and enforce compute the same claim.
+    """
+    spec = category.preservation
+    binding = bindings.get(category.name, platform)
+    if spec.witness is None or binding is None:
+        return "point"
+    for read in binding.reads:
+        if read.cell == cell and read.certified and spec.witness in read.witnesses:
+            source = next((item for item in binding.witnesses if item.name == spec.witness), None)
+            if source is not None and source.certified and source.resets_on_leaving:
+                return "interval"
+    return "point"
+
+
+def _counter_change(index: FactIndex, obligation: Obligation, subject: SubjectKey):
+    """Any observed increase refutes; a reset cannot hide a later refutation."""
+    category = get(obligation.category)
+    refuting = [field.name for field in category.fields
+                if field.role is Role.COUNTER and field.refutes_stability]
+    previous, reset = None, None
+    for number, entry in enumerate(index.history(obligation)):
+        fact = entry.family.get(subject) if entry.family is not None else None
+        if fact is None:
+            previous = None
+            continue
+        current = {name: fact.values.get(name) for name in refuting
+                   if type(fact.values.get(name)) is int
+                   and name not in fact.unreadable and "*" not in fact.unreadable}
+        if previous is not None:
+            for name, value in current.items():
+                before = previous[1].get(name)
+                if before is not None and value != before:
+                    moved = {"field": name, "values": [before, value], "reads": [previous[0], number],
+                             "direction": "increase" if value > before else "decrease"}
+                    if value > before:
+                        return moved
+                    if reset is None:
+                        reset = moved
+        previous = (number, current)
+    return reset
+
+
+def health_fields(health) -> tuple[str, ...]:
+    """Every record field the health rule reads: its own field and each condition field."""
+    names = [health.field]
+    for condition, _alternative in getattr(health.expected, "alternatives", ()):
+        if condition is not None and condition.field not in names:
+            names.append(condition.field)
+    return tuple(names)
+
+
+def _declared_reason(index, obligation, reference, name):
+    """True when any declared read of the obligation carries the availability reason."""
+    for ref in (reference, *obligation.reads):
+        try:
+            if index.read_for(obligation, ref).availability_reason == name:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def _read_problem(index: FactIndex, device: str, reference: str, start: object) -> tuple[str, str] | None:
     obs = index.observations[reference]
     if not obs.rounds:
         return "unread_cell", "No complete read cell is available; preservation is unknown."
-    if obs.error:
+    if obs.error and obs.error not in EXPIRED:
         return "unread_cell", "The final read failed; preservation has no usable observation."
     timing = index.bracket(device, reference)
     if not valid_read_timing(timing):
@@ -161,17 +238,18 @@ def _read_problem(index: FactIndex, device: str, reference: str, start: object) 
 def _finding(device: str, peer: str | None, reference: str | None,
              index: FactIndex, policy, start: object,
              problem: tuple[str, str] | None = None, *,
-             obligation: Obligation | None = None) -> dict:
+             obligation: Obligation | None = None, claim: str = "interval") -> dict:
     cell = (obligation.cell.to_dict()
             if obligation is not None and isinstance(obligation.cell, Cell) else {})
     item = {"claim_class": "preservation", "device": device, "peer": peer, **cell,
             "category": obligation.category if obligation is not None else None,
             "status": "UNKNOWN", "in_scope": False,
             "exclusion_reason": "timing_uncertainty", "detail": "", "healthy_at_start": "UNKNOWN",
-            "claim": "healthy_before_implies_healthy_after",
+            "claim": "healthy_before_implies_healthy_after", "evidence_scope": "none",
             "evidence": {"started_monotonic": start, "read_timing": {}, "age": None,
                          "state": None, "age_bounds_seconds": None,
-                         "window_bounds_seconds": None, "clock_skew_bound_seconds": None}}
+                         "window_bounds_seconds": None, "clock_skew_bound_seconds": None,
+                         "counter": None, "fields": {}}}
     if reference is not None:
         item["evidence"]["read_timing"] = dict(index.bracket(device, reference))
         item["evidence"]["clock_skew_bound_seconds"] = policy.clock_skew_bound_seconds
@@ -179,25 +257,59 @@ def _finding(device: str, peer: str | None, reference: str | None,
         item["exclusion_reason"], item["detail"] = problem
         return item
     category = get(obligation.category)
-    read = index.read_for(obligation, reference)
     fact = index.history(obligation)[-1].family.get(SubjectKey(device, obligation.cell, peer))
     neighbor = fact.values if fact is not None else {}
     spec = category.preservation
     item["evidence"].update(state=neighbor.get(spec.health.field),
-                            age=_plain(neighbor.get(spec.witness)) if spec.witness else None)
+                            age=_plain(neighbor.get(spec.witness)) if spec.witness else None,
+                            fields={name: _plain(neighbor.get(name)) for name in health_fields(spec.health)
+                                    if fact is not None and name in neighbor})
     timing = index.bracket(device, reference)
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
     source = index.witness_source(obligation, spec.witness)
+    moved = (_counter_change(index, obligation, SubjectKey(device, obligation.cell, peer))
+             if fact is not None else None)
+    if moved is not None:
+        item["evidence"]["counter"] = moved
+        item["evidence"]["window_bounds_seconds"] = [shortest, longest]
+        if moved["direction"] == "increase":
+            item["status"], item["evidence_scope"] = "REFUTED", "points"
+            item["claim"] = "no_in_window_transition_to_unhealthy_and_no_in_window_rebirth"
+            item["detail"] = (
+                f"The {moved['field']} counter rose from {moved['values'][0]} at read {moved['reads'][0]} "
+                f"to {moved['values'][1]} at read {moved['reads'][1]}, inside the change window. "
+                "A transition happened on this subject during the change.")
+            item["in_scope"], item["exclusion_reason"] = True, None
+            return item
+        item["exclusion_reason"] = "counter_reset_in_window"
+        item["detail"] = (
+            f"The {moved['field']} counter fell from {moved['values'][0]} at read {moved['reads'][0]} "
+            f"to {moved['values'][1]} at read {moved['reads'][1]}. The counter was reset inside the "
+            "window, so it cannot confirm the witness; preservation is unknown.")
+        return item
     status, bounds = engine.preservation_outcome(
         spec, source, fact, policy.clock_skew_bound_seconds, shortest, longest
     ) if fact is not None else ("UNKNOWN", None)
+    if claim == "point" and status == "PRESERVED":
+        raise ValueError("a point cell cannot prove preservation over the window")
+    uncertified_clock = _declared_reason(index, obligation, reference, "uncertified_clock_basis")
+    if claim == "point" and status == "UNKNOWN" and fact is not None and spec.health.holds(fact):
+        item["status"], item["claim"], item["evidence_scope"] = "HEALTHY_AT_READ", "healthy_at_read", "point"
+        item["evidence"]["window_bounds_seconds"] = [shortest, longest]
+        why = ("the EOS clock basis is uncertified" if uncertified_clock
+               else "the record age needs a pre-change read of the same record"
+               if source is not None and not source.resets_on_leaving
+               else "no certified age witness covers it")
+        item["detail"] = (f"The subject meets the health rule ({spec.health.field} "
+                          f"{neighbor.get(spec.health.field)!r}) at the final read. Health across the "
+                          f"change window is not claimed: {why}.")
+        item["in_scope"], item["exclusion_reason"] = True, None
+        return item
     if bounds is None:
         item["exclusion_reason"] = "no_certified_age_witness"
         item["detail"] = "No certified age witness covers this session; preservation is unknown."
-        if (read.availability_reason == "uncertified_clock_basis" or any(
-                index.read_for(obligation, ref).availability_reason == "uncertified_clock_basis"
-                for ref in obligation.reads)):
+        if uncertified_clock:
             item["exclusion_reason"] = "uncertified_clock_basis"
             item["detail"] = "The EOS clock basis is uncertified; preservation is unknown."
         if source is not None and fact is not None and engine.witness_vacuous(source, fact):
@@ -216,6 +328,8 @@ def _finding(device: str, peer: str | None, reference: str | None,
         return item
     item["evidence"].update(age_bounds_seconds=list(bounds),
                             window_bounds_seconds=[shortest, longest])
+    if status in {"PRESERVED", "REESTABLISHED", "REFUTED"}:
+        item["evidence_scope"] = "interval"
     if status == "PRESERVED":
         item["status"] = "PRESERVED"
         if spec.health.holds(fact):
@@ -275,7 +389,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
     domains = [(get(name), cell) for name, cell in domain_keys] or _declared_domains()
     report = {"enabled": context["enabled"], "claim_class": "preservation", "policy": POLICY,
               "scope": _scope(domains), "cells": [], "open": [],
-              "findings": [], "counts": {"preserved": 0, "reestablished": 0, "unknown": 0, "refuted": 0},
+              "findings": [], "counts": dict.fromkeys(COUNTS, 0),
               "context": context}
     if not context["enabled"]:
         return report
@@ -367,15 +481,16 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                                     named.update(fact.subject for fact in members)
                 peers = sorted(fact.subject.key for fact in
                                engine.preservation_population(entry.family.records, named)) if entry else []
-            if entry is not None and not index.observations[reference].error:
+            if entry is not None and index.observations[reference].error in (None, *EXPIRED):
                 report["cells"].append({"device": device, **obligation.cell.to_dict(),
                                         "population": "present_at_read"})
+            claim = claim_kind(get(obligation.category), index.reads[reference].platform, obligation.cell)
             if problem and not peers:
                 report["findings"].append(_finding(device, None, reference, index, policy, start, problem,
-                                                   obligation=obligation))
+                                                   obligation=obligation, claim=claim))
             for peer in peers:
                 report["findings"].append(_finding(device, peer, reference, index, policy, start, problem,
-                                                   obligation=obligation))
+                                                   obligation=obligation, claim=claim))
     for item in report["findings"]:
         report["counts"][item["status"].lower()] += 1
     return report
@@ -397,6 +512,9 @@ def summary_scope(report: dict | None) -> str:
                   for f in report["findings"])
     if vacuous:
         detail += f" ({vacuous} vacuous: not Established throughout the window)"
+    if counts["healthy_at_read"]:
+        detail += (f"; {counts['healthy_at_read']} healthy at the final read "
+                   "(no certified window witness; health across the change window not claimed)")
     if counts["reestablished"]:
         detail += (f"; {counts['reestablished']} re-established during the change window "
                    "(not Established at some point inside it; prior health unknown; "
@@ -440,12 +558,20 @@ def validate_result(report: object, status: str, codes: list) -> None:
             or report["policy"] != POLICY or report["claim_class"] != "preservation"):
         raise ValueError("invalid preservation policy evidence")
     domains = _scope_domains(report)
-    counts = {"preserved": 0, "reestablished": 0, "unknown": 0, "refuted": 0}
+    counts = dict.fromkeys(COUNTS, 0)
     for finding in report["findings"]:
         if (finding.get("claim_class") != "preservation"
-                or finding.get("status") not in {"PRESERVED", "REESTABLISHED", "UNKNOWN", "REFUTED"}
+                or finding.get("status") not in STATUSES
                 or not finding.get("detail")):
             raise ValueError("invalid preservation finding")
+        allowed = {"PRESERVED": {"interval"}, "REESTABLISHED": {"interval"}, "REFUTED": {"interval", "points"},
+                   "HEALTHY_AT_READ": {"point"}, "UNKNOWN": {"none"}}[finding["status"]]
+        if finding.get("evidence_scope") not in allowed:
+            raise ValueError("finding evidence scope does not fit its status")
+        if (finding["status"] == "HEALTHY_AT_READ") != (finding.get("claim") == "healthy_at_read"):
+            raise ValueError("healthy at read is its own claim")
+        if finding["status"] == "HEALTHY_AT_READ" and finding.get("healthy_at_start") != "UNKNOWN":
+            raise ValueError("a point claim cannot speak about the window start")
         if type(finding.get("in_scope")) is not bool:
             raise ValueError("finding needs an explicit scope membership")
         reason = finding.get("exclusion_reason")
@@ -457,7 +583,7 @@ def validate_result(report: object, status: str, codes: list) -> None:
             raise ValueError("in-scope findings cannot carry exclusions")
         if finding["status"] == "UNKNOWN" and finding["in_scope"]:
             raise ValueError("unknown findings cannot claim proof")
-        if finding["status"] in {"PRESERVED", "REESTABLISHED"} and not finding["in_scope"]:
+        if finding["status"] in {"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ"} and not finding["in_scope"]:
             raise ValueError("observed outcomes cannot be excluded")
         _validate_witness_classification(finding, domains)
         counts[finding["status"].lower()] += 1
@@ -475,6 +601,25 @@ def validate_result(report: object, status: str, codes: list) -> None:
         raise ValueError("passing policy cannot tolerate refuted claims")
 
 
+def _validate_counter(counter, category):
+    if not isinstance(counter, Mapping) or set(counter) != {"field", "values", "reads", "direction"}:
+        raise ValueError("invalid retained counter fields")
+    if not any(field.name == counter["field"] and field.role is Role.COUNTER and field.refutes_stability
+               for field in category.fields):
+        raise ValueError("retained counter is not a declared refuter")
+    values, reads = counter["values"], counter["reads"]
+    if (not isinstance(values, list) or len(values) != 2
+            or any(type(value) is not int or value < 0 for value in values)
+            or values[0] == values[1]):
+        raise ValueError("invalid retained counter values")
+    if (not isinstance(reads, list) or len(reads) != 2
+            or any(type(number) is not int or number < 0 for number in reads)
+            or reads[1] != reads[0] + 1):
+        raise ValueError("counter evidence needs consecutive retained reads")
+    if counter["direction"] != ("increase" if values[1] > values[0] else "decrease"):
+        raise ValueError("retained counter direction contradicts its values")
+
+
 def _validate_witness_classification(finding: dict, domains) -> None:
     """A retained witness cannot be relabeled as unavailable evidence."""
     evidence = finding["evidence"]
@@ -482,21 +627,47 @@ def _validate_witness_classification(finding: dict, domains) -> None:
         # Scope membership is checked separately, including UNKNOWN in scope.
         # Only an explicit unresolved category can bypass witness replay.
         if (finding["status"] != "UNKNOWN" or evidence["state"] is not None
-                or evidence["age"] is not None):
+                or evidence["age"] is not None or evidence.get("counter") is not None
+                or evidence.get("fields")):
             raise ValueError("unresolved preservation category cannot carry proof or observations")
         return
     category, cell = _finding_domain(finding, domains)
     spec = category.preservation
-    neighbor = {spec.health.field: evidence["state"]}
+    retained = evidence.get("fields")
+    if (not isinstance(retained, Mapping) or not set(retained) <= set(health_fields(spec.health))
+            or any(not next(field for field in category.fields if field.name == name).domain(value)
+                   for name, value in retained.items())
+            or spec.health.field in retained and retained[spec.health.field] != evidence["state"]):
+        raise ValueError("invalid retained health fields")
+    counter = evidence.get("counter")
+    if counter is not None:
+        _validate_counter(counter, category)
+        before, after = counter["values"]
+        expected = "REFUTED" if after > before else "UNKNOWN"
+        if finding["status"] != expected or (
+                expected == "UNKNOWN" and finding["exclusion_reason"] != "counter_reset_in_window"):
+            raise ValueError("finding contradicts its retained counter")
+        return
+    neighbor = {**evidence.get("fields", {}), spec.health.field: evidence["state"]}
     if spec.witness is not None:
         neighbor[spec.witness] = evidence["age"]
+    if finding["status"] == "HEALTHY_AT_READ":
+        # A point claim rests on the retained state alone, in a cell some declaring
+        # platform can only read at a point.
+        platforms = [binding.platform for binding in bindings.for_category(category.name)
+                     if any(read.cell == cell for read in binding.reads)]
+        healthy = spec.health.holds(SimpleNamespace(values=neighbor, fields=category.fields,
+                                                    unreadable=frozenset()))
+        if not healthy or not any(claim_kind(category, platform, cell) == "point" for platform in platforms):
+            raise ValueError("healthy at read contradicts its retained observation")
+        return
     age = evidence["age"]
     source = next((source for binding in bindings.for_category(category.name)
                    for read in binding.reads if read.cell == cell and read.certified
                    for source in binding.witnesses if source.name == spec.witness
                    and source.name in read.witnesses and isinstance(age, Mapping)
                    and source.basis == age.get("basis")), None)
-    fact = SimpleNamespace(values=neighbor, fields=category.fields)
+    fact = SimpleNamespace(values=neighbor, fields=category.fields, unreadable=frozenset())
     timing, start = evidence["read_timing"], evidence["started_monotonic"]
     if (source is None or not valid_read_timing(timing) or not finite_nonnegative(start)
             or start > timing["read_started_monotonic"]):

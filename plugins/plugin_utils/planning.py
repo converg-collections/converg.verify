@@ -33,11 +33,13 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     obligations as obligations_module,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import ReadUnavailableError
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    AssertionSet,
+    ReadUnavailableError,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
-    NeighborIntent,
     Obligation,
     ReadInstance,
 )
@@ -120,7 +122,7 @@ class Plan:
     obligations: list[Obligation] = field(default_factory=list)
     reads: list[ReadInstance] = field(default_factory=list)
     coverage: list[dict] = field(default_factory=list)
-    intents: list[NeighborIntent] = field(default_factory=list)
+    intents: list[AssertionSet] = field(default_factory=list)
     problems: list[tuple[str, str]] = field(default_factory=list)
     packs: dict[str, str] = field(default_factory=dict)
     sampling_policy: SamplingPolicy = field(default_factory=SamplingPolicy)

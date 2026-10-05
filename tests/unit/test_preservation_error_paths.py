@@ -70,15 +70,18 @@ def test_error_path_preservation_uses_last_completed_round(monkeypatch, failure,
         "device": "ios-01", "plan_digest": plan.digest(), "observations": [obs.to_dict() for obs in observed]}])
     assert result.codes == ["CONVERGENCE_TIMEOUT" if failure == "deadline" else "OBSERVATION_FAILED"]
     report = result.preservation
-    assert report["counts"] == {"preserved": 0, "reestablished": 0, "refuted": 0,
+    assert report["counts"] == {"healthy_at_read": 0, "preserved": 0, "reestablished": 0, "refuted": 0,
                                 "unknown": 2 if completed else 1}
     assert [finding["peer"] for finding in report["findings"]] == (
         ["10.100.0.3", "10.100.0.4"] if completed else [None])
-    assert report["cells"] == []
+    usable = completed and failure == "deadline"
+    assert report["cells"] == ([{"device": "ios-01", **item.cell.to_dict(),
+                                 "population": "present_at_read"}] if usable else [])
     for finding in report["findings"]:
         assert finding["status"] == "UNKNOWN" and finding["in_scope"] is False
-        assert finding["exclusion_reason"] == "unread_cell"
+        assert finding["exclusion_reason"] == ("no_certified_age_witness" if usable else "unread_cell")
         assert finding["detail"] == (
+            "No certified age witness covers this session; preservation is unknown." if usable else
             "The final read failed; preservation has no usable observation." if completed else
             "No complete read cell is available; preservation is unknown.")
         assert finding["evidence"]["read_timing"] == (timing(10, 11) if completed else {})

@@ -36,8 +36,9 @@ Intent remains in `findings`, `obligations`, and `observations` in the evidence.
 Preservation has its own `preservation` object in both the result and evidence:
 
 - `claim_class`: `preservation`.
-- `findings`: one result per observed neighbour outside the excluded set.
-- `counts`: separate `preserved`, `reestablished`, `unknown`, and `refuted` counts.
+- `findings`: one result per observed neighbour outside the excluded set. Each carries
+  `evidence_scope`: `none`, `point`, `points`, or `interval`.
+- `counts`: separate `preserved`, `reestablished`, `healthy_at_read`, `unknown`, and `refuted` counts.
 - `cells`: each observed cell and its `present_at_read` population.
 - `open`: all three domain holes and their closing evidence.
 - `context`: the sealed switch, exclusions and mutation start.
@@ -68,6 +69,27 @@ It does not assert uninterrupted preservation or prior health. Every nonzero
 count appears in the summary, with the flap-or-recovery ambiguity. It does not
 block by itself. There is no tolerance by count or percentage.
 
+HEALTHY_AT_READ proves that an unnamed subject meets its category's health rule
+at the final read. Its claim is `healthy_at_read`, its evidence scope is `point`,
+and `healthy_at_start` is `UNKNOWN`. It stays in scope and has no exclusion.
+The summary counts it separately and says that health across the change window
+is not claimed. This applies when the cell has no certified resetting witness,
+including EOS without its clock read and record ages without a pre-change baseline.
+An unhealthy endpoint remains UNKNOWN with its evidence availability reason.
+
+The claim kind is derived from the sealed read's platform, cell and category
+binding. Only a certified witness that resets on leaving the health predicate
+can license an interval preservation claim. A point cell cannot be PRESERVED.
+A record age can still prove an in-window rebirth as REESTABLISHED or REFUTED.
+The evidence retains the health rule's fields so conditional health rules replay.
+
+A declared refuting counter that increases between consecutive retained reads
+proves an in-window transition, even if both reads show a healthy state. It is
+REFUTED, has evidence scope `points`, and blocks with `PRESERVATION_REFUTED`.
+The evidence names the field, both values, both read indices and the direction.
+A decrease is UNKNOWN with `counter_reset_in_window`. It does not override an
+increase elsewhere in the retained history. Equal counters add no claim.
+
 A vacuous PRESERVED result is counted separately in the summary wording.
 It does not mean that the session was healthy. Deletions, other cells and other
 devices remain declared limits. Transcript-named peers define the intent domain;
@@ -95,9 +117,29 @@ UNKNOWN, uncertified witness:
 
 > No certified age witness covers this session; preservation is unknown.
 
-UNKNOWN, EOS:
+UNKNOWN, unhealthy EOS endpoint:
 
 > The EOS clock basis is uncertified; preservation is unknown.
+
+HEALTHY_AT_READ, healthy EOS endpoint:
+
+> The subject meets the health rule (state 'Established') at the final read. Health across the change window is not claimed: the EOS clock basis is uncertified.
+
+HEALTHY_AT_READ, healthy record-age endpoint:
+
+> The subject meets the health rule (state 'FULL') at the final read. Health across the change window is not claimed: the record age needs a pre-change read of the same record.
+
+REFUTED, observed counter increase:
+
+> The state_changes counter rose from 6 at read 0 to 7 at read 1, inside the change window. A transition happened on this subject during the change.
+
+UNKNOWN, `counter_reset_in_window`:
+
+> The state_changes counter fell from 10 at read 0 to 9 at read 1. The counter was reset inside the window, so it cannot confirm the witness; preservation is unknown.
+
+UNKNOWN, `record_age_needs_baseline`:
+
+> The record age predates the change but does not show continuous health; a pre-change read of the same record is needed.
 
 UNKNOWN, uncertain event boundary:
 
@@ -146,8 +188,8 @@ All enabled results report these holes:
 These holes describe the current build. They are not the 0.1.0 scope, which covers
 preservation across every 0.1.0 service. Planned work closes each one: a pre-change
 baseline of the neighbour key set, reads for every cell the five services express,
-and reads of devices the change did not touch. EOS preservation also stays UNKNOWN
-until a certified device clock read lands. Until that work lands, every enabled result
+and reads of devices the change did not touch. EOS window preservation stays unknown until a certified device clock read lands.
+Healthy EOS endpoints are reported separately as HEALTHY_AT_READ. Until that work lands, every enabled result
 keeps reporting these holes.
 
 ## Limits and corrections to the theory paper

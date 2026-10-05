@@ -13,7 +13,8 @@
         },
         "prefixes": 0,
         "remote_as": 65001,
-        "state": "Established"
+        "state": "Established",
+        "raw_state": "Established"
       }
     }
   },
@@ -31,7 +32,8 @@
         },
         "prefixes": null,
         "remote_as": 65001,
-        "state": "Idle"
+        "state": "Idle",
+        "raw_state": "Active"
       }
     }
   },
@@ -53,7 +55,8 @@
         },
         "prefixes": 0,
         "remote_as": 65002,
-        "state": "Established"
+        "state": "Established",
+        "raw_state": "0"
       }
     }
   },
@@ -71,7 +74,8 @@
         },
         "prefixes": null,
         "remote_as": 65002,
-        "state": "Idle"
+        "state": "Idle",
+        "raw_state": "Idle"
       }
     }
   },

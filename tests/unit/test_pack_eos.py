@@ -49,6 +49,7 @@ def test_an_established_session_normalizes_string_as_numbers_to_integers():
         "neighbors": {
             "10.100.0.1": {
                 "state": "Established",
+                "raw_state": "Established",
                 "remote_as": 65001,
                 "prefixes": 0,
                 "age": eos_age(1789589180.540305, "Established"),
@@ -66,6 +67,7 @@ def test_eos_active_normalizes_to_the_shared_idle_state():
 
     assert value["neighbors"]["10.100.0.1"] == {
         "state": "Idle",
+        "raw_state": "Active",
         "remote_as": 65001,
         "prefixes": None,
         "age": eos_age(1789589339.329144, "Idle"),
@@ -90,7 +92,7 @@ def test_vendor_epoch_is_retained_without_claiming_an_age():
     )
 
     neighbor = value["neighbors"]["10.100.0.1"]
-    assert set(neighbor) == {"state", "remote_as", "prefixes", "age"}
+    assert set(neighbor) == {"state", "remote_as", "prefixes", "age", "raw_state"}
 
 
 def test_non_json_output_raises_rather_than_returning_empty():
@@ -136,6 +138,7 @@ def test_both_packs_normalize_to_the_same_structure_and_types():
         "remote_as",
         "prefixes",
         "age",
+        "raw_state",
     }
     assert type(ios_neighbor["state"]) is type(eos_neighbor["state"]) is str
     assert type(ios_neighbor["remote_as"]) is type(eos_neighbor["remote_as"]) is int
@@ -149,9 +152,7 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     from ansible_collections.converg.verify.plugins.plugin_utils import (
         artifact,
     )
-    from ansible_collections.converg.verify.plugins.plugin_utils.records import (
-        NeighborIntent,
-    )
+    from assertion_fixtures import bgp_intent
 
     payload = json.loads(read("eos_bgp_summary_established.json"))
     payload["vrfs"]["default"]["peers"][peer] = {"peerState": "Established", "asn": 65003,
@@ -159,7 +160,7 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     pack = packs.for_platform("arista.eos.eos")
     value = bindings.normalize(pack.platform, "bgp.summary", json.dumps(payload))
     assert set(value["neighbors"]) == {"10.100.0.1"}
-    intents = [NeighborIntent(device="eos-01", peer="10.100.0.1", local_as=65002,
+    intents = [bgp_intent(device="eos-01", peer="10.100.0.1", local_as=65002,
                               remote_as=65001, present=True, cell=bgp.CELL)]
     items = [replace(item, required_samples=(3 if item.kind in bgp.CATEGORY.temporal_kinds else None))
              for item in bgp.omega(intents)]

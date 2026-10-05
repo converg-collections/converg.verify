@@ -134,7 +134,7 @@ def test_population_is_all_read_peers_except_all_named_peers():
     neighbors["10.100.0.4"] = deepcopy(neighbors["10.100.0.3"])
     result = report(Observation(**obs))
     assert [f["peer"] for f in result["findings"]] == ["10.100.0.3", "10.100.0.4"]
-    assert result["counts"] == {"preserved": 2, "unknown": 0, "refuted": 0, "reestablished": 0}
+    assert result["counts"] == {"healthy_at_read": 0, "preserved": 2, "unknown": 0, "refuted": 0, "reestablished": 0}
     assert result["cells"] == [{"device": "ios-01", "vrf": "default", "afi": "ipv4",
                                  "safi": "unicast", "population": "present_at_read"}]
     assert {h["reason"] for h in result["open"]} == {
@@ -148,7 +148,7 @@ def test_no_read_or_empty_read_cannot_hide_domain():
     obs = observation().to_dict()
     obs["rounds"][-1]["value"]["neighbors"] = {}
     result = report(Observation(**obs))
-    assert result["counts"] == {"preserved": 0, "unknown": 0, "refuted": 0, "reestablished": 0}
+    assert result["counts"] == {"healthy_at_read": 0, "preserved": 0, "unknown": 0, "refuted": 0, "reestablished": 0}
     assert len(result["open"]) == 3
 
 
@@ -436,7 +436,7 @@ def test_malformed_transcript_peer_is_not_published():
 def test_artifact_validates_excluded_keys(tmp_path):
     decision, plan, frag = integrated()
     decision.preservation["context"]["excluded"]["ios-01"].append("password=secret")
-    with pytest.raises(artifact.ArtifactError, match="IPv4"):
+    with pytest.raises(artifact.ArtifactError, match="key domain"):
         artifact.write(tmp_path, "test", decision,
                        {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
                         "observations": frag["observations"]}, {})
@@ -456,7 +456,7 @@ def test_all_unknown_fleet_is_scoped_with_reasons():
     obs = observation(seconds=24)
     result = preservation_evaluate(context(), ["ios-01", "ios-02"], [obs],
                                    [obligation(), obligation("ios-02", "bbbbbbbbbbbbbbbb")])
-    assert result["counts"] == {"preserved": 0, "unknown": 2, "refuted": 0, "reestablished": 0}
+    assert result["counts"] == {"healthy_at_read": 0, "preserved": 0, "unknown": 2, "refuted": 0, "reestablished": 0}
     decision = preservation.apply(verdict.Verdict("PASS", "8 obligations met"), result)
     assert decision.status == "PASS"
     assert "2 not proven (cell not read, timing uncertainty)" in decision.summary

@@ -33,7 +33,7 @@ def a_verdict(
 
 
 def a_body() -> dict:
-    return {
+    body = {
         "reads": [bgp_read().to_dict(), bgp_read("eos-01", eos.PLATFORM.platform).to_dict()],
         "intent": [
             {
@@ -104,6 +104,13 @@ def a_body() -> dict:
                 }, device='eos-01', platform=eos.PLATFORM.platform, count=1).to_dict()
         ],
     }
+
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+    from assertion_fixtures import bgp_intent
+    body["intent"] = [bgp_intent(**item, cell=bgp.CELL).to_dict() for item in body["intent"]]
+    for item in body["obligations"]:
+        item["rows"] = [row.to_dict() for row in bgp.rows_for(Obligation(**item))]
+    return body
 
 
 def counts() -> dict[str, int]:
@@ -331,7 +338,7 @@ def test_observation_error_does_not_exempt_nonempty_value_from_schema(tmp_path):
     body = a_body()
     body["observations"][0]["error"] = "read failed"
     body["observations"][0]["rounds"][0]["value"] = {"raw": "untrusted device text"}
-    with pytest.raises(artifact.ArtifactError, match="value has invalid fields"):
+    with pytest.raises(artifact.ArtifactError, match="value: summary has invalid fields"):
         artifact.write(tmp_path, "test", a_verdict(), body, {})
     assert not list(tmp_path.iterdir())
 

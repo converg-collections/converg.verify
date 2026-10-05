@@ -75,8 +75,8 @@ def test_eos_active_cannot_prove_administrative_shutdown():
     pack = packs.for_platform("arista.eos.eos")
     raw = (Path(__file__).parent / "fixtures/eos_bgp_summary_idle.json").read_text()
     value = bindings.normalize(pack.platform, "bgp.summary", raw)
-    from ansible_collections.converg.verify.plugins.plugin_utils.records import NeighborIntent
-    items = bgp.omega([NeighborIntent("eos-01", "10.100.0.1", 65002, 65001,
+    from assertion_fixtures import bgp_intent
+    items = bgp.omega([bgp_intent("eos-01", "10.100.0.1", 65002, 65001,
                                               present=True, enabled=False, cell=bgp.CELL)])
     session = next(item for item in items if item.kind == bgp.SESSION_ADMIN_DOWN)
     session = replace(session, required_samples=3)

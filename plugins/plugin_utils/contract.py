@@ -329,6 +329,7 @@ class Read:
     availability_reason: str = "no_certified_age_witness"
     enumerates: bool = True
     key_domain: Callable[[str], bool] | None = None
+    schema: Callable[[Any], None] | None = None
 
     def __post_init__(self):
         from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
