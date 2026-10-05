@@ -75,6 +75,7 @@ def test_schedule_uses_previous_round_end_across_all_device_reads():
     other["read"] = extra.read
     other["rounds"][0]["timing"] = timing(18, 20)
     other["rounds"][1]["timing"] = timing(25, 25)
+    other["rounds"][2]["timing"] = timing(32, 32)
     fragment["observations"].append(other)
     result = deciding.reconcile(plan, [fragment])
     assert result.codes[0] == "INTEGRITY_FAILED"

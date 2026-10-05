@@ -4,7 +4,7 @@ No OSPF category or binding is registered yet. This module installs a probe
 category and binding for the duration of each test only, with the real OSPF
 parsers and their key domains, so the parts the parsers return travel the same
 path a registered read will take: the normaliser's key check, the fact index
-attachment, row evaluation and the verdict summary.
+attachment or decoder propagation, row evaluation and the verdict summary.
 
 Inputs named SYNTHETIC are derived in the test from a real capture by the one
 edit the test names. They are never device output.
@@ -73,12 +73,14 @@ def read(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
 
 
-def decode(device, values, cell):
+def decode(device, values, cell, *, unreadable):
     records = []
-    for value in values.values():
+    for read_id, value in values.items():
         for key, record in value.items():
+            parts = frozenset(field for part in unreadable.get(read_id, ()) if part.key == key
+                              for field in (part.fields or {"*"}))
             records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS,
-                                        {"key": key, "present": True, **record}))
+                                        {"key": key, "present": True, **record}, parts))
     return c.FamilyFacts(tuple(records))
 
 

@@ -315,7 +315,7 @@ def build_plan(
             continue
         reads.update((instance.read, instance) for instance in instances)
         plan.obligations[index] = replace(obligation, reads=tuple(instance.read for instance in instances))
-    plan.reads = sorted(reads.values(), key=lambda item: (item.device, item.read))
+    plan.reads = sorted(reads.values(), key=lambda item: item.device)
     plan.devices = sorted({item.device for item in plan.reads})
     plan.packs = {device: hosts[device] for device in plan.devices}
     return plan

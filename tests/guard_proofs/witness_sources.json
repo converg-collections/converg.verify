@@ -121,7 +121,7 @@
   [
     "interval-needs-still-counters",
     "plugins/plugin_utils/verdict.py",
-    "if counters and _pair(row, first, last, obligation, index, policy, number)[0] != \"still\":",
+    "if counters and _pair(member, first, last, obligation, index, policy, number)[0] != \"still\":",
     "if False:",
     "tests/unit/test_witness_sources.py::test_interval_needs_still_counters"
   ],
@@ -156,7 +156,7 @@
   [
     "record-age-never-licenses-before-first-read",
     "plugins/plugin_utils/verdict.py",
-    "            start, span = _record_chain(row, obligation, index, policy)",
+    "            start, span = _record_chain(declared_row, obligation, index, policy)",
     "            start, span = 0, bounds[0]",
     "tests/unit/test_record_age_history.py::test_record_age_never_licenses_before_first_read"
   ],

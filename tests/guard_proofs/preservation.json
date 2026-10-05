@@ -548,8 +548,8 @@
   [
     "preservation-read-order",
     "plugins/plugin_utils/preservation.py",
-    "for read in obligation.reads\n                              if read in index.observations",
-    "for read in index.observations\n                              if read in obligation.reads",
+    "ref for ref in obligation.reads if ref in index.observations",
+    "ref for ref in index.observations if ref in obligation.reads",
     "tests/unit/test_evidence_hardening.py::test_preservation_read_order_follows_obligation"
   ],
   [

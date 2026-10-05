@@ -562,8 +562,8 @@
   [
     "parts-attach-by-kind-ownership",
     "plugins/plugin_utils/facts.py",
-    "if (read.read_id in platform_named and binding is not None",
-    "if (read.read_id.startswith(category.name + \".\") and binding is not None",
+    "if read.read_id in platform_named and binding is not None:",
+    "if read.read_id.startswith(category.name + \".\") and binding is not None:",
     "tests/unit/test_claim_kinds.py::test_parts_attach_to_the_category_whose_kinds_name_the_read_and_whose_binding_declares_it"
   ],
   [

@@ -428,7 +428,7 @@ def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch, synthet
         neighbor = normalized["neighbors"].pop("10.100.0.3")
         normalized["neighbors"][f"10.100.0.{n + 3}"] = neighbor
         normalized["neighbors"].update(value(remote_as=65002 + n)["neighbors"])
-        observed.append(record(normalized, read=read, count=1, bracket=source["rounds"][0]["timing"]))
+        observed.append(record(normalized, read=read, count=1, bracket=timing(30 + 2 * n, 32 + 2 * n)))
     plan = planning.Plan(run_id="preservation-collision", observation_started_at=0, devices=["ios-01"], reads=reads,
                          obligations=items, packs={"ios-01": ios.PLATFORM.platform}, preservation={
                              "enabled": True, "started_monotonic": 10,

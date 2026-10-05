@@ -1,0 +1,170 @@
+[
+  [
+    "set-row-empty-never-proves",
+    "plugins/plugin_utils/engine.py",
+    "    if len(members) < row.at_least:\n        return RowOutcome(RowStatus.REFUTED, \"subject_missing\")\n",
+    "",
+    "tests/unit/test_ospf_set_gate.py::test_empty_set_never_proves_through_reconcile"
+  ],
+  [
+    "set-row-per-scope",
+    "plugins/plugin_utils/engine.py",
+    "        if excluded:\n            continue",
+    "        if False:\n            continue",
+    "tests/unit/test_ospf_set_gate.py::test_each_intent_scope_has_its_own_result"
+  ],
+  [
+    "set-row-counterexample-refutes",
+    "plugins/plugin_utils/engine.py",
+    "for status in (RowStatus.REFUTED, RowStatus.UNKNOWN):",
+    "for status in (RowStatus.UNKNOWN,):",
+    "tests/unit/test_ospf_set_gate.py::test_two_way_on_a_dr_link_refutes_in_scope"
+  ],
+  [
+    "set-row-refuted-beats-unknown",
+    "plugins/plugin_utils/engine.py",
+    "for status in (RowStatus.REFUTED, RowStatus.UNKNOWN):",
+    "for status in (RowStatus.UNKNOWN, RowStatus.REFUTED):",
+    "tests/unit/test_set_rows.py::test_set_row_refuted_beats_unknown"
+  ],
+  [
+    "set-row-scope-undetermined",
+    "plugins/plugin_utils/engine.py",
+    "        if unknown:\n            return RowOutcome",
+    "        if False:\n            return RowOutcome",
+    "tests/unit/test_ospf_set_gate.py::test_interface_area_part_leaves_scope_undetermined"
+  ],
+  [
+    "set-row-scope-names-survivors",
+    "plugins/plugin_utils/preservation.py",
+    "                                    named.update(fact.subject for fact in members)",
+    "                                    pass",
+    "tests/unit/test_ospf_set_gate.py::test_set_scope_names_members_for_preservation"
+  ],
+  [
+    "set-row-kind-witness",
+    "plugins/plugin_utils/contract.py",
+    "        for row in rows:\n            if row.temporal == \"point\":",
+    "        for row in (item for item in rows if not isinstance(item, SetRow)):\n            if row.temporal == \"point\":",
+    "tests/unit/test_set_rows.py::test_set_row_must_match_the_kind_witness"
+  ],
+  [
+    "set-row-wire-kind",
+    "plugins/plugin_utils/contract.py",
+    "    if value[\"row_kind\"] == \"set\":\n        return SetRow.from_dict(value)\n    raise ValueError(\"unknown row kind\")",
+    "    if value[\"row_kind\"] == \"set\":\n        return SetRow.from_dict(value)\n    return Row.from_dict({key: item for key, item in value.items() if key != \"row_kind\"})",
+    "tests/unit/test_set_rows.py::test_unknown_row_kind_is_refused"
+  ],
+  [
+    "family-refuses-duplicate-subject",
+    "plugins/plugin_utils/contract.py",
+    "if fact.subject in subjects:",
+    "if False:",
+    "tests/unit/test_ospf_set_gate.py::test_family_duplicate_is_a_decode_integrity_failure"
+  ],
+  [
+    "parser-refuses-duplicate-neighbor",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "if key in neighbors:",
+    "if False:",
+    "tests/unit/test_ospf_set_gate.py::test_parser_refuses_duplicate_neighbor_through_reconcile"
+  ],
+  [
+    "parser-fails-closed-on-truncated-tail",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "    _tail(lines, _N_TAIL, where, _N_TRAILER)\n",
+    "",
+    "tests/unit/test_ospf_set_gate.py::test_parser_fails_closed_on_truncated_tail_through_reconcile"
+  ],
+  [
+    "round-span-bound",
+    "plugins/plugin_utils/deciding.py",
+    "if max(ends) - min(starts) > policy.read_timeout * len(sealed):",
+    "if False:",
+    "tests/unit/test_ospf_set_gate.py::test_round_span_bound_is_independent_of_the_schedule"
+  ],
+  [
+    "round-reads-sequential",
+    "plugins/plugin_utils/deciding.py",
+    "if any(start < end for start, end in zip(starts[1:], ends)):",
+    "if False:",
+    "tests/unit/test_ospf_set_gate.py::test_round_reads_are_sequential_in_sealed_order"
+  ],
+  [
+    "kind-reads-required-both-platforms",
+    "plugins/plugin_utils/planning.py",
+    "                missing = True\n                continue",
+    "                continue",
+    "tests/unit/test_ospf_set_gate.py::test_both_required_reads_must_be_declared"
+  ],
+  [
+    "preservation-witness-read-timing",
+    "plugins/plugin_utils/preservation.py",
+    "and witness in index.read_for(obligation, ref).witnesses), reference)",
+    "and False), reference)",
+    "tests/unit/test_ospf_set_gate.py::test_set_scope_names_members_for_preservation"
+  ],
+  [
+    "set-row-minimum-positive",
+    "plugins/plugin_utils/contract.py",
+    "if type(self.at_least) is not int or self.at_least < 1:",
+    "if False:",
+    "tests/unit/test_set_rows.py::test_set_row_requires_a_positive_integer_minimum"
+  ],
+  [
+    "eos-parser-refuses-duplicate-neighbor",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "if key in neighbors:",
+    "if False:",
+    "tests/unit/test_ospf_set_gate.py::test_eos_parser_refuses_duplicate_neighbor_through_reconcile"
+  ],
+  [
+    "consumed-read-never-attached-by-key",
+    "plugins/plugin_utils/facts.py",
+    "\n                            and declared.key_domain is category.key_domain",
+    "",
+    "tests/unit/test_ospf_set_gate.py::test_interface_part_marks_its_members"
+  ],
+  [
+    "consumed-read-needs-part-aware-decoder",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "            if (read.read_id in named and read.key_domain is not category.key_domain\n                    and not accepts_parts(category.decode)):",
+    "            if False:",
+    "tests/unit/test_ospf_set_gate.py::test_consumed_read_requires_a_part_aware_decoder_at_import"
+  ],
+  [
+    "set-row-refutation-survives-unknown-membership",
+    "plugins/plugin_utils/engine.py",
+    "                if outcome.status is RowStatus.REFUTED:\n                    return replace(outcome, detail=f\"{fact.subject.key}: {outcome.detail or outcome.reason}\")",
+    "                if False:\n                    return replace(outcome, detail=f\"{fact.subject.key}: {outcome.detail or outcome.reason}\")",
+    "tests/unit/test_set_rows.py::test_known_counterexample_beats_an_undetermined_member"
+  ],
+  [
+    "set-row-interval-keeps-retained-members",
+    "plugins/plugin_utils/verdict.py",
+    "_record_chain(declared_row, obligation, index, policy)",
+    "_record_chain(row, obligation, index, policy)",
+    "tests/unit/test_ospf_set_gate.py::test_set_interval_keeps_members_from_every_retained_read"
+  ],
+  [
+    "set-row-chain-needs-same-members",
+    "plugins/plugin_utils/verdict.py",
+    "if {member.subject for member in earlier} != {member.subject for member in later}:",
+    "if False:",
+    "tests/unit/test_ospf_set_gate.py::test_set_interval_keeps_members_from_every_retained_read[False-membership]"
+  ],
+  [
+    "set-row-resetting-pairs-keep-members",
+    "plugins/plugin_utils/verdict.py",
+    "                earlier = _member_rows((declared_row,), history[number - 1].family)\n                paired = _member_rows((declared_row,), retained.family)",
+    "                earlier = paired = (row,)",
+    "tests/unit/test_ospf_set_gate.py::test_set_interval_keeps_members_from_every_retained_read"
+  ],
+  [
+    "kind-read-order-retained",
+    "plugins/plugin_utils/planning.py",
+    "plan.reads = sorted(reads.values(), key=lambda item: item.device)",
+    "plan.reads = sorted(reads.values(), key=lambda item: (item.device, item.read))",
+    "tests/unit/test_ospf_set_gate.py::test_full_capture_proves_at_sampled_points"
+  ]
+]

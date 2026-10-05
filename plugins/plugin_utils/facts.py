@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from inspect import Parameter, signature
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings, categories
@@ -69,9 +68,7 @@ class FactIndex:
                     owned = self._owned(category, [self.reads[record.read] for record in records])
                     consumed = any(parts and read_id not in owned
                                    for read_id, parts in unreadable.items())
-                    parameters = signature(category.decode).parameters
-                    accepts_parts = ("unreadable" in parameters or any(
-                        p.kind is Parameter.VAR_KEYWORD for p in parameters.values()))
+                    accepts_parts = bindings.accepts_parts(category.decode)
                     if consumed and not accepts_parts:
                         raise TypeError("consumed partial read needs an unreadable-aware decoder")
                     family = (category.decode(device, values, cell, unreadable=unreadable)
@@ -90,19 +87,21 @@ class FactIndex:
     def _owned(category, sealed):
         """The read ids whose parts the engine attaches to this category's records.
 
-        A category owns a read its claim kinds name when its own binding declares it.
-        A read a kind names but another category's binding declares is consumed: its
-        parts go to the decoder, which marks them on its own records.
+        A category owns a read its claim kinds name when its own binding declares it
+        with the category's key domain. A named read keyed otherwise, and a read
+        another category's binding declares, is consumed: its parts go to the decoder,
+        which marks them on the records that join the part's key.
         """
         named = {read_id for kind in category.kinds for read_id in kind.reads}
         owned = set()
         for read in sealed:
             binding = bindings.get(category.name, read.platform)
             platform_named = named | {rid for extra in binding.kind_reads.values() for rid in extra} if binding else named
-            if (read.read_id in platform_named and binding is not None
-                    and any(declared.read_id == read.read_id and declared.cell == read.cell
-                            for declared in binding.reads)):
-                owned.add(read.read_id)
+            if read.read_id in platform_named and binding is not None:
+                for declared in binding.reads:
+                    if (declared.read_id == read.read_id and declared.cell == read.cell
+                            and declared.key_domain is category.key_domain):
+                        owned.add(read.read_id)
         return frozenset(owned)
 
     @staticmethod

@@ -15,7 +15,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     get,
     names,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, SubjectKey
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    Cell,
+    RowOutcome,
+    SetRow,
+    SubjectKey,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     CapturedTask,
@@ -190,7 +195,9 @@ def _finding(device: str, peer: str | None, reference: str | None,
     if bounds is None:
         item["exclusion_reason"] = "no_certified_age_witness"
         item["detail"] = "No certified age witness covers this session; preservation is unknown."
-        if read.availability_reason == "uncertified_clock_basis":
+        if (read.availability_reason == "uncertified_clock_basis" or any(
+                index.read_for(obligation, ref).availability_reason == "uncertified_clock_basis"
+                for ref in obligation.reads)):
             item["exclusion_reason"] = "uncertified_clock_basis"
             item["detail"] = "The EOS clock basis is uncertified; preservation is unknown."
         if source is not None and fact is not None and engine.witness_vacuous(source, fact):
@@ -320,6 +327,9 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                 ))
                 continue
             try:
+                witness = get(obligation.category).preservation.witness
+                reference = next((ref for ref in obligation.reads if ref in index.observations
+                                  and witness in index.read_for(obligation, ref).witnesses), reference)
                 index.read_for(obligation, reference)
             except ValueError:
                 report["findings"].append(_finding(
@@ -346,6 +356,15 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
             elif entry is not None and entry.error is not None:
                 raise ValueError(str(entry.error)) from entry.error
             else:
+                if entry is not None:
+                    for item in obligations:
+                        if (item.device, item.category, item.cell) != (device, obligation.category, obligation.cell):
+                            continue
+                        for row in item.rows:
+                            if isinstance(row, SetRow):
+                                members = engine.scope_members(row.scope, entry.family)
+                                if not isinstance(members, RowOutcome):
+                                    named.update(fact.subject for fact in members)
                 peers = sorted(fact.subject.key for fact in
                                engine.preservation_population(entry.family.records, named)) if entry else []
             if entry is not None and not index.observations[reference].error:

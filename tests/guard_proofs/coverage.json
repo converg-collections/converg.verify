@@ -240,7 +240,7 @@
   [
     "plan-reads-sealed",
     "plugins/plugin_utils/planning.py",
-    "plan.reads = sorted(reads.values(), key=lambda item: (item.device, item.read))",
+    "plan.reads = sorted(reads.values(), key=lambda item: item.device)",
     "plan.reads = []",
     "tests/unit/test_sealed_reads.py::test_observe_sends_exactly_sealed_commands_in_sealed_order"
   ],

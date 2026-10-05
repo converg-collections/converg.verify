@@ -272,6 +272,16 @@ class FamilyFacts:
     records: tuple[FactRecord, ...]
     context: FactRecord | None = None
 
+    def __post_init__(self):
+        object.__setattr__(self, "records", tuple(self.records))
+        subjects = set()
+        for fact in (*self.records, self.context):
+            if fact is None:
+                continue
+            if fact.subject in subjects:
+                raise ValueError(f"duplicate subject {fact.subject.key}")
+            subjects.add(fact.subject)
+
     def get(self, subject):
         return next((fact for fact in (*self.records, self.context)
                      if fact is not None and fact.subject == subject), None)
@@ -451,6 +461,7 @@ class RowStatus(StrEnum):
 
 ROW_REASONS = frozenset({"value_differs", "subject_missing", "condition_unmet", "field_missing"})
 ROW_REASONS |= frozenset({"field_unreadable", "counter_reset"})
+ROW_REASONS |= frozenset({"scope_undetermined"})
 
 
 @dataclass(frozen=True)
@@ -462,7 +473,7 @@ class RowOutcome:
     def __post_init__(self):
         object.__setattr__(self, "status", RowStatus(self.status))
         allowed = {RowStatus.PROVEN: {None}, RowStatus.REFUTED: {"value_differs", "subject_missing"},
-                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing", "field_unreadable", "counter_reset"}}
+                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing", "field_unreadable", "counter_reset", "scope_undetermined"}}
         if self.reason not in allowed[self.status]:
             raise ValueError("reason does not match row status")
 
@@ -674,6 +685,83 @@ class Row:
                       "polarity": Polarity(value["polarity"]),
                       "expected": expectation_from_dict(value["expected"]),
                       "missing_code": value.get("missing_code", value.get("failure_code", "STATE_MISMATCH"))})
+
+
+@dataclass(frozen=True)
+class Scope:
+    device: str
+    cell: Cell
+    where: tuple[FieldIn, ...] = ()
+
+    def __post_init__(self):
+        object.__setattr__(self, "where", tuple(self.where))
+
+    def to_dict(self):
+        return {"device": self.device, "cell": self.cell.to_dict(),
+                "where": [condition.to_dict() for condition in self.where]}
+
+    @classmethod
+    def from_dict(cls, value):
+        return cls(value["device"], Cell.from_dict(value["cell"]),
+                   tuple(FieldIn.from_dict(condition) for condition in value["where"]))
+
+
+class Quantifier(StrEnum):
+    EACH = "each"
+
+
+@dataclass(frozen=True)
+class SetRow:
+    scope: Scope
+    quantifier: Quantifier
+    field: str
+    expected: Expectation
+    polarity: Polarity
+    temporal: str
+    ceiling: str
+    human_read: str
+    at_least: int = 1
+    failure_code: str = "STATE_MISMATCH"
+    detail: str = "obligation is false"
+    witness: str | None = None
+    missing_detail: str | None = None
+    missing_code: str = "STATE_MISMATCH"
+
+    def __post_init__(self):
+        object.__setattr__(self, "quantifier", Quantifier(self.quantifier))
+        if type(self.at_least) is not int or self.at_least < 1:  # pylint: disable=unidiomatic-typecheck
+            raise ValueError("a set row needs at least one member")
+
+    def for_subject(self, subject):
+        return Row(subject, self.field, self.expected, self.polarity, self.temporal,
+                   self.ceiling, self.human_read, self.failure_code, self.detail,
+                   self.witness, self.missing_detail, self.missing_code)
+
+    def to_dict(self):
+        result = {**self.__dict__, "row_kind": "set", "scope": self.scope.to_dict(),
+                  "quantifier": self.quantifier.value, "polarity": self.polarity.value,
+                  "expected": self.expected.to_dict()}
+        if self.missing_code == self.failure_code:
+            result.pop("missing_code")
+        return result
+
+    @classmethod
+    def from_dict(cls, value):
+        payload = dict(value)
+        if payload.pop("row_kind") != "set":
+            raise ValueError("unknown row kind")
+        return cls(**{**payload, "scope": Scope.from_dict(payload["scope"]),
+                      "polarity": Polarity(payload["polarity"]),
+                      "expected": expectation_from_dict(payload["expected"]),
+                      "missing_code": payload.get("missing_code", payload.get("failure_code", "STATE_MISMATCH"))})
+
+
+def row_from_dict(value):
+    if "row_kind" not in value:
+        return Row.from_dict(value)
+    if value["row_kind"] == "set":
+        return SetRow.from_dict(value)
+    raise ValueError("unknown row kind")
 
 
 class ReadUnavailableError(ValueError):

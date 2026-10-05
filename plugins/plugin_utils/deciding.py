@@ -115,6 +115,20 @@ def _obligations(
     return obligations
 
 
+def _validate_round_span(device, observations, reads, policy):
+    sealed = [read for read in reads if read.device == device]
+    by_read = {observation.read: observation for observation in observations}
+    ordered = [by_read[read.read] for read in sealed if read.read in by_read]
+    for number in range(max((len(obs.rounds) for obs in ordered), default=0)):
+        brackets = [obs.rounds[number].timing for obs in ordered if number < len(obs.rounds)]
+        starts = [timing["read_started_monotonic"] for timing in brackets]
+        ends = [timing["read_ended_monotonic"] for timing in brackets]
+        if max(ends) - min(starts) > policy.read_timeout * len(sealed):
+            raise ValueError(f"{device} round {number} span exceeds the read budget")
+        if any(start < end for start, end in zip(starts[1:], ends)):
+            raise ValueError(f"{device} round {number} reads are not sequential in sealed order")
+
+
 def _validate_schedule(device: str, observations: list[Observation], started: float,
                        policy: planning.SamplingPolicy) -> None:
     """Bound each complete device round by the sealed observation schedule.
@@ -273,6 +287,7 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
                 _problem(problems, f"observation {record_index} from {device} is malformed: {error}")
 
         try:
+            _validate_round_span(device, device_observations, reads, policy)
             _validate_schedule(device, device_observations, started, policy)
         except ValueError as error:
             _problem(problems, str(error))

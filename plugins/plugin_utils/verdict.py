@@ -17,7 +17,13 @@ from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     get,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, Role, RowStatus
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    Cell,
+    Role,
+    RowOutcome,
+    RowStatus,
+    SetRow,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     counted,
     sanitize_message,
@@ -461,16 +467,22 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
         if entry.error is not None:
             return {"INTEGRITY_FAILED": str(entry.error)}
         for row in canonical:
-            fact = entry.family.get(row.subject)
-            outcome = engine.evaluate_row(row, fact)
+            if isinstance(row, SetRow):
+                fact, subject = None, row.scope
+                outcome = engine.evaluate_set_row(row, entry.family)
+                label = outcome.detail or "scoped subjects"
+            else:
+                fact, subject = entry.family.get(row.subject), row.subject
+                outcome = engine.evaluate_row(row, fact)
+                label = row.subject.key
             if outcome.status is RowStatus.UNKNOWN:
                 failures["EVIDENCE_UNAVAILABLE"] = (
-                    f"{row.subject.key} / {row.field}: {outcome.reason}; "
+                    f"{label} / {row.field}: {outcome.reason}; "
                     f"evidence needed from {row.human_read} to evaluate {row.expected.to_dict()['kind']}")
                 if outcome.reason == "field_unreadable":
                     failures["EVIDENCE_UNAVAILABLE"] += (
-                        f" on {row.subject.device}; {index.unreadable_detail(row.subject)}")
-                lands_in = fact.field(row.field).lands_in if outcome.reason == "field_missing" else None
+                        f" on {subject.device}; {index.unreadable_detail(subject)}")
+                lands_in = fact.field(row.field).lands_in if fact is not None and outcome.reason == "field_missing" else None
                 if lands_in:
                     failures["EVIDENCE_UNAVAILABLE"] += f"; {lands_in}"
             elif outcome.status is RowStatus.REFUTED:
@@ -480,7 +492,7 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                         raise ValueError("subject absence needs an enumerating read")
                     failures[row.missing_code] = row.missing_detail or row.detail
                 else:
-                    failures[row.failure_code] = row.detail
+                    failures[row.failure_code] = (f"{row.detail}: {outcome.detail}" if isinstance(row, SetRow) and outcome.detail else row.detail)
     except (ValueError, KeyError, TypeError) as error:
         failures["INTEGRITY_FAILED"] = str(error)
     return failures
@@ -489,9 +501,11 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
 def _proven_details(obligation, entry):
     details = []
     for row in get(obligation.category).rows(obligation):
-        outcome = engine.evaluate_row(row, entry.family.get(row.subject))
+        outcome = (engine.evaluate_set_row(row, entry.family) if isinstance(row, SetRow)
+                   else engine.evaluate_row(row, entry.family.get(row.subject)))
         if outcome.status is RowStatus.PROVEN and outcome.detail:
-            details.append(f"{row.subject.key} / {row.field}: {outcome.detail}")
+            label = "members" if isinstance(row, SetRow) else row.subject.key
+            details.append(f"{label} / {row.field}: {outcome.detail}")
     return sanitize_message("; ".join(details)) if details else ""
 
 
@@ -576,6 +590,19 @@ def _pair(row, first, last, obligation, index, policy, number):
     return result, {}
 
 
+def _member_rows(rows, family):
+    concrete = []
+    for row in rows:
+        if isinstance(row, SetRow):
+            members = engine.scope_members(row.scope, family)
+            if isinstance(members, RowOutcome):
+                return None
+            concrete.extend(row.for_subject(fact.subject) for fact in members)
+        else:
+            concrete.append(row)
+    return tuple(concrete)
+
+
 def _counter_failures(obligation, index, policy, pair_number=None):
     if not any(f.role is Role.COUNTER and f.refutes_stability
                for f in get(obligation.category).fields):
@@ -583,7 +610,8 @@ def _counter_failures(obligation, index, policy, pair_number=None):
     history = index.history(obligation)
     numbers = range(1, len(history)) if pair_number is None else (pair_number,)
     for number in numbers:
-        for row in get(obligation.category).rows(obligation):
+        rows = _member_rows(get(obligation.category).rows(obligation), history[number].family)
+        for row in rows or ():
             if row.temporal != "stable":
                 continue
             first = history[number - 1].family.get(row.subject)
@@ -598,10 +626,21 @@ def _record_chain(row, obligation, index, policy):
     history = index.history(obligation)
     start = len(history) - 1
     for number in range(len(history) - 1, 0, -1):
-        first, last = (history[n].family.get(row.subject) for n in (number - 1, number))
-        status, _failures = _pair(row, first, last, obligation, index, policy, number)
-        if (status != "still" or engine.evaluate_row(row, first).status is not RowStatus.PROVEN
-                or engine.evaluate_row(row, last).status is not RowStatus.PROVEN):
+        before, after = (history[n].family for n in (number - 1, number))
+        earlier, later = (_member_rows((row,), family) for family in (before, after))
+        if earlier is None or later is None:
+            break
+        if {member.subject for member in earlier} != {member.subject for member in later}:
+            break
+        linked = True
+        for member in later:
+            first, last = before.get(member.subject), after.get(member.subject)
+            status, _failures = _pair(member, first, last, obligation, index, policy, number)
+            if (status != "still" or engine.evaluate_row(member, first).status is not RowStatus.PROVEN
+                    or engine.evaluate_row(member, last).status is not RowStatus.PROVEN):
+                linked = False
+                break
+        if not linked:
             break
         start = number - 1
     first = index.witness_bracket(obligation, row.witness, start)
@@ -616,8 +655,14 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
     temporal = [row for row in category.rows(obligation) if row.temporal != "point"]
     if not temporal or any(row.ceiling != "interval" or row.witness is None for row in temporal):
         return None
+    concrete = []
+    for declared_row in temporal:
+        members = _member_rows((declared_row,), entry.family)
+        if members is None:
+            return None
+        concrete.extend((member, declared_row) for member in members)
     basis, details = "age_witness", []
-    for row in temporal:
+    for row, declared_row in concrete:
         source = index.witness_source(obligation, row.witness)
         if source is None:
             return None
@@ -638,7 +683,7 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
                 return None
         target = obligation.required_samples * policy.interval
         if not source.resets_on_leaving:
-            start, span = _record_chain(row, obligation, index, policy)
+            start, span = _record_chain(declared_row, obligation, index, policy)
             if span < target:
                 return None
             basis = "record_age"
@@ -659,10 +704,17 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
                 return None
             if number and all(record.rounds[number - 1].timing["read_started_monotonic"] >= lower
                               for record in records):
-                first, last = history[number - 1].family.get(row.subject), retained.family.get(row.subject)
-                counters = [f for f in category.fields if f.role is Role.COUNTER and f.refutes_stability]
-                if counters and _pair(row, first, last, obligation, index, policy, number)[0] != "still":
+                earlier = _member_rows((declared_row,), history[number - 1].family)
+                paired = _member_rows((declared_row,), retained.family)
+                if earlier is None or paired is None or (
+                        {member.subject for member in earlier} != {member.subject for member in paired}):
                     return None
+                counters = [f for f in category.fields if f.role is Role.COUNTER and f.refutes_stability]
+                for member in paired:
+                    first = history[number - 1].family.get(member.subject)
+                    last = retained.family.get(member.subject)
+                    if counters and _pair(member, first, last, obligation, index, policy, number)[0] != "still":
+                        return None
     return basis, "; ".join(details)
 
 

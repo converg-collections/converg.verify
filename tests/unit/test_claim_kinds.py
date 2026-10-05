@@ -200,6 +200,7 @@ def test_parts_attach_to_the_category_whose_kinds_name_the_read_and_whose_bindin
                    key_domain=lambda key: bool(key))
     monkeypatch.setitem(bindings.REGISTRY, ("probe_iface", IOS), c.Binding("probe_iface", IOS, (table,), (), {}))
     category = replace(declaration(), name="probe_iface", cells=bgp.CATEGORY.cells, fields=FIELDS,
+                       key_domain=table.key_domain,
                        kinds=(c.ClaimKind("probe_iface.up", ("probe.table",)),),
                        decode=lambda device, values, cell: c.FamilyFacts(tuple(
                            c.FactRecord(c.SubjectKey(device, cell, key), FIELDS,

@@ -19,7 +19,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Cell,
     ParseResult,
     Row,
+    SetRow,
     SubjectKey,
+    row_from_dict,
 )
 
 SCHEMA_VERSION = "converg.v1"
@@ -188,7 +190,7 @@ class Obligation:
     required_samples: int | None = None
     cell: Cell = field(kw_only=True)
     category: str = field(kw_only=True)
-    rows: tuple[Row, ...] = ()
+    rows: tuple[Row | SetRow, ...] = ()
     reads: tuple[str, ...] = ()
 
     @property
@@ -201,7 +203,7 @@ class Obligation:
         if isinstance(self.cell, Mapping):
             object.__setattr__(self, "cell", Cell.from_dict(self.cell))
         object.__setattr__(self, "rows", tuple(
-            Row.from_dict(row) if isinstance(row, Mapping) else row for row in self.rows))
+            row_from_dict(row) if isinstance(row, Mapping) else row for row in self.rows))
 
     def to_dict(self) -> dict[str, Any]:
         result = _record_dict(self)

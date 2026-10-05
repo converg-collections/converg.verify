@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Explicit category and platform pairs, with their certified reads and intake."""
+from inspect import Parameter, signature
+
 from ansible_collections.converg.verify.plugins.plugin_utils import categories, packs
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_bgp, ios_bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
@@ -118,7 +120,26 @@ def _check_kind_reads(category_registry, registry):
                         f"claim kind {kind.name!r} names read {read_id!r}, which no binding declares")
 
 
+def accepts_parts(decoder):
+    parameters = signature(decoder).parameters
+    return ("unreadable" in parameters or any(
+        parameter.kind is Parameter.VAR_KEYWORD for parameter in parameters.values()))
+
+
+def _check_consumed_reads(category_registry, registry):
+    for binding in registry.values():
+        category = category_registry[binding.category]
+        named = {read_id for kind in category.kinds
+                 for read_id in kind.reads + binding.kind_reads.get(kind.name, ())}
+        for read in binding.reads:
+            if (read.read_id in named and read.key_domain is not category.key_domain
+                    and not accepts_parts(category.decode)):
+                raise ValueError(
+                    f"{category.name} consumes {read.read_id} but its decoder does not accept parts")
+
+
 _check_kind_reads(categories.REGISTRY, REGISTRY)
+_check_consumed_reads(categories.REGISTRY, REGISTRY)
 
 
 def declared() -> tuple[Binding, ...]:

@@ -157,6 +157,49 @@ def validate_admission(category, binding, admission):
     return evidence_ceiling(category.fields, admission.field, witness=admission.witness)
 
 
+def scope_members(scope, family):
+    """Place each record using its own readable fields; an unknown placement stays named."""
+    members = []
+    for fact in family.records:
+        if fact.subject.device != scope.device or fact.subject.cell != scope.cell:
+            continue
+        unknown, excluded = False, False
+        for condition in scope.where:
+            if (condition.field in fact.unreadable or "*" in fact.unreadable
+                    or condition.field not in fact.values):
+                unknown = True
+            elif evaluate_expectation(OneOf(condition.accepted), fact.values[condition.field], fact).status is RowStatus.REFUTED:
+                excluded = True
+        if excluded:
+            continue
+        if unknown:
+            return RowOutcome(RowStatus.UNKNOWN, "scope_undetermined",
+                              f"{fact.subject.key}: scope membership cannot be determined")
+        members.append(fact)
+    return tuple(members)
+
+
+def evaluate_set_row(row, family):
+    members = scope_members(row.scope, family)
+    if isinstance(members, RowOutcome):
+        for fact in family.records:
+            placed = scope_members(row.scope, replace(family, records=(fact,), context=None))
+            if isinstance(placed, tuple) and placed:
+                outcome = evaluate_row(row.for_subject(fact.subject), fact)
+                if outcome.status is RowStatus.REFUTED:
+                    return replace(outcome, detail=f"{fact.subject.key}: {outcome.detail or outcome.reason}")
+        return members
+    if len(members) < row.at_least:
+        return RowOutcome(RowStatus.REFUTED, "subject_missing")
+    outcomes = [evaluate_row(row.for_subject(fact.subject), fact) for fact in members]
+    for status in (RowStatus.REFUTED, RowStatus.UNKNOWN):
+        for fact, outcome in zip(members, outcomes):
+            if outcome.status is status:
+                return replace(outcome, detail=f"{fact.subject.key}: {outcome.detail or outcome.reason}")
+    return RowOutcome(RowStatus.PROVEN, detail="; ".join(
+        f"{fact.subject.key}: {outcome.detail or 'holds'}" for fact, outcome in zip(members, outcomes)))
+
+
 def evaluate_row(row, fact):
     """Evaluate a sealed expectation within its subject and evidence ceiling."""
     if (row.polarity is Polarity.ABSENT and row.field == "present" and fact is not None
