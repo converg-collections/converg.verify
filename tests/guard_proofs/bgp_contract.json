@@ -44,21 +44,21 @@
   [
     "assertion-default",
     "plugins/plugin_utils/engine.py",
-    "if not any(rule.platform == item.platform and rule.value == assertion.value\n                       for rule in spec.defaults):",
+    "if not any(rule.platform == item.platform and values_equal(rule.value, assertion.value)\n                       for rule in spec.defaults):",
     "if False:",
     "tests/unit/test_bgp_contract.py::test_a_default_assertion_needs_a_declared_fill_for_its_own_platform"
   ],
   [
     "assertion-default-platform-axis",
     "plugins/plugin_utils/engine.py",
-    "rule.platform == item.platform and rule.value == assertion.value",
-    "rule.value == assertion.value",
+    "rule.platform == item.platform and values_equal(rule.value, assertion.value)",
+    "values_equal(rule.value, assertion.value)",
     "tests/unit/test_bgp_contract.py::test_a_default_assertion_needs_a_declared_fill_for_its_own_platform"
   ],
   [
     "as-conflict",
     "plugins/plugin_utils/engine.py",
-    "if old is not None and spec.reject_conflict and old.value != assertion.value:",
+    "if old is not None and spec.reject_conflict and not values_equal(old.value, assertion.value):",
     "if False:",
     "tests/unit/test_intent.py::test_contradictory_remote_as_names_both_sources_and_is_not_guessed"
   ],

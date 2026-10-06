@@ -290,11 +290,11 @@ def test_the_ios_admin_down_kind_is_sampled_points():
     assert kind_line(rendered, IOS, bgp.SESSION_ESTABLISHED).split(" | ")[4] == "interval"
 
 
-def test_a_platform_read_without_the_witness_gives_points():
+def test_anchored_platform_read_has_an_interval_ceiling():
     from ansible_collections.converg.verify.plugins.plugin_utils import catalogue
 
     rendered = catalogue.render("bgp")
-    assert kind_line(rendered, "arista.eos.eos", bgp.SESSION_ESTABLISHED).split(" | ")[4] == "points"
+    assert kind_line(rendered, "arista.eos.eos", bgp.SESSION_ESTABLISHED).split(" | ")[4] == "interval"
 
 
 def test_an_admission_is_not_printed_above_its_platforms_temporal_kinds():

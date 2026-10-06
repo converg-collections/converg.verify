@@ -23,7 +23,7 @@
   [
     "artifact-age-semantics",
     "plugins/plugin_utils/categories/bgp.py",
-    "if age[\"semantics\"] not in {\n            \"established_duration\", \"since_last_established\", \"never_established\", \"unknown\",\n        } or age[\"basis\"] not in {\"ios_duration\", \"eos_epoch_without_clock\"}:",
+    "if age[\"semantics\"] not in {\n            \"established_duration\", \"since_last_established\", \"never_established\", \"unknown\",\n        } or age[\"basis\"] not in {\"ios_duration\", \"eos_epoch\"}:",
     "if False:",
     "tests/unit/test_age_witness.py::test_artifact_rejects_invalid_age_or_evidence_fields"
   ],

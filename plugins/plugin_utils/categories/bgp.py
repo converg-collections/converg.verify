@@ -12,7 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import engine, pack
 from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
     AdapterFieldError,
     _argspec_alias_paths,
-    _set_key_paths,
+    coverage_paths,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
@@ -412,8 +412,8 @@ class BgpGlobalAdapter:
             "state",
         )
 
-    def extract(self, args: dict[str, Any]) -> dict[str, Any]:
-        """Project claimed values and retain all set leaves as value-free paths."""
+    def extract(self, args: dict[str, Any], written: set[str] | None = None) -> dict[str, Any]:
+        """Project claimed values and retain written leaves as value-free paths."""
         config = args.get("config")
         if not isinstance(config, dict):
             config = {}
@@ -440,12 +440,13 @@ class BgpGlobalAdapter:
             neighbors.append(neighbor)
 
         ignored = _argspec_alias_paths(self.argspec_module, self.argspec_class)
+        shape, leaf_paths = coverage_paths(args, ignored, written)
         return {
             "as_number": config.get("as_number"),
             "state": args.get("state"),
             "neighbors": neighbors,
-            "shape": tuple(sorted(_set_key_paths(args, ignored_paths=ignored))),
-            "leaf_paths": tuple(sorted(_set_key_paths(args, ignored_paths=ignored, indexed=True))),
+            "shape": shape,
+            "leaf_paths": leaf_paths,
         }
 
     def supports(self, fields: dict[str, Any]) -> bool:
@@ -459,7 +460,7 @@ class BgpGlobalAdapter:
 
     def invalid_fields(self, fields: dict[str, Any]) -> tuple[str, ...]:
         """Name fields whose present values cannot become intent."""
-        invalid: list[str] = []
+        invalid: list[str] = list(fields.get("alias_conflicts", ()))
         try:
             _as_int(fields.get("as_number"), "config.as_number")
         except AdapterFieldError as error:
@@ -599,7 +600,7 @@ def _validate_neighbor(value: Any, label: str) -> None:
         age = _mapping(neighbor["age"], f"{label}.age", _AGE_FIELDS)
         if age["semantics"] not in {
             "established_duration", "since_last_established", "never_established", "unknown",
-        } or age["basis"] not in {"ios_duration", "eos_epoch_without_clock"}:
+        } or age["basis"] not in {"ios_duration", "eos_epoch"}:
             raise ValueError(f"{label}.age has invalid semantics or basis")
         if not isinstance(age["certified"], bool):
             raise ValueError(f"{label}.age.certified must be boolean")

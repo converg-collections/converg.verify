@@ -288,6 +288,8 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
             peers = data["vrfs"]["default"]["peers"]
             peers["10.100.0.3"] = dict(peers[settings["peer"]])
             raw = json.dumps(data)
+        if vendor == "eos":
+            shutil.copyfile(CAPTURES / "eos_clock_silent.json", fixture_dir / "eos_clock_silent.json")
         (fixture_dir / settings["fixture"]).write_text(raw)
         environment["CONVERG_TEST_FIXTURE_DIR"] = str(fixture_dir)
     files = [root / "playbook.yml"]
@@ -350,7 +352,7 @@ def read_result(run):
     assert evidence["reads"] == plan["reads"]
     assert plan["devices"] == sorted({read["device"] for read in plan["reads"]})
     assert plan["devices"] == sorted({item["subject"]["device"] for item in plan["intents"]})
-    assert all(item["reads"] == [plan["reads"][0]["read"]] for item in evidence["obligations"])
+    assert all(item["reads"] == [r["read"] for r in plan["reads"]] for item in evidence["obligations"])
     assert evidence["preservation"] == published["preservation"]
     assert published["preservation"]["enabled"] is run.preservation
     assert len(published["preservation"]["open"]) == (3 if run.preservation else 0)
@@ -364,7 +366,14 @@ def read_result(run):
     findings_by_id = {item["obligation_id"]: item for item in evidence["findings"]}
     for observation in evidence["observations"]:
         assert set(observation) == {"read", "device", "pack", "pack_version", "rounds", "error"}
-        assert observation["read"] == plan["reads"][0]["read"]
+        sealed_read = next(r for r in plan["reads"] if r["read"] == observation["read"])
+        if sealed_read["read_id"] == "platform.clock":
+            from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import (
+                parse_clock,
+            )
+            assert observation["rounds"][-1]["value"] == parse_clock((CAPTURES / "eos_clock_silent.json").read_text())
+            assert len(observation["rounds"]) == 3 and observation["error"] is None
+            continue
         expected_neighbors = {run.settings["peer"]: {
             "state": "Established", "remote_as": run.settings["remote_as"], "prefixes": 0,
             "raw_state": "0" if run.host == "ios-01" else "Established",
@@ -430,16 +439,18 @@ def read_result(run):
 
 def assert_rpc_replay(run):
     calls = [json.loads(line) for line in (run.root / "rpc.jsonl").read_text().splitlines()]
-    assert len(calls) == (1 if run.host == "ios-01" else 3)
+    assert len(calls) == (1 if run.host == "ios-01" else 6)
     assert len({call["pid"] for call in calls}) == 1
     assert calls[0]["pid"] != os.getpid()
     assert len({call["socket_path"] for call in calls}) == 1
     for call in calls:
         assert call["host"] == run.host
-        assert call["command"] == run.settings["command"]
-        assert call["fixture"] == run.settings["fixture"]
+        is_clock = call["command"] == "show clock | json"
+        assert call["command"] == ("show clock | json" if is_clock else run.settings["command"])
+        expected_fixture = "eos_clock_silent.json" if is_clock else run.settings["fixture"]
+        assert call["fixture"] == expected_fixture
         assert call["sha256"] == hashlib.sha256(
-            (run.fixture_dir / run.settings["fixture"]).read_bytes()
+            (run.fixture_dir / expected_fixture).read_bytes()
         ).hexdigest()
         assert stat.S_ISSOCK(Path(call["socket_path"]).stat().st_mode)
     fragments = list(run.run.glob("observations_*.json"))
@@ -449,10 +460,11 @@ def assert_rpc_replay(run):
     assert fragment["plan_digest"] == plan["digest"]
     assert fragment["device"] == run.host
     assert set(fragment) == {"device", "plan_digest", "observations"}
-    assert len(fragment["observations"][0]["rounds"]) == len(calls)
+    assert sum(len(o["rounds"]) for o in fragment["observations"]) == len(calls)
     assert plan["sampling_policy"] == {
         "initial_delay": 5.0, "interval": 5.0, "deadline": 120.0,
         "required_samples": 3, "read_timeout": 30.0, "clock_skew_bound_seconds": 1.0,
+        "clock_drift_bound_ppm": 100,
         "acquisition_budget": 115.0, "overall_horizon": 150.0,
     }
 
@@ -560,11 +572,13 @@ def test_preservation_through_role_and_persistent_transport(replay, vendor, age,
     assert finding["status"] == status
     assert report["counts"][status.lower()] == 1
     if status == "HEALTHY_AT_READ":
+        # These original captures are eleven days apart, beyond the nine-day certified range.
         assert finding["evidence_scope"] == "point"
         assert finding["healthy_at_start"] == "UNKNOWN"
         assert finding["in_scope"] is True
-        assert finding["exclusion_reason"] is None
-        assert "1 healthy at the final read" in result["summary"]
+        assert "age is outside the certified range" in finding["detail"]
+        assert finding["evidence"]["age"]["seconds"] > 777600
+        assert finding["evidence"]["age"]["certified"] is False
     if status == "REESTABLISHED":
         assert "1 re-established during the change window" in result["summary"]
         assert "does not distinguish a flap from recovery" in result["summary"]

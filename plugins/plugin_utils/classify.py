@@ -217,7 +217,9 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         return Classification(
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} has field(s) that cannot become "
-            f"verifiable intent: {', '.join(invalid_fields)}.",
+            f"verifiable intent: {', '.join(invalid_fields)}."
+            + (" Alias and canonical arguments have different values."
+               if fields.get("alias_conflicts") else ""),
             availability_reason="no_admission_for_leaf",
         )
 
@@ -305,10 +307,13 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
             "action": task.action if coverage.spellable_action(task.action) else None, "path": None,
             "disposition": disposition, "reason": reason}
     records = [base]
+    skipped = fields.get("checks_skip_reason")
     unspellable = False
     if base["action"] is None:
         return records
-    for path in fields.get("leaf_paths", fields.get("shape", ())):
+    paths = dict.fromkeys((*fields.get("leaf_paths", fields.get("shape", ())),
+                           *fields.get("alias_conflicts", ())))
+    for path in paths:
         if not coverage.spellable_path(path):
             # Retain the task identity without publishing an unspellable argument key.
             unspellable = True
@@ -319,4 +324,10 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
         records.append(leaf)
     if unspellable and disposition == "verified":
         base.update(disposition="unclaimed", reason="no_admission_for_leaf")
+    if skipped in {"non_mapping", "template"}:
+        skip_reason = f"written_leaf_and_alias_checks_skipped_{skipped}"
+        if base["disposition"] == "unclaimed":
+            base["reason"] = skip_reason
+        else:
+            records.insert(1, {**base, "disposition": "unclaimed", "reason": skip_reason})
     return records

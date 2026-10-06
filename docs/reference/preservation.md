@@ -74,7 +74,8 @@ at the final read. Its claim is `healthy_at_read`, its evidence scope is `point`
 and `healthy_at_start` is `UNKNOWN`. It stays in scope and has no exclusion.
 The summary counts it separately and says that health across the change window
 is not claimed. This applies when the cell has no certified resetting witness,
-including EOS without its clock read and record ages without a pre-change baseline.
+including record ages without a pre-change baseline. EOS BGP has a resetting
+anchored witness; missing clock evidence makes its interval unknown.
 An unhealthy endpoint remains UNKNOWN with its evidence availability reason.
 
 The claim kind is derived from the sealed read's platform, cell and category
@@ -117,11 +118,11 @@ UNKNOWN, uncertified witness:
 
 > No certified age witness covers this session; preservation is unknown.
 
-UNKNOWN, unhealthy EOS endpoint:
+UNKNOWN, unhealthy endpoint on a synthetic point-only clock source:
 
 > The EOS clock basis is uncertified; preservation is unknown.
 
-HEALTHY_AT_READ, healthy EOS endpoint:
+HEALTHY_AT_READ, healthy endpoint on a synthetic point-only clock source:
 
 > The subject meets the health rule (state 'Established') at the final read. Health across the change window is not claimed: the EOS clock basis is uncertified.
 
@@ -188,9 +189,10 @@ All enabled results report these holes:
 These holes describe the current build. They are not the 0.1.0 scope, which covers
 preservation across every 0.1.0 service. Planned work closes each one: a pre-change
 baseline of the neighbour key set, reads for every cell the five services express,
-and reads of devices the change did not touch. EOS window preservation stays unknown until a certified device clock read lands.
-Healthy EOS endpoints are reported separately as HEALTHY_AT_READ. Until that work lands, every enabled result
-keeps reporting these holes.
+and reads of devices the change did not touch. Every enabled result keeps reporting
+these holes. EOS BGP now uses a shared device clock read to anchor its session ages.
+Within the certified range it can report PRESERVED, REESTABLISHED, or REFUTED.
+Missing or uncertified evidence remains a named UNKNOWN.
 
 ## Limits and corrections to the theory paper
 
@@ -202,7 +204,9 @@ history is consistent too. The answer must be UNKNOWN under the paper's axiom.
 
 The implementation requires `A + g + 2*beta < read_start - t_0` for REFUTED.
 This is conservative under S-grain and S-clock. For PRESERVED it requires
-`A - g - 2*beta >= read_end - t_0`. The unresolved gap is UNKNOWN. Row 2 also
+`A - g - 2*beta - rho*(read_end - t_0) >= read_end - t_0`, where
+`rho` is the declared drift bound in parts per million divided by one million.
+Anchored ages add the two read widths to the upper bound only. The unresolved gap is UNKNOWN. Row 2 also
 cannot assert that entry into Established occurred in the window merely from
 an insufficient lower bound; it remains UNKNOWN. Only an upper bound strictly inside the window licenses
 REESTABLISHED.
@@ -215,11 +219,11 @@ The IOS reader certifies Established `hh:mm:ss` ages and `NdHHh` from 1 to 6
 days, measured on IOS-XE 17.06.05. `NdHHh` truncates to whole hours and uses a
 3600-second grain. Its bounded witness can prove preservation when the lower
 bound covers the change window. Non-Established durations, `NwNd`, and longer
-forms including `NyNNw` remain uncertified. EOS has no certified clock basis.
-These remain UNKNOWN. Synthetic tests exercise hypothetical certified
-non-Established witnesses, including REFUTED. They do not certify any platform.
-So neither current reader produces a live REFUTED preservation finding yet. Real
-timer and reset certification is still needed.
+forms including `NyNNw` remain uncertified. EOS BGP certifies Established and
+Idle ages below nine days by anchoring the stored epoch to the device clock.
+Capture replay exercises REFUTED on a real Idle transition within the window.
+A fresh paired live-session test remains unrun. The no-clock-step and drift
+assumptions are stated in [age witness evidence](age-witness.md).
 
 All interval claims are conditional on the paper's Sigma, particularly S-reader,
 S-timer, S-reset, S-grain, S-clock, S-one-session, S-cell, S-snapshot and

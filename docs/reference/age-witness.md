@@ -61,8 +61,9 @@ floor. Synthetic parser tests exercise boundaries but do not certify them.
 The captures do not establish every peer reset, recreation, or reboot property;
 interval claims still depend on the stated timer assumptions.
 
-`CLOCK_SKEW_BOUND_SECONDS` defaults to 1.0 seconds. This is the explicit
-S-clock assumption, not a clock measurement. Accepted age must satisfy:
+`CLOCK_SKEW_BOUND_SECONDS` stays at 1.0 seconds. It is an allowance on the
+bracketing of device durations. It does not bound device-to-controller wall-clock
+offset, and no such offset enters a verdict. Accepted age must satisfy:
 
 ```
 age >= required_samples * interval + granularity + 2 * clock_skew_bound
@@ -88,26 +89,70 @@ the controller read bracket under S-snapshot. IOS does not report that instant
 as an epoch. Its `device_time` stays null. Do not treat callback receipt or read
 completion as an exact device instant.
 
-## EOS clock investigation
+## Device clock anchoring
 
-The investigation used `arista.eos` 12.2.0, installed under
-`~/.ansible/collections/ansible_collections/arista/eos`.
-`plugins/modules/eos_command.py` supports multiple commands and JSON output.
-`plugins/cliconf/eos.py` sends commands sequentially on the connection.
+EOS declares `platform.clock`, `show clock | json`, with a schema for
+`utc_time`, `clock_source_local`, and `timezone`. The BGP summary carries one
+EPOCH source anchored to this shared read. Sealing includes that read once per
+device whenever a required read carries the source. Each observation round reads
+both commands and retains each device value with its controller monotonic bracket.
+No derived age is stored in an observation fragment.
 
-Neither the installed collection source and tests nor the repository contains
-a `show clock` response contract or fixture. The committed BGP JSON envelope
-contains `vrfs`, with peer `upDownTime`, but no device current-time field.
-A command transport that accepts arbitrary commands does not establish the
-clock response schema, precision, or its relationship to the summary instant.
-No usable device clock basis could be certified offline. This does not claim
-that EOS lacks a clock command.
+Let the clock bracket be `[c0, c1]`, its device value `utc`, the summary bracket
+`[w0, w1]`, and the peer's stored device epoch `E`. Decoding derives:
 
-EOS age remains unknown. It uses the existing summary sampling path. Enabling
-an epoch witness needs a real clock capture from the same device session,
-clock precision and skew bounds, and timing that conservatively accounts for
-the gap between clock and summary commands. Subtracting controller UTC from
-`upDownTime` is not permitted.
+```
+seconds = (utc - E) + (w0 - c1)
+uncertainty = (w1 - w0) + (c1 - c0)
+low = seconds - grain - 2 * skew
+high = seconds + uncertainty + grain + 2 * skew
+```
+
+Only elapsed monotonic controller time connects the two reads. The uncertainty
+widens the high bound only; it cannot help PRESERVED. Findings retain the age and
+its uncertainty, with `evidence.anchor = {read_id, utc_time, read_timing}` as a
+separate reference. Replay rechecks the arithmetic and bounds. Reconciliation and
+enforcement recompute from the retained observations, whose bytes are anchored in
+controller memory. Editing either a finding or its clock observation is refused.
+
+The source has two certified entries, both with grain 1 second and range
+`0 <= seconds < 777600`: Established uses `established_duration`; Idle and
+Idle (Admin) use `since_last_established`. The grain describes rounding of the
+stored epoch, so a fractional anchored age is valid. An age above the certified
+range, a missing epoch, or a missing clock cannot prove an interval. EOS OSPF
+`stateTime` remains uncertified and has no anchor.
+
+The sparse eight-day series measured a constant `upDownTime` across 371 reads.
+The clock parser accepts 481 retained EOS captures; all 480 with recorded brackets
+fall inside their bracket. This is capture replay, not a new live session test.
+The summary and clock captures used for the certified acceptance cases come from
+different sessions. A fresh paired session, a day-nine capture, and a non-local
+clock capture remain unmeasured. The parser records a non-local source, but that
+source has no capture certification.
+
+S-clock assumes the device clock did not step between writing the peer epoch and
+reading the clock. One clock read cannot detect such a step. The cEOS captures
+all report `clockSource.local: true`. No device clock value is compared with
+controller wall time in a verdict. A diagnostic `controller_offset_seconds`, if
+recorded separately, must never be an engine input.
+
+IOS declares `platform.clock`, `show clock`, with the grammar
+`[*.]?HH:MM:SS.mmm ZONE Dow Mon D YYYY`. The parser records `device_time`,
+`authoritative`, and `timezone`; either prefix makes `authoritative` false.
+The numeric value encodes the device's calendar fields without a conversion from
+its named zone to controller time. All 446 retained IOS captures parse. IOS
+DURATION witnesses do not need this read, so it is not sealed for them.
+
+## Drift assumption
+
+`CLOCK_DRIFT_BOUND_PPM = 100` is an assumed upper bound on relative device clock
+drift, not a certification. The retained lab series measured about 13 ppm on IOS.
+The plan records the assumption beside the skew allowance. With
+`rho = clock_drift_bound_ppm * 1e-6`, preservation subtracts `rho * longest`
+from the age's low bound before testing whether it covers the controller window.
+`longest` is `read_end - change_start`. The high bound and the raw age bounds in
+the finding remain unchanged. A bound below 100 ppm is refused. Replay applies
+the same rule. This can turn an exact-margin PRESERVED into UNKNOWN.
 
 ## Limits
 
@@ -136,12 +181,14 @@ respective evidence policies.
 | Device | Baseline reads | Final reads | Sampling waits saved |
 |---|---:|---:|---:|
 | IOS | 3 | 1 | 10 seconds |
-| EOS | 3 | 3 | 0 seconds |
+| EOS, original summary outside certified range | 3 summaries | 3 summaries and 3 clock reads | 0 seconds |
+| EOS, certified capture pairing | 3 summaries | 1 summary and 1 clock read | 10 seconds |
 
 These are replay measurements, not live device measurements. The default
 five-second initial delay is unchanged. Persistent RPC integration also checks
 the actual per-device command count, retained timing, artifact digest, and
 verdict. Real Ansible callback tests cover shared loop starts.
 
-All 68 deliberate guard mutations are killed. The per-guard red output is in
-[the guard proof](age-witness-guards.md).
+The earlier duration guard results are in [the guard proof](age-witness-guards.md).
+Clock anchor, drift, schema, and replay mutations are declared in
+`tests/guard_proofs/device_clock.json`.

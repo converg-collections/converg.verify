@@ -129,9 +129,10 @@ The committed fixtures do not establish reset behavior for every version.
 The negative AS fixtures are real summary captures evaluated against a
 contradictory AS expectation. They are not captures of a newly misconfigured lab.
 
-IOS is witness-carrying for the certified Established duration format. EOS is
-point-only because the available read has no certified clock basis. Without a
-baseline, EOS preservation stays open with `uncertified_clock_basis`.
+IOS carries certified Established durations. EOS BGP carries a device epoch
+anchored to the shared device clock read. Certified anchored ages can license
+interval intent and preservation claims within the declared nine-day range.
+See [age witness evidence](age-witness.md) for the clock and drift assumptions.
 
 ## Print the catalogue
 

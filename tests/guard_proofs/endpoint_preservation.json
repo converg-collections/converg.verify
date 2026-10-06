@@ -16,14 +16,14 @@
   [
     "healthy-at-read-needs-health",
     "plugins/plugin_utils/preservation.py",
-    "if claim == \"point\" and status == \"UNKNOWN\" and fact is not None and spec.health.holds(fact):",
-    "if claim == \"point\" and status == \"UNKNOWN\" and fact is not None:",
+    "if (status == \"UNKNOWN\" and fact is not None and spec.health.holds(fact)",
+    "if (status == \"UNKNOWN\" and fact is not None",
     "tests/unit/test_endpoint_preservation.py::test_unhealthy_endpoint_stays_unknown"
   ],
   [
     "healthy-at-read-replay",
     "plugins/plugin_utils/preservation.py",
-    "if not healthy or not any(claim_kind(category, platform, cell) == \"point\" for platform in platforms):",
+    "if not spec.health.holds(fact):",
     "if False:",
     "tests/unit/test_endpoint_preservation.py::test_unhealthy_endpoint_cannot_be_relabelled_healthy"
   ],
@@ -65,15 +65,15 @@
   [
     "health-fields-retained",
     "plugins/plugin_utils/preservation.py",
-    "fields={name: _plain(neighbor.get(name)) for name in health_fields(spec.health)\n                                    if fact is not None and name in neighbor}",
+    "fields={name: _plain(neighbor.get(name)) for name in evidence_fields(category)\n                                    if fact is not None and name in neighbor}",
     "fields={}",
     "tests/unit/test_endpoint_preservation.py::test_conditional_health_fields_survive_publication"
   ],
   [
     "replay-fact-has-unreadable",
     "plugins/plugin_utils/preservation.py",
-    "fields=category.fields,\n                                                    unreadable=frozenset()",
-    "fields=category.fields",
+    "fact = SimpleNamespace(values=neighbor, fields=category.fields, unreadable=frozenset(unreadable))",
+    "fact = SimpleNamespace(values=neighbor, fields=category.fields)",
     "tests/unit/test_endpoint_preservation.py::test_conditional_health_fields_survive_publication"
   ],
   [
@@ -128,7 +128,7 @@
   [
     "retained-health-fields",
     "plugins/plugin_utils/preservation.py",
-    "    if (not isinstance(retained, Mapping) or not set(retained) <= set(health_fields(spec.health))\n            or any(not next(field for field in category.fields if field.name == name).domain(value)\n                   for name, value in retained.items())\n            or spec.health.field in retained and retained[spec.health.field] != evidence[\"state\"]):",
+    "    if (not isinstance(retained, Mapping) or not set(retained) <= set(evidence_fields(category))\n            or any(not next(field for field in category.fields if field.name == name).domain(value)\n                   for name, value in retained.items())\n            or spec.health.field in retained and retained[spec.health.field] != evidence[\"state\"]):",
     "    if False:",
     "tests/unit/test_endpoint_preservation.py::test_health_evidence_rejects_undeclared_fields"
   ],

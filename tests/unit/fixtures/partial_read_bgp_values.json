@@ -4,7 +4,7 @@
     "neighbors": {
       "10.100.0.1": {
         "age": {
-          "basis": "eos_epoch_without_clock",
+          "basis": "eos_epoch",
           "certified": false,
           "granularity_seconds": null,
           "seconds": null,
@@ -23,7 +23,7 @@
     "neighbors": {
       "10.100.0.1": {
         "age": {
-          "basis": "eos_epoch_without_clock",
+          "basis": "eos_epoch",
           "certified": false,
           "granularity_seconds": null,
           "seconds": null,

@@ -6,6 +6,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import categories, 
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_bgp, ios_bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Binding,
+    Cell,
     ReadUnavailableError,
     Role,
 )
@@ -45,6 +46,10 @@ def _check_witnesses(registry):
         for source in binding.witnesses:
             if not any(f.name == source.name and f.role is Role.WITNESS for f in category.fields):
                 raise ValueError("witness source must name a witness field")
+            if source.anchor_read is not None and not any(
+                    r.read_id == source.anchor_read
+                    for r in packs.get(binding.platform).shared_reads):
+                raise ValueError("epoch witness anchor must be a shared read of its platform")
             if not source.resets_on_leaving and not any(
                     f.role is Role.COUNTER and f.refutes_stability for f in category.fields):
                 raise ValueError("record-age witness needs a refuting counter")
@@ -90,8 +95,23 @@ def _build_read_registry(registry):
             if key not in reads:
                 reads[key] = read
                 owners[key] = (binding.category, binding.platform)
+    for platform, declaration in packs.REGISTRY.items():
+        for read in declaration.shared_reads:
+            if not read.read_id.startswith("platform."):
+                raise ValueError(f"shared read {read.read_id!r} must start with platform.")
+            if read.cell != Cell() or read.enumerates or read.witnesses:
+                raise ValueError("shared read must have an empty cell, no enumeration and no witnesses")
+            if not callable(read.schema):
+                raise ValueError("shared read needs a declared evidence schema")  # noqa: TRY004
+            key = (platform, read.read_id)
+            if key in reads:
+                raise ValueError(f"shared read {read.read_id!r} collides with a binding read")
+            reads[key] = read
+            owners[key] = ("platform", platform)
     # The category owning the namespace can appear before or after its consumers.
     for (platform, read_id), read in reads.items():
+        if owners[(platform, read_id)] == ("platform", platform):
+            continue
         if not any(binding.platform == platform and read_id.startswith(f"{binding.category}.")
                    and any(candidate is read for candidate in binding.reads)
                    for binding in registry.values()):
@@ -176,6 +196,10 @@ def read_for(platform, read_id, cell):
                 return binding.read(read_id, cell)
             except ReadUnavailableError:
                 continue
+    if read_id.startswith("platform.") and cell == Cell() and platform in packs.REGISTRY:
+        shared = next((r for r in packs.get(platform).shared_reads if r.read_id == read_id), None)
+        if shared is not None:
+            return shared
     raise ReadUnavailableError(f"uncertified read cell or platform: {platform}, {cell!r}")
 
 
@@ -202,7 +226,8 @@ def declared_read(platform, read_id):
 
 def readable_cells():
     """Every cell any registered binding declares a certified read for."""
-    return frozenset(read.cell for binding in declared() for read in binding.reads)
+    return frozenset(read.cell for binding in declared() for read in binding.reads) | frozenset(
+        read.cell for declaration in packs.REGISTRY.values() for read in declaration.shared_reads)
 
 
 def normalize(platform, read_id, raw):

@@ -148,16 +148,22 @@ def test_eos_epoch_has_no_controller_clock_age():
     assert peer["age"]["transition_epoch"] == 1789589180.540305
     assert peer["age"]["seconds"] is None
     assert peer["age"]["certified"] is False
-    assert peer["age"]["basis"] == "eos_epoch_without_clock"
+    assert peer["age"]["basis"] == "eos_epoch"
     item = {**ITEM.to_dict(), "peer": "10.100.0.1", "expected": {"remote_as": 65001}}
     records, count, calls, _ = run(lambda clock: text, pack=EOS, items=[item])
     assert len(calls) == count == 3
     assert "device_time" not in records[0].rounds[-1].timing
+    from test_device_clock import eos_run
+    result = eos_run(shutdown=False)[3]
+    evidence = result.preservation['findings'][0]['evidence']
+    assert evidence['age']['seconds'] == pytest.approx(11892.382253131866)
+    assert evidence['anchor']['read_id'] == 'platform.clock'
+    assert 'controller_offset_seconds' not in evidence['age']
 
 
 @pytest.mark.parametrize("field,bad", [
     ("certified", False), ("certified", 1), ("semantics", "since_last_established"),
-    ("basis", "eos_epoch_without_clock"), ("granularity_seconds", 0), ("granularity_seconds", True),
+    ("basis", "eos_epoch"), ("granularity_seconds", 0), ("granularity_seconds", True),
     ("seconds", None), ("seconds", True), ("seconds", float("nan")),
     ("seconds", float("inf")), ("seconds", -1), ("seconds", 86400),
 ])

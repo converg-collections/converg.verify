@@ -8,6 +8,7 @@ from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings, categories
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    Cell,
     FactRecord,
     FamilyFacts,
     Read,
@@ -74,6 +75,7 @@ class FactIndex:
                     family = (category.decode(device, values, cell, unreadable=unreadable)
                               if accepts_parts else category.decode(device, values, cell))
                     family = self._attach(family, category, device, cell, unreadable, owned)
+                    family = self._anchor(family, values, records, number)
                     history.append(CellFacts(family))
                 except Exception as error:  # noqa: BLE001
                     history.append(CellFacts(None, error))
@@ -123,6 +125,22 @@ class FactIndex:
                     part.fields if part.fields is not None else frozenset({"*"})))
         return replace(family, records=tuple(records.values()))
 
+    def _anchor(self, family, values, records, number):
+        """Turn each device epoch into an age with the device clock read in the same round."""
+        from ansible_collections.converg.verify.plugins.plugin_utils import engine
+
+        brackets = {self.reads[record.read].read_id: record.rounds[number].timing for record in records}
+        for record in records:
+            sealed = self.reads[record.read]
+            declared = bindings.read_for(sealed.platform, sealed.read_id, sealed.cell)
+            for name in declared.witnesses:
+                source = bindings.witness_source(sealed.platform, sealed.read_id, sealed.cell, name)
+                if source is None or source.anchor_read is None or source.anchor_read not in values:
+                    continue
+                family = engine.anchor_epochs(family, source, values[source.anchor_read],
+                                              brackets[source.anchor_read], brackets[sealed.read_id])
+        return family
+
     def unreadable_parts(self):
         for reference, record in self.observations.items():
             if reference not in self.reads:
@@ -166,12 +184,12 @@ class FactIndex:
         """
         sealed = self.reads.get(reference)
         if (sealed is not None and sealed.device == obligation.device
-                and sealed.cell == obligation.cell):
+                and (sealed.cell == obligation.cell or sealed.cell == Cell())):
             try:
                 kind = categories.get(obligation.category).kind(obligation.kind)
                 binding = bindings.get(obligation.category, sealed.platform)
                 required = kind.reads + (binding.kind_reads.get(kind.name, ()) if binding else ())
-                if sealed.read_id in required:
+                if sealed.read_id in required or (reference in obligation.reads and sealed.read_id.startswith("platform.")):
                     return bindings.read_for(sealed.platform, sealed.read_id, sealed.cell)
             except ValueError:
                 pass

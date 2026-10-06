@@ -167,4 +167,5 @@ def duration(seconds):
 
 def age_fact(healthy=True):
     from types import SimpleNamespace
-    return SimpleNamespace(values={"healthy": healthy, "age": duration(100)}, fields=declaration().fields)
+    return SimpleNamespace(values={"healthy": healthy, "age": duration(100)}, fields=declaration().fields,
+                           unreadable=frozenset())

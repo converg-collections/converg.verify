@@ -179,10 +179,11 @@ def test_row_reason_disjoint_from_availability():
     assert coverage.AVAILABILITY_REASONS == {
         'no_adapter_for_action', 'no_admission_for_leaf', 'unsupported_state', 'no_pack_for_platform',
         'no_reader_for_platform', 'host_unresolved', 'host_not_declared', 'arguments_withheld', 'no_subject_in_scope',
-        'no_platform_default'}
+        'no_platform_default', 'written_leaf_and_alias_checks_skipped_non_mapping',
+        'written_leaf_and_alias_checks_skipped_template'}
     assert preservation.AVAILABILITY_REASONS == {
         'no_certified_age_witness', 'uncertified_clock_basis', 'unread_cell', 'missing_read_timing',
-        'missing_change_start', 'timing_uncertainty', 'deleted_out_of_band', 'unread_cells', 'untouched_devices', 'record_age_needs_baseline', 'vacuous_needs_history', 'counter_reset_in_window'}
+        'missing_change_start', 'timing_uncertainty', 'deleted_out_of_band', 'unread_cells', 'untouched_devices', 'record_age_needs_baseline', 'vacuous_needs_history', 'counter_reset_in_window', 'health_field_unreadable'}
     for reason in coverage.AVAILABILITY_REASONS | preservation.AVAILABILITY_REASONS:
         with pytest.raises(ValueError):
             c.RowOutcome(c.RowStatus.UNKNOWN, reason)

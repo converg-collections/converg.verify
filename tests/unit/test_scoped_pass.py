@@ -21,7 +21,7 @@ pytestmark = pytest.mark.usefixtures("synthetic_negative_witness")
 
 
 def unknown_report():
-    obs = observation().to_dict()
+    obs = observation("Idle").to_dict()
     obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"]["age"]["certified"] = False
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
     return report(Observation(**obs))
@@ -52,7 +52,7 @@ def test_refuted_witness_cannot_be_relabeled_unknown(reason):
 
 
 @pytest.mark.parametrize("seconds,status", [(5, "REESTABLISHED"), (16, "REESTABLISHED"),
-                                          (17, "UNKNOWN"), (24, "UNKNOWN"), (25, "PRESERVED")])
+                                          (17, "HEALTHY_AT_READ"), (24, "HEALTHY_AT_READ"), (25, "HEALTHY_AT_READ"), (26, "PRESERVED")])
 def test_reestablishment_requires_strict_upper_bound(seconds, status):
     result = report(observation(seconds=seconds))
     item = result["findings"][0]
@@ -127,7 +127,7 @@ def test_enforce_rejects_scope_or_warning_removal(tmp_path, monkeypatch, part):
 def test_enforce_independently_rejects_tampered_policy(tmp_path, monkeypatch, part):
     decision, _, _ = integrated("Idle", 5)
     if part == "reason":
-        decision, _, _ = integrated(seconds=24)
+        decision, _, _ = integrated("Idle", seconds=24)
         decision.preservation["findings"][0]["exclusion_reason"] = "failed"
     elif part == "refuted":
         decision.preservation["findings"][0].update(

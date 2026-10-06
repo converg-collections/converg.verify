@@ -40,7 +40,8 @@ def shutdown_run(raw):
     assert not plan.problems
     clock = Clock()
     observations, _ = observing.observe_device('eos-01', packs.for_platform(PLATFORM),
-        [i.to_dict() for i in plan.obligations], lambda *args: raw,
+        [i.to_dict() for i in plan.obligations],
+        lambda command, timeout: (FIXTURES / 'eos_clock_silent.json').read_text() if command == 'show clock | json' else raw,
         reads=plan.reads, policy=policy, now=clock.now, sleep=clock.sleep)
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
     fragment = {'device': 'eos-01', 'plan_digest': plan.digest(),

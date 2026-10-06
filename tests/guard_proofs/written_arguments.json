@@ -1,0 +1,37 @@
+[
+  [
+    "coverage-written-leaves-only",
+    "plugins/plugin_utils/adapting.py",
+    "        leaves.intersection_update(written)",
+    "        pass",
+    "tests/unit/test_capture_arguments.py::test_coverage_written_leaves_only"
+  ],
+  [
+    "coverage-keeps-written-default",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        shape, leaf_paths = coverage_paths(args, ignored, written)",
+    "        shape, leaf_paths = coverage_paths(args, ignored, written)\n        import importlib\n        import re\n        spec = getattr(importlib.import_module(self.argspec_module), self.argspec_class).argument_spec\n        def defaults(options, prefix=\"\"):\n            found = set()\n            for key, definition in options.items():\n                path = f\"{prefix}.{key}\" if prefix else key\n                if \"default\" in definition:\n                    found.add(path)\n                if \"options\" in definition:\n                    child = path + (\"[]\" if definition.get(\"type\") == \"list\" else \"\")\n                    found.update(defaults(definition[\"options\"], child))\n            return found\n        default_paths = defaults(spec)\n        leaf_paths = tuple(p for p in leaf_paths if re.sub(r\"\\[\\d+\\]\", \"[]\", p) not in default_paths)\n        shape = tuple(p for p in shape if p not in default_paths)",
+    "tests/unit/test_capture_arguments.py::test_coverage_keeps_written_default"
+  ],
+  [
+    "alias-canonical-written",
+    "plugins/plugin_utils/adapting.py",
+    "    return {_canonical_path(path, aliases) for path in _set_key_paths(raw_args, indexed=True)}",
+    "    return _set_key_paths(raw_args, indexed=True)",
+    "tests/unit/test_capture_arguments.py::test_alias_canonical_written"
+  ],
+  [
+    "alias-conflict-refused",
+    "plugins/plugin_utils/adapting.py",
+    "    return tuple(sorted(conflicts))",
+    "    return ()",
+    "tests/unit/test_capture_arguments.py::test_alias_conflict_refused"
+  ],
+  [
+    "alias-loader-date-capture",
+    "plugins/plugin_utils/adapting.py",
+    "    return json.dumps(plain(value), sort_keys=True, default=str)",
+    "    return json.dumps(plain(value), sort_keys=True)",
+    "tests/unit/test_capture_arguments.py::test_alias_loader_dates_do_not_fail_capture"
+  ]
+]

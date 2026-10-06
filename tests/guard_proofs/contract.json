@@ -72,7 +72,7 @@
   [
     "equality-refutation",
     "plugins/plugin_utils/engine.py",
-    "type(actual) is type(expected.value) and actual == expected.value",
+    "values_equal(actual, expected.value)",
     "True",
     "tests/unit/test_contract.py::test_row_roles_subject_expectation_and_missing_evidence"
   ],
@@ -114,7 +114,7 @@
   [
     "platform-witness",
     "plugins/plugin_utils/engine.py",
-    "if source is None or spec.witness is None:",
+    "if spec.health.unreadable_fields(fact) or source is None or spec.witness is None:",
     "if False:",
     "tests/unit/test_contract.py::test_preservation_uses_health_witness_and_full_subject_keys"
   ],
@@ -331,14 +331,14 @@
   [
     "equals-type-strict",
     "plugins/plugin_utils/engine.py",
-    "type(actual) is type(expected.value) and actual == expected.value",
+    "values_equal(actual, expected.value)",
     "actual == expected.value",
     "tests/unit/test_expectations.py::test_typed_expectations"
   ],
   [
     "oneof-type-strict",
     "plugins/plugin_utils/engine.py",
-    "type(actual) is type(value) and actual == value",
+    "values_equal(actual, value)",
     "actual == value",
     "tests/unit/test_expectations.py::test_typed_expectations"
   ],
@@ -492,15 +492,15 @@
   [
     "partial-match-every-key",
     "plugins/plugin_utils/engine.py",
-    "    return all(key in found and evaluate_expectation(Equals(item[key]), found[key], fact).status",
-    "    return any(key in found and evaluate_expectation(Equals(item[key]), found[key], fact).status",
+    "    return all(any(values_equal(key, other) and values_equal(item[key], value)",
+    "    return any(any(values_equal(key, other) and values_equal(item[key], value)",
     "tests/unit/test_expectations.py::test_partial_items_match_on_every_key_they_carry"
   ],
   [
     "partial-type-strict",
     "plugins/plugin_utils/engine.py",
-    "type(actual) is type(expected.value) and actual == expected.value",
-    "actual == expected.value",
+    "values_equal(item[key], value)",
+    "item[key] == value",
     "tests/unit/test_expectations.py::test_partial_items_keep_the_type_strict_rule"
   ],
   [
@@ -534,8 +534,8 @@
   [
     "kind-reads-sealed",
     "plugins/plugin_utils/planning.py",
-    "for read_id in required:",
-    "for read_id in required[:1]:",
+    "        for read_id in required:\n            try:",
+    "        for read_id in required[:1]:\n            try:",
     "tests/unit/test_claim_kinds.py::test_a_kind_seals_every_read_it_names_and_the_index_waits_for_all"
   ],
   [
@@ -569,7 +569,7 @@
   [
     "index-read-named-by-kind",
     "plugins/plugin_utils/facts.py",
-    "if sealed.read_id in required:",
+    "if sealed.read_id in required or (reference in obligation.reads and sealed.read_id.startswith(\"platform.\")):",
     "if True:",
     "tests/unit/test_claim_kinds.py::test_a_sealed_read_the_kind_does_not_name_resolves_to_no_declaration"
   ],

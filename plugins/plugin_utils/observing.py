@@ -46,6 +46,7 @@ def policy_from_plan(plan: Mapping[str, Any]) -> SamplingPolicy:
         "required_samples",
         "read_timeout",
         "clock_skew_bound_seconds",
+        "clock_drift_bound_ppm",
         "acquisition_budget",
         "overall_horizon",
     }
@@ -65,6 +66,7 @@ def policy_from_plan(plan: Mapping[str, Any]) -> SamplingPolicy:
         required_samples=data["required_samples"],
         read_timeout=data["read_timeout"],
         clock_skew_bound_seconds=data["clock_skew_bound_seconds"],
+        clock_drift_bound_ppm=data["clock_drift_bound_ppm"],
         acquisition_budget=data["acquisition_budget"],
         overall_horizon=data["overall_horizon"],
     )
@@ -211,7 +213,7 @@ def _read_once(
 
 
 def _validate_policy(policy: SamplingPolicy) -> None:
-    for field_name in ("initial_delay", "interval", "deadline", "clock_skew_bound_seconds"):
+    for field_name in ("initial_delay", "interval", "deadline", "clock_skew_bound_seconds", "clock_drift_bound_ppm"):
         value = getattr(policy, field_name)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ObservationPlanError(f"sampling policy {field_name} is not a number")
@@ -236,6 +238,10 @@ def _validate_policy(policy: SamplingPolicy) -> None:
     if policy.overall_horizon < policy.deadline:
         raise ObservationPlanError("sampling policy overall_horizon must be at least deadline")
 
+    from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_DRIFT_BOUND_PPM
+
+    if policy.clock_drift_bound_ppm < CLOCK_DRIFT_BOUND_PPM:
+        raise ObservationPlanError("sampling policy clock drift is below the assumed bound")
     required = policy.required_samples
     if isinstance(required, bool) or not isinstance(required, int) or required < 1:
         raise ObservationPlanError(

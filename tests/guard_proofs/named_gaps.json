@@ -121,8 +121,8 @@
   [
     "unspellable-key-is-not-stringified",
     "plugins/plugin_utils/adapting.py",
-    "if not isinstance(key, str) or not re.fullmatch(r\"[A-Za-z_][A-Za-z0-9_]*\", key):",
-    "if False:",
+    "if not isinstance(key, str) or not re.fullmatch(r\"[A-Za-z_][A-Za-z0-9_]*\", key):\n                paths.add(\"\")",
+    "if False:\n                paths.add(\"\")",
     "tests/unit/test_named_gaps.py::test_unspellable_capture_seals_valid_task_coverage"
   ],
   [

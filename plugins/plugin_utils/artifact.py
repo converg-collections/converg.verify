@@ -371,9 +371,10 @@ def _validate_decision(decision: Any) -> None:
                 evidence = _mapping(finding["evidence"], "preservation.evidence", frozenset({
                     "started_monotonic", "read_timing", "age", "state", "age_bounds_seconds",
                     "window_bounds_seconds", "clock_skew_bound_seconds", "counter", "fields",
-                }))
+                }) | (set(finding["evidence"]) & {"anchor", "clock_drift_bound_ppm", "unreadable"}))
                 if evidence["age"] is not None:
-                    _mapping(evidence["age"], "preservation.age", _AGE_FIELDS)
+                    _mapping(evidence["age"], "preservation.age", _AGE_FIELDS | (
+                        {"anchor_uncertainty_seconds"} if "anchor" in evidence else set()))
                 _safe_message(finding["detail"], "preservation.detail")
                 _safe_text(finding["device"], "preservation.device")
                 if finding["peer"] is not None:

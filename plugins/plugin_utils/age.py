@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Device duration grammar and epoch values without an anchored clock."""
+"""Device duration grammar and device epoch values for same-device anchoring."""
 from __future__ import annotations
 
 import re
 
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
 
-# S-clock assumption in seconds. This is a deployment bound, not a measured skew.
+# Allowance on the bracketing of device durations, not device-to-controller offset.
 # Epoch ages still require device-local now. Never subtract the controller clock.
 CLOCK_SKEW_BOUND_SECONDS = 1.0
+# Assumed maximum relative clock drift. This is not a measured certification.
+CLOCK_DRIFT_BOUND_PPM = 100
 
 
 def ios_duration(rendering: str) -> tuple[int | None, int | None, bool]:
@@ -37,11 +39,11 @@ def ios_duration(rendering: str) -> tuple[int | None, int | None, bool]:
 
 
 def eos_age(epoch: object, state: str) -> dict:
-    # The installed collection and committed summary have no certified device now.
+    # Keep the device epoch unchanged. Fact decoding anchors it to the shared clock read.
     return {
         "seconds": None,
         "semantics": "established_duration" if state == "Established" else "since_last_established",
         "granularity_seconds": None, "certified": False,
-        "basis": "eos_epoch_without_clock",
+        "basis": "eos_epoch",
         "transition_epoch": epoch if finite_nonnegative(epoch) else None,
     }

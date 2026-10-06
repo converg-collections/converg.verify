@@ -73,9 +73,12 @@ class Connection(NetworkConnectionBase):
 
     def get(self, command=None):
         expected, filename = CAPTURES[self._network_os]
-        if command != expected:
+        if self._network_os == "arista.eos.eos" and command == "show clock | json":
+            filename = "eos_clock_silent.json"
+        elif command == expected:
+            filename = self.get_option("fixture_override") or filename
+        else:
             raise AnsibleConnectionFailure(f"unexpected replay command: {command!r}")
-        filename = self.get_option("fixture_override") or filename
         delay = float(self.get_option("read_delay") or 0)
         if delay:
             time.sleep(delay)

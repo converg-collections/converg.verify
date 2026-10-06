@@ -1,0 +1,163 @@
+[
+  [
+    "anchor-lower-elapsed",
+    "plugins/plugin_utils/engine.py",
+    "witness_bracket[\"read_started_monotonic\"] - clock_bracket[\"read_ended_monotonic\"]",
+    "witness_bracket[\"read_ended_monotonic\"] - clock_bracket[\"read_started_monotonic\"]",
+    "tests/unit/test_device_clock.py::test_anchor_arithmetic_and_high_only_uncertainty"
+  ],
+  [
+    "anchor-device-epoch-difference",
+    "plugins/plugin_utils/engine.py",
+    "\"seconds\": utc - epoch + low_elapsed",
+    "\"seconds\": utc + low_elapsed",
+    "tests/unit/test_device_clock.py::test_anchor_arithmetic_and_high_only_uncertainty"
+  ],
+  [
+    "anchor-uncertainty-high-only",
+    "plugins/plugin_utils/engine.py",
+    "return age[\"seconds\"] - margin, age[\"seconds\"] + width + margin",
+    "return age[\"seconds\"] + width - margin, age[\"seconds\"] + width + margin",
+    "tests/unit/test_device_clock.py::test_anchor_arithmetic_and_high_only_uncertainty"
+  ],
+  [
+    "anchor-uncertainty-widens-high",
+    "plugins/plugin_utils/engine.py",
+    "return age[\"seconds\"] - margin, age[\"seconds\"] + width + margin",
+    "return age[\"seconds\"] - margin, age[\"seconds\"] + margin",
+    "tests/unit/test_device_clock.py::test_anchor_arithmetic_and_high_only_uncertainty"
+  ],
+  [
+    "preservation-drift-subtracted",
+    "plugins/plugin_utils/engine.py",
+    "    low -= drift * 1e-6 * longest\n",
+    "",
+    "tests/unit/test_device_clock.py::test_drift_subtraction_blocks_boundary_preservation"
+  ],
+  [
+    "drift-bound-sealed",
+    "plugins/plugin_utils/planning.py",
+    "            \"clock_drift_bound_ppm\": self.clock_drift_bound_ppm,\n",
+    "",
+    "tests/unit/test_device_clock.py::test_drift_subtraction_blocks_boundary_preservation"
+  ],
+  [
+    "drift-bound-cannot-shrink",
+    "plugins/plugin_utils/observing.py",
+    "if policy.clock_drift_bound_ppm < CLOCK_DRIFT_BOUND_PPM:",
+    "if False:",
+    "tests/unit/test_device_clock.py::test_drift_subtraction_blocks_boundary_preservation"
+  ],
+  [
+    "anchor-read-sealed",
+    "plugins/plugin_utils/planning.py",
+    "if source is None or source.anchor_read is None:",
+    "if True:",
+    "tests/unit/test_device_clock.py::test_anchor_read_is_sealed_once_per_device_and_digest_bound"
+  ],
+  [
+    "anchor-source-same-platform",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if source.anchor_read is not None and not any(",
+    "if False and not any(",
+    "tests/unit/test_device_clock.py::test_anchor_must_belong_to_same_platform"
+  ],
+  [
+    "clock-read-schema-required",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if not callable(read.schema):",
+    "if False:",
+    "tests/unit/test_device_clock.py::test_shared_read_contract[schema]"
+  ],
+  [
+    "clock-read-shape",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if read.cell != Cell() or read.enumerates or read.witnesses:",
+    "if False:",
+    "tests/unit/test_device_clock.py::test_shared_read_contract"
+  ],
+  [
+    "clock-read-namespace",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if not read.read_id.startswith(\"platform.\"):",
+    "if False:",
+    "tests/unit/test_device_clock.py::test_shared_read_contract[namespace]"
+  ],
+  [
+    "anchor-replay-arithmetic",
+    "plugins/plugin_utils/preservation.py",
+    "or abs(seconds - expected_low) > 1e-6 or abs(width - expected_width) > 1e-6",
+    "or False",
+    "tests/unit/test_device_clock.py::test_anchor_replay_refusals[utc-finding alters its witness anchor]"
+  ],
+  [
+    "anchor-replay-width-required",
+    "plugins/plugin_utils/preservation.py",
+    "seconds, width = age.get(\"seconds\"), age.get(\"anchor_uncertainty_seconds\")",
+    "seconds, width = age.get(\"seconds\"), age.get(\"anchor_uncertainty_seconds\", expected_width)",
+    "tests/unit/test_device_clock.py::test_anchor_replay_refusals[width-finding alters its witness anchor]"
+  ],
+  [
+    "anchor-replay-reference-required",
+    "plugins/plugin_utils/preservation.py",
+    "elif isinstance(age, Mapping) and \"anchor_uncertainty_seconds\" in age:",
+    "elif False:",
+    "tests/unit/test_device_clock.py::test_anchor_replay_refusals[anchor-anchored age without its anchor]"
+  ],
+  [
+    "anchor-replay-read-id",
+    "plugins/plugin_utils/preservation.py",
+    "if anchor is not None and (source is None or anchor[\"read_id\"] != source.anchor_read):",
+    "if False:",
+    "tests/unit/test_device_clock.py::test_anchor_replay_refusals[read-finding alters its witness anchor read]"
+  ],
+  [
+    "anchor-replay-bounds",
+    "plugins/plugin_utils/preservation.py",
+    "if (evidence[\"age_bounds_seconds\"] != list(bounds)\n            or evidence[\"window_bounds_seconds\"] != [shortest, longest]):",
+    "if False:",
+    "tests/unit/test_device_clock.py::test_anchor_replay_refusals[both-finding alters its witness bounds]"
+  ],
+  [
+    "no-controller-offset-in-verdict",
+    "plugins/plugin_utils/engine.py",
+    "\"seconds\": utc - epoch + low_elapsed",
+    "\"seconds\": utc - epoch + low_elapsed + clock.get(\"controller_offset_seconds\", 0)",
+    "tests/unit/test_device_clock.py::test_controller_wall_time_and_diagnostic_offset_never_enter_verdict"
+  ],
+  [
+    "epoch-grain-is-rounding",
+    "plugins/plugin_utils/contract.py",
+    "(self.kind is WitnessKind.EPOCH or seconds % grain == 0)",
+    "(seconds % grain == 0)",
+    "tests/unit/test_device_clock.py::test_epoch_entry_range_and_fractional_grain"
+  ],
+  [
+    "epoch-range-high",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "c.Certified(1, 0, 777600, c.FieldIn(\"state\", {\"Established\"})",
+    "c.Certified(1, 0, 999999, c.FieldIn(\"state\", {\"Established\"})",
+    "tests/unit/test_device_clock.py::test_epoch_entry_range_and_fractional_grain"
+  ],
+  [
+    "clock-schema-validates-stored-value",
+    "plugins/plugin_utils/packs/eos.py",
+    "if not finite_nonnegative(value[\"utc_time\"]) or value[\"utc_time\"] <= 0:",
+    "if False:",
+    "tests/unit/test_device_clock.py::test_clock_value_schema_is_declared_and_applied_to_stored_observation"
+  ],
+  [
+    "no-controller-wall-in-verdict",
+    "plugins/plugin_utils/engine.py",
+    "\"seconds\": utc - epoch + low_elapsed",
+    "\"seconds\": utc - epoch + low_elapsed + __import__(\"datetime\").datetime.fromisoformat(clock_bracket[\"read_started_at\"]).timestamp()",
+    "tests/unit/test_device_clock.py::test_controller_wall_time_and_diagnostic_offset_never_enter_verdict"
+  ],
+  [
+    "shared-read-namespace-owned-by-platform",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "if owners[(platform, read_id)] == (\"platform\", platform):",
+    "if read_id.startswith(\"platform.\"):",
+    "tests/unit/test_device_clock.py::test_binding_cannot_impersonate_a_shared_read_namespace"
+  ]
+]

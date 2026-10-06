@@ -39,8 +39,7 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
         value = bindings.normalize(pack.platform, "bgp.summary", Path(admission.negative_fixture).read_text())
         family = CATEGORY.decode("router", {"bgp.summary": value}, CELL)
         ceiling = engine.validate_admission(CATEGORY, bindings.get(CATEGORY.name, binding.platform), admission)
-        assert ceiling == ("interval" if admission.attribute == "enabled" and binding.platform == ios.PLATFORM.platform
-                           else "points" if admission.attribute == "enabled" else "point")
+        assert ceiling == ("interval" if admission.attribute == "enabled" else "point")
         if admission.field == "present":
             assert not family.records
         elif admission.field == "state":
@@ -54,14 +53,14 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
     # The enabled admission is never printed above what one of its session kinds can reach.
     assert ("cisco.ios.ios | enabled | points to interval by claim kind (see the claim kind lines) | "
             in rendered)
-    assert "arista.eos.eos | enabled | points | " in rendered
+    assert "arista.eos.eos | enabled | points to interval by claim kind (see the claim kind lines) | " in rendered
     assert "| enabled | interval |" not in rendered
     for platform in (ios.PLATFORM.platform, eos.PLATFORM.platform):
         assert f"bgp | {platform} | bgp.process.present | bgp.summary | point | none" in rendered
         assert (f"bgp | {platform} | bgp.session.admin_down | bgp.summary | points | "
                 "administrative shutdown evidence is missing") in rendered
     assert "bgp | cisco.ios.ios | bgp.session.established | bgp.summary | interval | none" in rendered
-    assert "bgp | arista.eos.eos | bgp.session.established | bgp.summary | points | none" in rendered
+    assert "bgp | arista.eos.eos | bgp.session.established | bgp.summary | interval | none" in rendered
 
 def test_compiled_assertions_and_rows_are_cell_qualified_and_roles_are_typed():
     from ansible_collections.converg.verify.plugins.plugin_utils.intent import compile_intent
@@ -90,7 +89,11 @@ def test_rows_cannot_be_weakened_or_relabelled():
     assert "admitted derivation" in result.findings[0].detail
 
 
-def test_point_only_platform_cannot_borrow_an_ios_witness():
+def test_point_only_platform_cannot_borrow_an_ios_witness(monkeypatch):
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_bgp
+    # Synthetic point-only binding retains the cross-platform witness refusal.
+    monkeypatch.setitem(bindings.REGISTRY, ('bgp', eos.PLATFORM.platform), replace(
+        eos_bgp.BINDING, reads=tuple(replace(r, witnesses=()) for r in eos_bgp.READS)))
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
     from read_fixtures import bgp_read, record
     from test_age_witness import value

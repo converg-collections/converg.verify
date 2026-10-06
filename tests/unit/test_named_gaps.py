@@ -65,10 +65,14 @@ def test_unclaimed_device_reaches_published_result(tmp_path, monkeypatch, gap):
     assert public["affected_devices"] == ["ios-01", "ios-02"]
     assert public["scope"]["intent"]["devices"] == ["ios-01", "ios-02"]
     assert public["scope"]["unclaimed"] == [{
+        "sequence": 1, "device": "ios-01", "action": IOS_ACTION, "path": None,
+        "disposition": "unclaimed",
+        "reason": "written_leaf_and_alias_checks_skipped_non_mapping",
+    }, {
         "sequence": 2, "device": "ios-02", "action": IOS_ACTION if gap == "no_log"
         else "cisco.ios.ios_config", "path": None, "disposition": "unclaimed",
         "reason": "arguments_withheld" if gap == "no_log" else "no_adapter_for_action"}]
-    assert "1 unclaimed task, 0 unclaimed leaves on 1 device" in decision.summary
+    assert "2 unclaimed tasks, 0 unclaimed leaves on 2 devices" in decision.summary
     assert '"ios-02"' in written.path.read_text()
 
 

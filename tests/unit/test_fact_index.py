@@ -372,7 +372,8 @@ def test_sealed_skew_controls_both_licence_and_preservation():
     fragment["plan_digest"] = plan["digest"]
     result = deciding.reconcile(plan, [fragment])
     finding = result.preservation["findings"][0]
-    assert finding["status"] == "UNKNOWN"
+    assert finding["status"] == "HEALTHY_AT_READ" and finding["evidence_scope"] == "point"
+    assert finding["evidence"]["age_bounds_seconds"] == [20, 30]
     assert finding["evidence"]["clock_skew_bound_seconds"] == 2
     plan, fragment, _, _ = inputs(policy=planning.SamplingPolicy(clock_skew_bound_seconds=3),
                                  values=[value(seconds=20)])
@@ -516,7 +517,9 @@ def test_preservation_read_uses_sealed_platform_instead_of_record_pack():
     item = replace(obligation(), reads=(read.read,))
     observed = replace(observation(), read=read.read)
     index = FactIndex([read], [observed], [item])
+    assert index.read_for(item, read.read) == bindings.read_for(read.platform, read.read_id, read.cell)
     result = preservation.evaluate(context(), ["ios-01"], index, [item], planning.SamplingPolicy())
     assert result["findings"][0]["status"] == "HEALTHY_AT_READ"
-    assert result["findings"][0]["exclusion_reason"] is None
-    assert "the EOS clock basis is uncertified" in result["findings"][0]["detail"]
+    assert result["findings"][0]["evidence"]["age_bounds_seconds"] is None
+    assert "uncertified basis" in result["findings"][0]["detail"]
+    assert index.witness_source(item, 'age').basis == 'eos_epoch'

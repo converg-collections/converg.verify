@@ -1,0 +1,37 @@
+[
+  [
+    "health-respects-unreadable",
+    "plugins/plugin_utils/contract.py",
+    "return not self.unreadable_fields(fact) and self.field in fact.values and evaluate_expectation(",
+    "return self.field in fact.values and evaluate_expectation(",
+    "tests/unit/test_review_regressions.py::test_health_source_and_interval_respect_unreadable"
+  ],
+  [
+    "nested-equality-type-strict",
+    "plugins/plugin_utils/contract.py",
+    "        return len(actual) == len(expected) and all(\n            any(values_equal(key, other) and values_equal(value, expected[other]) for other in expected)\n            for key, value in actual.items())",
+    "        return actual == expected",
+    "tests/unit/test_review_regressions.py::test_nested_comparison_through_actions"
+  ],
+  [
+    "presence-only-no-endpoint",
+    "plugins/plugin_utils/preservation.py",
+    "    if health.field in presence:\n        return True",
+    "    if health.field in presence:\n        return False",
+    "tests/unit/test_review_regressions.py::test_presence_only_health_has_one_scope_note_and_no_endpoint"
+  ],
+  [
+    "interval-cell-endpoint-fallback",
+    "plugins/plugin_utils/preservation.py",
+    "if (status == \"UNKNOWN\" and fact is not None and spec.health.holds(fact)",
+    "if (claim == \"point\" and status == \"UNKNOWN\" and fact is not None and spec.health.holds(fact)",
+    "tests/unit/test_review_regressions.py::test_interval_cell_falls_back_to_readable_endpoint"
+  ],
+  [
+    "replay-requires-drift-bound",
+    "plugins/plugin_utils/preservation.py",
+    "return evidence[\"clock_drift_bound_ppm\"]",
+    "return evidence.get(\"clock_drift_bound_ppm\", 100)",
+    "tests/unit/test_review_regressions.py::test_replay_requires_explicit_drift_bound"
+  ]
+]

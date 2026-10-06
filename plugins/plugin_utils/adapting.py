@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import re
+from collections.abc import Mapping
 from functools import cache
 from typing import Any
 
@@ -18,39 +19,130 @@ class AdapterFieldError(ValueError):
         super().__init__(f"field {field} is not verifiable")
 
 
-def _collect_alias_paths(
-    options: dict[str, Any],
-    prefix: str = "",
-) -> set[str]:
-    paths: set[str] = set()
+def _collect_alias_map(options: Mapping, prefix: str = "") -> dict[str, str]:
+    paths: dict[str, str] = {}
     for name, definition in options.items():
         if not isinstance(definition, dict):
             continue
         canonical = f"{prefix}.{name}" if prefix else name
         for alias in definition.get("aliases") or []:
-            paths.add(f"{prefix}.{alias}" if prefix else str(alias))
+            paths[f"{prefix}.{alias}" if prefix else str(alias)] = canonical
         children = definition.get("options")
         if isinstance(children, dict):
             child_prefix = f"{canonical}[]" if definition.get("type") == "list" else canonical
-            paths.update(_collect_alias_paths(children, child_prefix))
+            paths.update(_collect_alias_map(children, child_prefix))
     return paths
 
 
 @cache
-def _load_argspec_alias_paths(module_name: str, class_name: str) -> frozenset[str]:
+def _load_alias_map(module_name: str, class_name: str) -> dict[str, str]:
     module = importlib.import_module(module_name)
     argument_spec = getattr(module, class_name).argument_spec
-    if not isinstance(argument_spec, dict):
-        return frozenset()
-    return frozenset(_collect_alias_paths(argument_spec))
+    return _collect_alias_map(argument_spec) if isinstance(argument_spec, dict) else {}
+
+
+def alias_map(argspec_module: str, argspec_class: str) -> dict[str, str]:
+    """Map index-free alias paths to canonical paths from the installed vendor spec."""
+    try:
+        return dict(_load_alias_map(argspec_module, argspec_class))
+    except ModuleNotFoundError:
+        return {}
 
 
 def _argspec_alias_paths(module_name: str, class_name: str) -> frozenset[str]:
     """Build value-free alias paths from the vendor's installed argument spec."""
-    try:
-        return _load_argspec_alias_paths(module_name, class_name)
-    except ModuleNotFoundError:
-        return frozenset()
+    return frozenset(alias_map(module_name, class_name))
+
+
+def _canonical_path(path: str, aliases: Mapping[str, str]) -> str:
+    canonical = ""
+    for part in path.split("."):
+        name, bracket, index = part.partition("[")
+        candidate = f"{canonical}.{name}" if canonical else name
+        target = aliases.get(re.sub(r"\[\d+\]", "[]", candidate))
+        if target is not None:
+            name = target.rsplit(".", 1)[-1]
+        canonical = f"{canonical}.{name}" if canonical else name
+        if index:
+            canonical += bracket + index
+    return canonical
+
+
+def written_skip_reason(raw_args: Any) -> str | None:
+    """Name why raw arguments cannot support written-leaf and alias checks."""
+    if not isinstance(raw_args, Mapping):
+        return "non_mapping"
+
+    def templated(value: Any) -> bool:
+        if isinstance(value, Mapping):
+            return any(templated(child) for child in value.values())
+        if isinstance(value, (list, tuple)):
+            return any(templated(child) for child in value)
+        return isinstance(value, str) and any(marker in value for marker in ("{{", "{%", "{#"))
+
+    return "template" if templated(raw_args) else None
+
+
+def written_paths(adapter: Any, raw_args: Any) -> set[str] | None:
+    """Return canonical, indexed paths to the leaves the task actually wrote."""
+    if written_skip_reason(raw_args) is not None:
+        return None
+    aliases = alias_map(adapter.argspec_module, adapter.argspec_class)
+    return {_canonical_path(path, aliases) for path in _set_key_paths(raw_args, indexed=True)}
+
+
+def _comparison_json(value: Any) -> str:
+    """Compare loaded values as plain containers and stringify non-JSON scalars."""
+    def plain(child: Any) -> Any:
+        if isinstance(child, Mapping):
+            return {str(key): plain(item) for key, item in child.items()}
+        if isinstance(child, (list, tuple)):
+            return [plain(item) for item in child]
+        return child
+
+    return json.dumps(plain(value), sort_keys=True, default=str)
+
+
+def alias_conflicts(adapter: Any, raw_args: Any) -> tuple[str, ...]:
+    """Name conflicting alias and canonical paths, without retaining their values."""
+    if written_skip_reason(raw_args) is not None:
+        return ()
+    aliases = alias_map(adapter.argspec_module, adapter.argspec_class)
+    conflicts: set[str] = set()
+
+    def walk(value: Any, prefix: str = "") -> None:
+        if isinstance(value, Mapping):
+            for key, child in value.items():
+                if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                    continue
+                path = f"{prefix}.{key}" if prefix else key
+                target = aliases.get(re.sub(r"\[\d+\]", "[]", _canonical_path(prefix, aliases))
+                                     + ("." if prefix else "") + key)
+                if target is not None:
+                    canonical_key = target.rsplit(".", 1)[-1]
+                    if canonical_key in value:
+                        # Compare loaded values before validation can discard either spelling.
+                        left = _comparison_json(child)
+                        right = _comparison_json(value[canonical_key])
+                        if left != right:
+                            conflicts.update((path, f"{prefix}.{canonical_key}" if prefix
+                                              else canonical_key))
+                walk(child, path)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                walk(child, f"{prefix}[{index}]")
+
+    walk(raw_args)
+    return tuple(sorted(conflicts))
+
+
+def coverage_paths(args: dict[str, Any], ignored: frozenset[str], written: set[str] | None):
+    """Keep written indexed leaves and derive shape from those same leaves."""
+    leaves = _set_key_paths(args, ignored_paths=ignored, indexed=True)
+    if written is not None:
+        leaves.intersection_update(written)
+    return (tuple(sorted({re.sub(r"\[\d+\]", "[]", path) for path in leaves})),
+            tuple(sorted(leaves)))
 
 
 def _has_no_log(options: dict[str, Any]) -> bool:
@@ -137,7 +229,7 @@ def _set_key_paths(
     """Return paths to non-null leaves without retaining their values."""
     if re.sub(r"\[\d+\]", "[]", prefix) in ignored_paths:
         return set()
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         paths: set[str] = set()
         for key, child in value.items():
             if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):

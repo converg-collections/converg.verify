@@ -157,16 +157,19 @@ def test_bounds_need_certified_flag_and_recheck_declaration():
 
 
 def test_catalogue_ceiling_mirrors_licence():
-    from read_fixtures import index_for, record
-    from test_age_witness import FIXTURES, ITEM
-    for module, suffix, ceiling in ((ios_bgp, 'txt', 'interval'), (eos_bgp, 'json', 'points')):
-        vendor = 'ios' if module is ios_bgp else 'eos'
-        raw = (FIXTURES / f'{vendor}_bgp_summary_established.{suffix}').read_text()
-        read = module.READS[0]
-        item = replace(ITEM, peer='10.100.0.2' if vendor == 'ios' else '10.100.0.1', reads=())
-        items, index = index_for([item], [record(read.parse(raw), platform=module.BINDING.platform)])
-        licence = verdict.licence_for(items[0], index, planning.SamplingPolicy())
-        assert licence.scope == catalogue.kind_ceiling(bgp.CATEGORY, bgp.CATEGORY.kind(item.kind), module.BINDING) == ceiling
+    from read_fixtures import index_for
+    from test_age_witness import IOS, ITEM, run
+    from test_device_clock import eos_run
+    observed, _, _, _ = run(pack=IOS)
+    items, index = index_for([ITEM], observed)
+    assert verdict.licence_for(items[0], index, planning.SamplingPolicy()).scope == 'interval'
+    plan, _, _, result, observed, _, _ = eos_run(shutdown=False)
+    item = next(i for i in plan.obligations if i.kind == bgp.SESSION_ESTABLISHED)
+    index = FactIndex(plan.reads, observed, plan.obligations)
+    assert result.status == 'PASS'
+    assert verdict.licence_for(item, index, plan.sampling_policy).scope == 'interval'
+    for binding in (ios_bgp.BINDING, eos_bgp.BINDING):
+        assert catalogue.kind_ceiling(bgp.CATEGORY, bgp.CATEGORY.kind(item.kind), binding) == 'interval'
 
 
 def test_required_kind_reads_are_never_skipped(monkeypatch):

@@ -380,8 +380,8 @@
   [
     "healthy-short-witness",
     "plugins/plugin_utils/preservation.py",
-    "elif spec.health.holds(fact):",
-    "elif False:",
+    "return \"the certified age overlaps the change boundary\"",
+    "return \"the certified age covers the change window\"",
     "tests/unit/test_preservation.py::test_decision_rows_and_uncertainty"
   ],
   [
@@ -429,14 +429,14 @@
   [
     "artifact-evidence-fields",
     "plugins/plugin_utils/artifact.py",
-    "                evidence = _mapping(finding[\"evidence\"], \"preservation.evidence\", frozenset({\n                    \"started_monotonic\", \"read_timing\", \"age\", \"state\", \"age_bounds_seconds\",\n                    \"window_bounds_seconds\", \"clock_skew_bound_seconds\", \"counter\", \"fields\",\n                }))\n",
+    "                evidence = _mapping(finding[\"evidence\"], \"preservation.evidence\", frozenset({\n                    \"started_monotonic\", \"read_timing\", \"age\", \"state\", \"age_bounds_seconds\",\n                    \"window_bounds_seconds\", \"clock_skew_bound_seconds\", \"counter\", \"fields\",\n                }) | (set(finding[\"evidence\"]) & {\"anchor\", \"clock_drift_bound_ppm\", \"unreadable\"}))\n",
     "                evidence = finding[\"evidence\"]\n",
     "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
   ],
   [
     "artifact-preservation-age-fields",
     "plugins/plugin_utils/artifact.py",
-    "                    _mapping(evidence[\"age\"], \"preservation.age\", _AGE_FIELDS)",
+    "                    _mapping(evidence[\"age\"], \"preservation.age\", _AGE_FIELDS | (\n                        {\"anchor_uncertainty_seconds\"} if \"anchor\" in evidence else set()))",
     "                    dict(evidence[\"age\"])",
     "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
   ],
@@ -499,15 +499,15 @@
   [
     "ios-seal-keeps-requested-cell",
     "plugins/plugin_utils/planning.py",
-    "declared = bindings.read_for(platform, read_id, obligation.cell)",
-    "declared = next(iter(bindings.get(obligation.category, platform).reads))",
+    "            try:\n                declared = bindings.read_for(platform, read_id, obligation.cell)",
+    "            try:\n                declared = next(iter(bindings.get(obligation.category, platform).reads))",
     "tests/unit/test_preservation_categories.py::test_seal_uses_the_supplied_category_and_cell[cisco.ios.ios]"
   ],
   [
     "eos-seal-keeps-requested-cell",
     "plugins/plugin_utils/planning.py",
-    "declared = bindings.read_for(platform, read_id, obligation.cell)",
-    "declared = next(iter(bindings.get(obligation.category, platform).reads))",
+    "            try:\n                declared = bindings.read_for(platform, read_id, obligation.cell)",
+    "            try:\n                declared = next(iter(bindings.get(obligation.category, platform).reads))",
     "tests/unit/test_preservation_categories.py::test_seal_uses_the_supplied_category_and_cell[arista.eos.eos]"
   ],
   [
@@ -597,7 +597,7 @@
   [
     "witness-state-partition",
     "plugins/plugin_utils/contract.py",
-    "(entry.when is None or any(\n                        type(values.get(entry.when.field)) is type(value)\n                        and values.get(entry.when.field) == value for value in entry.when.accepted))",
+    "(entry.when is None or any(\n                        values_equal(values.get(entry.when.field), value) for value in entry.when.accepted))",
     "True",
     "tests/unit/test_witness_sources.py::test_witness_lemma_rechecks_unknown_state"
   ]

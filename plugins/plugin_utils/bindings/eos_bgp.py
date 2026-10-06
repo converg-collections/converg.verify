@@ -150,7 +150,7 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
 
 READS = (
     c.Read("bgp.summary", CELL, "show ip bgp summary vrf default | json",
-           _summary, True, (),
+           _summary, True, ("age",),
            "uncertified_clock_basis", enumerates=True, key_domain=is_canonical_ipv4, schema=validate_summary),
 )
 # Preconditions interpret the summary and never supply intent.
@@ -185,6 +185,12 @@ ADAPTERS = {
 
 BINDING = c.Binding(
     "bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS,
-    witnesses=(c.WitnessSource("age", c.WitnessKind.EPOCH, "eos_epoch_without_clock",
-                               resets_on_leaving=True),),
+    witnesses=(c.WitnessSource(
+        "age", c.WitnessKind.EPOCH, "eos_epoch",
+        certified=(
+            c.Certified(1, 0, 777600, c.FieldIn("state", {"Established"}), "established_duration"),
+            c.Certified(1, 0, 777600, c.FieldIn("state", {"Idle", "Idle (Admin)"}), "since_last_established"),
+        ),
+        resets_on=("session drop", "clear ip bgp", "process restart", "device reload"),
+        anchor_read="platform.clock", resets_on_leaving=True),),
 )

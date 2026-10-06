@@ -19,6 +19,7 @@ class Platform:
     version: str
     read_module: str
     read_only_actions: tuple[str, ...]
+    shared_reads: tuple[Read, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -209,10 +210,25 @@ class AssertionSet:
         return result
 
 
+def values_equal(actual, expected):
+    """Compare sealed values recursively without Python's bool/int coercion."""
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(actual, Mapping):
+        return len(actual) == len(expected) and all(
+            any(values_equal(key, other) and values_equal(value, expected[other]) for other in expected)
+            for key, value in actual.items())
+    if isinstance(actual, (tuple, list)):
+        return len(actual) == len(expected) and all(values_equal(a, b) for a, b in zip(actual, expected))
+    if isinstance(actual, (set, frozenset)):
+        return len(actual) == len(expected) and all(any(values_equal(a, b) for b in expected) for a in actual)
+    return actual == expected
+
+
 def _value_in(values):
     def member(value):
         # Type-strict, as Equals and OneOf are: True is not the declared value 1.
-        return any(type(value) is type(item) and value == item for item in values)
+        return any(values_equal(value, item) for item in values)
     member.values = values
     return member
 
@@ -539,12 +555,34 @@ class Health:
     field: str
     expected: Expectation
 
+    def unreadable_fields(self, fact: FactRecord):
+        names = {self.field}
+
+        def conditions(expected):
+            for condition, alternative in getattr(expected, "alternatives", ()):
+                if condition is not None:
+                    names.add(condition.field)
+                conditions(alternative)
+
+        conditions(self.expected)
+        if "*" in fact.unreadable or self.field in fact.unreadable:
+            return sorted(names if "*" in fact.unreadable else {self.field})
+        from ansible_collections.converg.verify.plugins.plugin_utils.engine import (
+            evaluate_expectation,
+        )
+
+        if self.field not in fact.values:
+            return []
+        outcome = evaluate_expectation(self.expected, fact.values[self.field], fact)
+        # Unreachable alternatives do not read their condition fields.
+        return sorted(names.intersection(fact.unreadable)) if outcome.reason == "field_unreadable" else []
+
     def holds(self, fact: FactRecord):
         from ansible_collections.converg.verify.plugins.plugin_utils.engine import (
             evaluate_expectation,
         )
 
-        return self.field in fact.values and evaluate_expectation(
+        return not self.unreadable_fields(fact) and self.field in fact.values and evaluate_expectation(
             self.expected, fact.values[self.field], fact).status is RowStatus.PROVEN
 
 
@@ -586,10 +624,10 @@ class WitnessSource:
             return None
         for entry in self.certified:
             if (grain == entry.grain and entry.low <= seconds < entry.high
-                    and seconds % grain == 0 and age.get("semantics") == entry.semantics
+                    and (self.kind is WitnessKind.EPOCH or seconds % grain == 0)
+                    and age.get("semantics") == entry.semantics
                     and (entry.when is None or any(
-                        type(values.get(entry.when.field)) is type(value)
-                        and values.get(entry.when.field) == value for value in entry.when.accepted))):
+                        values_equal(values.get(entry.when.field), value) for value in entry.when.accepted))):
                 return entry
         return None
 

@@ -126,7 +126,7 @@ def _age(value):
     return (isinstance(value, Mapping) and set(value) == {
         'seconds', 'semantics', 'granularity_seconds', 'certified', 'basis', 'transition_epoch'}
         and value['semantics'] in {'neighbor_up_duration', 'since_last_state_change'}
-        and value['basis'] in {'ios_duration', 'eos_epoch_without_clock'}
+        and value['basis'] in {'ios_duration', 'eos_epoch'}
         and type(value['certified']) is bool
         and all(value[name] is None or finite_nonnegative(value[name])
                 for name in ('seconds', 'granularity_seconds', 'transition_epoch')))
@@ -197,7 +197,7 @@ def install(monkeypatch, platform):
                key_domain=f.is_neighbor_key, schema=partial(schema, f.NEIGHBOR_READ)),
     )
     source = (ios_ospf.UPTIME if platform == IOS else c.WitnessSource(
-        'uptime', c.WitnessKind.EPOCH, 'eos_epoch_without_clock', resets_on_leaving=False))
+        'uptime', c.WitnessKind.EPOCH, 'eos_epoch', resets_on_leaving=False))
     binding = c.Binding('ospf', platform, reads, (), {}, witnesses=(source,))
     monkeypatch.setitem(categories.REGISTRY, 'ospf', CATEGORY)
     monkeypatch.setitem(bindings.REGISTRY, ('ospf', platform), binding)

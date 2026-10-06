@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import replace
 
+from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_DRIFT_BOUND_PPM
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     STATE_SEMANTICS,
     Assertion,
@@ -20,6 +21,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     RowOutcome,
     RowStatus,
     evidence_ceiling,
+    values_equal,
 )
 
 
@@ -75,7 +77,7 @@ def compose(category, assertion_sets, bindings_by_platform):
             if assertion.polarity != Polarity.ASSERTED or not spec.domain(assertion.value):
                 raise ValueError("unadmitted assertion polarity or value")
             old = values.get(assertion.attribute)
-            if old is not None and spec.reject_conflict and old.value != assertion.value:
+            if old is not None and spec.reject_conflict and not values_equal(old.value, assertion.value):
                 first = source_by_attribute[item.subject, assertion.attribute]
                 raise CompositionConflict(
                     f"conflicting {assertion.attribute} for {item.device} neighbor {item.peer} "
@@ -252,9 +254,9 @@ def evaluate_expectation(expected, actual, fact=None):
             return outcome
         return RowOutcome(RowStatus.UNKNOWN, "condition_unmet")
     if isinstance(expected, Equals):
-        return _comparison(type(actual) is type(expected.value) and actual == expected.value)
+        return _comparison(values_equal(actual, expected.value))
     if isinstance(expected, OneOf):
-        return _comparison(any(type(actual) is type(value) and actual == value for value in expected.values))
+        return _comparison(any(values_equal(actual, value) for value in expected.values))
     if isinstance(expected, OrderedEquals):
         return _comparison(isinstance(actual, (tuple, list)) and len(actual) == len(expected.items) and all(
             evaluate_expectation(Equals(value), found, fact).status is RowStatus.PROVEN
@@ -277,8 +279,8 @@ def _item_matches(item, found, partial, fact, *, ignore=frozenset()):
     keys = set(item) - ignore
     if not partial and keys != set(found) - ignore:
         return False
-    return all(key in found and evaluate_expectation(Equals(item[key]), found[key], fact).status
-               is RowStatus.PROVEN for key in keys)
+    return all(any(values_equal(key, other) and values_equal(item[key], value)
+                   for other, value in found.items()) for key in keys)
 
 
 def _positions(expected, actual, fact, *, ignore=frozenset()):
@@ -353,7 +355,43 @@ def witness_bounds(source, fact, skew):
     if not finite_nonnegative(skew) or skew < CLOCK_SKEW_BOUND_SECONDS:
         return None
     margin = age["granularity_seconds"] + 2 * skew
-    return age["seconds"] - margin, age["seconds"] + margin
+    width = age.get("anchor_uncertainty_seconds", 0)
+    if not finite_nonnegative(width):
+        return None
+    return age["seconds"] - margin, age["seconds"] + width + margin
+
+
+def anchor_epochs(family, source, clock, clock_bracket, witness_bracket):
+    """Age at the witness read's instant, from the device clock read in the same round.
+
+    The device elapsed between the clock instant and the witness instant lies in
+    [witness_start - clock_end, witness_end - clock_start] on the controller's monotonic
+    clock. seconds is the low edge; anchor_uncertainty_seconds is the width, the sum of
+    both read brackets. No controller instant is ever subtracted from a device epoch.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
+
+    utc = clock.get("utc_time") if isinstance(clock, Mapping) else None
+    if not finite_nonnegative(utc):
+        return family
+    low_elapsed = witness_bracket["read_started_monotonic"] - clock_bracket["read_ended_monotonic"]
+    width = ((witness_bracket["read_ended_monotonic"] - witness_bracket["read_started_monotonic"])
+             + (clock_bracket["read_ended_monotonic"] - clock_bracket["read_started_monotonic"]))
+    grain = min((entry.grain for entry in source.certified), default=1)
+    records = []
+    for fact in family.records:
+        age = fact.values.get(source.name)
+        epoch = age.get("transition_epoch") if isinstance(age, Mapping) else None
+        if not isinstance(age, Mapping) or age.get("basis") != source.basis or not finite_nonnegative(epoch):
+            records.append(fact)
+            continue
+        anchored = {**age, "seconds": utc - epoch + low_elapsed, "granularity_seconds": grain,
+                    "anchor_uncertainty_seconds": width,
+                    "anchor": {"read_id": source.anchor_read, "utc_time": utc,
+                               "read_timing": dict(clock_bracket)}}
+        anchored["certified"] = source.entry_for(anchored, fact.values) is not None
+        records.append(replace(fact, values={**fact.values, source.name: anchored}))
+    return replace(family, records=tuple(records))
 
 
 def witness_vacuous(source, fact):
@@ -362,8 +400,8 @@ def witness_vacuous(source, fact):
             and age.get("semantics") == source.vacuous)
 
 
-def preservation_outcome(spec, source, fact, skew, shortest, longest):
-    if source is None or spec.witness is None:
+def preservation_outcome(spec, source, fact, skew, shortest, longest, drift=CLOCK_DRIFT_BOUND_PPM):
+    if spec.health.unreadable_fields(fact) or source is None or spec.witness is None:
         return "UNKNOWN", None
     if witness_vacuous(source, fact):
         return "UNKNOWN", None
@@ -371,7 +409,12 @@ def preservation_outcome(spec, source, fact, skew, shortest, longest):
     bounds = witness_bounds(source, fact, skew)
     if bounds is None:
         return "UNKNOWN", None
+    from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
+
+    if not finite_nonnegative(drift) or drift < CLOCK_DRIFT_BOUND_PPM:
+        return "UNKNOWN", None
     low, high = bounds
+    low -= drift * 1e-6 * longest
     healthy = spec.health.holds(fact)
     if not source.resets_on_leaving:
         if high < shortest:
@@ -396,7 +439,7 @@ def validate_assertions(category, binding, item):
         if not spec.domain(assertion.value):
             raise ValueError("invalid assertion value")
         if assertion.polarity == Polarity.DEFAULT:
-            if not any(rule.platform == item.platform and rule.value == assertion.value
+            if not any(rule.platform == item.platform and values_equal(rule.value, assertion.value)
                        for rule in spec.defaults):
                 raise ValueError("unlicensed default assertion")
         elif assertion.polarity != Polarity.ASSERTED:

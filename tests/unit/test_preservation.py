@@ -56,8 +56,8 @@ def finding(obs=None):
 
 
 @pytest.mark.parametrize("state,seconds,status", [
-    ("Established", 100, "PRESERVED"), ("Established", 25, "PRESERVED"),
-    ("Established", 24, "UNKNOWN"), ("Established", 5, "REESTABLISHED"),
+    ("Established", 100, "PRESERVED"), ("Established", 25, "HEALTHY_AT_READ"), ("Established", 26, "PRESERVED"),
+    ("Established", 24, "HEALTHY_AT_READ"), ("Established", 5, "REESTABLISHED"),
     ("Idle", 100, "PRESERVED"), ("Idle", 5, "REFUTED"),
     ("Idle", 18, "UNKNOWN"), ("Idle", 17, "UNKNOWN"),
 ])
@@ -65,9 +65,10 @@ def test_decision_rows_and_uncertainty(state, seconds, status):
     item = finding(observation(state, seconds))
     assert item["status"] == status
     assert item["claim_class"] == "preservation"
-    if state == "Established" and status == "UNKNOWN":
-        assert "The session is Established at the read" in item["detail"]
-        assert "An in-window flap cannot be excluded." in item["detail"]
+    if state == "Established" and status == "HEALTHY_AT_READ":
+        assert "at the final read" in item["detail"]
+        assert "overlaps the change boundary" in item["detail"]
+        assert item["evidence_scope"] == "point"
     if state == "Idle" and status == "REFUTED":
         assert item["healthy_at_start"] == "UNKNOWN"
         assert "transition to unhealthy or a peer recreation or reboot" in item["detail"]
@@ -79,7 +80,7 @@ def test_decision_rows_and_uncertainty(state, seconds, status):
 
 @pytest.mark.parametrize("field,value", [
     ("certified", False), ("certified", 1), ("semantics", "never_established"),
-    ("basis", "eos_epoch_without_clock"), ("granularity_seconds", 2),
+    ("basis", "eos_epoch"), ("granularity_seconds", 2),
     ("granularity_seconds", True), ("seconds", True), ("seconds", float("inf")),
     ("seconds", -1), ("seconds", 86400),
 ])
@@ -87,14 +88,18 @@ def test_uncertified_or_invalid_witness_is_unknown(field, value):
     obs = observation().to_dict()
     obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"]["age"][field] = value
     assert bounds( obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"], 1) is None
-    assert finding(Observation(**obs))["status"] == "UNKNOWN"
+    item = finding(Observation(**obs))
+    assert item["status"] == ("UNKNOWN" if field == "semantics" else "HEALTHY_AT_READ")
+    assert item["evidence"]["age_bounds_seconds"] is None
 
 
 def test_real_reader_certification_is_not_upgraded():
     for witness in (ios_bgp._age("00:00:05", "Idle"), age.eos_age(100, "Established")):
         obs = observation().to_dict()
         obs["rounds"][-1]["value"]["neighbors"]["10.100.0.3"]["age"] = witness
-        assert finding(Observation(**obs))["status"] == "UNKNOWN"
+        item = finding(Observation(**obs))
+        assert item["status"] == "HEALTHY_AT_READ" and item["evidence_scope"] == "point"
+        assert item["evidence"]["age_bounds_seconds"] is None
 
 
 @pytest.mark.parametrize("change", ["error", "timing", "rounds"])
@@ -116,7 +121,7 @@ def test_missing_or_unbound_evidence_is_unknown(change):
 @pytest.mark.parametrize("skew", [0, float("inf")])
 def test_invalid_sealed_skew_cannot_license_preservation(skew):
     policy = planning.SamplingPolicy(clock_skew_bound_seconds=skew)
-    assert report(policy=policy)["findings"][0]["status"] == "UNKNOWN"
+    assert report(policy=policy)["findings"][0]["status"] == "HEALTHY_AT_READ"
     assert bounds(
         observation().rounds[-1].value["neighbors"]["10.100.0.3"], skew) is None
 
@@ -453,7 +458,7 @@ def test_every_touched_device_has_its_own_population():
 
 
 def test_all_unknown_fleet_is_scoped_with_reasons():
-    obs = observation(seconds=24)
+    obs = observation(state="Idle", seconds=24)
     result = preservation_evaluate(context(), ["ios-01", "ios-02"], [obs],
                                    [obligation(), obligation("ios-02", "bbbbbbbbbbbbbbbb")])
     assert result["counts"] == {"healthy_at_read": 0, "preserved": 0, "unknown": 2, "refuted": 0, "reestablished": 0}

@@ -6,6 +6,7 @@ import pytest
 from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
+    bindings,
     deciding,
     observing,
     packs,
@@ -21,6 +22,14 @@ from test_gate_replay import rewrite_verdict
 from test_observing import Clock
 from test_preservation import integrated
 from test_seal_logic import HOSTVARS, bgp_task
+
+
+@pytest.fixture(autouse=True)
+def point_only_binding(monkeypatch):
+    """Endpoint guards require a point-only source. EOS BGP itself now has an anchor."""
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_bgp
+    binding = replace(eos_bgp.BINDING, reads=tuple(replace(r, witnesses=()) for r in eos_bgp.READS))
+    monkeypatch.setitem(bindings.REGISTRY, ('bgp', binding.platform), binding)
 
 
 @pytest.fixture(autouse=True)
@@ -83,6 +92,9 @@ def test_record_age_cell_can_only_claim_endpoint_health(monkeypatch):
     result, _, _ = reconcile(monkeypatch, IOS, ['GigabitEthernet5'],
         raw('ios_ospf_interface_loopback_drother.txt'), [raw(n) for n in names],
         captured_names=names, preservation=True)
+    from ospf_set_gate import CATEGORY, CELL
+
+    assert preservation.claim_kind(CATEGORY, IOS, CELL) == 'point'
     finding, = result.preservation['findings']
     assert finding['status'] == 'HEALTHY_AT_READ' and finding['evidence_scope'] == 'point'
     assert 'record age needs a pre-change read' in finding['detail']

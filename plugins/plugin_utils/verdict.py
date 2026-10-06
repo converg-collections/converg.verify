@@ -446,9 +446,9 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
         missing = get(obligation.category).vocabulary.get(obligation.kind, obligation.kind)
         kept = {code: text for code, text in failures.items() if code != "CONVERGENCE_TIMEOUT"}
         pending = failures.get("CONVERGENCE_TIMEOUT")
-        return Licence("samples", "points", {**kept, _EXPIRED[error]:
-                       f"{missing} did not settle before the observation ended"
-                       f"{f' ({pending})' if pending else ''}: {error}"})
+        suffix = f" ({pending})" if pending else ""
+        message = f"{missing} did not settle before the observation ended{suffix}: {error}"
+        return Licence("samples", "points", {**kept, _EXPIRED[error]: message})
 
     interval = _age_licensed(obligation, final, policy, index) if not failures else None
     if interval is not None:
@@ -504,7 +504,8 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
             elif outcome.status is RowStatus.REFUTED:
                 if outcome.reason == "subject_missing":
                     if row.missing_code == "STATE_MISMATCH" and not all(
-                            index.read_for(obligation, ref).enumerates for ref in obligation.reads):
+                            index.read_for(obligation, ref).enumerates for ref in obligation.reads
+                            if not index.reads[ref].read_id.startswith("platform.")):
                         raise ValueError("subject absence needs an enumerating read")
                     failures[row.missing_code] = row.missing_detail or row.detail
                 else:

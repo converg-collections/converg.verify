@@ -62,7 +62,7 @@ def neighbor(epoch, **changes):
         "dr_address": "10.100.0.1", "bdr_address": "10.100.0.2",
         "uptime": {"seconds": None, "semantics": "since_last_state_change",
                    "granularity_seconds": None, "certified": False,
-                   "basis": "eos_epoch_without_clock", "transition_epoch": epoch},
+                   "basis": "eos_epoch", "transition_epoch": epoch},
         "state_changes": 6,
     }
     record.update(changes)

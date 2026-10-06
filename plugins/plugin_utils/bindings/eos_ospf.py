@@ -183,7 +183,7 @@ def _uptime(epoch: Any, where: str) -> dict:
         raise PackError(f"{where} has an invalid stateTime {epoch!r}")
     return {
         "seconds": None, "semantics": "since_last_state_change", "granularity_seconds": None,
-        "certified": False, "basis": "eos_epoch_without_clock", "transition_epoch": epoch,
+        "certified": False, "basis": "eos_epoch", "transition_epoch": epoch,
     }
 
 

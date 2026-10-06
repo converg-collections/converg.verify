@@ -149,8 +149,8 @@
   [
     "age-interval",
     "plugins/plugin_utils/observing.py",
-    "for field_name in (\"initial_delay\", \"interval\", \"deadline\", \"clock_skew_bound_seconds\"):",
-    "for field_name in (\"initial_delay\", \"deadline\", \"clock_skew_bound_seconds\"):",
+    "for field_name in (\"initial_delay\", \"interval\", \"deadline\", \"clock_skew_bound_seconds\", \"clock_drift_bound_ppm\"):",
+    "for field_name in (\"initial_delay\", \"deadline\", \"clock_skew_bound_seconds\", \"clock_drift_bound_ppm\"):",
     "tests/unit/test_age_witness.py::test_verdict_rechecks_witness_context"
   ],
   [

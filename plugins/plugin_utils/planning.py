@@ -32,7 +32,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     obligations as obligations_module,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_SKEW_BOUND_SECONDS
+from ansible_collections.converg.verify.plugins.plugin_utils.age import (
+    CLOCK_DRIFT_BOUND_PPM,
+    CLOCK_SKEW_BOUND_SECONDS,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     AssertionSet,
     ReadUnavailableError,
@@ -65,6 +68,7 @@ class SamplingPolicy:
     required_samples: int = 3
     read_timeout: float = 30.0
     clock_skew_bound_seconds: float = CLOCK_SKEW_BOUND_SECONDS
+    clock_drift_bound_ppm: float = CLOCK_DRIFT_BOUND_PPM
     acquisition_budget: float | None = None
     overall_horizon: float | None = None
 
@@ -85,6 +89,7 @@ class SamplingPolicy:
             "required_samples": self.required_samples,
             "read_timeout": self.read_timeout,
             "clock_skew_bound_seconds": self.clock_skew_bound_seconds,
+            "clock_drift_bound_ppm": self.clock_drift_bound_ppm,
             "acquisition_budget": self.acquisition_budget,
             "overall_horizon": self.overall_horizon,
         }
@@ -308,6 +313,17 @@ def build_plan(
         if missing:
             plan.obligations[index] = replace(obligation, reads=())
             continue
+        for read_id in required:
+            declared = bindings.read_for(platform, read_id, obligation.cell)
+            for name in declared.witnesses:
+                source = bindings.witness_source(platform, read_id, obligation.cell, name)
+                if source is None or source.anchor_read is None:
+                    continue
+                if any(item.read_id == source.anchor_read for item in instances):
+                    continue
+                anchor = bindings.declared_read(platform, source.anchor_read)
+                instances.append(ReadInstance.create(obligation.device, platform, anchor.read_id,
+                                                     anchor.cell, {}, anchor.command))
         if not instances:
             plan.problems.append((
                 "INTEGRITY_FAILED",

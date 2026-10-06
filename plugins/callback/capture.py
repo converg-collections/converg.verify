@@ -286,7 +286,23 @@ class CallbackModule(CallbackBase):
         args, available, rebuilt = self._arguments(
             payload, task, adapter, rebuild=not (skipped or unreachable)
         )
-        fields = adapter.extract(args) if adapter is not None and available else {}
+        fields = {}
+        if adapter is not None and available:
+            raw_args = getattr(task, "args", None)
+            written = adapting.written_paths(adapter, raw_args)
+            fields = adapter.extract(args, written=written)
+            if written is None:
+                fields.update(written_check="skipped", alias_check="skipped",
+                              checks_skip_reason=adapting.written_skip_reason(raw_args))
+            else:
+                fields["alias_conflicts"] = adapting.alias_conflicts(adapter, raw_args)
+        elif adapter is not None and not (
+            task.no_log or payload.get("censored") or payload.get("_ansible_no_log")
+        ):
+            reason = adapting.written_skip_reason(getattr(task, "args", None))
+            if reason is not None:
+                fields.update(written_check="skipped", alias_check="skipped",
+                              checks_skip_reason=reason)
         if rebuilt and adapting.may_hold_device_secrets(adapter):
             withhold = getattr(adapter, "withhold_invalid", None)
             if withhold is None:
