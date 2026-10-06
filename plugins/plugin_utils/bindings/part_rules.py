@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Closed unreadable-reason declarations for each platform read.
+
+Kept beside the bindings so parser implementations remain independent of stored
+wire validation. Reads with no entry cannot emit a stored part.
+"""
+from types import MappingProxyType
+
+IOS = 'cisco.ios.ios'
+EOS = 'arista.eos.eos'
+
+# Sources: vrf_fields.UnknownInterfacePart/unknown_word and each VRF parser's
+# unmodelled-family/export clauses; lag_fields.UnknownWord/uncertified_member;
+# ospf_fields.Record and ios_ospf._Broken; eos_bgp.parse_summary.
+REASONS = MappingProxyType({
+    (IOS, 'bgp.summary'): frozenset(),
+    (EOS, 'bgp.summary'): frozenset({'unknown_word'}),
+    (IOS, 'ospf.interface'): frozenset({'unknown_word', 'unplaceable_line'}),
+    (IOS, 'ospf.neighbor'): frozenset({'unknown_word', 'unplaceable_line'}),
+    (EOS, 'ospf.interface'): frozenset({'unknown_word'}),
+    (EOS, 'ospf.neighbor'): frozenset({'unknown_word'}),
+    (IOS, 'vrf.detail'): frozenset({'uncertified_name', 'unmodelled_kind'}),
+    (IOS, 'vrf.interfaces'): frozenset({'uncertified_name', 'unknown_word'}),
+    (IOS, 'vrf.connected'): frozenset({'uncertified_name'}),
+    (IOS, 'vrf.connected6'): frozenset({'uncertified_name'}),
+    (IOS, 'vrf.ip_interface'): frozenset({'uncertified_name', 'unknown_word'}),
+    (IOS, 'vrf.ip_interface6'): frozenset({'uncertified_name', 'unknown_word'}),
+    (EOS, 'vrf.table'): frozenset({'uncertified_name', 'unknown_word', 'unmodelled_kind'}),
+    (EOS, 'vrf.interfaces'): frozenset({'uncertified_name', 'unknown_word'}),
+    (EOS, 'vrf.connected'): frozenset({'uncertified_name'}),
+    (EOS, 'vrf.connected6'): frozenset({'uncertified_name'}),
+    (IOS, 'lag.summary'): frozenset({'uncertified_name', 'unknown_word'}),
+    (IOS, 'lag.lacp_internal'): frozenset({'uncertified_name', 'unknown_word'}),
+    (IOS, 'lag.lacp_neighbor'): frozenset({'uncertified_name', 'unknown_word'}),
+    (IOS, 'lag.sys_id'): frozenset(),
+    (IOS, 'lag.counters'): frozenset({'uncertified_name'}),
+    (IOS, 'lag.bundle_members'): frozenset({'uncertified_name', 'unknown_word'}),
+    (IOS, 'lag.member_resets'): frozenset(),
+    (EOS, 'lag.summary'): frozenset({'uncertified_name', 'unknown_word'}),
+    (EOS, 'lag.lacp_internal'): frozenset({'uncertified_name', 'unknown_word'}),
+    (EOS, 'lag.lacp_neighbor'): frozenset({'uncertified_name', 'unknown_word'}),
+    (EOS, 'lag.sys_id'): frozenset(),
+    (EOS, 'lag.counters'): frozenset({'uncertified_name', 'unknown_word'}),
+})

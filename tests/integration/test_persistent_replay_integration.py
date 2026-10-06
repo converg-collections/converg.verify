@@ -33,6 +33,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from ansible.module_utils.connection import Connection
+from ansible.module_utils.connection import ConnectionError as RpcError
 from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.ios_bgp import _age as ios_age
 
@@ -136,8 +137,27 @@ def _replay(tmp_path, *, direct_execution):
             yield SimpleNamespace(root=tmp_path, environment=environment)
         finally:
             for path in Path(sockets).iterdir():
-                if stat.S_ISSOCK(path.stat().st_mode):
-                    Connection(str(path)).close()
+                # A daemon that removes its socket between the listing and this
+                # check is already gone.
+                if path.is_socket():
+                    _close_daemon(path)
+
+
+def _close_daemon(path, grace=5.0):
+    """Stop a leftover connection daemon, or prove it is already stopping.
+
+    A daemon that is already shutting down resets a request queued on its
+    socket and then removes the socket file. Only a socket that outlives the
+    grace period means a daemon was left running.
+    """
+    try:
+        Connection(str(path)).close()
+    except RpcError:
+        deadline = time.monotonic() + grace
+        while path.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if path.exists():
+            raise
 
 
 def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False,

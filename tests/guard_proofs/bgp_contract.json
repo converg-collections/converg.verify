@@ -99,9 +99,9 @@
   ],
   [
     "unreadable-diagnostic-sanitized",
-    "plugins/plugin_utils/observing.py",
-    "diagnostic = sanitize_message(\n            \"partial read cannot be replayed until stored evidence keeps its parts: \" + index.unreadable_summary())",
-    "diagnostic = \"partial read cannot be replayed until stored evidence keeps its parts: \" + index.unreadable_summary()",
+    "plugins/plugin_utils/verdict.py",
+    "summary=base + \"; \" + sanitize_message(unreadable)",
+    "summary=base + \"; \" + unreadable",
     "tests/unit/test_eos_admin_shutdown.py::test_eos_unreadable_diagnostic_keeps_existing_storage_sanitization"
   ],
   [

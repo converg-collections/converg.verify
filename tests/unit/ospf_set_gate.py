@@ -159,6 +159,14 @@ SCHEMA_FIELDS = {
 }
 
 
+# A consumed interface part also names raw/ancillary fields from that read.
+# Declare them even when the adjacency decoder projects only area and role.
+CATEGORY = replace(CATEGORY, fields=FIELDS + tuple(
+    replace(field, optional=True) for name, field in {
+        field.name: field for fields in SCHEMA_FIELDS.values() for field in fields
+        if field.name not in {f.name for f in FIELDS}}.items()))
+
+
 def schema(read_id, value):
     """Admit only the fields and key domains emitted by each OSPF read."""
     domain = f.is_interface_key if read_id == f.INTERFACE_READ else f.is_neighbor_key

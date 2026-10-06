@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    bindings,
     facts,
     packs,
     planning,
@@ -19,6 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.observing import (
     policy_from_plan,
     start_from_plan,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.parts import validate_parts
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     Observation,
@@ -269,6 +271,11 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
                 )
                 continue
             try:
+                for acquisition in record.get("rounds", ()):
+                    if "parts" in acquisition:
+                        request = next(item for item in reads if item.read == reference)
+                        declared = bindings.read_for(request.platform, request.read_id, request.cell)
+                        validate_parts(acquisition, declared, request.platform)
                 observation = Observation(**dict(record))
                 if observation.error is not None and not isinstance(observation.error, str):
                     raise ValueError("error must be a string or None")

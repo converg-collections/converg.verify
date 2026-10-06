@@ -302,8 +302,7 @@ class Unreadable:
 class ParseResult(Mapping):
     """A normalized value with parts the parser could place but could not read.
 
-    Mapping access preserves existing callers of normalize. Serialization still
-    records only value until the evidence contract admits parts.
+    Mapping access preserves existing callers of normalize.
     """
     value: Mapping
     unreadable: tuple[Unreadable, ...] = ()
@@ -330,6 +329,8 @@ class Read:
     enumerates: bool = True
     key_domain: Callable[[str], bool] | None = None
     schema: Callable[[Any], None] | None = None
+    unreadable_reasons: frozenset[str] | None = None
+    part_text_limit: int = 200
 
     def __post_init__(self):
         from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError

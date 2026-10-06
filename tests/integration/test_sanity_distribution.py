@@ -25,8 +25,13 @@ def test_tarball_ships_sanity_policy_without_development_files(tmp_path):
         assert archive.extractfile(policy).read() == (repo / policy).read_bytes()
         excluded = (
             "tests/unit", "tests/integration", "tests/guard_proofs", "tests/conftest.py",
-            "scripts", "docs", "lab", ".collections", ".venv-dev", ".build", ".work", ".converg",
+            "scripts", "lab", ".collections", ".venv-dev", ".build", ".work", ".converg",
         )
         assert not any(
             name == root or name.startswith(f"{root}/") for name in names for root in excluded
         ), "development files must stay out of the collection tarball"
+        docs = sorted(name for name in names if name == "docs" or name.startswith("docs/"))
+        assert "docs/docsite/rst/guide_verify.rst" in docs, "the user guide must ship"
+        assert all(
+            name in ("docs", "docs/docsite") or name.startswith("docs/docsite/") for name in docs
+        ), f"only docs/docsite may ship from docs: {docs}"

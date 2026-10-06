@@ -1,4 +1,4 @@
-"""Partial-read probes keep readable rows and refuse unsupported replay proof."""
+"""Partial-read probes keep readable rows and preserve gaps through replay."""
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -46,10 +46,11 @@ def probe(monkeypatch, parts, *, omit=False, rounds=1):
     current = value()
     current['neighbors']['10.100.0.3'] = dict(current['neighbors']['10.100.0.2'])
     parsed = c.ParseResult(current, tuple(parts))
-    substitute_parse(monkeypatch, 'cisco.ios.ios', lambda raw: parsed)
+    declaration = replace(bindings.declared_read('cisco.ios.ios', 'bgp.summary'),
+                          unreadable_reasons=frozenset({'unknown_word', 'unmodelled_kind'}))
+    substitute_parse(monkeypatch, 'cisco.ios.ios', lambda raw: parsed, reads=(declaration,))
     sealed, fragment, plan, observed = inputs(values=[current] * rounds)
-    # A live reconciliation probe keeps the transient parser result. JSON still
-    # contains exactly the acquisition value from before partial reads.
+    # These probes exercise transient values; stored JSON is covered separately.
     for acquisition in fragment['observations'][0]['rounds']:
         acquisition['value'] = bindings.normalize('cisco.ios.ios', 'bgp.summary', 'probe')
     return sealed, fragment, plan, observed
@@ -161,12 +162,12 @@ def test_touched_part_never_passes_before_or_after_replay(tmp_path, monkeypatch)
     assert live.status == 'FAIL' and 'EVIDENCE_UNAVAILABLE' in live.codes
     stored = [o.to_dict() for o in observed]
     assert stored[0]['rounds'][0]['value'] == dict(observed[0].rounds[0].value)
-    assert set(stored[0]['rounds'][0]) == {'round', 'value', 'timing'}
-    assert 'until stored evidence keeps its parts' in stored[0]['error']
+    assert set(stored[0]['rounds'][0]) == {'round', 'value', 'timing', 'parts'}
+    assert stored[0]['error'] is None
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
     fragment = json.loads(json.dumps({'device': 'ios-01', 'plan_digest': plan.digest(), 'observations': stored}))
     replay = deciding.reconcile(sealed, [fragment])
-    assert replay.status == 'FAIL' and 'OBSERVATION_FAILED' in replay.codes
+    assert replay.status == 'FAIL' and 'EVIDENCE_UNAVAILABLE' in replay.codes
     run = decided_run(tmp_path, monkeypatch, sealed, [fragment])
     assert spool.read_document(run, 'verdict')['status'] == 'FAIL'
     with pytest.raises(AnsibleError):
@@ -181,9 +182,10 @@ def test_retained_unreadable_part_cannot_be_overruled_by_later_samples(monkeypat
     assert deciding.reconcile(sealed, [fragment]).status == 'FAIL'
 
 
-def test_acquisition_retains_parts_but_serializes_only_value():
+def test_acquisition_retains_and_serializes_parts():
     parsed = c.ParseResult(value(), (part(),))
     acquisition = Acquisition(0, parsed, {})
     assert acquisition.value.unreadable == (part(),)
     assert acquisition.to_dict()['value'] == value()
-    assert set(acquisition.to_dict()) == {'round', 'value', 'timing'}
+    assert set(acquisition.to_dict()) == {'round', 'value', 'timing', 'parts'}
+    assert Acquisition.from_dict(acquisition.to_dict()).value.unreadable == (part(),)

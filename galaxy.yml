@@ -28,7 +28,11 @@ build_ignore:
   - .git
   - .github
   - .gitignore
-  - docs
+  # Only docs/docsite ships. It holds the user guide for the collection docsite.
+  - docs/*.md
+  - docs/proof
+  - docs/reference
+  - docs/theory
   - lab
   - pyproject.toml
   - scripts

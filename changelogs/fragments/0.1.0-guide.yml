@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - The collection includes a guide, "Verify a network change", in its documentation
+    site. It shows a complete run, from enabling the capture callback to checking the
+    evidence after the run.

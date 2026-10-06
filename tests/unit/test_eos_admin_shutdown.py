@@ -90,8 +90,7 @@ def test_eos_unknown_idle_reason_is_unreadable(tmp_path, monkeypatch):
     fact = index.history(session)[-1].family.get(session.subject)
     row = next(r for r in bgp.rows_for(session) if r.field == 'state')
     assert engine.evaluate_row(row, fact) == c.RowOutcome(c.RowStatus.UNKNOWN, 'field_unreadable')
-    # Live reconciliation retains the transient parts; the stored fragment keeps
-    # the explicit replay refusal for parts it cannot store yet.
+    # Transient values and stored parts carry the same refusal reason.
     live = {**fragment, 'observations': [o.to_dict() for o in observations]}
     for record, observation in zip(live['observations'], observations):
         for acquisition, source in zip(record['rounds'], observation.rounds):
@@ -131,8 +130,12 @@ def unsafe_reason_run():
 def test_eos_unreadable_diagnostic_keeps_existing_storage_sanitization(tmp_path, monkeypatch):
     _, sealed, fragment, observations = unsafe_reason_run()
     assert observations[0].rounds[0].value.unreadable[0].text == 'FutureReason password=do-not-retain'
-    assert 'do-not-retain' not in fragment['observations'][0]['error']
-    assert '[redacted]' in fragment['observations'][0]['error']
+    assert fragment['observations'][0]['error'] == 'observation deadline expired'
+    assert fragment['observations'][0]['rounds'][0]['parts'][0]['text'] == (
+        'FutureReason password=do-not-retain')
+    decision = deciding.reconcile(sealed, [fragment])
+    assert 'do-not-retain' not in decision.summary
+    assert '[redacted]' in decision.summary
     spool.close_run()
     try:
         run = decided_run(tmp_path, monkeypatch, sealed, [fragment])

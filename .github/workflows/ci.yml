@@ -1,13 +1,17 @@
----
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Lint, tests and ansible-test sanity across the tested support window.
 # ansible-test sanity also lints the changelog fragments.
-# The window matches requires_ansible in meta/runtime.yml. Change both together.
+# scripts/ci_plan.py holds the support window and chooses the test cells for
+# each run. Keep the window equal to requires_ansible in meta/runtime.yml.
 name: CI
 
 "on":
+  # Every branch push runs CI. A push to main runs the full matrix; a push to
+  # any other branch runs the two corner cells. Tag pushes do not run it.
   push:
-    branches: [main]
+    branches: ["**"]
+  # Pull requests from forks run the full matrix. A pull request from a branch
+  # of this repository runs nothing, because the branch push already ran CI.
   pull_request:
   schedule:
     # Weekly, so a new vendor collection release is tested even without a push.
@@ -22,8 +26,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 scripts/ci_plan.py
+
   lint:
     name: ruff
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -35,34 +57,12 @@ jobs:
 
   test:
     name: core ${{ matrix.ansible-core }}, py ${{ matrix.python }}, ${{ matrix.collections }} collections
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        ansible-core: ["2.19", "2.20", "2.21"]
-        python: ["3.11", "3.12", "3.13", "3.14"]
-        collections: [floor, newest]
-        exclude:
-          # ansible-core 2.19 supports Python 3.11 to 3.13 on the controller.
-          - ansible-core: "2.19"
-            python: "3.14"
-          # ansible-core 2.20 supports Python 3.12 to 3.14 on the controller.
-          - ansible-core: "2.20"
-            python: "3.11"
-          # ansible-core 2.21 supports Python 3.12 to 3.14 on the controller.
-          - ansible-core: "2.21"
-            python: "3.11"
-          # The newest vendor collections run on each core's newest Python only.
-          - collections: newest
-            python: "3.11"
-          - collections: newest
-            python: "3.12"
-          - ansible-core: "2.20"
-            collections: newest
-            python: "3.13"
-          - ansible-core: "2.21"
-            collections: newest
-            python: "3.13"
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

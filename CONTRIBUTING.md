@@ -34,8 +34,11 @@ tested with. `collections-newest.yml` installs the newest releases.
 
 ## Checks
 
-Run these from the repository root. CI runs the same checks on every pull
-request.
+Run these from the repository root. CI runs the same checks on every
+supported ansible-core and Python pair for pushes to `main` and for pull
+requests from forks. A push to any other branch runs them on the oldest and
+the newest supported pair only, so run the full set locally when a change
+could depend on the version.
 
 ```sh
 .venv-dev/bin/ruff check .
@@ -68,8 +71,8 @@ A change must never let converg report PASS on evidence it did not read.
 ## Supported versions
 
 The supported ansible-core range is `requires_ansible` in `meta/runtime.yml`.
-To change it, update `meta/runtime.yml`, the matrix in
-`.github/workflows/ci.yml`, the `tests/sanity/ignore-*.txt` files, the
+To change it, update `meta/runtime.yml`, the support window in
+`scripts/ci_plan.py`, the `tests/sanity/ignore-*.txt` files, the
 compatibility table in the README and a changelog fragment together.
 
 ## Commits and pull requests

@@ -1,0 +1,95 @@
+{
+  "arista.eos.eos/bgp.summary": [
+    "unknown_word"
+  ],
+  "arista.eos.eos/lag.counters": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "arista.eos.eos/lag.lacp_internal": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "arista.eos.eos/lag.lacp_neighbor": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "arista.eos.eos/lag.summary": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "arista.eos.eos/lag.sys_id": [],
+  "arista.eos.eos/ospf.interface": [
+    "unknown_word"
+  ],
+  "arista.eos.eos/ospf.neighbor": [
+    "unknown_word"
+  ],
+  "arista.eos.eos/vrf.connected": [
+    "uncertified_name"
+  ],
+  "arista.eos.eos/vrf.connected6": [
+    "uncertified_name"
+  ],
+  "arista.eos.eos/vrf.interfaces": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "arista.eos.eos/vrf.table": [
+    "uncertified_name",
+    "unknown_word",
+    "unmodelled_kind"
+  ],
+  "cisco.ios.ios/bgp.summary": [],
+  "cisco.ios.ios/lag.bundle_members": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "cisco.ios.ios/lag.counters": [
+    "uncertified_name"
+  ],
+  "cisco.ios.ios/lag.lacp_internal": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "cisco.ios.ios/lag.lacp_neighbor": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "cisco.ios.ios/lag.member_resets": [],
+  "cisco.ios.ios/lag.summary": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "cisco.ios.ios/lag.sys_id": [],
+  "cisco.ios.ios/ospf.interface": [
+    "unknown_word",
+    "unplaceable_line"
+  ],
+  "cisco.ios.ios/ospf.neighbor": [
+    "unknown_word",
+    "unplaceable_line"
+  ],
+  "cisco.ios.ios/vrf.connected": [
+    "uncertified_name"
+  ],
+  "cisco.ios.ios/vrf.connected6": [
+    "uncertified_name"
+  ],
+  "cisco.ios.ios/vrf.detail": [
+    "uncertified_name",
+    "unmodelled_kind"
+  ],
+  "cisco.ios.ios/vrf.interfaces": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "cisco.ios.ios/vrf.ip_interface": [
+    "uncertified_name",
+    "unknown_word"
+  ],
+  "cisco.ios.ios/vrf.ip_interface6": [
+    "uncertified_name",
+    "unknown_word"
+  ]
+}

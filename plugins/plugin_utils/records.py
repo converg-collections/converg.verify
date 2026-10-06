@@ -21,6 +21,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Row,
     SetRow,
     SubjectKey,
+    Unreadable,
     row_from_dict,
 )
 
@@ -196,11 +197,67 @@ class Acquisition:
     timing: Mapping[str, Any]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "value", _freeze_mapping(self.value))
+        value = _freeze_mapping(self.value)
+        if isinstance(value, ParseResult) and value.unreadable:
+            value = ParseResult(value.value, canonical_unreadable(value.unreadable))
+        object.__setattr__(self, "value", value)
         object.__setattr__(self, "timing", _freeze_mapping(self.timing))
 
     def to_dict(self) -> dict[str, Any]:
-        return _record_dict(self)
+        result = _record_dict(self)
+        parts = getattr(self.value, "unreadable", ())
+        if parts:
+            result["parts"] = canonical_parts(parts)
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> Acquisition:
+        payload = dict(data)
+        if "parts" in payload:
+            parts = parts_from_dict(payload.pop("parts"))
+            payload["value"] = ParseResult(payload["value"], parts)
+        return cls(**payload)
+
+
+def _part_dict(part) -> dict[str, Any]:
+    return {"key": part.key, "fields": None if part.fields is None else sorted(part.fields),
+            "reason": part.reason, "text": part.text, "closes": part.closes, "detail": part.detail}
+
+
+def canonical_unreadable(parts) -> tuple[Unreadable, ...]:
+    """Use the same unique ordering for live judgements and stored replay."""
+    import json
+
+    return tuple(sorted(set(parts), key=lambda part: json.dumps(
+        _part_dict(part), sort_keys=True, separators=(",", ":"))))
+
+
+def canonical_parts(parts) -> list[dict[str, Any]]:
+    return [_part_dict(part) for part in canonical_unreadable(parts)]
+
+
+def parts_from_dict(value) -> tuple[Unreadable, ...]:
+    """Check the wire shape before converting containers or normalizing order."""
+    if not isinstance(value, list) or not value:
+        raise ValueError("INTEGRITY_FAILED: parts-list: expected a nonempty list")
+    parts = []
+    for item in value:
+        if not isinstance(item, Mapping) or set(item) != {"key", "fields", "reason", "text", "closes", "detail"}:
+            raise ValueError("INTEGRITY_FAILED: parts-shape: expected exactly the Unreadable fields")
+        if any(not isinstance(item[name], str) for name in ("key", "reason", "text", "closes", "detail")):
+            raise ValueError("INTEGRITY_FAILED: parts-types: metadata must be strings")
+        fields = item["fields"]
+        if fields is not None and (
+                not isinstance(fields, list) or not fields
+                or any(not isinstance(name, str) or not name for name in fields)
+                or fields != sorted(set(fields))):
+            raise ValueError("INTEGRITY_FAILED: parts-fields-order: expected nonempty sorted unique fields or null")
+        parts.append(Unreadable(**{**item, "fields": None if fields is None else frozenset(fields)}))
+    if len(set(parts)) != len(parts):
+        raise ValueError("INTEGRITY_FAILED: parts-duplicates: repeated unreadable part")
+    if value != canonical_parts(parts):
+        raise ValueError("INTEGRITY_FAILED: parts-order: parts are not in canonical order")
+    return tuple(parts)
 
 
 @dataclass(frozen=True)
@@ -216,7 +273,7 @@ class Observation:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "rounds", tuple(
-            Acquisition(**item) if isinstance(item, Mapping) else item for item in self.rounds))
+            Acquisition.from_dict(item) if isinstance(item, Mapping) else item for item in self.rounds))
 
     def to_dict(self) -> dict[str, Any]:
         return {"read": self.read, "device": self.device, "pack": self.pack,

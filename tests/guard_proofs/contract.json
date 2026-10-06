@@ -421,9 +421,9 @@
   ],
   [
     "unreadable-replay-never-passes",
-    "plugins/plugin_utils/observing.py",
-    "if touched and index.unreadable_summary():",
-    "if False:",
+    "plugins/plugin_utils/records.py",
+    "            payload[\"value\"] = ParseResult(payload[\"value\"], parts)",
+    "            pass",
     "tests/unit/test_partial_reads.py::test_touched_part_never_passes_before_or_after_replay"
   ],
   [

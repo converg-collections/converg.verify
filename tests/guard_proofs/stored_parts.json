@@ -1,0 +1,37 @@
+[
+  [
+    "parts-persisted",
+    "plugins/plugin_utils/records.py",
+    "            result[\"parts\"] = canonical_parts(parts)",
+    "            pass",
+    "tests/unit/test_stored_parts.py::test_parts_persisted_and_restored"
+  ],
+  [
+    "parts-restored",
+    "plugins/plugin_utils/records.py",
+    "            payload[\"value\"] = ParseResult(payload[\"value\"], parts)",
+    "            pass",
+    "tests/unit/test_stored_parts.py::test_parts_persisted_and_restored"
+  ],
+  [
+    "parts-key-domain",
+    "plugins/plugin_utils/parts.py",
+    "if read.key_domain is None or not part.key or not read.key_domain(part.key):",
+    "if False:",
+    "tests/unit/test_stored_parts.py::test_parts_validator_refuses_before_anchoring[key-parts-key-domain]"
+  ],
+  [
+    "parts-reason-declared",
+    "plugins/plugin_utils/parts.py",
+    "if part.reason not in reasons:",
+    "if False:",
+    "tests/unit/test_stored_parts.py::test_parts_validator_refuses_before_anchoring[reason-parts-reason-declared]"
+  ],
+  [
+    "parts-fields-declared",
+    "plugins/plugin_utils/parts.py",
+    "if part.fields is not None and not part.fields <= fields:",
+    "if False:",
+    "tests/unit/test_stored_parts.py::test_parts_validator_refuses_before_anchoring[fields-parts-fields-declared]"
+  ]
+]

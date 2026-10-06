@@ -51,6 +51,10 @@ The Galaxy collection is `converg.verify`.
 The capture callback is `converg.verify.capture`. The final verification role
 is `converg.verify.run`. The evidence check is `converg.verify.check_evidence`.
 
+The guide [Verify a network change](docs/docsite/rst/guide_verify.rst) walks
+through a complete run, from enabling the callback to checking the evidence.
+It ships with the collection.
+
 ## Evidence check after the run
 
 While a run is in progress, the controller keeps a digest of everything converg
@@ -145,9 +149,14 @@ vendor collections. Then run:
 ./scripts/sanity.sh
 ```
 
-CI in `.github/workflows/ci.yml` runs these checks on every supported ansible-core
-and Python pair, with the lowest tested vendor collections. It also runs the tests
-with the newest vendor collections on each pull request and once a week.
+CI in `.github/workflows/ci.yml` runs the full matrix on pushes to `main`, on pull
+requests from forks, once a week and on demand. The full matrix runs these checks
+on every supported ansible-core and Python pair with the lowest tested vendor
+collections, and runs the tests with the newest vendor collections on the newest
+Python of each ansible-core version. A push to any other branch runs ruff and two
+cells: ansible-core 2.19 on Python 3.11 with the lowest tested collections, and
+ansible-core 2.21 on Python 3.14 with the newest. `scripts/ci_plan.py` chooses the
+cells for each run.
 
 The sanity script builds the tarball and installs it into a fresh real collection
 path. It runs every default sanity check on the development environment's Python

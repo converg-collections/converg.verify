@@ -32,6 +32,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cel
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     UNSAFE_MESSAGE as _UNSAFE_MESSAGE,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.parts import validate_parts
 from ansible_collections.converg.verify.plugins.plugin_utils.records import SCHEMA_VERSION
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
     valid_read_timing,
@@ -268,12 +269,14 @@ def _validate_observation(value: Any, index: int, reads: Mapping[tuple[str, str]
     _safe_text(item["pack_version"], f"{label}.pack_version", pattern=_VERSION)
     for number, captured in enumerate(_list(item["rounds"], f"{label}.rounds")):
         location = f"{label}.rounds[{number}]"
-        acquisition = _mapping(captured, location, _ACQUISITION_FIELDS)
+        fields = _ACQUISITION_FIELDS | ({"parts"} if isinstance(captured, Mapping) and "parts" in captured else set())
+        acquisition = _mapping(captured, location, fields)
         _integer(acquisition["round"], f"{location}.round")
         if not valid_read_timing(acquisition["timing"]):
             raise ArtifactError(f"{location}.timing is invalid")
         read = reads[(item["device"], item["read"])]
         try:
+            validate_parts(acquisition, read, declaration.platform)
             read.schema(acquisition["value"])
         except ValueError as error:
             raise ArtifactError(f"{location}.value: {error}") from error
