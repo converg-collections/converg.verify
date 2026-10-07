@@ -159,7 +159,7 @@ def test_raw_state_is_safe_text(value):
         artifact._validate_body(body)
 
 
-@pytest.mark.parametrize('value', [[], {'bad': []}, {'bad': {}}, {'bad': float('inf')}, {'bad key': 1},
+@pytest.mark.parametrize('value', [[], {'bad': [[]]}, {'bad': {}}, {'bad': float('inf')}, {'bad key': 1},
                                    {'bad': 'router bgp 65001'}])
 def test_expected_is_safe_json_scalars(value):
     with pytest.raises(artifact.ArtifactError):

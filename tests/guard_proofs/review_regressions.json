@@ -33,5 +33,26 @@
     "return evidence[\"clock_drift_bound_ppm\"]",
     "return evidence.get(\"clock_drift_bound_ppm\", 100)",
     "tests/unit/test_review_regressions.py::test_replay_requires_explicit_drift_bound"
+  ],
+  [
+    "presence-only-keeps-named-gaps",
+    "plugins/plugin_utils/preservation.py",
+    "                if (presence_only_health(category) and finding[\"status\"] == \"UNKNOWN\"\n                        and finding[\"exclusion_reason\"] == \"no_certified_age_witness\"\n                        and category.preservation.witness is None and problem is None):",
+    "                if presence_only_health(category) and finding[\"status\"] == \"UNKNOWN\":",
+    "tests/unit/test_presence_gaps.py"
+  ],
+  [
+    "presence-only-bare-gap-only",
+    "plugins/plugin_utils/preservation.py",
+    "and category.preservation.witness is None and problem is None):",
+    "):",
+    "tests/unit/test_presence_gaps.py::test_presence_only_declared_witness_gap_is_retained"
+  ],
+  [
+    "presence-only-gap-summary",
+    "plugins/plugin_utils/preservation.py",
+    "    \"deleted_out_of_band\": \"out-of-band deletions not covered\",\n    \"unread_cells\": \"cells not read\",\n    \"untouched_devices\": \"untouched devices\",\n",
+    "",
+    "tests/unit/test_presence_gaps.py::test_presence_only_named_availability_survives_actions"
   ]
 ]

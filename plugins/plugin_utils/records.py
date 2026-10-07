@@ -39,7 +39,7 @@ def _freeze(value: Any) -> Any:
 
 
 def _freeze_mapping(value: Mapping[str, Any]) -> Mapping[str, Any]:
-    frozen = _freeze(deepcopy(dict(value)))
+    frozen = _freeze(deepcopy(_plain(value)))
     if isinstance(value, ParseResult):
         return ParseResult(frozen, value.unreadable)
     return frozen

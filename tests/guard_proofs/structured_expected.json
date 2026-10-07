@@ -1,0 +1,79 @@
+[
+  [
+    "structured-list-admitted",
+    "plugins/plugin_utils/artifact.py",
+    "if not isinstance(expected, list):",
+    "if True:",
+    "tests/unit/test_structured_expected.py::test_acl_prototype_through_actions"
+  ],
+  [
+    "structured-lists-not-mixed",
+    "plugins/plugin_utils/artifact.py",
+    "if isinstance(item, Mapping) != mappings:",
+    "if False:",
+    "tests/unit/test_structured_expected.py::test_expected_refusals"
+  ],
+  [
+    "structured-scalar-leaf-types",
+    "plugins/plugin_utils/artifact.py",
+    "if value is not None and type(value) not in (str, bool, int, float):",
+    "if False:",
+    "tests/unit/test_structured_expected.py::test_expected_refusals"
+  ],
+  [
+    "structured-leaf-text-safe",
+    "plugins/plugin_utils/artifact.py",
+    "_safe_message(value, label, allow_empty=True)",
+    "pass",
+    "tests/unit/test_structured_expected.py::test_expected_refusals"
+  ],
+  [
+    "structured-leaf-finite",
+    "plugins/plugin_utils/artifact.py",
+    "if isinstance(value, float) and not math.isfinite(value):",
+    "if False:",
+    "tests/unit/test_structured_expected.py::test_expected_refusals"
+  ],
+  [
+    "structured-map-key-safe",
+    "plugins/plugin_utils/artifact.py",
+    "_safe_text(name, f\"{leaf} key\")",
+    "pass",
+    "tests/unit/test_structured_expected.py::test_expected_refusals"
+  ],
+  [
+    "structured-artifact-row-types",
+    "plugins/plugin_utils/artifact.py",
+    "if not values_equal([row.to_dict() for row in obligation.rows],\n                            [row.to_dict() for row in category.rows(obligation)]):",
+    "if obligation.rows != category.rows(obligation):",
+    "tests/unit/test_structured_expected.py::test_rebuilt_rows_compare_leaf_types"
+  ],
+  [
+    "structured-reconcile-row-types",
+    "plugins/plugin_utils/verdict.py",
+    "if obligation.rows and (obligation.rows != canonical or not values_equal(\n                [row.to_dict() for row in obligation.rows], [row.to_dict() for row in canonical])):",
+    "if obligation.rows and obligation.rows != canonical:",
+    "tests/unit/test_structured_expected.py::test_rebuilt_rows_compare_leaf_types"
+  ],
+  [
+    "structured-obligation-refreeze",
+    "plugins/plugin_utils/records.py",
+    "_freeze(deepcopy(_plain(value)))",
+    "_freeze(deepcopy(dict(value)))",
+    "tests/unit/test_structured_expected.py::test_structured_obligation_can_be_rebuilt_without_aliases"
+  ],
+  [
+    "structured-flat-map-leaves",
+    "plugins/plugin_utils/artifact.py",
+    "                    _validate_expected_scalar(scalar, f\"{leaf}.{name}\")",
+    "                    pass",
+    "tests/unit/test_structured_expected.py::test_nested_expectation_refused_even_with_matching_rows"
+  ],
+  [
+    "structured-scalar-list-leaves",
+    "plugins/plugin_utils/artifact.py",
+    "                _validate_expected_scalar(item, leaf)",
+    "                pass",
+    "tests/unit/test_structured_expected.py::test_expected_refusals"
+  ]
+]

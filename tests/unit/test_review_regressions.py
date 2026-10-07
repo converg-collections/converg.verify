@@ -233,7 +233,11 @@ def test_presence_only_health_has_one_scope_note_and_no_endpoint(tmp_path, monke
     peers['10.100.0.8'] = dict(peers['10.100.0.1'])
     result, run = execute(tmp_path, monkeypatch, json.dumps(raw))
     assert result['status'] == 'PASS'
-    assert result['preservation']['findings'] == []
+    findings = result['preservation']['findings']
+    assert len(findings) == 2
+    assert all(finding['status'] == 'UNKNOWN' and finding['exclusion_reason'] == 'uncertified_clock_basis'
+               for finding in findings)
+    assert result['preservation']['counts']['unknown'] == 2
     note = 'bgp makes no endpoint claim because its health rule is presence only'
     assert result['preservation']['scope'].count(note) == 1
     assert result['summary'].count(note) == 1
@@ -257,7 +261,7 @@ def test_presence_only_health_has_one_scope_note_and_no_endpoint(tmp_path, monke
     finding['evidence']['fields'] = {health.field: finding['evidence']['state'], **(
         {'present': True} if isinstance(health.expected, c.Conditional) else {})}
     forged['preservation']['findings'] = [finding]
-    forged['preservation']['counts']['healthy_at_read'] = 1
+    forged['preservation']['counts'].update(unknown=0, healthy_at_read=1)
     with pytest.raises(ValueError, match='presence only'):
         preservation.validate_result(forged['preservation'], forged['status'], forged['failure_codes'])
     rewrite_verdict(run, forged)

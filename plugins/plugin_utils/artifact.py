@@ -28,7 +28,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import readable_cells
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, values_equal
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     UNSAFE_MESSAGE as _UNSAFE_MESSAGE,
 )
@@ -186,17 +186,35 @@ def _key_for_cell(key, cell, label):
         raise ArtifactError(f"{label} is outside the cell key domain")
 
 
+def _validate_expected_scalar(value: Any, label: str) -> None:
+    if value is not None and type(value) not in (str, bool, int, float):
+        raise ArtifactError(f"{label} must be a JSON scalar")
+    if isinstance(value, str):
+        _safe_message(value, label, allow_empty=True)
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ArtifactError(f"{label} must be finite")
+
+
 def _validate_expected(value: Any, label: str) -> None:
     if not isinstance(value, Mapping):
         raise ArtifactError(f"{label} must be an object")
-    for key, scalar in value.items():
+    for key, expected in value.items():
         _safe_text(key, f"{label} key")
-        if scalar is not None and type(scalar) not in (str, bool, int, float):
-            raise ArtifactError(f"{label}.{key} must be a JSON scalar")
-        if isinstance(scalar, str):
-            _safe_message(scalar, f"{label}.{key}", allow_empty=True)
-        if isinstance(scalar, float) and not math.isfinite(scalar):
-            raise ArtifactError(f"{label}.{key} must be finite")
+        child = f"{label}.{key}"
+        if not isinstance(expected, list):
+            _validate_expected_scalar(expected, child)
+            continue
+        mappings = bool(expected) and isinstance(expected[0], Mapping)
+        for number, item in enumerate(expected):
+            leaf = f"{child}[{number}]"
+            if isinstance(item, Mapping) != mappings:
+                raise ArtifactError(f"{child} must contain only scalars or only flat mappings")
+            if mappings:
+                for name, scalar in item.items():
+                    _safe_text(name, f"{leaf} key")
+                    _validate_expected_scalar(scalar, f"{leaf}.{name}")
+            else:
+                _validate_expected_scalar(item, leaf)
 
 
 def _validate_read(value: Any, index: int) -> tuple[str, str]:
@@ -237,7 +255,8 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
         if not any(obligation.cell == read.cell
                    for binding in bindings.for_category(category.name) for read in binding.reads):
             raise ValueError("unsupported obligation cell")
-        if obligation.rows != category.rows(obligation):
+        if not values_equal([row.to_dict() for row in obligation.rows],
+                            [row.to_dict() for row in category.rows(obligation)]):
             raise ValueError("altered obligation rows")
     except (ValueError, TypeError, KeyError) as error:
         raise ArtifactError(str(error)) from error

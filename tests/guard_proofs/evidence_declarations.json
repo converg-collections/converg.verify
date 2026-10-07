@@ -79,8 +79,8 @@
   [
     "sealed-rows-required",
     "plugins/plugin_utils/artifact.py",
-    "if obligation.rows != category.rows(obligation):",
-    "if obligation.rows and obligation.rows != category.rows(obligation):",
+    "if not values_equal([row.to_dict() for row in obligation.rows],\n                            [row.to_dict() for row in category.rows(obligation)]):",
+    "if obligation.rows and not values_equal([row.to_dict() for row in obligation.rows],\n                            [row.to_dict() for row in category.rows(obligation)]):",
     "tests/unit/test_evidence_declarations.py::test_empty_rows_cannot_bypass_declared_meaning"
   ],
   [
@@ -93,14 +93,14 @@
   [
     "expected-json-scalars",
     "plugins/plugin_utils/artifact.py",
-    "if scalar is not None and type(scalar) not in (str, bool, int, float):",
+    "if value is not None and type(value) not in (str, bool, int, float):",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
   ],
   [
     "expected-finite-number",
     "plugins/plugin_utils/artifact.py",
-    "if isinstance(scalar, float) and not math.isfinite(scalar):",
+    "if isinstance(value, float) and not math.isfinite(value):",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
   ],
@@ -289,8 +289,8 @@
   [
     "expected-safe-value",
     "plugins/plugin_utils/artifact.py",
-    "            _safe_message(scalar, f\"{label}.{key}\", allow_empty=True)",
-    "            pass",
+    "        _safe_message(value, label, allow_empty=True)",
+    "        pass",
     "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
   ]
 ]

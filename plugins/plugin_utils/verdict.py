@@ -23,6 +23,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     RowOutcome,
     RowStatus,
     SetRow,
+    values_equal,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     counted,
@@ -478,7 +479,8 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
     try:
         category = get(obligation.category)
         canonical = category.rows(obligation)
-        if obligation.rows and obligation.rows != canonical:
+        if obligation.rows and (obligation.rows != canonical or not values_equal(
+                [row.to_dict() for row in obligation.rows], [row.to_dict() for row in canonical])):
             raise ValueError("sealed obligation rows differ from the admitted derivation")
         if entry.error is not None:
             return {"INTEGRITY_FAILED": str(entry.error)}

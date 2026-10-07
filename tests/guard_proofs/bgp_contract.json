@@ -2,7 +2,7 @@
   [
     "sealed-row-derivation",
     "plugins/plugin_utils/verdict.py",
-    "if obligation.rows and obligation.rows != canonical:",
+    "if obligation.rows and (obligation.rows != canonical or not values_equal(\n                [row.to_dict() for row in obligation.rows], [row.to_dict() for row in canonical])):",
     "if False:",
     "tests/unit/test_bgp_contract.py::test_rows_cannot_be_weakened_or_relabelled"
   ],

@@ -51,6 +51,9 @@ STATUSES = frozenset({"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ", "UNKNOWN"
 EVIDENCE_SCOPES = frozenset({"none", "point", "points", "interval"})
 COUNTS = ("preserved", "reestablished", "healthy_at_read", "unknown", "refuted")
 REASON_TEXT = {
+    "deleted_out_of_band": "out-of-band deletions not covered",
+    "unread_cells": "cells not read",
+    "untouched_devices": "untouched devices",
     "health_field_unreadable": "health field unreadable",
     "vacuous_needs_history": "never-established record needs pre-change history",
     "record_age_needs_baseline": "record age needs a pre-change read",
@@ -559,14 +562,17 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
             if entry is not None and index.observations[reference].error in (None, *EXPIRED):
                 report["cells"].append({"device": device, **obligation.cell.to_dict(),
                                         "population": "present_at_read"})
-            claim = claim_kind(get(obligation.category), index.reads[reference].platform, obligation.cell)
+            category = get(obligation.category)
+            claim = claim_kind(category, index.reads[reference].platform, obligation.cell)
             if problem and not peers:
                 report["findings"].append(_finding(device, None, reference, index, policy, start, problem,
                                                    obligation=obligation, claim=claim))
             for peer in peers:
                 finding = _finding(device, peer, reference, index, policy, start, problem,
                                    obligation=obligation, claim=claim)
-                if presence_only_health(get(obligation.category)) and finding["status"] == "UNKNOWN":
+                if (presence_only_health(category) and finding["status"] == "UNKNOWN"
+                        and finding["exclusion_reason"] == "no_certified_age_witness"
+                        and category.preservation.witness is None and problem is None):
                     continue
                 report["findings"].append(finding)
     for item in report["findings"]:
