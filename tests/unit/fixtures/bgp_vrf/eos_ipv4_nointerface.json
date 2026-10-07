@@ -1,0 +1,53 @@
+{
+    "vrfs": {
+        "CVAF": {
+            "vrf": "CVAF",
+            "routerId": "10.255.91.1",
+            "asn": "64512",
+            "peers": {
+                "10.255.92.2": {
+                    "peerStateIdleReason": "NoInterface",
+                    "version": 4,
+                    "msgReceived": 0,
+                    "msgSent": 0,
+                    "inMsgQueue": 0,
+                    "outMsgQueue": 0,
+                    "asn": "65092",
+                    "prefixAccepted": 0,
+                    "prefixReceived": 0,
+                    "upDownTime": 1791235897.943352,
+                    "underMaintenance": false,
+                    "peerState": "Idle"
+                },
+                "10.255.92.3": {
+                    "peerStateIdleReason": "Admin",
+                    "version": 4,
+                    "msgReceived": 0,
+                    "msgSent": 0,
+                    "inMsgQueue": 0,
+                    "outMsgQueue": 0,
+                    "asn": "65093",
+                    "prefixAccepted": 0,
+                    "prefixReceived": 0,
+                    "upDownTime": 1791235897.942612,
+                    "underMaintenance": false,
+                    "peerState": "Idle"
+                },
+                "10.255.92.5": {
+                    "peerStateIdleReason": "NoInterface",
+                    "version": 4,
+                    "msgReceived": 0,
+                    "msgSent": 0,
+                    "inMsgQueue": 0,
+                    "outMsgQueue": 0,
+                    "asn": "65095",
+                    "prefixAccepted": 0,
+                    "prefixReceived": 0,
+                    "upDownTime": 1791235897.941497,
+                    "underMaintenance": false,
+                    "peerState": "Idle"
+                }
+            }
+        }
+    }
+}

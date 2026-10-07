@@ -308,8 +308,17 @@ def build_plan(
                                        f"in cell {obligation.cell.dimensions!r} needed by claim kind {kind.name}")))
                 missing = True
                 continue
+            try:
+                source_intent = next((item for item in plan.intents
+                                      if item.category == obligation.category and item.subject == obligation.subject), None)
+                parameters = declared.arguments(obligation.subject, source_intent)
+                command = declared.command_for(parameters, obligation.cell)
+            except (KeyError, ValueError) as error:
+                plan.problems.append(("INTEGRITY_FAILED", str(error)))
+                missing = True
+                continue
             instances.append(ReadInstance.create(obligation.device, platform, declared.read_id,
-                                                 obligation.cell, {}, declared.command))
+                                                 obligation.cell, parameters, command))
         if missing:
             plan.obligations[index] = replace(obligation, reads=())
             continue

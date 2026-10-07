@@ -18,6 +18,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     obligations,
     observing,
     packs,
+    parts,
     planning,
     spool,
 )
@@ -41,23 +42,25 @@ def clean_spool():
     spool.clear_capture_failure()
 
 
-def projected_plan(monkeypatch, platform, key):
+def projected_plan(monkeypatch, platform, key, field="admin_down", expected=False):
     read = bindings.read_for(platform, ib.PLATFORM_INTERFACES, c.Cell())
-    fields = (c.FactField('admin_down', c.Role.CONFIG, lambda v: type(v) is bool),)
+    fields = (c.FactField('target', c.Role.CONFIG, lambda v: v is None or type(v) in (bool, int, str)),)
 
     def decode(device, values, cell, *, unreadable):
         return c.FamilyFacts(tuple(c.FactRecord(c.SubjectKey(device, cell, name), fields,
-            {'admin_down': record['admin_down']}) for name, record in values[read.read_id].items()))
+            {'target': record[field]},
+            frozenset({'target'}) if any(part.key == name and (part.fields is None or field in part.fields)
+                for part in unreadable.get(read.read_id, ())) else frozenset()) for name, record in values[read.read_id].items()))
 
     def rows(item):
-        return (c.Row(item.subject, 'admin_down', c.Equals(False), c.Polarity.ASSERTED,
+        return (c.Row(item.subject, 'target', c.Equals(expected), c.Polarity.ASSERTED,
                       'point', 'point', read.read_id),)
 
     category = replace(bgp.CATEGORY, name='lag', cells=(), fields=fields,
         key_domain=lambda v: isinstance(v, str) and bool(v), decode=decode, rows=rows,
         describe=lambda cell: 'interface configuration',
         kinds=(c.ClaimKind('lag.admin', (read.read_id,), False),),
-        preservation=c.PreservationSpec(c.Health('admin_down', c.Equals(False)), None,
+        preservation=c.PreservationSpec(c.Health('target', c.Equals(expected)), None,
                                          lambda cell, count=None: 'interfaces enabled at read'))
     # The future category has its own cell declaration; the shared read stays platform-owned.
     cell_read = c.Read('lag.summary', c.Cell(), 'show membership', lambda raw: {}, True,
@@ -96,8 +99,9 @@ def planted_fixture(platform):
 
 
 @pytest.mark.parametrize('platform', [ib.IOS, ib.EOS], ids=['ios', 'eos'])
-@pytest.mark.parametrize('damage', [None, 'outside', 'attachment', 'indent'],
-                         ids=['valid', 'outside-error', 'attachment-error', 'indent-error'])
+@pytest.mark.parametrize('damage', [None, 'outside', 'attachment', 'indent', *sorted(ib.FIELDS), 'duplicate_vrf', 'duplicate_acl4', 'duplicate_acl6'],
+                         ids=['valid', 'outside-error', 'attachment-error', 'indent-error', *sorted(ib.FIELDS),
+                              'duplicate_vrf', 'duplicate_acl4', 'duplicate_acl6'])
 def test_planted_secrets_through_observe_publish_enforce(monkeypatch, tmp_path, capsys, platform, damage):
     key, raw, tokens = planted_fixture(platform)
     if damage == 'outside':
@@ -107,6 +111,13 @@ def test_planted_secrets_through_observe_publish_enforce(monkeypatch, tmp_path, 
             ' ip access-group ' + tokens[-1] + ' in trailing\n')
     elif damage == 'indent':
         raw = raw.replace('\n ', '\n   ') + ' x ' + tokens[-1] + '\n'
+    elif damage in ib.FIELDS:
+        raw += (' ' if platform == ib.IOS else '   ') + damaged_line(platform, damage, ' '.join(tokens)) + '\n'
+    elif damage and damage.startswith('duplicate_'):
+        prefix = {'duplicate_vrf': 'vrf forwarding', 'duplicate_acl4': 'ip access-group',
+                  'duplicate_acl6': 'ipv6 traffic-filter' if platform == ib.IOS else 'ipv6 access-group'}[damage]
+        direction = {'duplicate_vrf': '', 'duplicate_acl4': ' in', 'duplicate_acl6': ' out'}[damage]
+        raw += ''.join((' ' if platform == ib.IOS else '   ') + prefix + ' ' + token + direction + '\n' for token in tokens)
     device, plan = projected_plan(monkeypatch, platform, key)
     run = spool.open_run(base_dir=tmp_path / 'spool')
     spool.seal_run(run)
@@ -133,7 +144,7 @@ def test_planted_secrets_through_observe_publish_enforce(monkeypatch, tmp_path, 
     for token in tokens:
         assert token not in json.dumps(fragment), "planted secret escaped the parser"
     result = deciding.reconcile(sealed, [fragment])
-    assert result.status == ("PASS" if damage is None else "FAIL"), result.summary
+    assert result.status == ("FAIL" if damage in ("outside", "indent", "admin_down") else "PASS"), result.summary
     published = action(decide_action, monkeypatch).run()
     anchor_run(run)
     errors = []
@@ -151,12 +162,16 @@ def test_planted_secrets_through_observe_publish_enforce(monkeypatch, tmp_path, 
     for token in tokens:
         assert all(token.encode() not in (surface if isinstance(surface, bytes) else surface.encode())
                    for surface in surfaces), 'planted secret escaped the parser'
-    if damage is None:
+    if damage not in ("outside", "indent", "admin_down"):
         assert result.status == 'PASS', result.summary
         assert enforced['converg_status'] == 'PASS'
-        assert fragment['observations'][0]['rounds'][0]['value'][key] == {
-            **ib.empty_record(), 'channel_group': 5, 'channel_mode': 'active',
-            'vrf_forwarding': 'BLUE', 'access_group_in': 'EDGE', 'traffic_filter_out': 'EDGE6'}
+        expected = {**ib.empty_record(), 'channel_group': 5, 'channel_mode': 'active',
+                    'vrf_forwarding': 'BLUE', 'access_group_in': 'EDGE', 'traffic_filter_out': 'EDGE6'}
+        duplicate_field = {'duplicate_vrf': 'vrf_forwarding', 'duplicate_acl4': 'access_group_in',
+                           'duplicate_acl6': 'traffic_filter_out'}.get(damage)
+        if duplicate_field:
+            expected[duplicate_field] = None
+        assert fragment['observations'][0]['rounds'][0]['value'][key] == expected
     else:
         assert result.status == 'FAIL'
         assert errors and enforced is None
@@ -202,3 +217,98 @@ def test_error_locations_never_quote_configuration(parser):
             parser(raw)
         assert 'secret-token' not in str(caught.value)
         assert 'line ' in str(caught.value) and 'block ' in str(caught.value)
+
+
+def damaged_line(platform, field, token):
+    if field == 'admin_down':
+        return f'shutdown {token}'
+    if field in ('channel_group', 'channel_mode'):
+        return f'channel-group 5 mode {token}'
+    if field == 'vrf_forwarding':
+        return f'vrf forwarding BLUE {token}'
+    prefix = 'ip access-group' if field.startswith('access') else (
+        'ipv6 traffic-filter' if platform == ib.IOS else 'ipv6 access-group')
+    return f'{prefix} {token} {field.rsplit("_", 1)[-1]}'
+
+
+@pytest.mark.parametrize('platform', [ib.IOS, ib.EOS], ids=['ios', 'eos'])
+@pytest.mark.parametrize('field', sorted(ib.FIELDS))
+@pytest.mark.parametrize('affected', [False, True], ids=['readable', 'unreadable'])
+def test_projected_field_gap_through_enforce(monkeypatch, tmp_path, platform, field, affected):
+    key, raw, _tokens = planted_fixture(platform)
+    other = 'Loopback999'
+    indent = ' ' if platform == ib.IOS else '   '
+    raw += 'interface ' + other + '\n' + indent + damaged_line(platform, field, 'odd extra') + '\n'
+    expected = ib.PARSERS[platform](raw)[key][field]
+    device, plan = projected_plan(monkeypatch, platform, other if affected else key, field, expected)
+    run = spool.open_run(base_dir=tmp_path / 'spool')
+    spool.seal_run(run)
+    plan.run_id, plan.observation_started_at = run.token, monotonic()
+    sealed = {**plan.to_dict(), 'digest': plan.digest()}
+    spool.write_document(run, 'plan', sealed)
+    anchor_run(run)
+
+    class FixtureConnection:
+        def __init__(self, socket_path):
+            pass
+
+        def get(self, *, command):
+            return raw
+
+    monkeypatch.setattr(observe_action, 'Connection', FixtureConnection)
+    observer = action(observe_action, monkeypatch)
+    observer._task.delegate_to = device
+    observer._connection = SimpleNamespace(socket_path='fixture-socket')
+    observer.run()
+    anchor_run(run)
+    fragment = spool.read_anchored(run, observing.observation_document_name(device))
+    acquired = fragment['observations'][0]['rounds'][0]
+    assert acquired['parts'][0]['key'] == other
+    assert field in acquired['parts'][0]['fields']
+    assert acquired['value'][key][field] == expected
+    result = deciding.reconcile(sealed, [fragment])
+    assert result.status == ('FAIL' if affected else 'PASS'), result.summary
+    if affected:
+        assert 'field_unreadable' in str(result) or 'health_field_unreadable' in str(result)
+    action(decide_action, monkeypatch).run()
+    anchor_run(run)
+    if affected:
+        with pytest.raises(AnsibleError, match='EVIDENCE_UNAVAILABLE'):
+            action(enforce_action, monkeypatch).run()
+    else:
+        assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
+
+
+@pytest.mark.parametrize('platform', [ib.IOS, ib.EOS])
+@pytest.mark.parametrize('field', sorted(ib.FIELDS))
+def test_duplicate_projected_field_is_a_part(platform, field):
+    key, raw, _tokens = planted_fixture(platform)
+    lines = {'admin_down': 'shutdown', 'channel_group': 'channel-group 9',
+             'channel_mode': 'channel-group 9', 'vrf_forwarding': 'vrf forwarding RED',
+             'access_group_in': 'ip access-group OTHER in', 'access_group_out': 'ip access-group OTHER out',
+             'traffic_filter_in': ('ipv6 traffic-filter' if platform == ib.IOS else 'ipv6 access-group') + ' OTHER in',
+             'traffic_filter_out': ('ipv6 traffic-filter' if platform == ib.IOS else 'ipv6 access-group') + ' OTHER out'}
+    line = (' ' if platform == ib.IOS else '   ') + lines[field] + '\n'
+    parsed = ib.PARSERS[platform](raw + line + line)
+    assert isinstance(parsed, c.ParseResult)
+    assert any(part.key == key and field in part.fields and 'duplicate' in part.text for part in parsed.unreadable)
+
+
+@pytest.mark.parametrize('platform', [ib.IOS, ib.EOS])
+@pytest.mark.parametrize('fields', [['invented'], None])
+def test_shared_read_without_field_declaration_refuses_parts(monkeypatch, platform, fields):
+    read = replace(bindings.read_for(platform, 'platform.clock', c.Cell()),
+                   key_domain=lambda key: True, unreadable_reasons=frozenset({'unmodelled_kind'}))
+    acquisition = {'parts': [{'key': 'Ethernet1', 'fields': fields, 'reason': 'unmodelled_kind',
+                              'text': 'fixed', 'closes': 'fixed', 'detail': ''}]}
+    with pytest.raises(ValueError, match='parts-fields-declared'):
+        parts.validate_parts(acquisition, read, platform)
+
+
+@pytest.mark.parametrize('platform', [ib.IOS, ib.EOS])
+def test_shared_source_field_set_is_closed(platform):
+    read = bindings.read_for(platform, ib.PLATFORM_INTERFACES, c.Cell())
+    acquisition = {'parts': [{'key': 'Ethernet1', 'fields': ['invented'], 'reason': 'unmodelled_kind',
+                              'text': 'fixed', 'closes': 'fixed', 'detail': ''}]}
+    with pytest.raises(ValueError, match='parts-fields-declared'):
+        parts.validate_parts(acquisition, read, platform)

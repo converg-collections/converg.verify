@@ -52,7 +52,7 @@ CLOCK = Read(CLOCK_READ, Cell(), "show clock | json", parse_clock, True, (), enu
 INTERFACES = Read(interface_blocks.PLATFORM_INTERFACES, Cell(),
                   "show running-config section ^interface", interface_blocks.parse_eos_blocks,
                   True, (), enumerates=False, key_domain=interface_blocks.interface_key,
-                  schema=interface_blocks.validate_projection, unreadable_reasons=frozenset())
+                  schema=interface_blocks.validate_projection)
 
 PLATFORM = Platform(
     platform="arista.eos.eos",

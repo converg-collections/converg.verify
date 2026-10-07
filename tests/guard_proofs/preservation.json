@@ -352,7 +352,7 @@
   [
     "canonical-exclusion",
     "plugins/plugin_utils/categories/bgp.py",
-    "and is_canonical_ipv4(neighbor.get(\"neighbor_address\"))",
+    "and is_canonical_ip(neighbor.get(\"neighbor_address\"))",
     "and isinstance(neighbor.get(\"neighbor_address\"), str)",
     "tests/unit/test_preservation.py::test_malformed_transcript_peer_is_not_published"
   ],
@@ -443,7 +443,7 @@
   [
     "artifact-cell-scope",
     "plugins/plugin_utils/artifact.py",
-    "                if Cell.from_dict(dimensions) not in readable_cells():",
+    "                if not bindings.readable_cell(Cell.from_dict(dimensions)):",
     "                if False:",
     "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
   ],
@@ -492,7 +492,7 @@
   [
     "obligation-cell-declared-by-own-category",
     "plugins/plugin_utils/artifact.py",
-    "if not any(obligation.cell == read.cell\n                   for binding in bindings.for_category(category.name) for read in binding.reads):",
+    "if not any(read.matches(obligation.cell)\n                   for binding in bindings.for_category(category.name) for read in binding.reads):",
     "if False:",
     "tests/unit/test_preservation_categories.py::test_obligation_cell_rejected_with_valid_read_references"
   ],
@@ -513,8 +513,8 @@
   [
     "complete-preservation-cell-identity",
     "plugins/plugin_utils/preservation.py",
-    "if cell.to_dict() == dimensions]",
-    "if all(finding.get(key) == value for key, value in cell.dimensions)]",
+    "cell = Cell.from_dict(dimensions)\n    matches = [(category, cell)]",
+    "cell = Cell.from_dict({key: value for key, value in dimensions.items() if key in category.cells})\n    matches = [(category, cell)]",
     "tests/unit/test_preservation_categories.py::test_cell_dimensions_must_match_completely_when_categories_overlap"
   ],
   [
@@ -527,7 +527,7 @@
   [
     "finding-uses-carried-category",
     "plugins/plugin_utils/preservation.py",
-    "    category = get(finding[\"category\"])\n    matches = [(category, cell) for cell in sorted(\n        {read.cell for binding in bindings.for_category(category.name) for read in binding.reads})\n        if cell.to_dict() == dimensions]",
+    "    category = get(finding[\"category\"])\n    cell = Cell.from_dict(dimensions)\n    matches = [(category, cell)] if any(binding.covers(cell) for binding in bindings.for_category(category.name)) else []",
     "    matches = [(category, cell) for category, cell in declared if cell.to_dict() == dimensions]",
     "tests/unit/test_preservation_categories.py::test_refutation_cannot_switch_category_by_rewriting_cell[validator]"
   ],

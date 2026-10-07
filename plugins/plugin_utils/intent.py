@@ -50,8 +50,11 @@ def compile_intent(supported_tasks):
         category = get(name)
         by_platform = {b.platform: b for b in bindings.for_category(name)}
         try:
+            composed = engine.compose(category, items, by_platform)
+            if category.conflicts is not None:
+                category.conflicts(composed)
             result.extend(engine.fill_defaults(category, by_platform[item.platform], item)
-                          for item in engine.compose(category, items, by_platform))
+                          for item in composed)
         except engine.CompositionConflict as error:
             raise IntentConflict(str(error)) from error
     return result

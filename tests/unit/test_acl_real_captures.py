@@ -573,5 +573,7 @@ def test_the_vxlan_block_reads():
      "duplicate projected field"),
 ])
 def test_eos_attachment_hostile_blocks_refuse_the_read(text, reason):
-    with pytest.raises(PackError, match=reason):
-        eos_acl.attachments_from_blocks(interface_blocks.parse_eos_blocks(text))
+    parsed = interface_blocks.parse_eos_blocks(text)
+    assert parsed.unreadable
+    assert reason in parsed.unreadable[0].text
+    assert parsed.unreadable[0].fields <= interface_blocks.FIELDS

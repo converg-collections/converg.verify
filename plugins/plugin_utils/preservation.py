@@ -120,7 +120,7 @@ def _context_valid(context: object) -> bool:
 def _declared_domains():
     return [(get(name), cell) for name in names()
             for cell in sorted({read.cell for binding in bindings.for_category(name)
-                                for read in binding.reads})]
+                                for read in binding.reads if not read.parameters})]
 
 
 def presence_only_health(category):
@@ -155,7 +155,18 @@ def _scope_domains(report):
     """Resolve the printed scope back to declared cells without a category default."""
     remaining = report["scope"]
     selected = []
-    for category, cell in _declared_domains():
+    candidates = list(_declared_domains())
+    carried = [item.get("cell", {}) for item in report.get("context", {}).get("subjects", [])]
+    carried += [{key: value for key, value in item.items()
+                 if key in {name for category in (get(n) for n in names()) for name in category.cells}}
+                for item in report.get("cells", []) + report.get("findings", [])]
+    for dimensions in carried:
+        cell = Cell.from_dict(dimensions)
+        for name in names():
+            category = get(name)
+            if any(binding.covers(cell) for binding in bindings.for_category(name)) and (category, cell) not in candidates:
+                candidates.append((category, cell))
+    for category, cell in sorted(candidates, key=lambda pair: (pair[0].name, pair[1])):
         phrase = category.preservation.scope(cell)
         if remaining == phrase:
             selected.append((category, cell))
@@ -174,9 +185,8 @@ def _finding_domain(finding, domains):
     dimension_names = {key for _category, cell in declared for key, _value in cell.dimensions}
     dimensions = {key: finding[key] for key in dimension_names if key in finding}
     category = get(finding["category"])
-    matches = [(category, cell) for cell in sorted(
-        {read.cell for binding in bindings.for_category(category.name) for read in binding.reads})
-        if cell.to_dict() == dimensions]
+    cell = Cell.from_dict(dimensions)
+    matches = [(category, cell)] if any(binding.covers(cell) for binding in bindings.for_category(category.name)) else []
     if len(matches) != 1 or matches[0] not in domains:
         raise ValueError("preservation cell is not declared by its category or scope")
     return matches[0]
@@ -195,7 +205,7 @@ def claim_kind(category, platform, cell) -> str:
     if spec.witness is None or binding is None:
         return "point"
     for read in binding.reads:
-        if read.cell == cell and read.certified and spec.witness in read.witnesses:
+        if read.matches(cell) and read.certified and spec.witness in read.witnesses:
             source = next((item for item in binding.witnesses if item.name == spec.witness), None)
             if source is not None and source.certified and source.resets_on_leaving:
                 return "interval"
@@ -485,6 +495,10 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
          "detail": "Effects on untouched devices across the routing domain are open.",
          "closing_evidence": "Routing-domain evidence; no finite distance bounds the domain."},
     ]
+    if any(cell not in {declared.cell for binding in bindings.declared() for declared in binding.reads
+                        if not declared.parameters} for _category, cell in domains):
+        descriptions = [f"{category.name}: {category.describe_domain(cell)}" for category, cell in domains]
+        report["open"][1]["detail"] = "The plan reads " + "; ".join(descriptions) + ". Every other cell is open."
     for device in sorted(devices):
         groups = {(item.category, item.cell): item
                   for item in obligations if item.device == device and isinstance(item.cell, Cell)}
@@ -535,6 +549,13 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                 SubjectKey(device, obligation.cell, peer) for peer in context["excluded"].get(device, [])}
             history = index.history(obligation)
             entry = history[-1] if history else None
+            if entry is not None and entry.family is not None and not entry.family.enumerated:
+                report["findings"].append(_finding(
+                    device, None, reference, index, policy, start,
+                    ("unread_cell", index.unreadable_detail(SubjectKey(device, obligation.cell, ""))),
+                    obligation=obligation,
+                ))
+                continue
             if entry is not None and isinstance(entry.error, TypeError):
                 report["findings"].append(_finding(
                     device, None, reference, index, policy, start,
@@ -780,7 +801,7 @@ def _validate_witness_classification(finding: dict, domains) -> None:
     elif isinstance(age, Mapping) and "anchor_uncertainty_seconds" in age:
         raise ValueError("anchored age without its anchor")
     source = next((source for binding in bindings.for_category(category.name)
-                   for read in binding.reads if read.cell == cell and read.certified
+                   for read in binding.reads if read.matches(cell) and read.certified
                    for source in binding.witnesses if source.name == spec.witness
                    and source.name in read.witnesses and isinstance(age, Mapping)
                    and source.basis == age.get("basis")), None)

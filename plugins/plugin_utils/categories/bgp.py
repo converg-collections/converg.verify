@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
+from dataclasses import replace
 from types import MappingProxyType
 from typing import Any
 
@@ -14,7 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
     _argspec_alias_paths,
     coverage_paths,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
+from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ip
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import UNSAFE_MESSAGE
 from ansible_collections.converg.verify.plugins.plugin_utils.obligations import (
@@ -45,10 +46,10 @@ _SESSION_KIND_BY_ENABLED = {
 }
 
 
-def _identifier(device: str, kind: str, peer: str) -> str:
+def _identifier(device: str, kind: str, peer: str, cell=None) -> str:
     encoded = b"".join(
         len(part.encode()).to_bytes(8, "big") + part.encode()
-        for part in (device, repr(CELL.dimensions), kind, peer)
+        for part in (device, repr((cell or CELL).dimensions), kind, peer)
     )
     digest = hashlib.sha256(encoded).hexdigest()
     return digest[:16]
@@ -59,6 +60,7 @@ def _make(
     kind: str,
     peer: str,
     expected: dict,
+    cell=None,
 ):
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
@@ -71,12 +73,12 @@ def _make(
     from dataclasses import replace
 
     item = Obligation(
-        obligation_id=_identifier(device, kind, peer),
+        obligation_id=_identifier(device, kind, peer, cell),
         device=device,
         kind=kind,
         peer=peer,
         expected=expected,
-        cell=CELL,
+        cell=cell or CELL,
         category=CATEGORY.name,
     )
     return replace(item, rows=rows_for(item)) if kind not in {NEIGHBOR_ABSENT, SESSION_NOT_ESTABLISHED} else item
@@ -89,7 +91,9 @@ def omega(intents, identifier=None):
     local_as_by_device: dict[str, int] = {}
 
     for intent in intents:
-        if intent.cell != CELL:
+        dimensions = intent.cell.to_dict()
+        if (set(dimensions) != set(CATEGORY.cells) or dimensions.get("afi") not in {"ipv4", "ipv6"}
+                or dimensions.get("safi") != "unicast"):
             raise ObligationDerivationError("BGP has no certified read for this cell")
         if intent.present is None:
             raise ObligationDerivationError(
@@ -127,44 +131,47 @@ def omega(intents, identifier=None):
                 f"{item.kind} for {item.device} neighbor {item.peer}"
             )
 
-    process_devices: set[str] = set()
+    process_devices: set[tuple] = set()
     for intent in intents:
         if intent.present is False:
             # Merged-only adapters always set present=True, so removal cannot reach here.
             # The current address-family summary cannot distinguish an absent neighbor
             # from a configured neighbor that is not activated in that address family.
             # This branch must gain a stronger read before deleted intent is supported.
-            add(_make(intent.device, NEIGHBOR_ABSENT, intent.peer, {}))
+            add(_make(intent.device, NEIGHBOR_ABSENT, intent.peer, {}, intent.cell))
             add(
                 _make(
                     intent.device,
                     SESSION_NOT_ESTABLISHED,
                     intent.peer,
                     {},
+                    intent.cell,
                 )
             )
             continue
 
-        if intent.device not in process_devices:
+        if (intent.device, intent.cell) not in process_devices:
             add(
                 _make(
                     intent.device,
                     PROCESS_PRESENT,
                     "",
                     {"local_as": local_as_by_device[intent.device]},
+                    intent.cell,
                 )
             )
-            process_devices.add(intent.device)
+            process_devices.add((intent.device, intent.cell))
         add(
             _make(
                 intent.device,
                 NEIGHBOR_CONFIGURED,
                 intent.peer,
                 {"remote_as": intent.remote_as},
+                intent.cell,
             )
         )
         if intent.ipv4_unicast:
-            add(_make(intent.device, IPV4_UNICAST_ACTIVE, intent.peer, {}))
+            add(_make(intent.device, IPV4_UNICAST_ACTIVE, intent.peer, {}, intent.cell))
 
         session_kind = _SESSION_KIND_BY_ENABLED[intent.enabled]
         expected = (
@@ -178,6 +185,7 @@ def omega(intents, identifier=None):
                 session_kind,
                 intent.peer,
                 expected,
+                intent.cell,
             )
         )
 
@@ -217,12 +225,17 @@ def _declared(name):
     return next(field for field in FIELDS if field.name == name)
 
 
-def decode(device, values, cell=CELL):
+def decode(device, values, cell=CELL, unreadable=None):
     value = values["bgp.summary"]
     if not isinstance(value, Mapping) or not isinstance(value.get("neighbors"), Mapping):
         raise TypeError("the normalized observation has no neighbors mapping")
-    if cell != CELL:
-        raise ValueError("BGP read does not cover the requested cell")
+    whole = any(part.key == "" and part.fields is None
+                for part in (unreadable or {}).get("bgp.summary", ()))
+    if whole:
+        return c.FamilyFacts((), replace(process_fact(device, value, cell), unreadable=frozenset({"*"})),
+                             enumerated=False)
+    if value.get("vrf", "default") != cell.to_dict().get("vrf"):
+        raise ValueError("BGP read VRF differs from the requested cell")
     records = []
     for peer, neighbor in value["neighbors"].items():
         if not CATEGORY.key_domain(peer) or not isinstance(neighbor, Mapping):
@@ -338,12 +351,26 @@ KINDS = (
     c.ClaimKind(SESSION_NOT_ESTABLISHED, _SUMMARY, temporal=True),
 )
 
+
+def conflicts(items):
+    neighbors = {}
+    for item in items:
+        key = (item.device, item.cell.to_dict()["vrf"], item.peer)
+        values = neighbors.setdefault(key, {})
+        for assertion in item.assertions:
+            if assertion.attribute not in {"remote_as", "enabled"}:
+                continue
+            if assertion.attribute in values and values[assertion.attribute] != assertion.value:
+                raise engine.CompositionConflict(f"conflicting {assertion.attribute} across family cells for {item.peer}")
+            values[assertion.attribute] = assertion.value
+
+
 CATEGORY = c.Category(
     name="bgp", cells=("vrf", "afi", "safi"), attributes=ATTRIBUTES, fields=FIELDS, kinds=KINDS,
-    omega=omega, rows=rows_for, decode=decode, describe=describe, key_domain=is_canonical_ipv4,
+    omega=omega, rows=rows_for, decode=decode, describe=describe, key_domain=is_canonical_ip,
     preservation=c.PreservationSpec(c.Health("state", c.Equals("Established")),
                                     "age", describe_preservation),
-    creatable=True,
+    creatable=True, conflicts=conflicts,
 )
 
 
@@ -391,6 +418,7 @@ class BgpGlobalAdapter:
         shutdown_is_dict: bool,
         argspec_module: str,
         argspec_class: str,
+        vrf_list_key: str | None = None,
     ) -> None:
         self.action = action
         self.platform = packs.for_action(action).platform
@@ -399,12 +427,18 @@ class BgpGlobalAdapter:
         self.shutdown_is_dict = shutdown_is_dict
         self.argspec_module = argspec_module
         self.argspec_class = argspec_class
+        self.vrf_list_key = vrf_list_key
 
     @property
     def claimed_fields(self) -> tuple[str, ...]:
         prefix = f"config.{self.neighbor_key}[]"
         shutdown = f"{prefix}.shutdown.set" if self.shutdown_is_dict else f"{prefix}.shutdown"
-        return (
+        vrf_fields = (() if self.vrf_list_key is None else (
+            f"config.{self.vrf_list_key}[].vrf",
+            f"config.{self.vrf_list_key}[].{self.neighbor_key}[].neighbor_address",
+            f"config.{self.vrf_list_key}[].{self.neighbor_key}[].remote_as",
+            f"config.{self.vrf_list_key}[].{self.neighbor_key}[].shutdown"))
+        return vrf_fields + (
             "config.as_number",
             f"{prefix}.neighbor_address",
             f"{prefix}.remote_as",
@@ -439,6 +473,19 @@ class BgpGlobalAdapter:
                 neighbor["shutdown"] = shutdown
             neighbors.append(neighbor)
 
+        invalid_vrfs = []
+        if self.vrf_list_key is not None:
+            for index, vrf in enumerate(config.get(self.vrf_list_key) or []):
+                prefix = f"config.{self.vrf_list_key}[{index}]"
+                if not isinstance(vrf, dict) or not isinstance(vrf.get("vrf"), str) or not vrf["vrf"]:
+                    invalid_vrfs.append(f"{prefix}.vrf")
+                    continue
+                nested = self.extract({"config": {self.neighbor_key: vrf.get(self.neighbor_key)},
+                                       "state": args.get("state")})
+                for number, neighbor in enumerate(nested["neighbors"]):
+                    neighbors.append({**neighbor, "vrf": vrf["vrf"],
+                                      "path": f"{prefix}.{self.neighbor_key}[{number}]"})
+
         ignored = _argspec_alias_paths(self.argspec_module, self.argspec_class)
         shape, leaf_paths = coverage_paths(args, ignored, written)
         return {
@@ -447,6 +494,7 @@ class BgpGlobalAdapter:
             "neighbors": neighbors,
             "shape": shape,
             "leaf_paths": leaf_paths,
+            **({"invalid_vrfs": invalid_vrfs} if invalid_vrfs else {}),
         }
 
     def supports(self, fields: dict[str, Any]) -> bool:
@@ -460,7 +508,7 @@ class BgpGlobalAdapter:
 
     def invalid_fields(self, fields: dict[str, Any]) -> tuple[str, ...]:
         """Name fields whose present values cannot become intent."""
-        invalid: list[str] = list(fields.get("alias_conflicts", ()))
+        invalid: list[str] = list(fields.get("alias_conflicts", ())) + list(fields.get("invalid_vrfs", ()))
         try:
             _as_int(fields.get("as_number"), "config.as_number")
         except AdapterFieldError as error:
@@ -470,7 +518,7 @@ class BgpGlobalAdapter:
         if not isinstance(neighbors, (list, tuple)):
             return ("config.neighbors",)
         for index, neighbor in enumerate(neighbors):
-            prefix = f"config.{self.neighbor_key}[{index}]"
+            prefix = neighbor.get("path", f"config.{self.neighbor_key}[{index}]") if isinstance(neighbor, dict) else f"config.{self.neighbor_key}[{index}]"
             if not isinstance(neighbor, dict):
                 invalid.append(prefix)
                 continue
@@ -481,7 +529,7 @@ class BgpGlobalAdapter:
                 if type(shutdown) is not bool:
                     invalid.append(f"{prefix}.shutdown")
             peer = neighbor.get("neighbor_address")
-            if not is_canonical_ipv4(peer):
+            if not is_canonical_ip(peer):
                 invalid.append(f"{prefix}.neighbor_address")
             try:
                 _as_int(neighbor.get("remote_as"), f"{prefix}.remote_as")
@@ -504,7 +552,7 @@ class BgpGlobalAdapter:
         neighbors = []
         for index, neighbor in enumerate(fields.get("neighbors") or ()):
             if isinstance(neighbor, dict):
-                prefix = f"config.{self.neighbor_key}[{index}]"
+                prefix = neighbor.get("path", f"config.{self.neighbor_key}[{index}]") if isinstance(neighbor, dict) else f"config.{self.neighbor_key}[{index}]"
                 neighbor = {
                     key: WITHHELD if f"{prefix}.{key}" in invalid else value
                     for key, value in neighbor.items()
@@ -513,12 +561,16 @@ class BgpGlobalAdapter:
         withheld["neighbors"] = neighbors
         return withheld
 
+    @staticmethod
+    def neighbor_cell(neighbor):
+        return c.Cell.from_dict({**CELL.to_dict(), "vrf": neighbor.get("vrf", "default")})
+
     def subject_keys(self, device, fields):
         """Name transcript subjects even when a different leaf makes the task unsupported."""
-        return tuple(SubjectKey(device, CELL, neighbor["neighbor_address"])
+        return tuple(SubjectKey(device, self.neighbor_cell(neighbor), neighbor["neighbor_address"])
                      for neighbor in fields.get("neighbors", ())
                      if isinstance(neighbor, dict)
-                     and is_canonical_ipv4(neighbor.get("neighbor_address")))
+                     and is_canonical_ip(neighbor.get("neighbor_address")))
 
     def to_assertions(self, device, fields, binding):
         invalid = self.invalid_fields(fields)
@@ -542,7 +594,7 @@ class BgpGlobalAdapter:
             produced.append(
                 engine.assert_named(
                     self.category, binding,
-                    SubjectKey(device, CELL, neighbor["neighbor_address"]),
+                    SubjectKey(device, self.neighbor_cell(neighbor), neighbor["neighbor_address"]),
                     values, fields["state"],
                 )
             )
@@ -582,8 +634,8 @@ def _as_number(value, label, *, optional=False):
 
 
 def _ipv4(value, label):
-    if not is_canonical_ipv4(value):
-        raise ValueError(f"{label} must be a canonical IPv4 address")
+    if not is_canonical_ip(value):
+        raise ValueError(f"{label} must be a canonical IP address")
 
 
 def _safe_message(value, label):
@@ -620,7 +672,11 @@ def _validate_neighbor(value: Any, label: str) -> None:
 
 
 def validate_summary(value: Any, label: str = "summary") -> None:
-    summary = _mapping(value, label, _SUMMARY_FIELDS)
+    summary = _mapping(value, label, _SUMMARY_FIELDS | {"vrf"}, allow_subset=True)
+    if not _SUMMARY_FIELDS <= set(summary):
+        raise ValueError(f"{label} is missing summary fields")
+    if summary.get("vrf") is not None:
+        _safe_message(summary["vrf"], f"{label}.vrf")
     _as_number(summary["local_as"], f"{label}.local_as", optional=True)
     neighbors = summary["neighbors"]
     if not isinstance(neighbors, Mapping):

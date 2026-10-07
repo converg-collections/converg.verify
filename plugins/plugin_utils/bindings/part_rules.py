@@ -6,15 +6,24 @@ wire validation. Reads with no entry cannot emit a stored part.
 """
 from types import MappingProxyType
 
+from ansible_collections.converg.verify.plugins.plugin_utils.packs.interface_blocks import FIELDS
+
 IOS = 'cisco.ios.ios'
 EOS = 'arista.eos.eos'
 
 # Sources: vrf_fields.UnknownInterfacePart/unknown_word and each VRF parser's
 # unmodelled-family/export clauses; lag_fields.UnknownWord/uncertified_member;
 # ospf_fields.Record and ios_ospf._Broken; eos_bgp.parse_summary.
+SHARED_FIELDS = MappingProxyType({
+    (IOS, 'platform.interfaces'): FIELDS,
+    (EOS, 'platform.interfaces'): FIELDS,
+})
+
 REASONS = MappingProxyType({
+    (IOS, 'platform.interfaces'): frozenset({'unmodelled_kind'}),
+    (EOS, 'platform.interfaces'): frozenset({'unmodelled_kind'}),
     (IOS, 'bgp.summary'): frozenset(),
-    (EOS, 'bgp.summary'): frozenset({'unknown_word'}),
+    (EOS, 'bgp.summary'): frozenset({'unknown_word', 'cell_not_readable'}),
     (IOS, 'ospf.interface'): frozenset({'unknown_word', 'unplaceable_line'}),
     (IOS, 'ospf.neighbor'): frozenset({'unknown_word', 'unplaceable_line'}),
     (EOS, 'ospf.interface'): frozenset({'unknown_word'}),

@@ -80,7 +80,7 @@ def _build_read_registry(registry):
     owners = {}
     for binding in registry.values():
         for read in binding.reads:
-            key = (binding.platform, read.read_id)
+            key = (binding.platform, read.read_id, read.cell)
             if key in reads and reads[key].command != read.command:
                 raise ValueError(
                     f"conflicting read {binding.platform}/{read.read_id} declared by "
@@ -103,14 +103,14 @@ def _build_read_registry(registry):
                 raise ValueError("shared read must have an empty cell, no enumeration and no witnesses")
             if not callable(read.schema):
                 raise ValueError("shared read needs a declared evidence schema")  # noqa: TRY004
-            key = (platform, read.read_id)
+            key = (platform, read.read_id, read.cell)
             if key in reads:
                 raise ValueError(f"shared read {read.read_id!r} collides with a binding read")
             reads[key] = read
             owners[key] = ("platform", platform)
     # The category owning the namespace can appear before or after its consumers.
-    for (platform, read_id), read in reads.items():
-        if owners[(platform, read_id)] == ("platform", platform):
+    for (platform, read_id, cell), read in reads.items():
+        if owners[(platform, read_id, cell)] == ("platform", platform):
             continue
         if not any(binding.platform == platform and read_id.startswith(f"{binding.category}.")
                    and any(candidate is read for candidate in binding.reads)
@@ -207,7 +207,7 @@ def witness_source(platform, read_id, cell, name):
     for binding in declared():
         if binding.platform == platform:
             for read in binding.reads:
-                if read.read_id == read_id and read.cell == cell and read.certified and name in read.witnesses:
+                if read.read_id == read_id and read.matches(cell) and read.certified and name in read.witnesses:
                     return next((source for source in binding.witnesses if source.name == name), None)
     return None
 
@@ -219,9 +219,16 @@ def require_cell(category, platform, cell):
         raise ReadUnavailableError(f"uncertified read cell or platform: {platform}, {cell!r}")
 
 
-def declared_read(platform, read_id):
-    """Return the code's declaration for a read, or None if none exists."""
-    return _READ_REGISTRY.get((platform, read_id))
+def declared_read(platform, read_id, cell=None):
+    """Resolve a literal before a template; omitted cells retain the first declaration."""
+    candidates = [read for (owner, name, _cell), read in _READ_REGISTRY.items()
+                  if owner == platform and name == read_id]
+    return next((read for read in sorted(candidates, key=lambda r: bool(r.parameters))
+                 if cell is None or read.matches(cell)), None)
+
+
+def readable_cell(cell):
+    return any(read.matches(cell) for read in _READ_REGISTRY.values())
 
 
 def readable_cells():
@@ -230,8 +237,8 @@ def readable_cells():
         read.cell for declaration in packs.REGISTRY.values() for read in declaration.shared_reads)
 
 
-def normalize(platform, read_id, raw):
-    declaration = declared_read(platform, read_id)
+def normalize(platform, read_id, raw, cell=None):
+    declaration = declared_read(platform, read_id, cell)
     if declaration is None:
         raise PackError(f"{packs.get(platform).pack_name} was asked for an unknown read {read_id!r}")
     return declaration.parse(raw)

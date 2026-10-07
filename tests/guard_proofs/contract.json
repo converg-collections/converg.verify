@@ -268,15 +268,15 @@
   [
     "normalizer-owner-platform",
     "plugins/plugin_utils/bindings/__init__.py",
-    "declaration = declared_read(platform, read_id)",
-    "declaration = next((read for (candidate_platform, candidate_id), read in _READ_REGISTRY.items() if candidate_id == read_id), None)",
+    "declaration = declared_read(platform, read_id, cell)",
+    "declaration = next((read for (candidate_platform, candidate_id, candidate_cell), read in _READ_REGISTRY.items() if candidate_id == read_id), None)",
     "tests/unit/test_binding_registry.py::test_normalizer_owner_is_selected_by_platform[eos]"
   ],
   [
     "normalizer-owner-read",
     "plugins/plugin_utils/bindings/__init__.py",
-    "declaration = declared_read(platform, read_id)",
-    "declaration = next((read for (candidate_platform, candidate_id), read in _READ_REGISTRY.items() if candidate_platform == platform), None)",
+    "declaration = declared_read(platform, read_id, cell)",
+    "declaration = next((read for (candidate_platform, candidate_id, candidate_cell), read in _READ_REGISTRY.items() if candidate_platform == platform), None)",
     "tests/unit/test_binding_registry.py::test_normalize_dispatches_to_the_declared_read_owner"
   ],
   [
@@ -401,7 +401,7 @@
   [
     "unreadable-key-carried",
     "plugins/plugin_utils/facts.py",
-    "family = self._attach(family, category, device, cell, unreadable, owned)",
+    "family = self._attach(family, category, device, cell, parts_by_read, owned)",
     "family = family",
     "tests/unit/test_partial_reads.py::test_unreadable_key_carried_and_presence_proven"
   ],

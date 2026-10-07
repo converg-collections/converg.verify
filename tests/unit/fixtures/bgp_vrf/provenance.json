@@ -1,0 +1,34 @@
+[
+  {
+    "fixture": "eos_established.json",
+    "source": "bg6-eos_0.txt",
+    "command": "show bgp ipv4 unicast summary vrf CVAF | json",
+    "source_sha256": "1f63870b5b7f9191362e40213e291f1d8d91509cb63847b22b94de58b794b228",
+    "fixture_sha256": "1f63870b5b7f9191362e40213e291f1d8d91509cb63847b22b94de58b794b228",
+    "projection": "byte-identical capture"
+  },
+  {
+    "fixture": "eos_ipv6_nointerface.json",
+    "source": "bg6b_1.txt",
+    "command": "show bgp ipv6 unicast summary vrf CVAF | json",
+    "source_sha256": "2416e3e941ef24db0022a19b278576aa961d4f1a6dafb5d093f6698dc33b0852",
+    "fixture_sha256": "2416e3e941ef24db0022a19b278576aa961d4f1a6dafb5d093f6698dc33b0852",
+    "projection": "byte-identical capture"
+  },
+  {
+    "fixture": "eos_ipv4_nointerface.json",
+    "source": "10-noif__show_bgp_ipv4_unicast_summary_vrf_CVAF___json.txt",
+    "command": "show bgp ipv4 unicast summary vrf CVAF | json",
+    "source_sha256": "f7c7850c5f4ad534a2a3588572aa2e2dd710834ce8f21eea6872e08aa187e7a4",
+    "fixture_sha256": "8ddeb01e9582e721d7de51eb72f6119fb529e859c55389c4bc3ad1aed482ae7b",
+    "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_missing.json",
+    "source": "60-missing-vrf__show_ip_bgp_summary_vrf_NOSUCH___json.txt",
+    "command": "show ip bgp summary vrf NOSUCH | json",
+    "source_sha256": "c1a17747d0462c0c496cd0019f095302fddc4e493c2f0d0d78b5b2ba5d459809",
+    "fixture_sha256": "0e29a1fe555e15780a20daf5204ab48fc4aad11fcfdd7b640ec314cec0fb2f8d",
+    "projection": "removed capture comment header only"
+  }
+]

@@ -1,7 +1,8 @@
 """Run one deliberate source mutation at a time and always restore the file.
 
 Run from the repository root with .venv-dev/bin/python. Arguments are JSON
-mutation definition paths. Logs and results are written under /tmp. Exit one
+mutation definition paths. A compound mutation uses equal-length lists for its
+filename, old-text and new-text fields. Logs and results are written under /tmp. Exit one
 means a mutation was not caught, an anchor was missing, or a test did not run.
 
 The runner has two properties:
@@ -47,17 +48,20 @@ def main(paths: list[str]) -> int:
             print(f"{spec}: not a mutation specification, skipped", flush=True)
             continue
         for name, filename, old, new, test in entries:
-            path = Path(filename)
-            original = path.read_text()
-            if original.count(old) != 1:
+            edits = list(zip(filename, old, new, strict=True)) if isinstance(filename, list) else [(filename, old, new)]
+            originals = {Path(filename): Path(filename).read_text() for filename, _, _ in edits}
+            if len(originals) != len(edits) or any(originals[Path(filename)].count(old) != 1 for filename, old, _ in edits):
                 results.append({"guard": name, "caught": False, "exit": None,
                                 "note": "anchor missing or ambiguous"})
                 print(f"{name} ANCHOR MISSING", flush=True)
                 continue
-            sidecar = path.with_name(path.name + SIDECAR)
-            sidecar.write_text(original)
+            sidecars = {path: path.with_name(path.name + SIDECAR) for path in originals}
+            for path, sidecar in sidecars.items():
+                sidecar.write_text(originals[path])
             try:
-                path.write_text(original.replace(old, new))
+                for filename, old, new in edits:
+                    path = Path(filename)
+                    path.write_text(originals[path].replace(old, new))
                 result = subprocess.run(
                     ["setsid", "-w", ".venv-dev/bin/python", "-B", "-X", f"pycache_prefix={output / name}",
                      "-m", "pytest", "-o", "addopts=", "-q", test],
@@ -68,8 +72,9 @@ def main(paths: list[str]) -> int:
                 (output / f"{name}.log").write_text(result.stdout + result.stderr)
                 print(name, "CAUGHT" if caught else "NOT CAUGHT", flush=True)
             finally:
-                path.write_text(original)
-                sidecar.unlink(missing_ok=True)
+                for path, original in originals.items():
+                    path.write_text(original)
+                    sidecars[path].unlink(missing_ok=True)
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     caught = sum(r["caught"] for r in results)
     print(f"{caught}/{len(results)} caught. Evidence: {output}")

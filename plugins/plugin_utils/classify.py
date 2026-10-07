@@ -10,6 +10,7 @@ unclaimed coverage; automation failures still block the verdict.
 from __future__ import annotations
 
 import re
+from copy import deepcopy
 from dataclasses import dataclass
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
@@ -18,6 +19,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     coverage,
     packs,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.adapting import UnclaimedReasons
 from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
 
 SUPPORTED_CONFIG = "supported_config"
@@ -91,6 +93,26 @@ class Classification:
             raise ValueError("only unsupported classifications carry availability reasons")
         if not self.reason.strip():
             raise ValueError("a classification reason cannot be empty")
+
+
+def _unclaimed_reasons(adapter, fields) -> UnclaimedReasons | None:
+    """Validate all diagnostics together; None means the hook failed closed."""
+    try:
+        hook = getattr(adapter, "unclaimed_reasons", None)
+        result = UnclaimedReasons(None, {}) if hook is None else hook(deepcopy(fields))
+        if not isinstance(result, UnclaimedReasons):
+            return None
+        reasons = (*result.leaf_reasons.values(),)
+        if result.task_reason is not None:
+            reasons += (result.task_reason,)
+        if any(reason not in coverage.AVAILABILITY_REASONS for reason in reasons):
+            return None
+        if any(not coverage.spellable_path(path) or path not in fields.get("leaf_paths", ())
+               for path in result.leaf_reasons):
+            return None
+        return result
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classification:
@@ -212,6 +234,14 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         )
 
     fields = task.to_dict()["fields"]
+    diagnostics = _unclaimed_reasons(adapter, fields)
+    if diagnostics is None:
+        return Classification(
+            UNSUPPORTED,
+            f"{_task_reference(task)} on {task.host} has invalid adapter availability diagnostics.",
+            availability_reason="no_admission_for_leaf",
+        )
+    refusal_reason = diagnostics.task_reason or "no_admission_for_leaf"
     invalid_fields = adapter.invalid_fields(fields)
     if invalid_fields:
         return Classification(
@@ -220,7 +250,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             f"verifiable intent: {', '.join(invalid_fields)}."
             + (" Alias and canonical arguments have different values."
                if fields.get("alias_conflicts") else ""),
-            availability_reason="no_admission_for_leaf",
+            availability_reason=refusal_reason,
         )
 
     state = fields.get("state")
@@ -240,20 +270,20 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} has an argument shape that converg "
             "cannot verify.",
-            availability_reason="no_admission_for_leaf",
+            availability_reason=refusal_reason,
         )
 
     binding = bindings.get(adapter.category.name, platform)
     if binding is not None:
         for subject in adapter.subject_keys(task.host, fields):
-            if not any(read.cell == subject.cell for read in binding.reads):
+            if not binding.covers(subject.cell):
                 cell = ", ".join(f"{name} {value}" for name, value in subject.cell.dimensions)
                 return Classification(
                     UNSUPPORTED,
                     f"{_task_reference(task)} on {task.host} uses platform {platform}, "
                     f"whose {adapter.category.name} binding has no read for cell "
                     f"{cell or 'without dimensions'}.",
-                    availability_reason="no_reader_for_platform",
+                    availability_reason="no_reader_for_cell",
                 )
 
     try:
@@ -263,7 +293,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
             UNSUPPORTED,
             f"{_task_reference(task)} on {task.host} could not be converted to "
             "verifiable intent.",
-            availability_reason="no_admission_for_leaf",
+            availability_reason=refusal_reason,
         )
     if not produced:
         return Classification(
@@ -307,6 +337,8 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
             "action": task.action if coverage.spellable_action(task.action) else None, "path": None,
             "disposition": disposition, "reason": reason}
     records = [base]
+    diagnostics = _unclaimed_reasons(adapter, fields) if disposition in {"verified", "unclaimed"} else None
+    leaf_reasons = diagnostics.leaf_reasons if diagnostics is not None else {}
     skipped = fields.get("checks_skip_reason")
     unspellable = False
     if base["action"] is None:
@@ -321,6 +353,8 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
         leaf = {**base, "path": path}
         if disposition == "verified" and re.sub(r"\[\d+\]", "[]", path) not in adapter.claimed_fields:
             leaf.update(disposition="unclaimed", reason="no_admission_for_leaf")
+        if path in leaf_reasons:
+            leaf.update(disposition="unclaimed", reason=leaf_reasons[path])
         records.append(leaf)
     if unspellable and disposition == "verified":
         base.update(disposition="unclaimed", reason="no_admission_for_leaf")

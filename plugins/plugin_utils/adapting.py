@@ -7,8 +7,27 @@ import importlib
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from functools import cache
+from types import MappingProxyType
 from typing import Any
+
+
+@dataclass(frozen=True)
+class UnclaimedReasons:
+    """Optional adapter diagnostics: a task reason and exact written leaf reasons.
+
+    unclaimed_reasons(fields) must be pure and deterministic. Its output contains
+    only closed availability reasons and paths, never captured argument values.
+    The adapter must omit assertions that depend on any withheld leaf. The current
+    assertion API has no source paths, so classification cannot check that promise.
+    """
+
+    task_reason: str | None
+    leaf_reasons: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "leaf_reasons", MappingProxyType(dict(self.leaf_reasons)))
 
 
 class AdapterFieldError(ValueError):

@@ -195,6 +195,17 @@ def _validate_expected_scalar(value: Any, label: str) -> None:
         raise ArtifactError(f"{label} must be finite")
 
 
+def _validate_expected_entry_value(value: Any, label: str, depth: int = 0) -> None:
+    """Entry values may nest lists three levels deep, but never mappings."""
+    if isinstance(value, list):
+        if depth >= 3:
+            raise ArtifactError(f"{label} exceeds three nested lists")
+        for number, item in enumerate(value):
+            _validate_expected_entry_value(item, f"{label}[{number}]", depth + 1)
+    else:
+        _validate_expected_scalar(value, label)
+
+
 def _validate_expected(value: Any, label: str) -> None:
     if not isinstance(value, Mapping):
         raise ArtifactError(f"{label} must be an object")
@@ -212,7 +223,7 @@ def _validate_expected(value: Any, label: str) -> None:
             if mappings:
                 for name, scalar in item.items():
                     _safe_text(name, f"{leaf} key")
-                    _validate_expected_scalar(scalar, f"{leaf}.{name}")
+                    _validate_expected_entry_value(scalar, f"{leaf}.{name}")
             else:
                 _validate_expected_scalar(item, leaf)
 
@@ -226,7 +237,7 @@ def _validate_read(value: Any, index: int) -> tuple[str, str]:
         raise ArtifactError(f"{label}.platform is not supported")
     _safe_text(item["read_id"], f"{label}.read_id")
     cell = item["cell"]
-    if not isinstance(cell, Mapping) or Cell.from_dict(cell) not in readable_cells():
+    if not isinstance(cell, Mapping) or not bindings.readable_cell(Cell.from_dict(cell)):
         raise ArtifactError(f"{label}.cell is not readable")
     parameters = item["parameters"]
     if not isinstance(parameters, Mapping):
@@ -234,9 +245,12 @@ def _validate_read(value: Any, index: int) -> tuple[str, str]:
     for key, parameter in parameters.items():
         _safe_text(key, f"{label}.parameters key")
         _safe_message(parameter, f"{label}.parameters value")
-    declared = bindings.declared_read(item["platform"], item["read_id"])
-    if declared is None or item["command"] != declared.command:
-        raise ArtifactError(f"{label}.command differs from its declaration")
+    declared = bindings.declared_read(item["platform"], item["read_id"], Cell.from_dict(cell))
+    try:
+        if declared is None or item["command"] != declared.command_for(parameters, Cell.from_dict(cell)):
+            raise ArtifactError(f"{label}.command differs from its declaration")
+    except (TypeError, ValueError) as error:
+        raise ArtifactError(f"{label}.parameters differ from their declaration: {error}") from error
     return device, identity
 
 
@@ -252,7 +266,7 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
         obligation = Obligation(**dict(item))
         category = categories.get(obligation.category)
         category.kind(obligation.kind)
-        if not any(obligation.cell == read.cell
+        if not any(read.matches(obligation.cell)
                    for binding in bindings.for_category(category.name) for read in binding.reads):
             raise ValueError("unsupported obligation cell")
         if not values_equal([row.to_dict() for row in obligation.rows],
@@ -373,7 +387,7 @@ def _validate_decision(decision: Any) -> None:
                 names = {key for declared in readable_cells()
                          for key, _value in declared.dimensions}
                 dimensions = {key: value for key, value in cell.items() if key in names}
-                if Cell.from_dict(dimensions) not in readable_cells():
+                if not bindings.readable_cell(Cell.from_dict(dimensions)):
                     raise ArtifactError("preservation cell is outside the supported read scope")
             for hole in report["open"]:
                 _mapping(hole, "preservation.open", frozenset({

@@ -140,7 +140,7 @@ def test_acl_observation_writes_and_replays_without_key_wrapper(monkeypatch, tmp
                       parser, True, key_domain=domain, schema=schema)
     monkeypatch.setitem(categories.REGISTRY, 'acl', category)
     monkeypatch.setitem(bindings.REGISTRY, ('acl', platform), c.Binding('acl', platform, (declared,), (), {}))
-    monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read_id), declared)
+    monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read_id, declared.cell), declared)
     device = 'ios-01' if platform == IOS else 'eos-01'
     key = 'CONVERG_ACL_V4' if platform == IOS else 'default-control-plane-acl'
     item = Obligation('0000000000000001', device, 'acl.present', key, cell=cell, category='acl')

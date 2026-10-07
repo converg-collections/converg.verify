@@ -207,7 +207,9 @@ def scope_text(scope: dict) -> str:
             + f"{unclaimed_leaf_text(scope['unclaimed'])} on "
             + counted(len(coverage_record.devices(scope["unclaimed"])), "device")
             + ("; no reader for platform" if any(
-                item["reason"] == "no_reader_for_platform" for item in scope["unclaimed"]) else ""))
+                item["reason"] == "no_reader_for_platform" for item in scope["unclaimed"]) else "")
+            + ("; no reader for cell" if any(
+                item["reason"] == "no_reader_for_cell" for item in scope["unclaimed"]) else ""))
 
 
 def unclaimed_leaf_text(records: list[dict]) -> str:
@@ -390,6 +392,7 @@ class Licence:
     scope: str = "none"
     failures: Mapping[str, str] = field(default_factory=dict)
     detail: str = ""
+    terminal: bool = False
 
     @property
     def licensed(self) -> bool:
@@ -397,7 +400,7 @@ class Licence:
 
     @property
     def settled(self) -> bool:
-        return self.licensed or "INTEGRITY_FAILED" in self.failures
+        return self.licensed or self.terminal or "INTEGRITY_FAILED" in self.failures
 
 
 def _evaluate(obligation: Obligation, index: FactIndex, policy: SamplingPolicy) -> tuple[Finding, set[str]]:
@@ -421,7 +424,7 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
         if "INTEGRITY_FAILED" in failures:
             return Licence(failures=failures)
         if "field_unreadable" in failures.get("EVIDENCE_UNAVAILABLE", ""):
-            return Licence(failures=failures)
+            return Licence(failures=failures, terminal=entry.family is not None and not entry.family.enumerated)
     # Time running out after at least one complete round is not a failed read: a point
     # claim is judged on the last complete round, and a temporal claim did not settle.
     expired = error in _EXPIRED and bool(history)
@@ -485,7 +488,12 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
         if entry.error is not None:
             return {"INTEGRITY_FAILED": str(entry.error)}
         for row in canonical:
-            if isinstance(row, SetRow):
+            if not entry.family.enumerated:
+                fact = None
+                subject = row.scope if isinstance(row, SetRow) else row.subject
+                label = "scoped subjects" if isinstance(row, SetRow) else row.subject.key
+                outcome = engine.RowOutcome(RowStatus.UNKNOWN, "field_unreadable")
+            elif isinstance(row, SetRow):
                 fact, subject = None, row.scope
                 outcome = engine.evaluate_set_row(row, entry.family)
                 label = outcome.detail or "scoped subjects"

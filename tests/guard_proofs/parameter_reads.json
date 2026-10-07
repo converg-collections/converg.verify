@@ -1,0 +1,151 @@
+[
+  [
+    "parameter-planted-value",
+    [
+      "plugins/plugin_utils/contract.py",
+      "plugins/plugin_utils/bindings/eos_bgp.py"
+    ],
+    [
+      "        if any(not isinstance(value, str) or READ_PARAMETER_TOKEN.fullmatch(value) is None\n               for value in parameters.values()):\n            raise ValueError(\"read parameter is outside its declared domain\")\n",
+      "def vrf_parameter(value):\n    return isinstance(value, str) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != \"all\"\n"
+    ],
+    [
+      "",
+      "def vrf_parameter(value):\n    return vrf_key(value) and value != \"all\" and len(value) <= 64 and not any(char in value for char in \"|;'\\\"{}\")\n"
+    ],
+    "tests/unit/test_parameter_reads.py::test_planted_parameter_never_builds_a_command"
+  ],
+  [
+    "parameter-domain-required",
+    "plugins/plugin_utils/contract.py",
+    "len(names) != len(self.parameters) or names != set(self.domains)",
+    "len(names) != len(self.parameters) or False",
+    "tests/unit/test_parameter_reads.py::test_parameter_declarations_are_complete[extra_domain]"
+  ],
+  [
+    "parameter-format-refused",
+    "plugins/plugin_utils/contract.py",
+    "if name not in names or spec or conversion:",
+    "if name not in names:",
+    "tests/unit/test_parameter_reads.py::test_parameter_declarations_are_complete[conversion]"
+  ],
+  [
+    "parameter-source-required",
+    "plugins/plugin_utils/contract.py",
+    "if source != \"key\" and not source.startswith(\"attribute:\") and source not in dimensions:",
+    "if False:",
+    "tests/unit/test_parameter_reads.py::test_parameter_declarations_are_complete[missing_source]"
+  ],
+  [
+    "parameter-value-domain",
+    "plugins/plugin_utils/contract.py",
+    "if any(not self.domains[name](parameters[name])\n               for name in self.parameters):",
+    "if False:",
+    "tests/unit/test_parameter_reads.py::test_four_future_consumers"
+  ],
+  [
+    "parameter-binds-cell",
+    "plugins/plugin_utils/contract.py",
+    "if source != \"key\" and not source.startswith(\"attribute:\") and cell.to_dict().get(source) != value:",
+    "if False:",
+    "tests/unit/test_parameter_reads.py::test_parameter_tampering_never_calls_device[cell]"
+  ],
+  [
+    "bgp-cell-identifiers",
+    "plugins/plugin_utils/categories/bgp.py",
+    "repr((cell or CELL).dimensions)",
+    "repr(CELL.dimensions)",
+    "tests/unit/test_bgp_vrf.py::test_two_cells_same_peer_have_distinct_obligations_and_reads"
+  ],
+  [
+    "bgp-conflicts-hook",
+    "plugins/plugin_utils/intent.py",
+    "if category.conflicts is not None:",
+    "if False:",
+    "tests/unit/test_bgp_vrf.py::test_cross_family_conflict_hook"
+  ],
+  [
+    "bgp-conflicts-across-family",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if assertion.attribute in values and values[assertion.attribute] != assertion.value:",
+    "if False:",
+    "tests/unit/test_bgp_vrf.py::test_cross_family_conflict_hook"
+  ],
+  [
+    "bgp-vrf-identity",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if value.get(\"vrf\", \"default\") != cell.to_dict().get(\"vrf\"):",
+    "if False:",
+    "tests/unit/test_bgp_vrf.py::test_vrf_identity_mismatch_is_integrity_failure"
+  ],
+  [
+    "bgp-nointerface-measured",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "data[\"peerStateIdleReason\"] not in {\"Admin\", \"NoInterface\"}",
+    "data[\"peerStateIdleReason\"] not in {\"Admin\"}",
+    "tests/unit/test_bgp_vrf.py::test_measured_nointerface_ipv6_and_admin"
+  ],
+  [
+    "bgp-ipv6-key",
+    "plugins/plugin_utils/addresses.py",
+    "return is_canonical_ipv4(value) or is_canonical_ipv6(value)",
+    "return is_canonical_ipv4(value)",
+    "tests/unit/test_bgp_vrf.py::test_measured_nointerface_ipv6_and_admin"
+  ],
+  [
+    "bgp-missing-vrf-name",
+    "plugins/plugin_utils/categories/bgp.py",
+    "invalid_vrfs.append(f\"{prefix}.vrf\")",
+    "pass",
+    "tests/unit/test_bgp_vrf.py::test_missing_vrf_name_is_named_at_intake"
+  ],
+  [
+    "whole-cell-context-only",
+    "plugins/plugin_utils/contract.py",
+    "if part.key == \"\" and part.fields is None:",
+    "if part.key == \"\":",
+    "tests/unit/test_parameter_reads.py::test_whole_cell_part_requires_all_fields"
+  ],
+  [
+    "whole-cell-row-unavailable",
+    "plugins/plugin_utils/verdict.py",
+    "if not entry.family.enumerated:",
+    "if False:",
+    "tests/unit/test_bgp_vrf.py::test_whole_cell_missing_subject_is_unavailable"
+  ],
+  [
+    "whole-cell-preservation",
+    "plugins/plugin_utils/preservation.py",
+    "if entry is not None and entry.family is not None and not entry.family.enumerated:",
+    "if False:",
+    "tests/unit/test_bgp_vrf.py::test_vrf_real_actions_and_replay[eos_missing.json-FAIL]"
+  ],
+  [
+    "whole-cell-terminal-isolation",
+    "plugins/plugin_utils/verdict.py",
+    "return self.licensed or self.terminal or \"INTEGRITY_FAILED\" in self.failures",
+    "return self.licensed or \"INTEGRITY_FAILED\" in self.failures",
+    "tests/unit/test_bgp_vrf.py::test_missing_cell_does_not_hide_other_cell_results"
+  ],
+  [
+    "parameter-instance-decode",
+    "plugins/plugin_utils/facts.py",
+    "ReadValues({record.read: record.rounds[number].value for record in records}",
+    "ReadValues({records[-1].read: record.rounds[number].value for record in records}",
+    "tests/unit/test_parameter_reads.py::test_fact_index_keeps_parameterized_values_and_parts"
+  ],
+  [
+    "parameter-attribute-from-sealed-intent",
+    "plugins/plugin_utils/contract.py",
+    "parameters[name] = intent.get(source.partition(\":\")[2])",
+    "parameters[name] = \"OTHER\"",
+    "tests/unit/test_parameter_reads.py::test_vrf_interface_parameter_comes_from_its_sealed_attribute"
+  ],
+  [
+    "parameter-command-floor",
+    "plugins/plugin_utils/contract.py",
+    "        if any(not isinstance(value, str) or READ_PARAMETER_TOKEN.fullmatch(value) is None\n               for value in parameters.values()):\n            raise ValueError(\"read parameter is outside its declared domain\")\n",
+    "",
+    "tests/unit/test_parameter_reads.py::test_parameter_floor_refuses_permissive_domain"
+  ]
+]

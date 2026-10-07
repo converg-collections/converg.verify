@@ -206,7 +206,7 @@ def install(monkeypatch, platform):
     bindings._check_witnesses({('ospf', platform): binding})
     bindings._check_consumed_reads(categories.REGISTRY, {('ospf', platform): binding})
     for read in binding.reads:
-        monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read.read_id), read)
+        monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read.read_id, read.cell), read)
     return binding
 
 

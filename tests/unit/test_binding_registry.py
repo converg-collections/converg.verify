@@ -20,7 +20,7 @@ def test_binding_declarations_and_lookup_preserve_order():
     assert bindings.for_category("unknown") == ()
     assert bindings.get("unknown", declared[0].platform) is None
     assert bindings.get(bgp.CATEGORY.name, "unknown") is None
-    assert bindings.readable_cells() == frozenset({bgp.CELL, Cell()})
+    assert bindings.readable_cells() == frozenset({Cell(), *(read.cell for binding in declared for read in binding.reads)})
     for binding in declared:
         assert bindings.get(binding.category, binding.platform) is binding
         assert bindings.read_for(binding.platform, "bgp.summary", bgp.CELL) is binding.reads[0]

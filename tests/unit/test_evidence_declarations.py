@@ -105,7 +105,7 @@ def test_declared_configuration_read_admits_only_keys(monkeypatch, tmp_path):
     declared = replace(ios_bgp.READS[0], command='show running-config | section bgp', schema=schema)
     binding = replace(ios_bgp.BINDING, reads=(declared,))
     monkeypatch.setitem(bindings.REGISTRY, ('bgp', binding.platform), binding)
-    monkeypatch.setitem(bindings._READ_REGISTRY, (binding.platform, declared.read_id), declared)
+    monkeypatch.setitem(bindings._READ_REGISTRY, (binding.platform, declared.read_id, declared.cell), declared)
     body = a_body()
     body['reads'] = body['reads'][:1]
     body['reads'][0]['command'] = declared.command

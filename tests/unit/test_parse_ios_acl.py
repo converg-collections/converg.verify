@@ -627,8 +627,10 @@ def test_a_sub_mode_access_group_is_not_an_interface_attachment():
     ("interface Gi2\n ipv6 traffic-filter A sideways\n", "unreadable attachment line"),
 ])
 def test_attachment_hostile_inputs_refuse_the_read(text, reason):
-    with pytest.raises(PackError, match=reason):
-        ios_acl.attachments_from_blocks(interface_blocks.parse_ios_blocks(text))
+    parsed = interface_blocks.parse_ios_blocks(text)
+    assert parsed.unreadable
+    assert reason in parsed.unreadable[0].text
+    assert parsed.unreadable[0].fields <= interface_blocks.FIELDS
 
 
 def test_every_parser_is_listed_by_read_id():

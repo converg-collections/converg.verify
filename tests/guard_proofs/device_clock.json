@@ -156,7 +156,7 @@
   [
     "shared-read-namespace-owned-by-platform",
     "plugins/plugin_utils/bindings/__init__.py",
-    "if owners[(platform, read_id)] == (\"platform\", platform):",
+    "if owners[(platform, read_id, cell)] == (\"platform\", platform):",
     "if read_id.startswith(\"platform.\"):",
     "tests/unit/test_device_clock.py::test_binding_cannot_impersonate_a_shared_read_namespace"
   ]

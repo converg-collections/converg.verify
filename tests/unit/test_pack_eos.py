@@ -145,7 +145,7 @@ def test_both_packs_normalize_to_the_same_structure_and_types():
     assert type(ios_neighbor["prefixes"]) is type(eos_neighbor["prefixes"]) is int
 
 
-@pytest.mark.parametrize("peer", ["2001:db8::1", "Ethernet1", "010.100.0.1"])
+@pytest.mark.parametrize("peer", ["2001:DB8::1", "Ethernet1", "010.100.0.1"])
 def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     import json
 

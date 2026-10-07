@@ -309,7 +309,7 @@ def hsrp_category(monkeypatch):
         (c.Admission('enabled', 'active', 'test declaration', 'negative fixture',
                      'show hsrp / active'),), {})
     monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), binding)
-    monkeypatch.setitem(bindings._READ_REGISTRY, (binding.platform, 'hsrp.groups'), binding.reads[0])
+    monkeypatch.setitem(bindings._READ_REGISTRY, (binding.platform, 'hsrp.groups', binding.reads[0].cell), binding.reads[0])
     return category
 
 

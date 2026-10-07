@@ -95,7 +95,7 @@ def parser_plan(monkeypatch, case):
     binding = c.Binding(name, IOS, (read,), (), {})
     monkeypatch.setitem(categories.REGISTRY, name, category)
     monkeypatch.setitem(bindings.REGISTRY, (name, IOS), binding)
-    monkeypatch.setitem(bindings._READ_REGISTRY, (IOS, read_id), read)
+    monkeypatch.setitem(bindings._READ_REGISTRY, (IOS, read_id, read.cell), read)
     item = Obligation('0000000000000001', 'ios-01', name + '.present', key,
                       cell=bgp.CELL, category=name)
     item = replace(item, rows=rows(item))
@@ -257,7 +257,7 @@ def test_reason_declarations_pin_every_parser_read():
     for module in (ios_lag, eos_lag, ios_vrf, eos_vrf):
         assert all((module.PLATFORM.platform, read_id) in REASONS for read_id in module.PARSERS)
     assert set().union(*REASONS.values()) == {
-        'uncertified_name', 'unknown_word', 'unmodelled_kind', 'unplaceable_line', 'session_state'}
+        'uncertified_name', 'unknown_word', 'unmodelled_kind', 'unplaceable_line', 'session_state', 'cell_not_readable'}
 
 
 @pytest.mark.parametrize('case', ['ospf', 'vrf', 'lag', 'bgp'])

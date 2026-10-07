@@ -2,12 +2,17 @@
 """Intent categories and their evidence contracts. No module or vendor dispatch lives here."""
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import StrEnum
+from string import Formatter
 from types import MappingProxyType
 from typing import Any
+
+READ_PARAMETER_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}", re.ASCII)
+"""Keep every read parameter a single ASCII command token before its domain can admit it."""
 
 
 @dataclass(frozen=True)
@@ -35,14 +40,15 @@ class Binding:
     def read(self, read_id, cell):
         """Return this binding's declaration of one read in one cell."""
         try:
-            return next(r for r in self.reads if r.read_id == read_id and r.cell == cell)
+            return next(r for r in sorted(self.reads, key=lambda r: bool(r.parameters))
+                        if r.read_id == read_id and r.matches(cell))
         except StopIteration as error:
             raise ReadUnavailableError(
                 f"uncertified read cell or platform: {self.platform}, {cell!r}") from error
 
     def covers(self, cell):
         """Whether this binding declares any read for the cell."""
-        return any(r.cell == cell for r in self.reads)
+        return any(r.matches(cell) for r in self.reads)
 
 
 class Polarity(StrEnum):
@@ -287,6 +293,7 @@ class FactRecord:
 class FamilyFacts:
     records: tuple[FactRecord, ...]
     context: FactRecord | None = None
+    enumerated: bool = True
 
     def __post_init__(self):
         object.__setattr__(self, "records", tuple(self.records))
@@ -347,10 +354,90 @@ class Read:
     schema: Callable[[Any], None] | None = None
     unreadable_reasons: frozenset[str] | None = None
     part_text_limit: int = 200
+    parameters: tuple[str, ...] = ()
+    domains: Mapping[str, Callable[[str], bool]] = field(default_factory=dict)
+    # Sources name a cell dimension, "key", or "attribute:<name>" from composed intent.
+    sources: Mapping[str, str] = field(default_factory=dict)
+
+    def matches(self, cell):
+        requested = cell.to_dict()
+        if set(requested) != set(self.cell.to_dict()):
+            return False
+        for dimension, value in self.cell.dimensions:
+            if value.startswith("{") and value.endswith("}"):
+                name = value[1:-1]
+                if not self.domains[name](requested[dimension]):
+                    return False
+            elif value != requested[dimension]:
+                return False
+        return True
+
+    def arguments(self, subject, intent=None):
+        values = subject.cell.to_dict()
+        parameters = {}
+        for name in self.parameters:
+            source = self.sources.get(name, name)
+            if source == "key":
+                parameters[name] = subject.key
+            elif source.startswith("attribute:"):
+                if intent is None or intent.subject != subject:
+                    raise ValueError("read parameter has no matching sealed intent")
+                parameters[name] = intent.get(source.partition(":")[2])
+            else:
+                parameters[name] = values[source]
+        self.validate_parameters(parameters, subject.cell)
+        return parameters
+
+    def validate_parameters(self, parameters, cell):
+        if set(parameters) != set(self.parameters):
+            raise ValueError("read parameters differ from declaration")
+        if any(not isinstance(value, str) or READ_PARAMETER_TOKEN.fullmatch(value) is None
+               for value in parameters.values()):
+            raise ValueError("read parameter is outside its declared domain")
+        if any(not self.domains[name](parameters[name])
+               for name in self.parameters):
+            raise ValueError("read parameter is outside its declared domain")
+        if not self.matches(cell):
+            raise ValueError("read cell differs from declaration")
+        for name in self.parameters:
+            value = parameters[name]
+            source = self.sources.get(name, name)
+            if source != "key" and not source.startswith("attribute:") and cell.to_dict().get(source) != value:
+                raise ValueError("read parameter differs from sealed cell")
+
+    def command_for(self, parameters, cell):
+        self.validate_parameters(parameters, cell)
+        return self.command.format(**parameters)
 
     def __post_init__(self):
         from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
+        names = set(self.parameters)
+        if (len(names) != len(self.parameters) or names != set(self.domains)
+                or not all(name.isidentifier() and callable(self.domains[name]) for name in names)):
+            raise ValueError("every read parameter needs a named value domain")
+        fields = set()
+        for _literal, name, spec, conversion in Formatter().parse(self.command):
+            if name is not None:
+                if name not in names or spec or conversion:
+                    raise ValueError("read command has an undeclared or formatted parameter")
+                fields.add(name)
+        if fields != names or not set(self.sources) <= names:
+            raise ValueError("read command parameters differ from declaration")
+        dimensions = self.cell.to_dict()
+        for name in names:
+            source = self.sources.get(name, name)
+            if not isinstance(source, str) or (source.startswith("attribute:") and not source.partition(":")[2].isidentifier()):
+                raise ValueError("read parameter has an invalid intent source")
+            if source != "key" and not source.startswith("attribute:") and source not in dimensions:
+                raise ValueError("read parameter has no sealed intent source")
+        for dimension, value in dimensions.items():
+            if "{" in value or "}" in value:
+                name = value[1:-1]
+                if value != "{" + name + "}" or name not in names or self.sources.get(name, name) != dimension:
+                    raise ValueError("cell placeholder has no matching parameter source")
+        object.__setattr__(self, "domains", MappingProxyType(dict(self.domains)))
+        object.__setattr__(self, "sources", MappingProxyType(dict(self.sources)))
         if getattr(self.parse, "_partial_domain", object()) is self.key_domain:
             return
         parser = getattr(self.parse, "_partial_parser", self.parse)
@@ -362,6 +449,8 @@ class Read:
             if not isinstance(result.value, Mapping):
                 raise PackError("parser did not return a mapping")
             for part in result.unreadable:
+                if part.key == "" and part.fields is None:
+                    continue
                 if (not isinstance(part.key, str) or not part.key or self.key_domain is None
                         or not self.key_domain(part.key)):
                     raise PackError("unreadable part has no key in the read domain")
@@ -823,6 +912,7 @@ class Category:
     key_domain: Callable[[str], bool]
     preservation: PreservationSpec
     creatable: bool = False
+    conflicts: Callable[[list[AssertionSet]], None] | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "kinds", tuple(self.kinds))

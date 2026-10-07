@@ -49,6 +49,7 @@ def clean_spool():
 @pytest.mark.parametrize('value', [
     {}, {'value': None}, {'value': ''}, {'value': True}, {'value': 1}, {'value': -1.5},
     {'value': []}, {'value': [None, '', False, 1, 1.5]},
+    {'value': [{'seq': [1]}]}, {'value': [{'seq': [[[None, '', False, 1, 1.5]]]}]},
     {'value': [{}]}, {'value': [{'seq': 1, 'active': True, 'text': '', 'none': None, 'rate': 1.5}]},
 ])
 def test_expected_shapes(value):
@@ -57,7 +58,7 @@ def test_expected_shapes(value):
 
 @pytest.mark.parametrize('value', [
     [], {'value': {}}, {'value': ()}, {'value': set()}, {'value': object()},
-    {'value': [[1]]}, {'value': [{'seq': {'value': 1}}]}, {'value': [{'seq': [1]}]},
+    {'value': [[1]]}, {'value': [{'seq': {'value': 1}}]},
     {'value': [1, {}]}, {'value': [{}, 1]}, {'value': [{1: 'bad'}]}, {'bad key': [1]},
     {'value': float('nan')}, {'value': [float('inf')]}, {'value': [{'seq': float('-inf')}]},
     {'value': ['router bgp 65001']}, {'value': [{'text': 'router bgp 65001'}]},
@@ -115,7 +116,7 @@ def structured_case(monkeypatch, *, platform=IOS, entries=None, name='CONVERG_AC
     binding = c.Binding(category_name, platform, (read,), (), {})
     monkeypatch.setitem(categories.REGISTRY, category_name, category)
     monkeypatch.setitem(bindings.REGISTRY, (category_name, platform), binding)
-    monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read_id), read)
+    monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read_id, read.cell), read)
     device = 'ios-01' if platform == IOS else 'eos-01'
     item = Obligation('0000000000000003', device, f'{category_name}.{field}', name, {field: entries}, cell=cell, category=category_name)
     item = replace(item, rows=rows(item))

@@ -21,6 +21,31 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
 )
 
 
+class ReadValues(Mapping):
+    """Values by unique read name, with every full sealed instance retained for joins."""
+
+    def __init__(self, instances, reads):
+        self.instances = instances
+        self.reads = reads
+        grouped = {}
+        for reference, value in instances.items():
+            grouped.setdefault(reads[reference].read_id, []).append(value)
+        self.by_name = {name: values[0] for name, values in grouped.items() if len(values) == 1}
+        self.names = tuple(grouped)
+        self.ambiguous = {name for name, values in grouped.items() if len(values) > 1}
+
+    def __getitem__(self, name):
+        if name in self.ambiguous:
+            raise ValueError("read name has multiple instances; decode by sealed instance")
+        return self.by_name[name]
+
+    def __iter__(self):
+        return iter(self.names)
+
+    def __len__(self):
+        return len(self.names)
+
+
 def _detail(part):
     return f"; {part.detail}" if getattr(part, "detail", "") else ""
 
@@ -59,22 +84,25 @@ class FactIndex:
             count = min((len(record.rounds) for record in records), default=0) if complete else 0
             for number in range(len(history), count):
                 try:
-                    values = {self.reads[record.read].read_id: record.rounds[number].value
-                              for record in records}
-                    unreadable = {read_id: getattr(value, "unreadable", ())
-                                  for read_id, value in values.items()}
-                    values = {read_id: getattr(value, "value", value)
-                              for read_id, value in values.items()}
+                    values = ReadValues({record.read: record.rounds[number].value for record in records},
+                                        {record.read: self.reads[record.read] for record in records})
+                    unreadable = ReadValues({reference: getattr(value, "unreadable", ())
+                                             for reference, value in values.instances.items()}, values.reads)
+                    values = ReadValues({reference: getattr(value, "value", value)
+                                         for reference, value in values.instances.items()}, values.reads)
                     category = categories.get(name)
                     owned = self._owned(category, [self.reads[record.read] for record in records])
+                    parts_by_read = {}
+                    for reference, parts in unreadable.instances.items():
+                        parts_by_read.setdefault(unreadable.reads[reference].read_id, []).extend(parts)
                     consumed = any(parts and read_id not in owned
-                                   for read_id, parts in unreadable.items())
+                                   for read_id, parts in parts_by_read.items())
                     accepts_parts = bindings.accepts_parts(category.decode)
                     if consumed and not accepts_parts:
                         raise TypeError("consumed partial read needs an unreadable-aware decoder")
                     family = (category.decode(device, values, cell, unreadable=unreadable)
                               if accepts_parts else category.decode(device, values, cell))
-                    family = self._attach(family, category, device, cell, unreadable, owned)
+                    family = self._attach(family, category, device, cell, parts_by_read, owned)
                     family = self._anchor(family, values, records, number)
                     history.append(CellFacts(family))
                 except Exception as error:  # noqa: BLE001
@@ -101,7 +129,7 @@ class FactIndex:
             platform_named = named | {rid for extra in binding.kind_reads.values() for rid in extra} if binding else named
             if read.read_id in platform_named and binding is not None:
                 for declared in binding.reads:
-                    if (declared.read_id == read.read_id and declared.cell == read.cell
+                    if (declared.read_id == read.read_id and declared.matches(read.cell)
                             and declared.key_domain is category.key_domain):
                         owned.add(read.read_id)
         return frozenset(owned)
@@ -114,6 +142,11 @@ class FactIndex:
             if read_id not in owned:
                 continue
             for part in parts:
+                if part.key == "" and part.fields is None:
+                    context = family.context or FactRecord(SubjectKey(device, cell, ""), category.fields,
+                                                           {}, frozenset({"*"}))
+                    family = replace(family, context=replace(context, unreadable=frozenset({"*"})), enumerated=False)
+                    continue
                 subject = SubjectKey(device, cell, part.key)
                 fact = records.get(subject)
                 if fact is None:

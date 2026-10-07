@@ -261,7 +261,7 @@
   [
     "observe-refuses-undeclared-command",
     "plugins/plugin_utils/observing.py",
-    "if planned_read.command != declared.command:",
+    "if planned_read.command != declared.command_for(planned_read.parameters, planned_read.cell):",
     "if False:",
     "tests/unit/test_read_authority.py::test_observe_refuses_undeclared_command"
   ],

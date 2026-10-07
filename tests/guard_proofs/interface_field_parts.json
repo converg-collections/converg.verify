@@ -1,0 +1,58 @@
+[
+  [
+    "interface-gap-stays-local-ios",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "        def unread(fields, description, current=current):\n",
+    "        def unread(fields, description, current=current):\n            refuse(description)\n",
+    "tests/unit/test_configuration_projection.py::test_projected_field_gap_through_enforce[readable-vrf_forwarding-ios]"
+  ],
+  [
+    "interface-part-no-text-ios",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "'unmodelled_kind', description,",
+    "'unmodelled_kind', line,",
+    "tests/unit/test_configuration_projection.py::test_planted_secrets_through_observe_publish_enforce[vrf_forwarding-ios]"
+  ],
+  [
+    "interface-gap-stays-local-eos",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "        def unread(fields, description, current=current):\n",
+    "        def unread(fields, description, current=current):\n            refuse(description)\n",
+    "tests/unit/test_configuration_projection.py::test_projected_field_gap_through_enforce[readable-vrf_forwarding-eos]"
+  ],
+  [
+    "interface-part-no-text-eos",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "'unmodelled_kind', description,",
+    "'unmodelled_kind', line,",
+    "tests/unit/test_configuration_projection.py::test_planted_secrets_through_observe_publish_enforce[vrf_forwarding-eos]"
+  ],
+  [
+    "shared-fields-closed",
+    "plugins/plugin_utils/parts.py",
+    "if part.fields is not None and not part.fields <= fields:",
+    "if not shared and part.fields is not None and not part.fields <= fields:",
+    "tests/unit/test_configuration_projection.py::test_shared_source_field_set_is_closed"
+  ],
+  [
+    "shared-fields-required",
+    "plugins/plugin_utils/parts.py",
+    "if parts and not fields:",
+    "if False:",
+    "tests/unit/test_configuration_projection.py::test_shared_read_without_field_declaration_refuses_parts"
+  ],
+  [
+    "duplicate-field-no-secret-ios",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "        record.update({name: empty_record()[name] for name in seen.intersection(fields)})",
+    "        record.update(fields)",
+    "tests/unit/test_configuration_projection.py::test_planted_secrets_through_observe_publish_enforce[duplicate_vrf-ios]"
+  ],
+  [
+    "duplicate-field-no-secret-eos",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "        record.update({name: empty_record()[name] for name in seen.intersection(fields)})",
+    "        record.update(fields)",
+    "tests/unit/test_configuration_projection.py::test_planted_secrets_through_observe_publish_enforce[duplicate_vrf-eos]"
+  ]
+]

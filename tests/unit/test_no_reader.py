@@ -78,14 +78,14 @@ def test_unread_cell_is_named_before_assertion_conversion(partial_binding):
     assert [key.cell for key in partial_binding.subject_keys(task.host, task.to_dict()["fields"])] == [bgp.CELL, UNREAD]
     result = classify.classify(task, planning.network_hosts(HOSTVARS))
     assert result.klass == classify.UNSUPPORTED
-    assert result.availability_reason == "no_reader_for_platform"
+    assert result.availability_reason == "no_reader_for_cell"
     assert partial_binding.converted == []
     for detail in ("task 1", "configure two cells", task.host, partial_binding.platform,
                    "afi ipv4", "safi unicast", "vrf unread"):
         assert detail in result.reason
     coverage = classify.coverage_for(task, result)
     assert any(item["path"] == "config.neighbors[0].remote_as" for item in coverage)
-    assert all(item["disposition"] == "unclaimed" and item["reason"] == "no_reader_for_platform"
+    assert all(item["disposition"] == "unclaimed" and item["reason"] == "no_reader_for_cell"
                for item in coverage)
 
 
@@ -146,9 +146,9 @@ def test_unread_task_keeps_readable_task_verifying_through_actions(
         public = action(decide_action, monkeypatch).run()["converg_result"]
         anchor_run(run)
         assert public["status"] == ("FAIL" if refuted else "PASS")
-        assert "no reader for platform" in public["summary"]
+        assert "no reader for cell" in public["summary"]
         assert {item["sequence"] for item in public["scope"]["unclaimed"]} == {1}
-        assert all(item["reason"] == "no_reader_for_platform" for item in public["scope"]["unclaimed"])
+        assert all(item["reason"] == "no_reader_for_cell" for item in public["scope"]["unclaimed"])
         loaded, fragments, problems = deciding.load_evidence(run)
         assert problems == []
         replay = deciding.reconcile(loaded, fragments, run_id=run.token)
@@ -172,14 +172,14 @@ def test_evidence_accepts_no_reader_reason(tmp_path):
     record = {"sequence": 1, "device": "ios-01", "action": "cisco.ios.ios_bgp_global",
               "path": None, "disposition": "unclaimed", "reason": "no_admission_for_leaf"}
     decision = replace(a_verdict(), coverage=[record])
-    decision.coverage[0]["reason"] = "no_reader_for_platform"
-    decision.scope["unclaimed"][0]["reason"] = "no_reader_for_platform"
+    decision.coverage[0]["reason"] = "no_reader_for_cell"
+    decision.scope["unclaimed"][0]["reason"] = "no_reader_for_cell"
     object.__setattr__(decision, "summary", decision.summary.split("; scope: ")[0]
                        + "; scope: " + verdict.scope_text(decision.scope))
     written = artifact.write(tmp_path, "unread", decision, a_body(), {})
     evidence = json.loads(written.path.read_text())
-    assert "no_reader_for_platform" in json.dumps(evidence)
-    assert artifact.recomputed_result(decision, a_body())["scope"]["unclaimed"][0]["reason"] == "no_reader_for_platform"
+    assert "no_reader_for_cell" in json.dumps(evidence)
+    assert artifact.recomputed_result(decision, a_body())["scope"]["unclaimed"][0]["reason"] == "no_reader_for_cell"
 
 
 def test_absent_binding_removes_adapter_without_integrity_failure(monkeypatch):

@@ -144,8 +144,10 @@ def test_registry_allows_shared_commands_and_separate_platforms(reverse):
     registry = bindings._build_read_registry(declared_bindings)
     for binding in bindings.declared():
         for declared in binding.reads:
-            assert registry[binding.platform, declared.read_id] == declared
-            assert bindings.declared_read(binding.platform, declared.read_id) == declared
+            assert registry[binding.platform, declared.read_id, declared.cell] == declared
+            cell = type(declared.cell).from_dict({key: ('CVAF' if value == '{vrf}' else value)
+                                                 for key, value in declared.cell.dimensions})
+            assert bindings.declared_read(binding.platform, declared.read_id, cell) == declared
     assert bindings.declared_read(ios.PLATFORM.platform, "unknown_read") is None
 
 

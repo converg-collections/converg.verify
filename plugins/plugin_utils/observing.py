@@ -170,13 +170,10 @@ def _read_once(
         for planned_read in requests:
             if planned_read.platform != pack.platform:
                 raise ValueError(f"read {planned_read.read_id!r} platform differs from planned pack")
-            declared = bindings.declared_read(planned_read.platform, planned_read.read_id)
+            declared = bindings.declared_read(planned_read.platform, planned_read.read_id, planned_read.cell)
             if declared is None:
                 raise ValueError(f"read {planned_read.read_id!r} is not declared")
-            # Current declarations are literal commands and take no parameters.
-            if planned_read.parameters:
-                raise ValueError(f"read {planned_read.read_id!r} takes no parameters")
-            if planned_read.command != declared.command:
+            if planned_read.command != declared.command_for(planned_read.parameters, planned_read.cell):
                 raise ValueError(f"read {planned_read.read_id!r} command differs from declared read")
     except (TypeError, ValueError) as error:
         return {}, sanitize_message(f"read failed: {type(error).__name__}: {error}")
@@ -195,7 +192,7 @@ def _read_once(
                 if now() >= expires:
                     return {}, DEADLINE_EXPIRED
                 return {}, sanitize_message(f"read failed: {type(error).__name__}: {error}")
-            normalized = bindings.normalize(planned_read.platform, planned_read.read_id, raw)
+            normalized = bindings.normalize(planned_read.platform, planned_read.read_id, raw, planned_read.cell)
             timing = {
                 "read_started_at": read_start_utc,
                 "read_ended_at": utcnow(),

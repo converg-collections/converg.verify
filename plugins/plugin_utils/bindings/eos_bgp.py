@@ -6,8 +6,9 @@ import json
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
-from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
+from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ip
 from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings.vrf_fields import vrf_key
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
     BgpGlobalAdapter,
@@ -28,19 +29,17 @@ def _summary(raw: str) -> dict | c.ParseResult:
             "the device did not return valid JSON"
         ) from error
 
-    try:
-        vrf = payload["vrfs"]["default"]
-    except (KeyError, TypeError) as error:
-        raise PackError(
-            f"{PLATFORM.pack_name} could not read {BGP_SUMMARY}: "
-            "the JSON has no default VRF section"
-        ) from error
-
-    if not isinstance(vrf, dict):
-        raise PackError(
-            f"{PLATFORM.pack_name} could not read {BGP_SUMMARY}: "
-            "the default VRF section is not an object"
-        )
+    vrfs = payload.get("vrfs") if isinstance(payload, dict) else None
+    if not isinstance(vrfs, dict) or len(vrfs) != 1:
+        if vrfs == {}:
+            return c.ParseResult({"vrf": None, "local_as": None, "neighbors": {}}, (
+                c.Unreadable("", None, "cell_not_readable",
+                             "the device returned no VRF section: the VRF does not exist or BGP is disabled in it "
+                             "(EOS prints the same empty answer for both)", "P-E-BGP-vrf-empty"),))
+        raise PackError("the JSON must contain exactly one VRF section")
+    name, vrf = next(iter(vrfs.items()))
+    if not vrf_key(name) or not isinstance(vrf, dict) or vrf.get("vrf", name) != name:
+        raise PackError("the VRF section is invalid")
 
     try:
         local_as = _as_number(vrf["asn"], "local AS", PLATFORM.pack_name)
@@ -59,16 +58,18 @@ def _summary(raw: str) -> dict | c.ParseResult:
     neighbors = {
         str(peer): _neighbor(str(peer), data, PLATFORM.pack_name)
         for peer, data in peers.items()
-        if is_canonical_ipv4(peer)
+        if is_canonical_ip(peer)
     }
     unreadable = tuple(
         c.Unreadable(peer, frozenset({"state"}), "unknown_word",
                      data["peerStateIdleReason"][:200], "P-E-BGP-idle-reason")
         for peer, data in peers.items()
         if peer in neighbors and "peerStateIdleReason" in data
-        and data["peerStateIdleReason"] != "Admin"
+        and data["peerStateIdleReason"] not in {"Admin", "NoInterface"}
     )
     value = {"local_as": local_as, "neighbors": neighbors}
+    if name != "default":
+        value["vrf"] = name
     return c.ParseResult(value, unreadable) if unreadable else value
 
 
@@ -148,10 +149,25 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
     }
 
 
+def vrf_parameter(value):
+    return isinstance(value, str) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != "all"
+
+
+def _default_summary(raw):
+    result = _summary(raw)
+    if result.get("vrf", "default") != "default":
+        raise PackError("the JSON has no default VRF section")
+    return result
+
+
 READS = (
     c.Read("bgp.summary", CELL, "show ip bgp summary vrf default | json",
-           _summary, True, ("age",),
-           "uncertified_clock_basis", enumerates=True, key_domain=is_canonical_ipv4, schema=validate_summary),
+           _default_summary, True, ("age",),
+           "uncertified_clock_basis", enumerates=True, key_domain=is_canonical_ip, schema=validate_summary),
+    *(c.Read("bgp.summary", c.Cell.from_dict({"vrf": "{vrf}", "afi": afi, "safi": "unicast"}),
+             f"show bgp {afi} unicast summary vrf {{vrf}} | json", _summary, True, ("age",),
+             "uncertified_clock_basis", enumerates=True, key_domain=is_canonical_ip, schema=validate_summary,
+             parameters=("vrf",), domains={"vrf": vrf_parameter}) for afi in ("ipv4", "ipv6")),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope"
@@ -160,7 +176,7 @@ ADMISSIONS = tuple(
                 justification + "; " + SUMMARY_PRECONDITIONS,
                 f"tests/unit/fixtures/eos_bgp_summary_{negative}.json",
                 f"{read.command} / {human}", witness)
-    for read in READS
+    for read in READS[:1]
     for attribute, field, justification, negative, human, witness in (
         ("local_as", "local_as", "S-reader-local-as", "established", "local AS", None),
         ("remote_as", "remote_as", "S-reader-remote-as", "established", "peer AS", None),
@@ -180,6 +196,7 @@ ADAPTERS = {
             "bgp_global.bgp_global"
         ),
         argspec_class="Bgp_globalArgs",
+        vrf_list_key="vrfs",
     ),
 }
 

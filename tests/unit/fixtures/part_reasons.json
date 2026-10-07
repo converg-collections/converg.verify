@@ -28,6 +28,7 @@
     "unplaceable_line"
   ],
   "arista.eos.eos/bgp.summary": [
+    "cell_not_readable",
     "unknown_word"
   ],
   "arista.eos.eos/lag.counters": [
@@ -52,6 +53,9 @@
   ],
   "arista.eos.eos/ospf.neighbor": [
     "unknown_word"
+  ],
+  "arista.eos.eos/platform.interfaces": [
+    "unmodelled_kind"
   ],
   "arista.eos.eos/vrf.connected": [
     "uncertified_name"
@@ -125,6 +129,9 @@
   "cisco.ios.ios/ospf.neighbor": [
     "unknown_word",
     "unplaceable_line"
+  ],
+  "cisco.ios.ios/platform.interfaces": [
+    "unmodelled_kind"
   ],
   "cisco.ios.ios/vrf.connected": [
     "uncertified_name"

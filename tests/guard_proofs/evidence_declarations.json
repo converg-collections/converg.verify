@@ -37,15 +37,15 @@
   [
     "read-command-equals-declaration",
     "plugins/plugin_utils/artifact.py",
-    "if declared is None or item[\"command\"] != declared.command:",
+    "if declared is None or item[\"command\"] != declared.command_for(parameters, Cell.from_dict(cell)):",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_read_command_must_equal_its_declaration"
   ],
   [
     "declared-configuration-command",
     "plugins/plugin_utils/artifact.py",
-    "    declared = bindings.declared_read(item[\"platform\"], item[\"read_id\"])",
-    "    _safe_message(item[\"command\"], f\"{label}.command\")\n    declared = bindings.declared_read(item[\"platform\"], item[\"read_id\"])",
+    "    declared = bindings.declared_read(item[\"platform\"], item[\"read_id\"], Cell.from_dict(cell))",
+    "    _safe_message(item[\"command\"], f\"{label}.command\")\n    declared = bindings.declared_read(item[\"platform\"], item[\"read_id\"], Cell.from_dict(cell))",
     "tests/unit/test_evidence_declarations.py::test_declared_configuration_read_admits_only_keys"
   ],
   [
@@ -121,7 +121,7 @@
   [
     "bgp-summary-fields",
     "plugins/plugin_utils/categories/bgp.py",
-    "summary = _mapping(value, label, _SUMMARY_FIELDS)",
+    "summary = _mapping(value, label, _SUMMARY_FIELDS | {\"vrf\"}, allow_subset=True)",
     "summary = value",
     "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
   ],

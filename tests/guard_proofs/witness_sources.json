@@ -2,8 +2,8 @@
   [
     "kind-reads-required",
     "plugins/plugin_utils/planning.py",
-    "                missing = True\n                continue",
-    "                continue",
+    "                missing = True\n                continue\n            try:",
+    "                continue\n            try:",
     "tests/unit/test_witness_sources.py::test_required_kind_reads_are_never_skipped"
   ],
   [

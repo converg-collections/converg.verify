@@ -1,0 +1,30 @@
+[
+  [
+    "adapter-reason-validation",
+    "plugins/plugin_utils/classify.py",
+    "if any(reason not in coverage.AVAILABILITY_REASONS for reason in reasons):",
+    "if False:",
+    "tests/unit/test_unclaimed_reasons.py::test_invalid_hook_fails_closed[leaf_reason]"
+  ],
+  [
+    "adapter-leaf-path-validation",
+    "plugins/plugin_utils/classify.py",
+    "if any(not coverage.spellable_path(path) or path not in fields.get(\"leaf_paths\", ())\n               for path in result.leaf_reasons):",
+    "if False:",
+    "tests/unit/test_unclaimed_reasons.py::test_invalid_hook_fails_closed[absent_path]"
+  ],
+  [
+    "adapter-task-reason-boundary",
+    "plugins/plugin_utils/classify.py",
+    "availability_reason=\"unsupported_state\",",
+    "availability_reason=refusal_reason,",
+    "tests/unit/test_unclaimed_reasons.py::test_non_refusal_reason_is_preserved[state-unsupported_state]"
+  ],
+  [
+    "adapter-leaf-map",
+    "plugins/plugin_utils/classify.py",
+    "        if path in leaf_reasons:",
+    "        if False:",
+    "tests/unit/test_unclaimed_reasons.py::test_partial_withholding_keeps_other_leaves_and_assertions"
+  ]
+]

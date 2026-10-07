@@ -16,7 +16,7 @@
   [
     "parts-key-domain",
     "plugins/plugin_utils/parts.py",
-    "if read.key_domain is None or not part.key or not read.key_domain(part.key):",
+    "if not whole and (read.key_domain is None or not part.key or not read.key_domain(part.key)):",
     "if False:",
     "tests/unit/test_stored_parts.py::test_parts_validator_refuses_before_anchoring[key-parts-key-domain]"
   ],

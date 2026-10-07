@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult, Unreadable
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
 PLATFORM_INTERFACES = "platform.interfaces"
@@ -70,6 +71,7 @@ def _blocks(raw, header_pattern, platform):
     if not isinstance(raw, str):
         raise PackError(f"{platform} {PLATFORM_INTERFACES}: line 0, block 0: the output is not text")
     blocks = {}
+    parts = []
     current = None
     base = None
     seen = set()
@@ -103,27 +105,37 @@ def _blocks(raw, header_pattern, platform):
             refuse('line indented less than its first line')
         if _indent(text) != base:
             continue
-        _project(text.strip(), blocks[current], seen, platform, refuse)
+
+        def unread(fields, description, current=current):
+            parts.append(Unreadable(current, frozenset(fields), 'unmodelled_kind', description,
+                                    'a parser for the interface field grammar'))
+
+        _project(text.strip(), blocks[current], seen, platform, unread)
     validate_projection(blocks)
+    if parts:
+        return ParseResult(blocks, tuple(dict.fromkeys(parts)))
     return blocks
 
 
-def _project(text, record, seen, platform, refuse):
+def _project(text, record, seen, platform, unread):
     fields = {}
     if text in ('shutdown', 'no shutdown'):
         fields = {'admin_down': text == 'shutdown'}
     elif re.match(r'(?:no )?shutdown\b', text):
-        refuse('unreadable admin state')
+        unread(('admin_down',), 'unreadable admin state')
+        return
     elif re.match(r'channel-group\b', text):
         match = re.fullmatch(r'channel-group ([1-9][0-9]*)(?: mode (active|passive|on|auto|desirable))?', text)
         if match is None:
-            refuse('unreadable channel-group')
+            unread(('channel_group', 'channel_mode'), 'unreadable channel-group')
+            return
         fields = {'channel_group': int(match[1]), 'channel_mode': match[2]}
     elif re.match(r'(?:ip )?vrf forwarding\b', text) or platform == EOS and text.startswith('vrf '):
         pattern = r'(?:ip )?vrf forwarding (\S+)' if platform == IOS else r'vrf(?: forwarding)? (\S+)'
         match = re.fullmatch(pattern, text)
         if match is None or not interface_key(match[1]):
-            refuse('unreadable VRF forwarding')
+            unread(('vrf_forwarding',), 'unreadable VRF forwarding')
+            return
         fields = {'vrf_forwarding': match[1]}
     else:
         ipv6 = 'ipv6 traffic-filter' if platform == IOS else 'ipv6 access-group'
@@ -131,11 +143,16 @@ def _project(text, record, seen, platform, refuse):
             if re.match(re.escape(prefix) + r'\b', text):
                 match = re.fullmatch(re.escape(prefix) + r' (\S+) (in|out)', text)
                 if match is None or not interface_key(match[1]):
-                    refuse('unreadable attachment line')
+                    direction = text.rsplit(' ', 1)[-1]
+                    slots = (f'{field}_{direction}',) if direction in ('in', 'out') else (f'{field}_in', f'{field}_out')
+                    unread(slots, 'unreadable attachment line')
+                    return
                 fields = {f'{field}_{match[2]}': match[1]}
                 break
     if seen.intersection(fields):
-        refuse('duplicate projected field (two configuration lines)')
+        unread(seen.intersection(fields), 'duplicate projected field (two configuration lines)')
+        record.update({name: empty_record()[name] for name in seen.intersection(fields)})
+        return
     seen.update(fields)
     record.update(fields)
 

@@ -27,10 +27,11 @@ execution, including loop items and delegated executions.
 
 The closed availability reasons are `no_adapter_for_action`,
 `no_admission_for_leaf`, `unsupported_state`, `no_pack_for_platform`,
-`no_reader_for_platform`,
+`no_reader_for_platform`, `no_reader_for_cell`, `no_reader_for_leaf`,
+`no_reader_for_mode`, `mode_required`, `wrong_interface_type`,
+`no_reader_for_protocol`, `uncertified_read`, `unparsed_line_argument`,
 `host_unresolved`, `host_not_declared`, `arguments_withheld`,
-`no_subject_in_scope`, and `no_platform_default`. Classification owns the first
-nine; coverage copies them. Observation errors and state mismatches are not
+`no_subject_in_scope`, and `no_platform_default`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
 availability reasons.
 
 `no_platform_default` names an attribute that a replaced task reset without
@@ -78,11 +79,36 @@ coverage only. Canonical vendor aliases share their canonical leaf paths.
 Legacy captures with only `shape` retain wildcard paths; new captures use indices.
 Unknown platform tasks are recorded individually, not collapsed by host.
 
-A supported task is unclaimed with `no_reader_for_platform` when its binding has
+A supported task is unclaimed with `no_reader_for_cell` when its binding has
 no read for any one of its subject cells. The whole task is unclaimed, including
 its readable leaves; other tasks still contribute obligations and can pass
 within scope. Classification names the task, host, platform and unread cell.
 The result retains the reason in `scope.unclaimed`, and the summary says
-"no reader for platform". An action with no binding has no adapter and remains
+"no reader for cell". An action with no binding has no adapter and remains
 `no_adapter_for_action`. Missing reads discovered after classification remain
 integrity failures.
+
+
+## Optional adapter diagnostics
+
+An adapter may implement `unclaimed_reasons(fields) -> UnclaimedReasons`, using
+`plugins/plugin_utils/adapting.py`. This frozen record contains `task_reason`
+(a closed availability reason or `None`) and `leaf_reasons` (an immutable copy
+of a mapping from exact written paths to closed reasons). Paths must be spellable
+and present in `fields["leaf_paths"]`, including their indices. No argument values
+belong in this output. The hook must be pure and deterministic.
+
+Classification uses the task reason only for invalid fields, unsupported argument
+shapes, or assertion conversion failures. Other classification reasons retain
+precedence. A mapped leaf is unclaimed even if its pattern is in `claimed_fields`.
+Unmapped leaves retain their existing behavior. Without the hook, behavior is
+unchanged. Invalid or raising hooks refuse the task with `no_admission_for_leaf`
+and discard the complete diagnostic map.
+
+The adapter must omit assertions that depend on withheld leaves. The current
+assertion records carry subjects, attributes, values and polarity, but no source
+leaf paths. `claimed_fields` describes task-wide patterns, not assertion provenance.
+Classification therefore cannot soundly check this consistency promise. An adapter
+that implements the hook needs tests showing its withheld leaves produce no claims.
+A general runtime check would require a further protocol change exposing the exact
+written paths consumed by each assertion, including shared and implicit inputs.

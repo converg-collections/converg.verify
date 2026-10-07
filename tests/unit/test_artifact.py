@@ -325,12 +325,12 @@ def test_pass_with_failure_codes_is_rejected(tmp_path):
         artifact.write(tmp_path, "test", decision, a_body(), {})
 
 
-@pytest.mark.parametrize("peer", ["2001:db8::1", "Ethernet1", "010.100.0.2"])
+@pytest.mark.parametrize("peer", ["2001:DB8::1", "Ethernet1", "010.100.0.2"])
 def test_evidence_neighbor_key_must_be_canonical_ipv4(peer, tmp_path):
     body = a_body()
     neighbors = body["observations"][0]["rounds"][0]["value"]["neighbors"]
     neighbors[peer] = neighbors.pop("10.100.0.2")
-    with pytest.raises(artifact.ArtifactError, match="neighbors key must be.*IPv4"):
+    with pytest.raises(artifact.ArtifactError, match="neighbors key must be.*IP"):
         artifact.write(tmp_path, "test", a_verdict(), body, {})
 
 

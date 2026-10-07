@@ -72,8 +72,8 @@
   [
     "index-decode-per-read",
     "plugins/plugin_utils/facts.py",
-    "self.reads[record.read].read_id: record.rounds[number].value",
-    "self.reads[record.read].read_id: {key: val for source in self.observations.values() for key, val in source.rounds[number].value.items()}",
+    "record.read: record.rounds[number].value for record in records",
+    "record.read: {key: val for source in self.observations.values() for key, val in source.rounds[number].value.items()} for record in records",
     "tests/unit/test_fact_index.py::test_categories_decode_their_own_read_even_when_both_normalize_neighbors"
   ],
   [
