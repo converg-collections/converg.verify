@@ -1,0 +1,86 @@
+[
+  [
+    "configuration-no-raw-ios",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "    return blocks\n",
+    "    return {name: {**record, \"raw\": raw} for name, record in blocks.items()}\n",
+    "tests/unit/test_configuration_projection.py::test_planted_secrets_through_observe_publish_enforce[valid-ios]"
+  ],
+  [
+    "configuration-no-raw-eos",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "    return blocks\n",
+    "    return {name: {**record, \"raw\": raw} for name, record in blocks.items()}\n",
+    "tests/unit/test_configuration_projection.py::test_planted_secrets_through_observe_publish_enforce[valid-eos]"
+  ],
+  [
+    "configuration-errors-no-text",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "line {number}, block {block}: {reason}",
+    "line {number}, block {block}: {reason} {raw}",
+    "tests/unit/test_configuration_projection.py::test_error_locations_never_quote_configuration"
+  ],
+  [
+    "configuration-schema-types",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "        if type(record['admin_down']) is not bool:",
+    "        if False:",
+    "tests/unit/test_configuration_projection.py::test_projection_schema_rejects_bad_fields[admin_down-1]"
+  ],
+  [
+    "configuration-schema-fields",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    " or set(record) != FIELDS:",
+    ":",
+    "tests/unit/test_configuration_projection.py::test_projection_schema_rejects_bad_fields[raw-secret]"
+  ],
+  [
+    "acl-removes-unread-fields",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "                records[key].pop(name, None)",
+    "                pass",
+    "tests/unit/test_acl_fields.py::test_settle_parts_removes_only_unread_values_and_refuses_unplaceable_parts"
+  ],
+  [
+    "acl-json-string-keys",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "str(key): json_value(item)",
+    "key: json_value(item)",
+    "tests/unit/test_domain_registry_prep.py::test_acl_observation_writes_and_replays_without_key_wrapper"
+  ],
+  [
+    "acl-reasons-declared",
+    "plugins/plugin_utils/bindings/part_rules.py",
+    "(IOS, ('acl.ipv4_list',",
+    "(IOS, ('acl.wrong',",
+    "tests/unit/test_domain_registry_prep.py::test_read_ids_and_part_rules"
+  ],
+  [
+    "vrf-table-read-id",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "DETAIL_READ = TABLE_READ",
+    "DETAIL_READ = \"vrf.detail\"",
+    "tests/unit/test_domain_registry_prep.py::test_read_ids_and_part_rules"
+  ],
+  [
+    "lag-system-key",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "if key == \"system\":",
+    "if key == \"wrong\":",
+    "tests/unit/test_domain_registry_prep.py::test_lag_system_key"
+  ],
+  [
+    "ospf-process-key",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "key == \"process\" or is_neighbor_key(key)",
+    "key == \"wrong\" or is_neighbor_key(key)",
+    "tests/unit/test_domain_registry_prep.py::test_ospf_unified_key"
+  ],
+  [
+    "raw-null-schema",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if neighbor.get(\"raw_state\") is not None:",
+    "if \"raw_state\" in neighbor:",
+    "tests/unit/test_domain_registry_prep.py::test_raw_word_schemas_admit_none_and_still_check_non_null_values"
+  ]
+]

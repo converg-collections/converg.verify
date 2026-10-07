@@ -31,8 +31,8 @@ when `countersEnabled` is true: `counterData: {}` is zero, else `packetCount`.
 A repeated list name or sequence number, a missing or mistyped key, and invalid JSON
 refuse the read. A rule the grammar cannot read, a name outside its table, a rule
 without `ruleFilter` that is not a remark, and a disagreement between the text and
-`ruleFilter` are unreadable parts of that list; until ACL reads carry parts they refuse the read
-through `settle_parts`, which names each part.
+`ruleFilter` are unreadable parts of that list. `settle_parts` removes the unreadable
+fields and returns the readable records with every named part.
 """
 from __future__ import annotations
 
@@ -499,7 +499,7 @@ def _summary(raw, afi, where) -> dict[str, dict]:
     payload = json.loads(raw)
     for name, texts in _warnings(payload, list(lists), where).items():
         lists[name]["raw_warnings"] = texts
-    return lists
+    return f.settle_parts(where, lists, ())
 
 
 def point_key(name: str, vrf: str | None) -> str:
@@ -537,8 +537,8 @@ def attachments(summary: Mapping[str, dict], where: str = _V4_SUMMARY_WHERE) -> 
 
     for name, item in summary.items():
         for direction in ("in", "out"):
-            configured = item[f"configured_{direction}"]
-            active = item[f"active_{direction}"]
+            configured = tuple(map(tuple, item[f"configured_{direction}"]))
+            active = tuple(map(tuple, item[f"active_{direction}"]))
             for point, vrf in configured:
                 record = slot(point, vrf)
                 if f"{direction}_acl" in record:
@@ -548,7 +548,7 @@ def attachments(summary: Mapping[str, dict], where: str = _V4_SUMMARY_WHERE) -> 
                 record[f"{direction}_active"] = (
                     "active" if (point, vrf) in active else "inactive")
                 record["raw_warnings"] = tuple(dict.fromkeys(
-                    record["raw_warnings"] + item.get("raw_warnings", ())))
+                    record["raw_warnings"] + tuple(item.get("raw_warnings", ()))))
             for point, vrf in active:
                 if (point, vrf) not in configured:
                     raise PackError(f"{where}: list {name} is active {direction} on {point} "
@@ -566,32 +566,9 @@ _EOS_SLOT = re.compile(
 _BLOCK_WHERE = f"{PLATFORM.pack_name} {interface_blocks.PLATFORM_INTERFACES} acl_attachment"
 
 
-def attachments_from_blocks(blocks: Mapping[str, tuple[str, ...]]) -> dict[str, dict]:
-    """The ACL attachments in the parsed EOS `platform.interfaces` read.
-
-    Gives `{afi: {interface: {in_acl, out_acl}}}`, with None in each empty slot: the
-    block read shows every configured name, including a list that is not defined
-    (P-E9u). An `ip access-group` or `ipv6 access-group` line at the block's top level
-    must read fully; a slot filled twice refuses the read.
-    """
-    result: dict[str, dict[str, dict]] = {"ipv4": {}, "ipv6": {}}
-    for interface, lines in blocks.items():
-        for afi in f.AFIS:
-            result[afi][interface] = {"in_acl": None, "out_acl": None}
-        for line in interface_blocks.top_level(lines):
-            if not line.startswith(("ip access-group ", "ipv6 access-group ")):
-                continue
-            slot = _EOS_SLOT.fullmatch(line)
-            if slot is None:
-                raise PackError(f"{_BLOCK_WHERE}: {interface} has an unreadable attachment "
-                                f"line {line!r}")
-            afi = "ipv4" if slot.group("family") == "ip" else "ipv6"
-            key = f"{slot.group('dir')}_acl"
-            if result[afi][interface][key] is not None:
-                raise PackError(f"{_BLOCK_WHERE}: {interface} has two {slot.group('family')} "
-                                f"{slot.group('dir')} lines")
-            result[afi][interface][key] = slot.group("acl")
-    return result
+def attachments_from_blocks(blocks: Mapping[str, dict]) -> dict[str, dict]:
+    """Read ACL slots from the shared, typed configuration projection."""
+    return interface_blocks.attachment_slots(blocks)
 
 
 def attachment_records(summary: Mapping[str, dict], lists: Mapping[str, dict],

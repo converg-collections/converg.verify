@@ -16,15 +16,13 @@ IOS_EXCERPT = (FIXTURES / "ios_interfaces_running_config_excerpt.txt").read_text
 EOS_EXCERPT = (FIXTURES / "eos_interfaces_running_config_excerpt.txt").read_text(encoding="utf-8")
 
 
-def test_the_ios_01_blocks_keep_every_line_as_printed():
+def test_the_ios_01_blocks_project_declared_fields():
     blocks = interface_blocks.parse_ios_blocks(IOS_EXCERPT)
 
     assert len(blocks) == 9
-    assert blocks["Loopback9"] == (" ip address 10.100.251.1 255.255.255.255",
-                                   " ip ospf 1 area 1")
-    assert interface_blocks.top_level(blocks["GigabitEthernet1"]) == (
-        "vrf forwarding clab-mgmt", "ip address 10.0.0.15 255.255.255.0", "negotiation auto",
-        "ipv6 address 2001:DB8::2/64", "no mop enabled", "no mop sysid")
+    assert blocks["Loopback9"] == interface_blocks.empty_record()
+    assert blocks["GigabitEthernet1"] == {
+        **interface_blocks.empty_record(), "vrf_forwarding": "clab-mgmt"}
 
 
 def test_the_eos_01_blocks_include_empty_ones():
@@ -32,10 +30,8 @@ def test_the_eos_01_blocks_include_empty_ones():
 
     assert list(blocks) == ["Ethernet1", "Ethernet2", "Ethernet3", "Ethernet4", "Loopback0",
                             "Loopback1", "Loopback2", "Loopback9", "Management0"]
-    assert blocks["Ethernet2"] == ()
-    assert interface_blocks.top_level(blocks["Ethernet1"]) == (
-        "no switchport", "ip address 10.100.0.2/30", "ip ospf area 0.0.0.0")
-    assert interface_blocks.top_level(()) == ()
+    assert blocks["Ethernet2"] == interface_blocks.empty_record()
+    assert blocks["Ethernet1"] == interface_blocks.empty_record()
 
 
 def test_blocks_without_separators_parse_the_same():
@@ -46,14 +42,12 @@ def test_blocks_without_separators_parse_the_same():
         IOS_EXCERPT)
 
 
-def test_sub_mode_lines_stay_in_the_block_but_not_at_its_top_level():
+def test_sub_mode_lines_never_enter_the_projection():
     # SYNTHETIC: an EOS interface with a sub-mode two levels deep.
     blocks = interface_blocks.parse_eos_blocks(
         "interface Ethernet1\n   description uplink\n   evpn ethernet-segment\n"
         "      identifier 0011:2233:4455:6677:8899\n   no switchport\n!\n")
-    assert len(blocks["Ethernet1"]) == 4
-    assert interface_blocks.top_level(blocks["Ethernet1"]) == (
-        "description uplink", "evpn ethernet-segment", "no switchport")
+    assert blocks["Ethernet1"] == interface_blocks.empty_record()
 
 
 def test_an_ios_serial_subinterface_mode_word_is_not_part_of_the_name():
@@ -72,10 +66,10 @@ def test_empty_output_has_no_interfaces():
                                    interface_blocks.parse_eos_blocks])
 @pytest.mark.parametrize(("text", "reason"), [
     ("interface Gi2\n ip address 192.0.2.1 255.255.255.0\nrouter ospf 1\n",
-     "line outside any interface block 'router ospf 1'"),
+     "line outside any interface block"),
     ("interface Gi2\n!\n ip access-group A in\n", "indented line outside any interface block"),
     (" ip access-group A in\n", "indented line outside any interface block"),
-    ("interface Gi2\ninterface Gi2\n", "duplicate interface Gi2"),
+    ("interface Gi2\ninterface Gi2\n", "duplicate interface"),
     ("interface Gi2\n   description x\n ip access-group A in\n",
      "line indented less than its first line"),
     ("Building configuration...\ninterface Gi2\n", "line outside any interface block"),

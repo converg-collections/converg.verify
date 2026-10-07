@@ -56,8 +56,8 @@ _RT_PREFIX = "RT:"
 _LENGTH = re.compile(r"/(?:0|[1-9]\d*)$")
 
 # The VRF read ids. Nothing registers them yet.
-DETAIL_READ = "vrf.detail"
 TABLE_READ = "vrf.table"
+DETAIL_READ = TABLE_READ
 INTERFACES_READ = "vrf.interfaces"
 CONNECTED_READ = "vrf.connected"
 CONNECTED6_READ = "vrf.connected6"

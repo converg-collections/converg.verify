@@ -609,7 +609,7 @@ def _validate_neighbor(value: Any, label: str) -> None:
                 raise ValueError(f"{label}.age.{name} must be finite and nonnegative")
     if neighbor["state"] not in {"Established", "Idle", "Idle (Admin)"}:
         raise ValueError(f"{label}.state is not normalized")
-    if "raw_state" in neighbor:
+    if neighbor.get("raw_state") is not None:
         _safe_message(neighbor["raw_state"], f"{label}.raw_state")
     _as_number(neighbor["remote_as"], f"{label}.remote_as")
     prefixes = neighbor["prefixes"]

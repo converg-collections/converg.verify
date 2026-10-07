@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, Platform, Read
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import interface_blocks
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import (
     PackError,
     PlatformPack,
@@ -50,6 +51,11 @@ def validate_clock(value):
 CLOCK = Read(CLOCK_READ, Cell(), "show clock", parse_clock, True, (),
              enumerates=False, schema=validate_clock)
 
+INTERFACES = Read(interface_blocks.PLATFORM_INTERFACES, Cell(),
+                  "show running-config | section ^interface", interface_blocks.parse_ios_blocks,
+                  True, (), enumerates=False, key_domain=interface_blocks.interface_key,
+                  schema=interface_blocks.validate_projection, unreadable_reasons=frozenset())
+
 PLATFORM = Platform(
     platform="cisco.ios.ios",
     aliases=("ios",),
@@ -58,7 +64,7 @@ PLATFORM = Platform(
     version="0.1.0",
     read_module="cisco.ios.ios_command",
     read_only_actions=("cisco.ios.ios_facts",),
-    shared_reads=(CLOCK,),
+    shared_reads=(CLOCK, INTERFACES),
 )
 
 PACK = PlatformPack(PLATFORM)

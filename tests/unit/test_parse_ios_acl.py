@@ -9,6 +9,7 @@ derived in the test from a sample by the edit the test names.
 from pathlib import Path
 
 import pytest
+from acl_expectations import json_shape, parts_message
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import acl_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_acl
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import interface_blocks
@@ -51,29 +52,29 @@ EXTENDED = session_output("ios_acl_ipv4_published_genie_extended.txt", leading=(
 def test_the_extended_sample_parses_to_one_list_sorted_by_sequence():
     lists = ios_acl.parse_ipv4_lists(EXTENDED)
 
-    assert list(lists) == ["ACL_TEST"]
+    assert list(lists) == json_shape(["ACL_TEST"])
     record = lists["ACL_TEST"]
-    assert record["type"] == "extended" and record["kind"] == "ip"
+    assert json_shape(record["type"]) == "extended" and json_shape(record["kind"]) == "ip"
     assert record["present"] is True and record["system"] is False
-    assert record["time_range_state"] == {} and record["resolved_entries"] is None
+    assert json_shape(record["time_range_state"]) == json_shape({}) and record["resolved_entries"] is None
     assert [item["seq"] for item in record["entries"]] == list(range(10, 180, 10))
-    assert record["entries"][0] == entry(
+    assert json_shape(record["entries"][0]) == json_shape(entry(
         10, action="deny", protocol=6, src="10.69.188.0/24", dst="192.168.16.1/32",
-        dst_ports=("eq", (80,)))
-    assert record["hits"] == {}
+        dst_ports=("eq", (80,))))
+    assert json_shape(record["hits"]) == json_shape({})
 
 
 def test_the_standard_sample_reads_display_forms_and_counters():
     record = ios_acl.parse_ipv4_lists(read("ios_acl_ipv4_published_genie_standard.txt"))["43"]
 
-    assert record["type"] == "standard"
-    assert record["entries"] == (
+    assert json_shape(record["type"]) == "standard"
+    assert json_shape(record["entries"]) == json_shape((
         entry(10, action="permit", src="10.1.0.2/32"),
         entry(20, action="permit", src="10.144.0.9/32"),
         entry(30, action="permit", src=("10.70.0.0", "0.0.10.255")),
         entry(40, action="permit", src="10.196.0.0/16"),
-    )
-    assert record["hits"] == {10: 1168716, 40: 8353358}
+    ))
+    assert json_shape(record["hits"]) == json_shape({10: 1168716, 40: 8353358})
 
 
 def test_an_empty_list_is_present_with_no_entries():
@@ -81,21 +82,20 @@ def test_an_empty_list_is_present_with_no_entries():
                           leading=("show access-lists",), trailing="ntc-pod19-csrv#")
     lists = ios_acl.parse_ipv4_lists(text)
 
-    assert lists["meraki-fqdn-dns"]["entries"] == ()
+    assert json_shape(lists["meraki-fqdn-dns"]["entries"]) == json_shape(())
     assert lists["meraki-fqdn-dns"]["present"] is True
-    assert lists["1"]["entries"] == (
+    assert json_shape(lists["1"]["entries"]) == json_shape((
         entry(10, action="deny", src="10.9.3.4/32", log=True),
         entry(20, action="permit", src=f.ANY),
-    )
-    assert lists["1"]["hits"] == {10: 18, 20: 58}
+    ))
+    assert json_shape(lists["1"]["hits"]) == json_shape({10: 18, 20: 58})
 
 
 def test_the_trailing_prompt_is_unplaceable_when_left_in():
     text = session_output("ios_acl_ipv4_published_genie_empty_list.txt",
                           leading=("show access-lists",))
-    with pytest.raises(PackError, match="list meraki-fqdn-dns has an unplaceable line "
-                                        r"\(unplaceable_line, .*'ntc-pod19-csrv#'"):
-        ios_acl.parse_ipv4_lists(text)
+    parts_message(ios_acl.parse_ipv4_lists(text), match="list meraki-fqdn-dns has an unplaceable line "
+                                        r"\(unplaceable_line, .*'ntc-pod19-csrv#'")
 
 
 def test_the_extended_ipv4_block_of_the_mixed_sample():
@@ -104,17 +104,17 @@ def test_the_extended_ipv4_block_of_the_mixed_sample():
     text = read("ios_acl_mixed_published_genie_show_access_lists.txt")
     lists = ios_acl.parse_ipv4_lists(text.split("IPv6 access list ipv6_acl")[0])
 
-    assert list(lists) == ["acl_name", "ipv4_acl", "test1", "test22", "test33"]
-    assert lists["test1"]["entries"] == (
+    assert list(lists) == json_shape(["acl_name", "ipv4_acl", "test1", "test22", "test33"])
+    assert json_shape(lists["test1"]["entries"]) == json_shape((
         entry(10, action="permit", protocol=103, src=f.ANY, dst=f.ANY, dscp=0, option=222,
               log=True),
         entry(20, action="permit", protocol=1, src=("0.1.1.1", "255.0.0.0"), dst=f.ANY,
               icmp=(10, 66)),
-    )
-    assert lists["test22"]["entries"][1] == entry(
+    ))
+    assert json_shape(lists["test22"]["entries"][1]) == json_shape(entry(
         20, action="permit", protocol=6, src="10.16.2.2/32", src_ports=("eq", (23, 80, 443)),
-        dst=f.ANY, precedence=7, ttl=("eq", (255,)))
-    assert lists["acl_name"]["hits"] == {10: 10031}
+        dst=f.ANY, precedence=7, ttl=("eq", (255,))))
+    assert json_shape(lists["acl_name"]["hits"]) == json_shape({10: 10031})
 
 
 def test_an_ipv6_header_in_the_ipv4_read_is_refused():
@@ -127,11 +127,11 @@ def test_an_ipv6_header_in_the_ipv4_read_is_refused():
 def test_the_role_based_sample_is_a_system_record_of_its_own_kind():
     lists = ios_acl.parse_ipv4_lists(read("ios_acl_ipv4_published_genie_role_based.txt"))
 
-    assert list(lists) == ["role permit_icmp"]
+    assert list(lists) == json_shape(["role permit_icmp"])
     record = lists["role permit_icmp"]
-    assert (record["kind"], record["system"], record["type"]) == ("role_based", True, None)
-    assert record["entries"] == (entry(10, action="permit", protocol=1, icmp=(0, None)),)
-    assert record["hits"] == {10: 19}
+    assert json_shape((record["kind"], record["system"], record["type"])) == json_shape(("role_based", True, None))
+    assert json_shape(record["entries"]) == json_shape((entry(10, action="permit", protocol=1, icmp=(0, None)),))
+    assert json_shape(record["hits"]) == json_shape({10: 19})
 
 
 def test_role_based_rules_name_ports_by_side_and_never_collide_with_an_ip_list():
@@ -141,13 +141,13 @@ def test_role_based_rules_name_ports_by_side_and_never_collide_with_an_ip_list()
         "Role-based IP access list web\n    10 permit tcp dst eq www\n"
         "    20 permit udp src eq 53 dst range 1024 2047\n    30 deny ip\n"
         "Extended IP access list web\n    10 permit ip any any\n")
-    assert lists["role web"]["entries"] == (
+    assert json_shape(lists["role web"]["entries"]) == json_shape((
         entry(10, action="permit", protocol=6, dst_ports=("eq", (80,))),
         entry(20, action="permit", protocol=17, src_ports=("eq", (53,)),
               dst_ports=("range", (1024, 2047))),
         entry(30, action="deny", protocol=f.ANY),
-    )
-    assert lists["web"]["kind"] == "ip" and lists["web"]["system"] is False
+    ))
+    assert json_shape(lists["web"]["kind"]) == "ip" and lists["web"]["system"] is False
 
 
 def test_the_published_fqdn_sample_fails_closed_for_its_name_and_names_every_part():
@@ -158,9 +158,7 @@ def test_the_published_fqdn_sample_fails_closed_for_its_name_and_names_every_par
     # preauth_v4 and the xACSACLx list now read: P-I6 certifies bootps and bootpc.
     text = session_output("ios_acl_ipv4_published_genie_fqdn_and_system.txt",
                           leading=("show ip access-lists",))
-    with pytest.raises(PackError) as caught:
-        ios_acl.parse_ipv4_lists(text)
-    message = str(caught.value)
+    message = parts_message(ios_acl.parse_ipv4_lists(text))
     assert "1 unreadable part: " in message
     assert ("FQDN_ACL_WEBAUTH_REDIRECT: FQDN list FQDN_ACL_WEBAUTH_REDIRECT shadows a list "
             "with no fqdn entry (unmodelled_kind, closed by an FQDN list capture on a "
@@ -182,12 +180,12 @@ def test_system_lists_are_marked_by_rule():
             kept.append(line)
     lists = ios_acl.parse_ipv4_lists("\n".join(kept))
     # meraki-fqdn-dns is device-generated; rule (e) finds it once acl.config exists.
-    assert {name: record["system"] for name, record in lists.items()} == {
+    assert json_shape({name: record["system"] for name, record in lists.items()}) == json_shape({
         "FQDN_ACL_WEBAUTH_REDIRECT": False, "IP-Adm-V4-Int-ACL-global": True,
         "implicit_deny": True, "implicit_permit": True, "meraki-fqdn-dns": False,
-    }
-    assert lists["FQDN_ACL_WEBAUTH_REDIRECT"]["entries"] == (
-        entry(100000, action="deny", protocol=f.ANY, src=f.ANY, dst="100.8.12.107/32"),)
+    })
+    assert json_shape(lists["FQDN_ACL_WEBAUTH_REDIRECT"]["entries"]) == json_shape((
+        entry(100000, action="deny", protocol=f.ANY, src=f.ANY, dst="100.8.12.107/32"),))
 
 
 FOLD = """FQDN IP access list CV_FQDN
@@ -201,12 +199,12 @@ Extended IP access list CV_FQDN
 def test_an_fqdn_block_folds_into_the_list_it_resolves():
     # SYNTHETIC: P-I10's list as the model describes it; the capture confirms the rendering.
     record = ios_acl.parse_ipv4_lists(FOLD)["CV_FQDN"]
-    assert record["entries"] == (entry(10, action="permit", protocol=f.ANY, src=f.ANY,
-                                       dst=("fqdn", "cv.example")),)
-    assert record["resolved_entries"] == (
+    assert json_shape(record["entries"]) == json_shape((entry(10, action="permit", protocol=f.ANY, src=f.ANY,
+                                       dst=("fqdn", "cv.example")),))
+    assert json_shape(record["resolved_entries"]) == json_shape((
         entry(10, action="permit", protocol=f.ANY, src=f.ANY, dst="192.0.2.10/32"),
         entry(20, action="permit", protocol=f.ANY, src=f.ANY, dst="192.0.2.11/32"),
-    )
+    ))
 
 
 @pytest.mark.parametrize(("text", "reason"), [
@@ -220,8 +218,7 @@ def test_an_fqdn_block_folds_into_the_list_it_resolves():
      r"CV_FQDN: FQDN list CV_FQDN line .*\(unplaceable_line"),
 ])
 def test_the_fold_fails_closed_for_that_name(text, reason):
-    with pytest.raises(PackError, match=reason):
-        ios_acl.parse_ipv4_lists(text)
+    parts_message(ios_acl.parse_ipv4_lists(text), match=reason)
 
 
 def test_a_repeated_fqdn_block_is_structural():
@@ -235,12 +232,12 @@ def test_the_cisco_sample_reads_its_dynamic_entry_in_sequence_order():
                           leading=("Device# show access-list 150",))
     record = ios_acl.parse_ipv4_lists(text)["150"]
 
-    assert [item["seq"] for item in record["entries"]] == [1, 3, 5, 7, 9, 10, 11, 13, 15, 17,
-                                                          19]
-    assert record["entries"][4] == entry(9, dynamic="test", action="permit", protocol=f.ANY,
-                                         src=f.ANY, dst=f.ANY)
-    assert record["entries"][5] == entry(10, action="permit", protocol=6, src=f.ANY, dst=f.ANY,
-                                         dst_ports=("eq", (22,)), log=True)
+    assert [item["seq"] for item in record["entries"]] == json_shape([1, 3, 5, 7, 9, 10, 11, 13, 15, 17,
+                                                          19])
+    assert json_shape(record["entries"][4]) == json_shape(entry(9, dynamic="test", action="permit", protocol=f.ANY,
+                                         src=f.ANY, dst=f.ANY))
+    assert json_shape(record["entries"][5]) == json_shape(entry(10, action="permit", protocol=6, src=f.ANY, dst=f.ANY,
+                                         dst_ports=("eq", (22,)), log=True))
 
 
 def test_a_dynamic_entry_with_a_timeout():
@@ -248,8 +245,8 @@ def test_a_dynamic_entry_with_a_timeout():
     # the documentation names. The capture confirms how 17.06 prints the timeout.
     record = ios_acl.parse_ipv4_lists(
         "Extended IP access list 101\n    20 Dynamic CV_DYN timeout 5 permit ip any any\n")["101"]
-    assert record["entries"] == (entry(20, dynamic="CV_DYN", dynamic_timeout=5,
-                                       action="permit", protocol=f.ANY, src=f.ANY, dst=f.ANY),)
+    assert json_shape(record["entries"]) == json_shape((entry(20, dynamic="CV_DYN", dynamic_timeout=5,
+                                       action="permit", protocol=f.ANY, src=f.ANY, dst=f.ANY),))
 
 
 def test_a_service_object_group_in_the_protocol_position():
@@ -257,8 +254,8 @@ def test_a_service_object_group_in_the_protocol_position():
     record = ios_acl.parse_ipv4_lists(
         "Extended IP access list SVC\n    10 permit object-group WEB_SVC any host 192.0.2.1\n"
     )["SVC"]
-    assert record["entries"] == (entry(10, action="permit", protocol=("object_group", "WEB_SVC"),
-                                       src=f.ANY, dst="192.0.2.1/32"),)
+    assert json_shape(record["entries"]) == json_shape((entry(10, action="permit", protocol=("object_group", "WEB_SVC"),
+                                       src=f.ANY, dst="192.0.2.1/32"),))
 
 
 def test_a_reflexive_list_is_read_to_its_header_and_its_sessions_are_a_part():
@@ -268,9 +265,8 @@ def test_a_reflexive_list_is_read_to_its_header_and_its_sessions_are_a_part():
             "Reflexive IP access list tcptraffic\n"
             "     permit tcp host 172.19.99.67 eq telnet host 192.168.60.185 eq 11005 "
             "(5 matches) (time left 115)\n")
-    with pytest.raises(PackError, match="1 unreadable part: reflexive tcptraffic: reflexive "
-                                        "list tcptraffic holds 1 sessions .session_state"):
-        ios_acl.parse_ipv4_lists(text)
+    parts_message(ios_acl.parse_ipv4_lists(text), match="1 unreadable part: reflexive tcptraffic: reflexive "
+                                        "list tcptraffic holds 1 sessions .session_state")
     parts = []
     record = ios_acl._reflexive("tcptraffic", None, "Reflexive IP access list tcptraffic",
                                 [line.strip() for line in text.splitlines()[3:]], parts)
@@ -286,10 +282,10 @@ def test_a_mac_list_is_a_record_of_its_own_kind():
     text = read("ios_acl_mixed_published_genie_show_access_lists.txt")
     lists = ios_acl.parse_mac_lists(text)
 
-    assert list(lists) == ["mac mac_acl"]
+    assert list(lists) == json_shape(["mac mac_acl"])
     record = lists["mac mac_acl"]
-    assert (record["kind"], record["system"], record["type"]) == ("mac", False, None)
-    assert record["entries"] == (
+    assert json_shape((record["kind"], record["system"], record["type"])) == json_shape(("mac", False, None))
+    assert json_shape(record["entries"]) == json_shape((
         {"kind": "entry", "action": "permit", "src": f.ANY, "dst": f.ANY},
         {"kind": "entry", "action": "deny", "src": f.ANY, "dst": f.ANY, "ethertype": "msdos"},
         {"kind": "entry", "action": "deny", "src": f.ANY, "dst": f.ANY, "vlan_id": 10},
@@ -297,7 +293,7 @@ def test_a_mac_list_is_a_record_of_its_own_kind():
          "lsap": (0x1, 0xD8FE)},
         {"kind": "entry", "action": "permit", "src": f.ANY, "dst": f.ANY, "ethertype": "aarp",
          "cos": 4, "vlan_id": 20},
-    )
+    ))
 
 
 @pytest.mark.parametrize(("text", "reason"), [
@@ -309,8 +305,11 @@ def test_a_mac_list_is_a_record_of_its_own_kind():
     ("Extended MAC access list M\nExtended MAC access list M\n", "duplicate list name mac M"),
 ])
 def test_mac_list_hostile_inputs(text, reason):
-    with pytest.raises(PackError, match=reason):
-        ios_acl.parse_mac_lists(text)
+    if reason.startswith(("mixes", "duplicate")):
+        with pytest.raises(PackError, match=reason):
+            ios_acl.parse_mac_lists(text)
+    else:
+        parts_message(ios_acl.parse_mac_lists(text), match=reason)
 
 
 def test_the_mac_read_places_ip_blocks_by_header_and_never_reads_them():
@@ -322,10 +321,8 @@ def test_the_mac_read_places_ip_blocks_by_header_and_never_reads_them():
               "IPv6 access list CV_ODD6\n    permit ipv6 any any cvnoword sequence 10\n")
     assert ios_acl.parse_mac_lists(broken + text) == ios_acl.parse_mac_lists(text)
     assert set(ios_acl.parse_mac_lists(broken + text)) == {"mac CV_MAC"}
-    with pytest.raises(PackError, match="cvnoport"):
-        ios_acl.parse_ipv4_lists(broken.split("IPv6")[0])
-    with pytest.raises(PackError, match="cvnoword"):
-        ios_acl.parse_ipv6_lists("IPv6" + broken.split("IPv6")[1])
+    parts_message(ios_acl.parse_ipv4_lists(broken.split("IPv6")[0]), match="cvnoport")
+    parts_message(ios_acl.parse_ipv6_lists("IPv6" + broken.split("IPv6")[1]), match="cvnoword")
     # A header of an unknown kind still cannot be placed.
     with pytest.raises(PackError, match="unrecognised list header"):
         ios_acl.parse_mac_lists("Standard MAC access list M\n" + text)
@@ -352,10 +349,10 @@ def test_an_ipv4_time_range_state_is_kept_beside_the_entry():
         "Extended IP access list CV_TR_ACL\n"
         "    10 permit ip any any time-range CV_TR (inactive) (5 matches)\n"
         "    20 deny ip any any\n")["CV_TR_ACL"]
-    assert record["entries"][0] == entry(10, action="permit", protocol=f.ANY, src=f.ANY,
-                                         dst=f.ANY, time_range="CV_TR")
-    assert record["time_range_state"] == {10: "inactive"}
-    assert record["hits"] == {10: 5}
+    assert json_shape(record["entries"][0]) == json_shape(entry(10, action="permit", protocol=f.ANY, src=f.ANY,
+                                         dst=f.ANY, time_range="CV_TR"))
+    assert json_shape(record["time_range_state"]) == json_shape({10: "inactive"})
+    assert json_shape(record["hits"]) == json_shape({10: 5})
 
 
 def test_ipv6_sample_sequence_at_end_and_counters():
@@ -364,14 +361,14 @@ def test_ipv6_sample_sequence_at_end_and_counters():
     record = ios_acl.parse_ipv6_lists(text)["OutFilter_IPv6"]
 
     assert record["type"] is None
-    assert [item["seq"] for item in record["entries"]] == [
-        30, 40, 50, 60, 70, 74, 75, 80, 90, 100, 110, 120]
-    assert record["entries"][0] == entry(30, action="permit", protocol=58, src=f.ANY,
-                                         dst=f.ANY, icmp=(130, None))
-    assert record["entries"][2] == entry(50, action="deny", protocol=103, src=f.ANY, dst=f.ANY)
-    assert record["entries"][7] == entry(80, action="permit", protocol=f.ANY, src=f.ANY,
-                                         dst="2001::/16", log_input=True)
-    assert record["hits"] == {120: 3974749339}
+    assert [item["seq"] for item in record["entries"]] == json_shape([
+        30, 40, 50, 60, 70, 74, 75, 80, 90, 100, 110, 120])
+    assert json_shape(record["entries"][0]) == json_shape(entry(30, action="permit", protocol=58, src=f.ANY,
+                                         dst=f.ANY, icmp=(130, None)))
+    assert json_shape(record["entries"][2]) == json_shape(entry(50, action="deny", protocol=103, src=f.ANY, dst=f.ANY))
+    assert json_shape(record["entries"][7]) == json_shape(entry(80, action="permit", protocol=f.ANY, src=f.ANY,
+                                         dst="2001::/16", log_input=True))
+    assert json_shape(record["hits"]) == json_shape({120: 3974749339})
 
 
 def test_ipv6_per_user_lists_are_system_and_indentation_does_not_matter():
@@ -381,10 +378,10 @@ def test_ipv6_per_user_lists_are_system_and_indentation_does_not_matter():
 
     assert lists["inbound"]["system"] is False
     assert lists["Virtual-Access2.1#427819008151"]["system"] is True
-    assert lists["inbound"]["hits"] == {10: 8, 20: 15}
-    assert lists["Virtual-Access2.1#427819008151"]["entries"][0] == entry(
+    assert json_shape(lists["inbound"]["hits"]) == json_shape({10: 8, 20: 15})
+    assert json_shape(lists["Virtual-Access2.1#427819008151"]["entries"][0]) == json_shape(entry(
         1, action="permit", protocol=6, src="2001:db8:1::32/128", src_ports=("eq", (179,)),
-        dst="2001:db8:2::32/128", dst_ports=("eq", (11000,)))
+        dst="2001:db8:2::32/128", dst_ports=("eq", (11000,))))
 
 
 def test_ipv6_time_range_state_is_kept_out_of_the_entry():
@@ -392,18 +389,17 @@ def test_ipv6_time_range_state_is_kept_out_of_the_entry():
                           leading=("show ipv6 access-list time_based",))
     record = ios_acl.parse_ipv6_lists(text)["time_based"]
 
-    assert record["entries"][0] == entry(10, action="permit", protocol=6, src="2000::1/128",
-                                         dst="2002::1/128", time_range="GO")
+    assert json_shape(record["entries"][0]) == json_shape(entry(10, action="permit", protocol=6, src="2000::1/128",
+                                         dst="2002::1/128", time_range="GO"))
     assert "time_range" not in record["entries"][1]
-    assert record["time_range_state"] == {10: "active", 40: "active", 50: "active",
-                                          80: "active"}
+    assert json_shape(record["time_range_state"]) == json_shape({10: "active", 40: "active", 50: "active",
+                                          80: "active"})
 
 
 def test_the_ipv6_fqdn_sample_fails_closed_for_its_name():
     # No `IPv6 access list` of the same name, so the fold has nothing to fold into.
-    with pytest.raises(PackError, match="1 unreadable part: FQDN_v6ACL_WEBAUTH_REDIRECT: FQDN "
-                                        "list FQDN_v6ACL_WEBAUTH_REDIRECT has no extended"):
-        ios_acl.parse_ipv6_lists(read("ios_acl_ipv6_published_genie_fqdn.txt"))
+    parts_message(ios_acl.parse_ipv6_lists(read("ios_acl_ipv6_published_genie_fqdn.txt")), match="1 unreadable part: FQDN_v6ACL_WEBAUTH_REDIRECT: FQDN "
+                                        "list FQDN_v6ACL_WEBAUTH_REDIRECT has no extended")
 
 
 def test_the_ipv6_fqdn_entries_read_as_fqdn_matches():
@@ -413,8 +409,8 @@ def test_the_ipv6_fqdn_entries_read_as_fqdn_matches():
     record = ios_acl.parse_ipv6_lists(
         text + "\nIPv6 access list FQDN_v6ACL_WEBAUTH_REDIRECT\n"
         "    deny ipv6 any fqdn *.atoz.msn.com sequence 4\n")["FQDN_v6ACL_WEBAUTH_REDIRECT"]
-    assert record["resolved_entries"][0] == entry(4, action="deny", protocol=f.ANY, src=f.ANY,
-                                                  dst=("fqdn", "*.atoz.msn.com"))
+    assert json_shape(record["resolved_entries"][0]) == json_shape(entry(4, action="deny", protocol=f.ANY, src=f.ANY,
+                                                  dst=("fqdn", "*.atoz.msn.com")))
     assert len(record["resolved_entries"]) == 17
 
 
@@ -424,9 +420,9 @@ def test_an_ipv6_address_with_a_wildcard_is_the_pair_form():
     text = read("ios_acl_mixed_published_genie_show_access_lists.txt")
     block = text.split("IPv6 access list ipv6_acl")[1].split("IPv6 access list preauth_v6")[0]
     record = ios_acl.parse_ipv6_lists("IPv6 access list ipv6_acl" + block)["ipv6_acl"]
-    assert record["entries"][2] == entry(
+    assert json_shape(record["entries"][2]) == json_shape(entry(
         80, action="permit", protocol=f.ANY, src=("0:0:9:9::3", "2001:db8:10:10::4"),
-        dst=("0:0:1:1::1", "2001:db8:24:24::6"), log=True)
+        dst=("0:0:1:1::1", "2001:db8:24:24::6"), log=True))
 
 
 def test_a_contiguous_ipv6_wildcard_is_a_prefix():
@@ -441,8 +437,8 @@ def test_a_contiguous_ipv6_wildcard_is_a_prefix():
 def test_ipv6_role_based_lists_are_keyed_by_kind():
     lists = ios_acl.parse_ipv6_lists(
         "IPv6 Role-based access list v6role\n    permit icmp (19 matches) sequence 10\n")
-    assert lists["role v6role"]["entries"] == (entry(10, action="permit", protocol=58),)
-    assert lists["role v6role"]["hits"] == {10: 19}
+    assert json_shape(lists["role v6role"]["entries"]) == json_shape((entry(10, action="permit", protocol=58),))
+    assert json_shape(lists["role v6role"]["hits"]) == json_shape({10: 19})
 
 
 def test_empty_output_has_no_lists():
@@ -471,7 +467,7 @@ def without_seq(entries):
 
 
 def test_the_ordered_pair_equals_its_task():
-    assert ios_acl.parse_ipv4_lists(ORDERED)["CONVERG_ACL_ORD"]["entries"] == EXPRESSED
+    assert json_shape(ios_acl.parse_ipv4_lists(ORDERED)["CONVERG_ACL_ORD"]["entries"]) == json_shape(EXPRESSED)
 
 
 def test_a_reorder_that_flips_first_match_is_visible():
@@ -518,11 +514,11 @@ def test_an_unexpressed_entry_before_an_expressed_one_is_kept_in_place():
 """
     observed = ios_acl.parse_ipv4_lists(fronted)["CONVERG_ACL_ORD"]["entries"]
 
-    assert observed[0] == entry(5, action="permit", protocol=f.ANY, src=f.ANY, dst=f.ANY)
-    assert observed[1:] == EXPRESSED
+    assert json_shape(observed[0]) == json_shape(entry(5, action="permit", protocol=f.ANY, src=f.ANY, dst=f.ANY))
+    assert json_shape(observed[1:]) == json_shape(EXPRESSED)
     preceding = [item["seq"] for item in observed if item not in EXPRESSED
                  and item["seq"] < EXPRESSED[-1]["seq"]]
-    assert preceding == [5]
+    assert json_shape(preceding) == json_shape([5])
 
 
 @pytest.mark.parametrize(("text", "reason"), [
@@ -550,8 +546,11 @@ def test_an_unexpressed_entry_before_an_expressed_one_is_kept_in_place():
      "two time-range states"),
 ])
 def test_ipv4_hostile_inputs_refuse_the_read(text, reason):
-    with pytest.raises(PackError, match=reason):
-        ios_acl.parse_ipv4_lists(text)
+    if reason.startswith(("duplicate", "unknown annotation", "unrecognised list header", "text before")):
+        with pytest.raises(PackError, match=reason):
+            ios_acl.parse_ipv4_lists(text)
+    else:
+        parts_message(ios_acl.parse_ipv4_lists(text), match=reason)
 
 
 @pytest.mark.parametrize(("text", "reason"), [
@@ -563,8 +562,11 @@ def test_ipv4_hostile_inputs_refuse_the_read(text, reason):
     ("IPv6 access list A\n    permit ip any any sequence 10\n", "'ip' is not in the IOS IPv6"),
 ])
 def test_ipv6_hostile_inputs_refuse_the_read(text, reason):
-    with pytest.raises(PackError, match=reason):
-        ios_acl.parse_ipv6_lists(text)
+    if reason.startswith(("duplicate",)):
+        with pytest.raises(PackError, match=reason):
+            ios_acl.parse_ipv6_lists(text)
+    else:
+        parts_message(ios_acl.parse_ipv6_lists(text), match=reason)
 
 
 def test_non_text_is_refused():
@@ -619,15 +621,14 @@ def test_a_sub_mode_access_group_is_not_an_interface_attachment():
 
 
 @pytest.mark.parametrize(("text", "reason"), [
-    ("interface Gi2\n ip access-group A in\n ip access-group B in\n", "two ip access-group in"),
-    ("interface Gi2\n ip access-group A\n", "unreadable attachment line 'ip access-group A'"),
+    ("interface Gi2\n ip access-group A in\n ip access-group B in\n", "duplicate projected field"),
+    ("interface Gi2\n ip access-group A\n", "unreadable attachment line"),
     ("interface Gi2\n ip access-group common C A in\n", "unreadable attachment line"),
     ("interface Gi2\n ipv6 traffic-filter A sideways\n", "unreadable attachment line"),
 ])
 def test_attachment_hostile_inputs_refuse_the_read(text, reason):
-    blocks = interface_blocks.parse_ios_blocks(text)
     with pytest.raises(PackError, match=reason):
-        ios_acl.attachments_from_blocks(blocks)
+        ios_acl.attachments_from_blocks(interface_blocks.parse_ios_blocks(text))
 
 
 def test_every_parser_is_listed_by_read_id():

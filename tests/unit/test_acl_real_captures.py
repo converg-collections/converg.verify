@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
+from acl_expectations import json_shape
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import acl_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_acl, ios_acl
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import interface_blocks
@@ -107,23 +108,23 @@ def test_every_certified_read_has_its_captures_here():
 def test_p_i6_renderings():
     lists = ios_acl.parse_ipv4_lists(read("ios_acl_ipv4_pi6.txt"))
     v4 = {item["seq"]: item for item in lists["CONVERG_ACL_V4"]["entries"]}
-    assert v4[10] == entry(10, action="permit", protocol=6, src="192.0.2.1/32", dst=f.ANY,
-                           dst_ports=("eq", (22,)))
-    assert v4[30]["dst_ports"] == ("eq", (53,))            # domain
-    assert v4[70]["dst_ports"] == ("eq", (80,))            # www
-    assert v4[80]["dst_ports"] == ("eq", (179,))           # bgp
-    assert v4[90]["dst_ports"] == ("eq", (8443,))          # stays numeric
-    assert v4[100]["src"] == "192.0.2.0/24"                # entered as 192.0.2.5 0.0.0.255
-    assert v4[110]["src"] == "192.0.2.7/32"                # entered with wildcard 0.0.0.0
-    assert v4[120]["igmp"] == 2                            # entered as host-report
-    assert (v4[130]["src_ports"], v4[130]["dst_ports"]) == (("eq", (68,)), ("eq", (67,)))
-    assert v4[140]["time_range"] == "CV_TR"
-    assert lists["CONVERG_ACL_V4"]["time_range_state"] == {140: "inactive"}
-    assert lists["CONVERG_ACL_V4"]["raw"][140] == "permit ip any any time-range CV_TR (inactive)"
-    assert lists["88"]["type"] == "standard"
-    assert lists["88"]["entries"] == (entry(10, action="permit", src="192.0.2.0/24"),
-                                      entry(30, action="deny", src=f.ANY))
-    assert lists["89"]["entries"] == (entry(10, action="permit", src="192.0.2.5/32"),)
+    assert json_shape(v4[10]) == json_shape(entry(10, action="permit", protocol=6, src="192.0.2.1/32", dst=f.ANY,
+                           dst_ports=("eq", (22,))))
+    assert json_shape(v4[30]["dst_ports"]) == json_shape(("eq", (53,)))            # domain
+    assert json_shape(v4[70]["dst_ports"]) == json_shape(("eq", (80,)))            # www
+    assert json_shape(v4[80]["dst_ports"]) == json_shape(("eq", (179,)))           # bgp
+    assert json_shape(v4[90]["dst_ports"]) == json_shape(("eq", (8443,)))          # stays numeric
+    assert json_shape(v4[100]["src"]) == "192.0.2.0/24"                # entered as 192.0.2.5 0.0.0.255
+    assert json_shape(v4[110]["src"]) == "192.0.2.7/32"                # entered with wildcard 0.0.0.0
+    assert json_shape(v4[120]["igmp"]) == 2                            # entered as host-report
+    assert json_shape((v4[130]["src_ports"], v4[130]["dst_ports"])) == json_shape((("eq", (68,)), ("eq", (67,))))
+    assert json_shape(v4[140]["time_range"]) == "CV_TR"
+    assert json_shape(lists["CONVERG_ACL_V4"]["time_range_state"]) == json_shape({140: "inactive"})
+    assert json_shape(lists["CONVERG_ACL_V4"]["raw"]["140"]) == "permit ip any any time-range CV_TR (inactive)"
+    assert json_shape(lists["88"]["type"]) == "standard"
+    assert json_shape(lists["88"]["entries"]) == json_shape((entry(10, action="permit", src="192.0.2.0/24"),
+                                      entry(30, action="deny", src=f.ANY)))
+    assert json_shape(lists["89"]["entries"]) == json_shape((entry(10, action="permit", src="192.0.2.5/32"),))
     # meraki-fqdn-dns is not system until the configuration join (rule e).
     assert lists["meraki-fqdn-dns"]["system"] is False
     assert "inactive" in read("ios_time_range_pi6.txt").splitlines()[0]
@@ -138,19 +139,19 @@ def test_p_i6_intent_meets_the_device_for_the_certified_names():
          "destination": {"any": True, "port_protocol": {"eq": "bootps"}}},
     ]}, "ipv4")
     device = ios_acl.parse_ipv4_lists(read("ios_acl_ipv4_pi6.txt"))["CONVERG_ACL_V4"]["entries"]
-    assert list(task) == [item for item in device if item["seq"] in (120, 130)]
+    assert json_shape(task) == [item for item in device if item["seq"] in (120, 130)]
 
 
 def test_p_i8b_types_come_from_the_header_and_empty_lists_print():
     lists = ios_acl.parse_ipv4_lists(read("ios_acl_ipv4_pi8b.txt"))
-    assert lists["1300"]["type"] == "standard"
-    assert lists["2000"]["type"] == "extended"
+    assert json_shape(lists["1300"]["type"]) == "standard"
+    assert json_shape(lists["2000"]["type"]) == "extended"
     for name in ("CONVERG_ACL_EMPTY", "CV_EMPTY", "CV/SLASH", "meraki-fqdn-dns"):
-        assert lists[name]["entries"] == () and lists[name]["present"] is True
+        assert json_shape(lists[name]["entries"]) == json_shape(()) and lists[name]["present"] is True
     v6 = ios_acl.parse_ipv6_lists(read("ios_acl_ipv6_pi8b.txt"))["CONVERG_ACL_V6"]
-    assert v6["entries"] == (
+    assert json_shape(v6["entries"]) == json_shape((
         entry(10, action="permit", protocol=6, src=f.ANY, dst=f.ANY, dst_ports=("eq", (22,))),
-        entry(20, action="deny", protocol=f.ANY, src="2001:db8::/32", dst=f.ANY, log=True))
+        entry(20, action="deny", protocol=f.ANY, src="2001:db8::/32", dst=f.ANY, log=True)))
 
 
 def test_the_configuration_join_adds_remarks_and_finds_device_generated_lists():
@@ -159,20 +160,20 @@ def test_the_configuration_join_adds_remarks_and_finds_device_generated_lists():
     config = ios_acl.parse_config(read("ios_acl_config_pi8b.txt"))
     joined = ios_acl.join_config(lists, config["ipv4"])
     first = joined["CONVERG_ACL_V4"]["entries"][0]
-    assert first["seq"] == 10 and first["remarks"] == ("converg fixture first",)
+    assert json_shape(first["seq"]) == 10 and json_shape(first["remarks"]) == json_shape(("converg fixture first",))
     assert all("remarks" not in item for item in joined["CONVERG_ACL_V4"]["entries"][1:])
-    assert joined["CONVERG_ACL_V4"]["orphan_remarks"] == {}
+    assert json_shape(joined["CONVERG_ACL_V4"]["orphan_remarks"]) == json_shape({})
     assert joined["meraki-fqdn-dns"]["system"] is True
-    assert {name for name, record in joined.items() if record["system"]} == {"meraki-fqdn-dns"}
+    assert json_shape({name for name, record in joined.items() if record["system"]}) == json_shape({"meraki-fqdn-dns"})
     assert joined["CONVERG_ACL_EMPTY"]["system"] is False
     # The joined entry equals what ios_acls expresses with a remark.
     task = f.ios_entry({"sequence": 10, "grant": "permit", "protocol": "tcp",
                         "source": {"host": "192.0.2.1"},
                         "destination": {"any": True, "port_protocol": {"eq": "22"}},
                         "remarks": ["converg fixture first"]}, "ipv4", "extended")
-    assert first == task
+    assert json_shape(first) == json_shape(task)
     assert set(config["ipv6"]) == {"CONVERG_ACL_V6"}
-    assert config["ipv6"]["CONVERG_ACL_V6"] == {"remarks": {}, "sequences": frozenset({10, 20})}
+    assert json_shape(config["ipv6"]["CONVERG_ACL_V6"]) == json_shape({"remarks": {}, "sequences": frozenset({10, 20})})
 
 
 def test_a_remark_with_no_entry_is_an_orphan_and_a_configured_list_must_print():
@@ -182,7 +183,7 @@ def test_a_remark_with_no_entry_is_an_orphan_and_a_configured_list_must_print():
     text = read("ios_acl_config_pi8b.txt").replace(
         " 20 deny   ip 198", " 15 remark between\n 20 deny   ip 198")
     joined = ios_acl.join_config(lists, ios_acl.parse_config(text)["ipv4"])
-    assert joined["CONVERG_ACL_V4"]["orphan_remarks"] == {15: ("between",)}
+    assert joined["CONVERG_ACL_V4"]["orphan_remarks"] == {"15": ["between"]}
     extra = read("ios_acl_config_pi8b.txt") + "ip access-list extended CV_GONE\n"
     with pytest.raises(PackError, match="holds CV_GONE, which the list read does not print"):
         ios_acl.join_config(lists, ios_acl.parse_config(extra)["ipv4"])
@@ -205,24 +206,24 @@ def test_other_configuration_the_section_filter_matches_is_not_read():
     config = ios_acl.parse_config("snmp-server community X RO access-list\n"
                                   " indented under it\nip access-list extended A\n"
                                   " 10 permit ip any any\n")
-    assert config["ipv4"] == {"A": {"remarks": {}, "sequences": frozenset({10})}}
+    assert config["ipv4"] == {"A": {"remarks": {}, "sequences": [10]}}
 
 
 def test_p_i10r_ipv6_wildcard_mac_list_and_empty_lists():
     v6 = ios_acl.parse_ipv6_lists(read("ios_acl_ipv6_pi10r.txt"))["CONVERG_ACL_V6W"]
-    assert [item["src"] for item in v6["entries"]] == ["2001:db8::/64", "2001:db8:0:1::/64"]
-    assert v6["raw"][20] == "permit ipv6 2001:DB8:0:1:: ::FFFF:FFFF:FFFF:FFFF any"
+    assert [item["src"] for item in v6["entries"]] == json_shape(["2001:db8::/64", "2001:db8:0:1::/64"])
+    assert json_shape(v6["raw"]["20"]) == "permit ipv6 2001:DB8:0:1:: ::FFFF:FFFF:FFFF:FFFF any"
     mac = ios_acl.parse_mac_lists(read("ios_acl_all_pi10r.txt"))
-    assert mac == {"mac CV_MAC": {
+    assert json_shape(mac) == json_shape({"mac CV_MAC": {
         "key": "mac CV_MAC", "kind": "mac", "present": True, "type": None, "system": False,
         "hits": {}, "entries": ({"kind": "entry", "action": "permit", "src": "0000.1111.2222",
-                                 "dst": f.ANY},)}}
+                                 "dst": f.ANY},)}})
     lists = ios_acl.parse_ipv4_lists(read("ios_acl_ipv4_pi10r.txt"))
     # 17.06 refused the fqdn entry and the lock-and-key entry: both lists stay empty.
-    assert lists["CV_FQDN"]["entries"] == () and lists["CV_FQDN"]["resolved_entries"] is None
-    assert lists["CONVERG_ACL_DYN"]["entries"] == ()
+    assert json_shape(lists["CV_FQDN"]["entries"]) == json_shape(()) and lists["CV_FQDN"]["resolved_entries"] is None
+    assert json_shape(lists["CONVERG_ACL_DYN"]["entries"]) == json_shape(())
     config = ios_acl.parse_config(read("ios_acl_config_pi10r.txt"))
-    assert config["mac"] == {"mac CV_MAC": {"remarks": {}, "sequences": frozenset()}}
+    assert json_shape(config["mac"]) == json_shape({"mac CV_MAC": {"remarks": {}, "sequences": frozenset()}})
 
 
 def test_hostile_ios_order_captures():
@@ -237,13 +238,13 @@ def test_hostile_ios_order_captures():
     def observed(name):
         return ios_acl.parse_ipv4_lists(read(name))["CONVERG_ACL_ORD"]["entries"]
 
-    assert observed("ios_acl_ipv4_ni2.txt") == ordered
+    assert json_shape(observed("ios_acl_ipv4_ni2.txt")) == json_shape(ordered)
     # N-I1: the deny moved behind the permit; first match flips.
-    assert without_seq(observed("ios_acl_ipv4_ni1.txt")) == list(reversed(without_seq(ordered)))
+    assert json_shape(without_seq(observed("ios_acl_ipv4_ni1.txt"))) == list(reversed(without_seq(ordered)))
     # N-I7: an unexpressed entry in front.
-    assert observed("ios_acl_ipv4_ni7.txt")[1:] == ordered
-    assert observed("ios_acl_ipv4_ni7.txt")[0] == entry(5, action="permit", protocol=f.ANY,
-                                                        src=f.ANY, dst=f.ANY)
+    assert json_shape(observed("ios_acl_ipv4_ni7.txt")[1:]) == json_shape(ordered)
+    assert json_shape(observed("ios_acl_ipv4_ni7.txt")[0]) == json_shape(entry(5, action="permit", protocol=f.ANY,
+                                                        src=f.ANY, dst=f.ANY))
 
 
 def test_resequence_keeps_content_and_does_not_restore_numbers_across_a_gap():
@@ -314,8 +315,8 @@ def test_m1_merged_twice_holds_the_two_entries_once():
     for name, run in (("ios_acl_ipv4_m1a.txt", "ios_acl_result_m1a.json"),
                       ("ios_acl_ipv4_m1b.txt", "ios_acl_result_m1b.json")):
         device = ios_acl.parse_ipv4_lists(read(name))["CONVERG_ACL_M1"]["entries"]
-        assert without_seq(device) == list(task)
-        assert [item["seq"] for item in device] == [10, 20]
+        assert json_shape(without_seq(device)) == json_shape(task)
+        assert [item["seq"] for item in device] == json_shape([10, 20])
         assert result(run)["changed"] is True and len(result(run)["commands"]) == 3
 
 
@@ -330,11 +331,11 @@ def test_m5_replaced_without_sequences_is_exact():
          "destination": {"any": True, "port_protocol": {"eq": "53"}}},
     ]}, "ipv4")
     device = ios_acl.parse_ipv4_lists(read("ios_acl_ipv4_m5.txt"))["CONVERG_ACL_V4"]["entries"]
-    assert without_seq(device) == list(task)
+    assert json_shape(without_seq(device)) == json_shape(task)
     # The wipe is visible only in the module's commands: the remark and all 13 entries.
     removed = [command for command in result("ios_acl_result_m5.json")["commands"]
                if command.startswith("no ")]
-    assert removed[0] == "no 10 remark" and len(removed) == 14
+    assert json_shape(removed[0]) == "no 10 remark" and len(removed) == 14
 
 
 # EOS lists --------------------------------------------------
@@ -359,15 +360,15 @@ def test_eos_remark_never_permits():
 
 def test_eos_list_flags_type_counters_and_the_implicit_deny():
     standard = eos_list("eos_acl_ipv4_veos_pe2.json", "CONVERG_ACL_STD")
-    assert standard["type"] == "standard"
-    assert standard["entries"] == (entry(10, action="permit", src="192.0.2.0/24"),
+    assert json_shape(standard["type"]) == "standard"
+    assert json_shape(standard["entries"]) == json_shape((entry(10, action="permit", src="192.0.2.0/24"),
                                    entry(20, action="permit", src="192.0.2.99/32"),
-                                   entry(30, action="deny", src=f.ANY))
+                                   entry(30, action="deny", src=f.ANY)))
     assert standard["implicit_deny"] is True
     control = eos_list("eos_acl_ipv4_veos_pe1.json", CONTROL)
-    assert (control["system"], "hits" in control) == (True, True)
+    assert json_shape((control["system"], "hits" in control)) == json_shape((True, True))
     counted = eos_list("eos_acl_ipv4_veos_pe7.json", "CONVERG_ACL_V4")
-    assert counted["hits"] == {20: 0, 30: 0, 40: 0, 50: 0}   # counters on, no traffic
+    assert json_shape(counted["hits"]) == json_shape({20: 0, 30: 0, 40: 0, 50: 0})   # counters on, no traffic
     assert "hits" not in eos_list("eos_acl_ipv4_veos_pe1.json", "CONVERG_ACL_V4")
     # cEOS 4.32 prints an empty implicitRule: the field is absent there.
     assert "implicit_deny" not in eos_acl.parse_ipv4_lists(read("eos_acl_ipv4_pe9.json"))[
@@ -377,30 +378,30 @@ def test_eos_list_flags_type_counters_and_the_implicit_deny():
 def test_eos_host_bits_and_non_contiguous_wildcards():
     record = eos_list("eos_acl_ipv4_veos_pe6.json", "CONVERG_ACL_V4")
     by_seq = {item["seq"]: item for item in record["entries"]}
-    assert by_seq[110]["src"] == "192.0.2.0/24"
-    assert record["raw"][110] == "permit ip 192.0.2.0/24 any"
-    assert record["raw_filter_ip"] == {110: {"src": "192.0.2.5"}}
+    assert json_shape(by_seq[110]["src"]) == "192.0.2.0/24"
+    assert json_shape(record["raw"]["110"]) == "permit ip 192.0.2.0/24 any"
+    assert json_shape(record["raw_filter_ip"]) == json_shape({110: {"src": "192.0.2.5"}})
     # The pair keeps its printed address in `raw`; the value clears the ignored bits.
-    assert by_seq[100]["src"] == ("192.0.0.0", "0.0.255.0")
-    assert record["raw"][100] == "permit ip 192.0.2.0 0.0.255.0 any"
-    assert by_seq[120]["dst_ports"] == ("eq", (8443,))
-    assert by_seq[80]["dst_ports"] == ("eq", (179,))
+    assert json_shape(by_seq[100]["src"]) == json_shape(("192.0.0.0", "0.0.255.0"))
+    assert json_shape(record["raw"]["100"]) == "permit ip 192.0.2.0 0.0.255.0 any"
+    assert json_shape(by_seq[120]["dst_ports"]) == json_shape(("eq", (8443,)))
+    assert json_shape(by_seq[80]["dst_ports"]) == json_shape(("eq", (179,)))
 
 
 def test_the_p_e6r_set():
     record = eos_list("eos_acl_ipv4_veos_pe6r_cv_e6.json", "CV_E6")
     by_seq = {item["seq"]: item for item in record["entries"]}
-    assert by_seq[10]["dst_ports"] == ("eq", (22, 443))
-    assert (by_seq[20]["src_ports"], by_seq[20]["dst_ports"]) == (("eq", (67,)), ("eq", (68,)))
-    assert by_seq[30]["icmp"] == (8, None)
-    assert by_seq[40] == {"seq": 40, "kind": "remark", "remark": "two spaces"}
-    assert by_seq[50]["protocol"] == 4                      # prints as 4, never `ip`
+    assert json_shape(by_seq[10]["dst_ports"]) == json_shape(("eq", (22, 443)))
+    assert json_shape((by_seq[20]["src_ports"], by_seq[20]["dst_ports"])) == json_shape((("eq", (67,)), ("eq", (68,))))
+    assert json_shape(by_seq[30]["icmp"]) == json_shape((8, None))
+    assert json_shape(by_seq[40]) == json_shape({"seq": 40, "kind": "remark", "remark": "two spaces"})
+    assert json_shape(by_seq[50]["protocol"]) == 4                      # prints as 4, never `ip`
     task = f.eos_entry({"sequence": 40, "remark": "two  spaces"}, "ipv4", False)
-    assert task == by_seq[40]
+    assert json_shape(task) == json_shape(by_seq[40])
     v6 = eos_list("eos_acl_ipv6_veos_pe6r_cv_e8.json", "CV_E8", "ipv6")["entries"]
-    assert v6[0]["icmp"] == (128, None)
-    assert v6[1] == entry(20, action="permit", protocol=6, src="2001:db8::/64", dst=f.ANY,
-                          dst_ports=("eq", (22,)))
+    assert json_shape(v6[0]["icmp"]) == json_shape((128, None))
+    assert json_shape(v6[1]) == json_shape(entry(20, action="permit", protocol=6, src="2001:db8::/64", dst=f.ANY,
+                          dst_ports=("eq", (22,))))
 
 
 def test_eos_sequence_behaviour():
@@ -434,9 +435,9 @@ def test_hostile_eos_order_captures():
          "source": {"subnet_address": "192.0.2.0/24"}, "destination": {"any": True}},
     ]}, "ipv4")
     flipped = eos_list("eos_acl_ipv4_veos_ne1.json", "CONVERG_ACL_ORD")["entries"]
-    assert without_seq(flipped) == list(reversed(without_seq(ordered)))
+    assert json_shape(without_seq(flipped)) == list(reversed(without_seq(ordered)))
     front = eos_list("eos_acl_ipv4_veos_ne7.json", "CONVERG_ACL_ORD")["entries"]
-    assert front[1:] == ordered and front[0]["seq"] == 5
+    assert json_shape(front[1:]) == json_shape(ordered) and json_shape(front[0]["seq"]) == 5
 
 
 # EOS module runs -------------------------------------------------
@@ -499,17 +500,17 @@ def test_ma_the_module_cannot_see_attachments_that_converg_reads():
 
 def test_the_vEOS_summary_interface_entries_carry_no_vrf_and_warnings_are_kept():
     parsed = eos_acl.parse_ipv4_summary(read("eos_acl_ipv4_summary_veos_pe9.json"))
-    assert parsed["CONVERG_ACL_V4"]["configured_in"] == (("Ethernet1", None),)
+    assert json_shape(parsed["CONVERG_ACL_V4"]["configured_in"]) == json_shape((("Ethernet1", None),))
     assert parsed["CONVERG_ACL_V4"]["hardware_partial"] is True
     assert parsed["CONVERG_ACL_V4"]["raw_warnings"][0].startswith(
         "Warning: ACL CONVERG_ACL_V4 contains rules not supported in data-plane.")
-    assert parsed["CONVERG_ACL_SAME"]["raw_warnings"] == ()
+    assert json_shape(parsed["CONVERG_ACL_SAME"]["raw_warnings"]) == json_shape(())
     points = eos_acl.attachments(parsed)
-    assert points["Ethernet1"] == {
+    assert json_shape(points["Ethernet1"]) == json_shape({
         "kind": "interface", "name": "Ethernet1", "in_acl": "CONVERG_ACL_V4",
         "in_active": "active", "out_acl": "CONVERG_ACL_SAME", "out_active": "active",
-        "raw_warnings": parsed["CONVERG_ACL_V4"]["raw_warnings"]}
-    assert points["control-plane vrf default"]["in_acl"] == CONTROL
+        "raw_warnings": parsed["CONVERG_ACL_V4"]["raw_warnings"]})
+    assert json_shape(points["control-plane vrf default"]["in_acl"]) == json_shape(CONTROL)
 
 
 def test_the_three_read_join_on_p_e9():
@@ -562,15 +563,14 @@ def test_a_layer_2_port_attachment_reads():
 
 def test_the_vxlan_block_reads():
     blocks = interface_blocks.parse_eos_blocks(read("eos_interfaces_section_veos_vxlan.txt"))
-    assert blocks["Vxlan1"] == ("   vxlan source-interface Loopback0", "   vxlan udp-port 4789",
-                                "   vxlan vrf CV_V vni 5000")
-    assert blocks["Ethernet2"] == ()
+    assert blocks["Vxlan1"] == interface_blocks.empty_record()
+    assert blocks["Ethernet2"] == interface_blocks.empty_record()
 
 
 @pytest.mark.parametrize(("text", "reason"), [
     ("interface Ethernet1\n   ip access-group A sideways\n", "unreadable attachment line"),
     ("interface Ethernet1\n   ip access-group A in\n   ip access-group B in\n",
-     "two ip in lines"),
+     "duplicate projected field"),
 ])
 def test_eos_attachment_hostile_blocks_refuse_the_read(text, reason):
     with pytest.raises(PackError, match=reason):

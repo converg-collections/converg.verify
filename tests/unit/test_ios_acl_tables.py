@@ -173,9 +173,9 @@ def test_the_onep_names_print_as_entered_and_their_numbers_are_duplicates():
         10: "onep-plain", 20: "onep-tls", 30: "5001", 40: "5002"}
     (record,) = ios_acl.parse_ipv4_lists(read("ios_acl_ipv4_ports_onep.txt")).values()
     assert [entry["dst_ports"] for entry in record["entries"]] == [
-        ("eq", (15001,)), ("eq", (15002,)), ("eq", (5001,)), ("eq", (5002,))]
+        ["eq", [15001]], ["eq", [15002]], ["eq", [5001]], ["eq", [5002]]]
     config = ios_acl.parse_config(read("ios_acl_config_ports_onep.txt"))
-    assert config["ipv4"]["CV_PORTS"]["sequences"] == frozenset({10, 20, 30, 40})
+    assert config["ipv4"]["CV_PORTS"]["sequences"] == [10, 20, 30, 40]
 
 
 def test_the_igmp_words_and_numbers_are_what_the_device_printed():

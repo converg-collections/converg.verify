@@ -692,17 +692,19 @@ def test_parts_carry_what_the_contract_type_will_carry():
         f.part("k", None, "guessed", "t", "c", "d")
 
 
-def test_settle_parts_keeps_the_read_fail_closed_until_the_contract_carries_parts():
+def test_settle_parts_removes_only_unread_values_and_refuses_unplaceable_parts():
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult
     from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
-    value = {"a": 1}
-    assert f.settle_parts("where", value, []) is value
+    value = {"a": {"entries": (), "present": True}, "b": {"entries": (), "present": True}}
+    assert isinstance(f.settle_parts("where", value, []), ParseResult)
     parts = [f.part("a", None, f.UNMODELLED_KIND, "text a", "P-I10", "detail a"),
              f.part("b", {"entries"}, f.UNKNOWN_WORD, "text b", "P-E6", "detail b")]
-    with pytest.raises(PackError, match=r"where: 2 unreadable parts: a: detail a "
-                                        r"\(unmodelled_kind, closed by P-I10; device text "
-                                        r"'text a'\); b: detail b"):
-        f.settle_parts("where", value, parts)
+    result = f.settle_parts("where", value, parts)
+    assert result == {"b": {"present": True}}
+    assert len(result.unreadable) == 2
+    with pytest.raises(PackError, match="cannot be placed"):
+        f.settle_parts("where", {}, parts[1:])
 
 
 def _config_rules(name):

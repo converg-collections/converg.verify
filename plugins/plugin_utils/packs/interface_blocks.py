@@ -1,110 +1,155 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The shared interface-block read, `platform.interfaces`, on IOS-XE and EOS.
+"""Project shared interface configuration before it enters observations or evidence.
 
-Nothing here is registered yet. The read is a platform shared read, admitted as a
-configuration read through the shared-read mechanism once both exist.
-
-| Platform | Command |
-| --- | --- |
-| IOS | `show running-config | section ^interface` |
-| EOS | `show running-config section ^interface` |
-
-One parser yields `{interface name: tuple of indented lines}`. Consumers read their own
-lines from the block (`acl_attachment`, `lag`, `vrf_interface`); a line no consumer
-reads is other interface configuration, and the raw text never enters a value.
-
-Column-zero lines must be an interface header or a bare `!`. Anything else refuses the
-read, because a line outside a known block cannot be placed. Inside a block, the first
-indented line sets the block's indentation (one space on IOS, three on EOS); deeper
-lines belong to a sub-mode and are not top-level interface configuration; a line
-indented less than the first one refuses the read. A repeated interface refuses the
-read. Interface names stay as the device printed them, and the shared canonicalizer
-(`interfaces.canonical`) is never applied here. The read is shared by categories with
-different key domains (interfaces, service points), and a block whose header names an
-interface type no table knows must still be a placed block. So the parser keys by the
-printed name, and each consumer canonicalizes at its own join and reports an unknown
-type as a part on its own record.
-
-Certified renderings (tests/unit/test_acl_real_captures.py): on
-ios-01 17.06.05 the P-I9, N-I6, M6a and M6b captures, and on vEOS-lab 4.36.1F the BASE,
-P-E9, P-E9u, MA and Vxlan captures. Neither vendor prints `!` separators in this read. EOS
-prints an unconfigured interface as a bare header, which is an empty block. The LAG
-lab captures of the same read are tested with the LAG parsers.
+Only declared fields survive. Unclaimed lines and sub-mode contents are discarded.
+Errors name a line and block number, never configuration text. Printed interface
+names remain keys; consuming categories canonicalize them at their own joins.
 """
 from __future__ import annotations
 
 import re
 from collections.abc import Mapping
 
-from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
 PLATFORM_INTERFACES = "platform.interfaces"
-
-# IOS prints `point-to-point` or `multipoint` after a serial subinterface name in its
-# configuration. The word is interface configuration that no consumer reads.
+IOS = "cisco.ios.ios"
+EOS = "arista.eos.eos"
 _IOS_HEADER = re.compile(r"interface (?P<name>\S+)(?: (?:point-to-point|multipoint))?")
 _EOS_HEADER = re.compile(r"interface (?P<name>\S+)")
+_NAME = re.compile(r"[^\s{}\x00-\x1f\x7f]+")
+MODES = frozenset({"active", "passive", "on", "auto", "desirable"})
+SLOTS = ("access_group_in", "access_group_out", "traffic_filter_in", "traffic_filter_out")
+FIELDS = frozenset({"admin_down", "channel_group", "channel_mode", "vrf_forwarding", *SLOTS})
 
 
-def parse_ios_blocks(raw: str) -> Mapping[str, tuple[str, ...]]:
-    """Parse `show running-config | section ^interface` on IOS-XE."""
-    return _blocks(raw, _IOS_HEADER, f"{ios.PLATFORM.pack_name} {PLATFORM_INTERFACES}")
+def empty_record():
+    return {"admin_down": False, "channel_group": None, "channel_mode": None,
+            "vrf_forwarding": None, **dict.fromkeys(SLOTS)}
 
 
-def parse_eos_blocks(raw: str) -> Mapping[str, tuple[str, ...]]:
-    """Parse `show running-config section ^interface` on EOS."""
-    return _blocks(raw, _EOS_HEADER, f"{eos.PLATFORM.pack_name} {PLATFORM_INTERFACES}")
+def interface_key(value):
+    return isinstance(value, str) and bool(_NAME.fullmatch(value))
 
 
-def _indent(line: str) -> int:
+def validate_projection(value):
+    """Reject unknown fields and invalid projected types on live and stored reads."""
+    if not isinstance(value, Mapping):
+        raise ValueError("interface projection is not a mapping")  # noqa: TRY004
+    for key, record in value.items():
+        if not interface_key(key) or not isinstance(record, Mapping) or set(record) != FIELDS:
+            raise ValueError("interface projection has invalid fields")
+        if type(record['admin_down']) is not bool:  # pylint: disable=unidiomatic-typecheck
+            raise ValueError("interface admin_down is not boolean")
+        group = record['channel_group']
+        if group is not None and (type(group) is not int or group <= 0):  # pylint: disable=unidiomatic-typecheck
+            raise ValueError("interface channel_group is not a positive integer")
+        mode = record['channel_mode']
+        if mode is not None and (not isinstance(mode, str) or mode not in MODES or group is None):
+            raise ValueError("interface channel_mode is invalid")
+        for field in ('vrf_forwarding', *SLOTS):
+            if record[field] is not None and not interface_key(record[field]):
+                raise ValueError("interface projected name is invalid")
+
+
+def parse_ios_blocks(raw: str):
+    """Parse the IOS `show running-config | section ^interface` capture grammar."""
+    return _blocks(raw, _IOS_HEADER, IOS)
+
+
+def parse_eos_blocks(raw: str):
+    """Parse the EOS `show running-config section ^interface` capture grammar."""
+    return _blocks(raw, _EOS_HEADER, EOS)
+
+
+def _indent(line):
     return len(line) - len(line.lstrip())
 
 
-def _blocks(raw, header_pattern, where) -> dict[str, tuple[str, ...]]:
+def _blocks(raw, header_pattern, platform):
     if not isinstance(raw, str):
-        raise PackError(f"{where}: the output is not text")
-    blocks: dict[str, list[str]] = {}
+        raise PackError(f"{platform} {PLATFORM_INTERFACES}: line 0, block 0: the output is not text")
+    blocks = {}
     current = None
     base = None
-    for line in raw.splitlines():
+    seen = set()
+    block = 0
+    for number, line in enumerate(raw.splitlines(), 1):
+        def refuse(reason, number=number, block=block):
+            raise PackError(f"{platform} {PLATFORM_INTERFACES}: line {number}, block {block}: {reason}")
+
         if not line.strip():
             continue
         text = line.rstrip()
         if not line[:1].isspace():
-            if text == "!":
+            if text == '!':
                 current = None
                 continue
             header = header_pattern.fullmatch(text)
-            if header is None:
-                raise PackError(f"{where}: line outside any interface block {text!r}")
-            current = header.group("name")
+            if header is None or not interface_key(header['name']):
+                refuse('line outside any interface block')
+            current = header['name']
+            block += 1
             if current in blocks:
-                raise PackError(f"{where}: duplicate interface {current}")
-            blocks[current] = []
-            base = None
+                refuse('duplicate interface')
+            blocks[current] = empty_record()
+            base, seen = None, set()
             continue
         if current is None:
-            raise PackError(f"{where}: indented line outside any interface block "
-                            f"{text.strip()!r}")
+            refuse('indented line outside any interface block')
         if base is None:
             base = _indent(text)
         elif _indent(text) < base:
-            raise PackError(f"{where}: interface {current} has a line indented less than its "
-                            f"first line {text.strip()!r}")
-        blocks[current].append(text)
-    return {name: tuple(lines) for name, lines in blocks.items()}
+            refuse('line indented less than its first line')
+        if _indent(text) != base:
+            continue
+        _project(text.strip(), blocks[current], seen, platform, refuse)
+    validate_projection(blocks)
+    return blocks
 
 
-def top_level(lines: tuple[str, ...]) -> tuple[str, ...]:
-    """The block's top-level configuration lines, stripped; sub-mode lines are left out."""
-    if not lines:
-        return ()
-    base = _indent(lines[0])
-    return tuple(line.strip() for line in lines if _indent(line) == base)
+def _project(text, record, seen, platform, refuse):
+    fields = {}
+    if text in ('shutdown', 'no shutdown'):
+        fields = {'admin_down': text == 'shutdown'}
+    elif re.match(r'(?:no )?shutdown\b', text):
+        refuse('unreadable admin state')
+    elif re.match(r'channel-group\b', text):
+        match = re.fullmatch(r'channel-group ([1-9][0-9]*)(?: mode (active|passive|on|auto|desirable))?', text)
+        if match is None:
+            refuse('unreadable channel-group')
+        fields = {'channel_group': int(match[1]), 'channel_mode': match[2]}
+    elif re.match(r'(?:ip )?vrf forwarding\b', text) or platform == EOS and text.startswith('vrf '):
+        pattern = r'(?:ip )?vrf forwarding (\S+)' if platform == IOS else r'vrf(?: forwarding)? (\S+)'
+        match = re.fullmatch(pattern, text)
+        if match is None or not interface_key(match[1]):
+            refuse('unreadable VRF forwarding')
+        fields = {'vrf_forwarding': match[1]}
+    else:
+        ipv6 = 'ipv6 traffic-filter' if platform == IOS else 'ipv6 access-group'
+        for prefix, field in (('ip access-group', 'access_group'), (ipv6, 'traffic_filter')):
+            if re.match(re.escape(prefix) + r'\b', text):
+                match = re.fullmatch(re.escape(prefix) + r' (\S+) (in|out)', text)
+                if match is None or not interface_key(match[1]):
+                    refuse('unreadable attachment line')
+                fields = {f'{field}_{match[2]}': match[1]}
+                break
+    if seen.intersection(fields):
+        refuse('duplicate projected field (two configuration lines)')
+    seen.update(fields)
+    record.update(fields)
 
 
-PARSERS = {
-    ios.PLATFORM.platform: parse_ios_blocks,
-    eos.PLATFORM.platform: parse_eos_blocks,
-}
+def attachment_slots(blocks):
+    """The declared ACL slots, without re-reading or retaining configuration text."""
+    validate_projection(blocks)
+    result = {}
+    for afi, prefix in (('ipv4', 'access_group'), ('ipv6', 'traffic_filter')):
+        result[afi] = {}
+        for name, record in blocks.items():
+            result[afi][name] = {f'{direction}_acl': record[f'{prefix}_{direction}']
+                                 for direction in ('in', 'out')}
+    return result
+
+
+PARSERS = {IOS: parse_ios_blocks, EOS: parse_eos_blocks}

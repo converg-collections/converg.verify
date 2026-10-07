@@ -335,7 +335,7 @@ def test_an_unknown_flag_does_not_hide_a_cut_address_list():
         ios_vrf.parse_ipv6_interface(cut)
 
 
-# The membership join: vrf.detail is the membership read; the IPv4 reads cross-check it
+# The membership join: vrf.table is the membership read; the IPv4 reads cross-check it
 
 
 def _values(**raws) -> tuple[dict, dict]:
@@ -360,16 +360,16 @@ def test_the_membership_capture_joins_with_the_member_the_ipv4_read_omits():
     # The IPv4 read puts a member in another VRF.
     ({"INTERFACES_READ": ("CV_A                             up",
                           "CV_B                             up")},
-     "vrf.interfaces puts Loopback101 in VRF CV_B; vrf.detail lists it in VRF CV_A"),
+     "vrf.interfaces puts Loopback101 in VRF CV_B; vrf.table lists it in VRF CV_A"),
     # The IPv4 read lists an interface the membership read does not.
     ({"INTERFACES_READ": ("Gi1 ", "Gi2 ")},
-     "vrf.interfaces puts GigabitEthernet2 in VRF clab-mgmt; vrf.detail lists it in no VRF"),
+     "vrf.interfaces puts GigabitEthernet2 in VRF clab-mgmt; vrf.table lists it in no VRF"),
     # A member the IPv4 read omits must print processing disabled.
     ({"IP_INTERFACE_READ": (("Loopback102 is up, line protocol is up\n"
                              "  Internet protocol processing disabled"),
                             ("Loopback102 is up, line protocol is up\n"
                              "  Internet address is 10.202.1.1/24"))},
-     "vrf.detail lists Loopback102 in VRF CV_B and vrf.interfaces omits it"),
+     "vrf.table lists Loopback102 in VRF CV_B and vrf.interfaces omits it"),
     # The address read names a VRF the membership read does not hold for it.
     ({"IP_INTERFACE_READ": ('VPN Routing/Forwarding "CV_A"', 'VPN Routing/Forwarding "CV_C"')},
      "vrf.ip_interface puts Loopback101 in VRF CV_C"),

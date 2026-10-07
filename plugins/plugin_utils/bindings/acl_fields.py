@@ -36,10 +36,8 @@ unreadable part and the builder raises `AdapterFieldError`. A name never compare
 by guess. A task word the device refused on the version captured raises
 `UnavailableWord`, which names the word, that version and the capture that closes it.
 
-Partial reads land with the contract's `Unreadable` type.
-Until then a parser records each part it could not read with `part` and hands the parts
-to `settle_parts`, which refuses the whole read and names every part. Converting to
-`ParseResult` is then one change, in `settle_parts`.
+Partial reads use `ParseResult` and `Unreadable`. `settle_parts` removes the
+unreadable fields or records before returning the remaining value.
 """
 from __future__ import annotations
 
@@ -57,6 +55,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     ios_acl_tables as ios_tables,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult, Unreadable
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
 IPV4_LIST = "acl.ipv4_list"
@@ -193,18 +192,40 @@ def part(key: str, fields, reason: str, text: str, closes: str, detail: str) -> 
             "reason": reason, "text": text[:200], "closes": closes, "detail": detail}
 
 
-def settle_parts(where: str, value, parts) -> Any:
-    """The parsed value when every part was read; else refuse the whole read.
+def json_value(value):
+    """Make parser values JSON-native without changing canonical entry meaning."""
+    if isinstance(value, Mapping):
+        return {str(key): json_value(item) for key, item in value.items()}
+    if isinstance(value, (set, frozenset)):
+        return [json_value(item) for item in sorted(value)]
+    if isinstance(value, (tuple, list)):
+        return [json_value(item) for item in value]
+    return value
 
-    ACL reads do not carry unreadable parts yet. Until they do, this keeps the
-    fail-closed behaviour and names every part, so the refusal says what closes it.
+
+def settle_parts(where: str, value, parts) -> ParseResult:
+    """Keep readable fields and name every gap; never publish an unread value.
+
+    A part without a record key or field scope cannot be placed safely and still
+    refuses the read. Structural parser errors also remain whole-read refusals.
     """
-    if not parts:
-        return value
-    named = "; ".join(
-        f"{item['key']}: {item['detail']} ({item['reason']}, closed by {item['closes']}; "
-        f"device text {item['text']!r})" for item in parts)
-    refuse(f"{where}: {len(parts)} unreadable part{'s' if len(parts) != 1 else ''}: {named}")
+    records = json_value(value)
+    unreadable = []
+    whole = {item["key"] for item in parts if item["fields"] is None}
+    for item in parts:
+        key, fields = item['key'], item['fields']
+        if not isinstance(key, str) or not key or item['reason'] not in REASONS:
+            refuse(f"{where}: an unreadable part cannot be placed")
+        if key in whole:
+            records.pop(key, None)
+        elif key not in records or not isinstance(records[key], dict) or not fields:
+            refuse(f"{where}: an unreadable part cannot be placed")
+        else:
+            for name in fields:
+                records[key].pop(name, None)
+        unreadable.append(Unreadable(key, fields, item['reason'], item['text'],
+                                     item['closes'], item['detail']))
+    return ParseResult(records, tuple(unreadable))
 
 
 def refuse(message: str) -> NoReturn:

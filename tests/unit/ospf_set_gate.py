@@ -135,7 +135,9 @@ def _age(value):
 SCHEMA_FIELDS = {
     f.NEIGHBOR_READ: (
         *(c.FactField(name, c.Role.CONFIG, _text) for name in (
-            'router_id', 'interface', 'address', 'area', 'raw_area', 'raw_state', 'raw_role')),
+            'router_id', 'interface', 'address', 'area')),
+        *(c.FactField(name, c.Role.CONFIG, lambda value: value is None or _text(value))
+          for name in ('raw_area', 'raw_state', 'raw_role')),
         c.FactField('state', c.Role.STATE, values=f.STATES),
         c.FactField('neighbor_role', c.Role.STATE, values=f.ROLES | {None}),
         *(c.FactField(name, c.Role.CONFIG, lambda value: value is None or _text(value))

@@ -11,7 +11,7 @@ documentation, the cisco.ios unit test inputs) cover the forms the lab cannot pr
 - `show access-lists` (`acl.mac_list`): MAC lists print only here
 - `show running-config | section access-list` (`acl.config`): remarks and the lists the
   configuration holds, joined to the list read by `join_config`. A configuration read,
-  admitted once configuration reads exist.
+  unregistered until its projection and diagnostics satisfy configuration secrecy.
 - attachments: the consumer `attachments_from_blocks` of the shared block read
   `platform.interfaces`
 
@@ -36,8 +36,8 @@ closed for that name. 17.06 on c8000v refuses an `fqdn` entry without an object 
 Structural breaks refuse the whole read: text before the first header, a line that
 reads like a header of an unknown kind, a repeated list key, a repeated sequence number
 in one list. A line the grammar cannot read, or a name outside its table, is an
-unreadable part of that list; until ACL reads carry unreadable parts,
-`settle_parts` refuses the read and names every part.
+unreadable part of that list; `settle_parts` removes its unreadable values and
+returns the readable records with every named part.
 
 Hit counters are stripped from the rule and kept in `hits`; the time-range state is
 stripped and kept in `time_range_state`. Neither claims anything. `raw` keeps each
@@ -355,33 +355,9 @@ def _fold(records, name, text, block, block_parts, parts) -> None:
         target["resolved_entries"] = block["entries"]
 
 
-def attachments_from_blocks(blocks: Mapping[str, tuple[str, ...]]) -> dict[str, dict]:
-    """The ACL attachments in the parsed `platform.interfaces` read.
-
-    Gives `{afi: {interface: {in_acl, out_acl}}}`. Every interface block appears in both
-    families, with None in each empty slot. An `ip access-group` or `ipv6 traffic-filter`
-    line at the block's top level is an attachment and must read fully; the same words
-    in a sub-mode are not interface attachments. Every other line is other interface
-    configuration. A slot filled twice refuses the read.
-    """
-    result: dict[str, dict[str, dict]] = {"ipv4": {}, "ipv6": {}}
-    for interface, lines in blocks.items():
-        for afi in f.AFIS:
-            result[afi][interface] = {"in_acl": None, "out_acl": None}
-        for line in interface_blocks.top_level(lines):
-            if not line.startswith(("ip access-group ", "ipv6 traffic-filter ")):
-                continue
-            slot = _SLOT.fullmatch(line)
-            if slot is None:
-                raise PackError(f"{_ATTACH_WHERE}: {interface} has an unreadable attachment "
-                                f"line {line!r}")
-            record = result[_FAMILY[slot.group("family")]][interface]
-            key = f"{slot.group('dir')}_acl"
-            if record[key] is not None:
-                raise PackError(f"{_ATTACH_WHERE}: {interface} has two {slot.group('family')} "
-                                f"{slot.group('dir')} lines")
-            record[key] = slot.group("acl")
-    return result
+def attachments_from_blocks(blocks: Mapping[str, dict]) -> dict[str, dict]:
+    """Read ACL slots from the shared, typed configuration projection."""
+    return interface_blocks.attachment_slots(blocks)
 
 
 # The configuration read --------------------------------------------
@@ -441,10 +417,11 @@ def parse_config(raw: str) -> Mapping[str, dict]:
         if current["family"] == "mac" and _CONFIG_MAC_RULE.fullmatch(text):
             continue
         raise PackError(f"{_CONFIG_WHERE}: {current['key']} has an unplaceable line {text!r}")
-    return {family: {key: {"remarks": dict(record["remarks"]),
-                           "sequences": frozenset(record["sequences"])}
-                     for key, record in lists.items()}
-            for family, lists in result.items()}
+    value = {family: {key: {"remarks": dict(record["remarks"]),
+                            "sequences": frozenset(record["sequences"])}
+                      for key, record in lists.items()}
+             for family, lists in result.items()}
+    return f.settle_parts(_CONFIG_WHERE, value, ())
 
 
 def _config_header(text: str, result: dict):
@@ -485,7 +462,7 @@ def join_config(lists: Mapping[str, dict], config: Mapping[str, dict]) -> dict[s
         if "entries" in record:
             entries = []
             for entry in record["entries"]:
-                texts = remarks.pop(entry.get("seq"), None)
+                texts = remarks.pop(str(entry.get("seq")), None)
                 entries.append(entry if texts is None else {**entry, "remarks": texts})
             record["entries"] = tuple(entries)
         record["orphan_remarks"] = remarks

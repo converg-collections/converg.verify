@@ -186,6 +186,11 @@ def is_neighbor_key(key: Any) -> bool:
     return bool(slash) and is_canonical_ipv4(router_id) and is_interface_key(interface)
 
 
+def ospf_key(key: Any) -> bool:
+    """The shared domain of adjacency, interface and process records."""
+    return key == "process" or is_neighbor_key(key) or is_interface_key(key)
+
+
 def closes_word(field: str, word: Any) -> str:
     return f"a capture that prints the {field} word {word!r}, which adds it to the word table"
 

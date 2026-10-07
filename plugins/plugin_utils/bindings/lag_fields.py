@@ -218,7 +218,8 @@ TIMEOUT_PERIODS = 3
 def key_domain(platform: str) -> Callable[[object], bool]:
     """The key domain every LAG read declares on `platform` (`Read.key_domain`).
 
-    Records and unreadable parts are keyed by canonical interface name. One
+    Records and unreadable parts are keyed by canonical interface name or the
+    literal `system`. One
     more key is admitted: a well-formed name, as the device printed it, whose
     interface type is in no table entry of the platform. That is the key of a
     whole-record `uncertified_name` part (`uncertified_member`): the parser
@@ -229,6 +230,8 @@ def key_domain(platform: str) -> Callable[[object], bool]:
     part keyed so.
     """
     def domain(key: object) -> bool:
+        if key == "system":
+            return True
         if not isinstance(key, str) or not key or any(char.isspace() for char in key):
             return False
         try:

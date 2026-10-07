@@ -19,7 +19,7 @@ REASONS = MappingProxyType({
     (IOS, 'ospf.neighbor'): frozenset({'unknown_word', 'unplaceable_line'}),
     (EOS, 'ospf.interface'): frozenset({'unknown_word'}),
     (EOS, 'ospf.neighbor'): frozenset({'unknown_word'}),
-    (IOS, 'vrf.detail'): frozenset({'uncertified_name', 'unmodelled_kind'}),
+    (IOS, 'vrf.table'): frozenset({'uncertified_name', 'unmodelled_kind'}),
     (IOS, 'vrf.interfaces'): frozenset({'uncertified_name', 'unknown_word'}),
     (IOS, 'vrf.connected'): frozenset({'uncertified_name'}),
     (IOS, 'vrf.connected6'): frozenset({'uncertified_name'}),
@@ -41,4 +41,10 @@ REASONS = MappingProxyType({
     (EOS, 'lag.lacp_neighbor'): frozenset({'uncertified_name', 'unknown_word'}),
     (EOS, 'lag.sys_id'): frozenset(),
     (EOS, 'lag.counters'): frozenset({'uncertified_name', 'unknown_word'}),
+    **{(platform, read): frozenset({'unmodelled_kind', 'uncertified_name',
+                                   'unplaceable_line', 'unknown_word', 'session_state'})
+       for platform, reads in (
+           (IOS, ('acl.ipv4_list', 'acl.ipv6_list', 'acl.mac_list', 'acl.config')),
+           (EOS, ('acl.ipv4_list', 'acl.ipv6_list', 'acl.ipv4_summary', 'acl.ipv6_summary')))
+       for read in reads},
 })
