@@ -1,0 +1,23 @@
+[
+  [
+    "preservation-population-filter",
+    "plugins/plugin_utils/preservation.py",
+    "scope = Scope(fact.subject.device, fact.subject.cell, spec.population)",
+    "scope = Scope(fact.subject.device, fact.subject.cell, ())",
+    "tests/unit/test_preservation_population.py::test_multikind_population_through_decide_and_enforce"
+  ],
+  [
+    "preservation-population-unknown-retained",
+    "plugins/plugin_utils/preservation.py",
+    "if _population_status(get(obligation.category).preservation, fact) is not RowStatus.REFUTED)",
+    "if _population_status(get(obligation.category).preservation, fact) is RowStatus.PROVEN)",
+    "tests/unit/test_preservation_population.py::test_unknown_population_member_is_named[unreadable]"
+  ],
+  [
+    "preservation-population-replay",
+    "plugins/plugin_utils/preservation.py",
+    "    if spec.population and finding[\"peer\"] is not None and finding[\"exclusion_reason\"] not in {\n            \"unread_cell\", \"missing_read_timing\", \"missing_change_start\"}:",
+    "    if False:",
+    "tests/unit/test_preservation_population.py::test_population_replay_rejects_edited_membership[excluded]"
+  ]
+]

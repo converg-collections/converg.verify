@@ -206,7 +206,7 @@ def test_missing_neighbor_diagnostic_distinguishes_absence_from_wrong_as(tmp_pat
                 "it is either not configured or not activated in IPv4 unicast, "
                 "and this read cannot tell which.")
         else:
-            assert finding.detail == "neighbor 10.100.0.2 reports a different remote AS"
+            assert finding.detail == "neighbor 10.100.0.2 reports a different remote AS; observed remote_as: 65099"
 
 
 @pytest.mark.parametrize("key", [12, True, "bad key"])

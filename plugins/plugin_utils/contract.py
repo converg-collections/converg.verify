@@ -727,8 +727,11 @@ class PreservationSpec:
     health: Health
     witness: str | None
     describe: Callable[[Cell, int | None], str]
+    # Empty selects every unnamed record. describe names a declared population in plain words.
+    population: tuple[FieldIn, ...] = ()
 
     def __post_init__(self):
+        object.__setattr__(self, "population", tuple(self.population))
         if not callable(self.describe):
             raise TypeError("preservation has no scope description")
 

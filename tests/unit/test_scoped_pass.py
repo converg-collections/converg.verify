@@ -75,7 +75,8 @@ def test_reestablished_fleet_is_visible_and_not_excluded():
     assert "1 re-established during the change window" in decision.summary
     assert "not Established at some point inside it" in decision.summary
     assert "does not distinguish a flap from recovery" in decision.summary
-    assert "0 sessions" in decision.summary
+    assert "preservation evaluated for sessions" in decision.summary
+    assert "preservation proven for" not in decision.summary
 
 
 @pytest.mark.parametrize("enabled", [True, False])

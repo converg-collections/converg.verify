@@ -165,6 +165,6 @@
     "tests/unit/ospf_set_gate.py",
     "('OSPF neighbors' if count is None else f'{count} OSPF neighbors')",
     "'OSPF neighbors'",
-    "tests/unit/test_endpoint_preservation.py::test_record_age_cell_can_only_claim_endpoint_health"
+    "tests/unit/test_endpoint_preservation.py::test_ospf_preservation_scope_retains_requested_count"
   ]
 ]

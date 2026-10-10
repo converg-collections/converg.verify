@@ -27,6 +27,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
     counted,
+    observed_value,
     sanitize_message,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import CellFacts, FactIndex
@@ -520,6 +521,10 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                     failures[row.missing_code] = row.missing_detail or row.detail
                 else:
                     failures[row.failure_code] = (f"{row.detail}: {outcome.detail}" if isinstance(row, SetRow) and outcome.detail else row.detail)
+                    if (not isinstance(row, SetRow) and outcome.reason == "value_differs"
+                            and fact is not None and row.field in fact.values and row.field not in fact.unreadable
+                            and "*" not in fact.unreadable):
+                        failures[row.failure_code] += f"; observed {row.field}: {observed_value(fact.values[row.field])}"
     except (ValueError, KeyError, TypeError) as error:
         failures["INTEGRITY_FAILED"] = str(error)
     return failures

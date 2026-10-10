@@ -1,0 +1,30 @@
+[
+  [
+    "scalar-observation-required",
+    "plugins/plugin_utils/verdict.py",
+    "                        failures[row.failure_code] += f\"; observed {row.field}: {observed_value(fact.values[row.field])}\"",
+    "                        pass",
+    "tests/unit/test_observed_values.py::test_mode_failure_publication[mode]"
+  ],
+  [
+    "scalar-token-withheld",
+    "plugins/plugin_utils/verdict.py",
+    "observed_value(fact.values[row.field])",
+    "str(fact.values[row.field])",
+    "tests/unit/test_observed_values.py::test_mode_failure_publication[token]"
+  ],
+  [
+    "scalar-type7-withheld",
+    "plugins/plugin_utils/verdict.py",
+    "observed_value(fact.values[row.field])",
+    "str(fact.values[row.field])",
+    "tests/unit/test_observed_values.py::test_mode_failure_publication[type7]"
+  ],
+  [
+    "scalar-rendered-length",
+    "plugins/plugin_utils/evidence_text.py",
+    "if len(rendered) > 80 or sanitize_message(rendered) != rendered:",
+    "if sanitize_message(rendered) != rendered:",
+    "tests/unit/test_observed_values.py::test_mode_failure_publication[over-limit]"
+  ]
+]

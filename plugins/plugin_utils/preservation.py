@@ -19,9 +19,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Cell,
+    FamilyFacts,
     Kind,
     Role,
     RowOutcome,
+    RowStatus,
+    Scope,
     SetRow,
     SubjectKey,
 )
@@ -45,7 +48,7 @@ AVAILABILITY_REASONS = frozenset({
     "no_certified_age_witness", "uncertified_clock_basis", "unread_cell",
     "missing_read_timing", "missing_change_start", "timing_uncertainty",
     "deleted_out_of_band", "unread_cells", "untouched_devices", "record_age_needs_baseline", "vacuous_needs_history",
-    "counter_reset_in_window", "health_field_unreadable",
+    "counter_reset_in_window", "health_field_unreadable", "population_undetermined",
 })
 STATUSES = frozenset({"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ", "UNKNOWN", "REFUTED"})
 EVIDENCE_SCOPES = frozenset({"none", "point", "points", "interval"})
@@ -55,6 +58,7 @@ REASON_TEXT = {
     "unread_cells": "cells not read",
     "untouched_devices": "untouched devices",
     "health_field_unreadable": "health field unreadable",
+    "population_undetermined": "preservation population membership unreadable",
     "vacuous_needs_history": "never-established record needs pre-change history",
     "record_age_needs_baseline": "record age needs a pre-change read",
     "counter_reset_in_window": "a refuting counter was reset inside the window",
@@ -255,13 +259,23 @@ def health_fields(health) -> tuple[str, ...]:
 
 
 def evidence_fields(category):
-    """Retain health inputs and the fields needed to replay each declared witness lemma."""
+    """Retain population, health and witness inputs for replay."""
     names = set(health_fields(category.preservation.health))
+    names.update(condition.field for condition in category.preservation.population)
     for binding in bindings.for_category(category.name):
         for source in binding.witnesses:
             if source.name == category.preservation.witness:
                 names.update(entry.when.field for entry in source.certified if entry.when is not None)
     return sorted(names)
+
+
+def _population_status(spec, fact):
+    """Reuse scope placement per record so one unknown does not hide other survivors."""
+    scope = Scope(fact.subject.device, fact.subject.cell, spec.population)
+    members = engine.scope_members(scope, FamilyFacts((fact,)))
+    if isinstance(members, RowOutcome):
+        return RowStatus.UNKNOWN
+    return RowStatus.PROVEN if members else RowStatus.REFUTED
 
 
 def _declared_reason(index, obligation, reference, name):
@@ -347,6 +361,10 @@ def _finding(device: str, peer: str | None, reference: str | None,
         item["evidence"]["anchor"] = anchored.pop("anchor")
     if fact is not None and fact.unreadable:
         item["evidence"]["unreadable"] = sorted(fact.unreadable)
+    if fact is not None and _population_status(spec, fact) is RowStatus.UNKNOWN:
+        item["exclusion_reason"] = "population_undetermined"
+        item["detail"] = "Preservation population membership cannot be determined; preservation is unknown."
+        return item
     unavailable = spec.health.unreadable_fields(fact) if fact is not None else []
     if unavailable:
         item["exclusion_reason"] = "health_field_unreadable"
@@ -579,7 +597,10 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                                 if not isinstance(members, RowOutcome):
                                     named.update(fact.subject for fact in members)
                 peers = sorted(fact.subject.key for fact in
-                               engine.preservation_population(entry.family.records, named)) if entry else []
+                               engine.preservation_population(
+                                   (fact for fact in entry.family.records
+                                    if _population_status(get(obligation.category).preservation, fact) is not RowStatus.REFUTED),
+                                   named)) if entry else []
             if entry is not None and index.observations[reference].error in (None, *EXPIRED):
                 report["cells"].append({"device": device, **obligation.cell.to_dict(),
                                         "population": "present_at_read"})
@@ -609,10 +630,20 @@ def summary_scope(report: dict | None) -> str:
         return "preservation disabled; not covered: deletions, other cells, other devices"
     counts = report["counts"]
     domains = _scope_domains(report)
-    phrases = [category.preservation.scope(cell, sum(
-        item["status"] == "PRESERVED" and _finding_domain(item, domains) == (category, cell)
-        for item in report["findings"])) for category, cell in domains]
-    detail = f"preservation proven for {'; '.join(phrases)} over the change window"
+    proven, evaluated = [], []
+    for category, cell in domains:
+        preserved = sum(item["status"] == "PRESERVED" and _finding_domain(item, domains) == (category, cell)
+                        for item in report["findings"])
+        if preserved:
+            proven.append(category.preservation.scope(cell, preserved))
+        else:
+            evaluated.append(category.preservation.scope(cell))
+    openings = []
+    if proven:
+        openings.append(f"preservation proven for {'; '.join(proven)} over the change window")
+    if evaluated:
+        openings.append(f"preservation evaluated for {'; '.join(evaluated)}")
+    detail = "; ".join(openings)
     for note in _endpoint_notes(domains):
         detail += f"; {note}"
     vacuous = sum(f["status"] == "PRESERVED" and f["healthy_at_start"] == "REFUTED"
@@ -759,6 +790,19 @@ def _validate_witness_classification(finding: dict, domains) -> None:
             or not set(unreadable) <= {"*", *(field.name for field in category.fields)}):
         raise ValueError("invalid retained unreadable fields")
     health_fact = SimpleNamespace(values=retained, fields=category.fields, unreadable=frozenset(unreadable))
+    if spec.population and finding["peer"] is not None and finding["exclusion_reason"] not in {
+            "unread_cell", "missing_read_timing", "missing_change_start"}:
+        population_fact = SimpleNamespace(values=retained, unreadable=frozenset(unreadable),
+                                          subject=SubjectKey(finding["device"], cell, finding["peer"]))
+        membership = _population_status(spec, population_fact)
+        if membership is RowStatus.REFUTED:
+            raise ValueError("INTEGRITY_FAILED: finding is outside its preservation population")
+        if membership is RowStatus.UNKNOWN:
+            if finding["status"] != "UNKNOWN" or finding["exclusion_reason"] != "population_undetermined":
+                raise ValueError("INTEGRITY_FAILED: finding contradicts unreadable preservation population")
+            return
+        if finding["exclusion_reason"] == "population_undetermined":
+            raise ValueError("INTEGRITY_FAILED: finding has readable preservation population membership")
     if spec.health.unreadable_fields(health_fact):
         if finding["status"] != "UNKNOWN" or finding["exclusion_reason"] != "health_field_unreadable":
             raise ValueError("finding contradicts unreadable health fields")

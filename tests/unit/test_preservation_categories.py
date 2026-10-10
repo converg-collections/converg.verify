@@ -95,7 +95,8 @@ def test_two_categories_and_cells_keep_populations_separate(probe):
     assert decision.status == 'FAIL'
     assert decision.codes == ['PRESERVATION_REFUTED']
     assert '1 session present at read outside transcript intent in ipv4 unicast' in decision.summary
-    assert '0 subjects present at read outside transcript intent in partition two' in decision.summary
+    assert ('preservation evaluated for subjects present at read outside transcript intent in partition one; '
+            'subjects present at read outside transcript intent in partition two') in decision.summary
 
 
 @pytest.mark.parametrize('healthy,elapsed,status', [
@@ -240,8 +241,8 @@ def test_bgp_scope_and_counted_summary_are_byte_identical():
         'ipv4 unicast (default vrf) over the change window; '
         'not covered: deletions, other cells, other devices')
     assert preservation.summary_scope(report(ctx={**context(), 'excluded': {'ios-01': ['10.100.0.3']}})) == (
-        'preservation proven for 0 sessions present at read outside transcript intent in '
-        'ipv4 unicast (default vrf) over the change window; '
+        'preservation evaluated for sessions present at read outside transcript intent in '
+        'ipv4 unicast (default vrf); '
         'not covered: deletions, other cells, other devices')
 
 

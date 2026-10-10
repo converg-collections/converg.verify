@@ -99,7 +99,7 @@ def test_record_age_cell_can_only_claim_endpoint_health(monkeypatch):
     assert finding['status'] == 'HEALTHY_AT_READ' and finding['evidence_scope'] == 'point'
     assert 'record age needs a pre-change read' in finding['detail']
     assert result.findings[0].evidence_basis == 'record_age'
-    assert 'preservation proven for 0 OSPF neighbors' in result.summary
+    assert 'preservation evaluated for OSPF neighbors' in result.summary
 
 
 def test_point_cell_cannot_be_labelled_preserved(monkeypatch):
@@ -283,3 +283,10 @@ def test_unreadable_counter_cannot_refute_a_survivor(monkeypatch):
     finding = next(f for f in result.preservation['findings'] if f['peer'] == peer)
     assert finding['status'] == 'HEALTHY_AT_READ' and finding['evidence']['counter'] is None
     assert 'PRESERVATION_REFUTED' not in result.codes
+
+
+def test_ospf_preservation_scope_retains_requested_count():
+    from ospf_set_gate import CATEGORY, CELL
+
+    assert CATEGORY.preservation.scope(CELL, 2) == '2 OSPF neighbors present at read'
+    assert CATEGORY.preservation.scope(CELL) == 'OSPF neighbors present at read'
