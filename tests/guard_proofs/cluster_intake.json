@@ -1,0 +1,114 @@
+[
+  [
+    "cluster-intake-original-action",
+    "plugins/callback/capture.py",
+    "action = str(task.action or \"\")",
+    "action = str(getattr(task, \"resolved_action\", None) or task.action or \"\")",
+    "tests/unit/test_cluster_intake.py::test_recorded_intake_classes[intake-02-other-methods.json]"
+  ],
+  [
+    "cluster-intake-absence",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "state_reasons = MappingProxyType({\"absent\": \"Absence is verified in a later release step.\"})",
+    "state_reasons = MappingProxyType({})",
+    "tests/unit/test_cluster_intake.py::test_recorded_intake_classes[intake-01-k8s-definition.json]"
+  ],
+  [
+    "cluster-intake-result",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "source = returned or definitions",
+    "source = definitions",
+    "tests/unit/test_cluster_intake.py::test_recorded_intake_classes[intake-02-other-methods.json]"
+  ],
+  [
+    "cluster-intake-inline-config",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "value if isinstance(value, str) else WITHHELD",
+    "value",
+    "tests/unit/test_cluster_intake.py::test_secret_bundle_inline_credentials_and_definition_alias"
+  ],
+  [
+    "cluster-intake-api-key",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "common = (\"name\", \"kind\", \"api_version\", \"namespace\", \"host\", \"context\", \"kubeconfig\")",
+    "common = (\"api_key\", \"name\", \"kind\", \"api_version\", \"namespace\", \"host\", \"context\", \"kubeconfig\")",
+    "tests/unit/test_cluster_intake.py::test_rebuilt_args_mask_tokens_and_keep_canonical_definition"
+  ],
+  [
+    "cluster-intake-alias-secret",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "common = (\"name\", \"kind\", \"api_version\", \"namespace\", \"host\", \"context\", \"kubeconfig\")",
+    "common = (\"definition\", \"name\", \"kind\", \"api_version\", \"namespace\", \"host\", \"context\", \"kubeconfig\")",
+    "tests/unit/test_cluster_intake.py::test_rebuilt_args_mask_tokens_and_keep_canonical_definition"
+  ],
+  [
+    "cluster-intake-raw",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "        return fields\n\n    def invalid_fields",
+    "        fields[\"raw\"] = args\n        return fields\n\n    def invalid_fields",
+    "tests/unit/test_cluster_intake.py::test_secret_bundle_inline_credentials_and_definition_alias"
+  ],
+  [
+    "cluster-intake-coverage",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "fields[\"gaps\"].extend(gaps(obj, root))",
+    "pass",
+    "tests/unit/test_cluster_intake.py::test_nested_unmapped_spec_fields_are_coverage_leaves"
+  ],
+  [
+    "cluster-intake-target",
+    "plugins/plugin_utils/planning.py",
+    "conflict = target_conflict(task.fields, hostvars.get(task.host, {}))",
+    "conflict = False",
+    "tests/unit/test_cluster_intake.py::test_target_mismatch_blocks_the_sealed_plan"
+  ],
+  [
+    "cluster-inline-source-hook",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "if definitions and not self.patch and not args.get(\"src\"):",
+    "if False:",
+    "tests/unit/test_cluster_intake.py::test_inline_definition_survives_changed_returned_spec"
+  ],
+  [
+    "cluster-inline-spec-priority",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "\"spec\": {**(stored.get(\"spec\") or {}), **(definition.get(\"spec\") or {})}",
+    "\"spec\": {**(definition.get(\"spec\") or {}), **(stored.get(\"spec\") or {})}",
+    "tests/unit/test_cluster_intake.py::test_inline_definition_survives_changed_returned_spec"
+  ],
+  [
+    "cluster-inline-identity-filter",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "                   if (obj.get(\"apiVersion\"), obj.get(\"kind\"),",
+    "                   if True or (obj.get(\"apiVersion\"), obj.get(\"kind\"),",
+    "tests/unit/test_cluster_intake.py::test_inline_returned_identity_must_be_unambiguous"
+  ],
+  [
+    "cluster-inline-identity-cardinality",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "if returned and admitted and len(matches) != 1:",
+    "if False:",
+    "tests/unit/test_cluster_intake.py::test_inline_returned_identity_must_be_unambiguous"
+  ],
+  [
+    "cluster-inline-stored-identity",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "combined_metadata = {**metadata, **(stored.get(\"metadata\") or {})}",
+    "combined_metadata = dict(metadata)",
+    "tests/unit/test_cluster_intake.py::test_inline_result_identity_matching_is_independent_of_order"
+  ],
+  [
+    "cluster-inline-unspecified-fields",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "\"spec\": {**(stored.get(\"spec\") or {}), **(definition.get(\"spec\") or {})}",
+    "\"spec\": dict(definition.get(\"spec\") or {})",
+    "tests/unit/test_cluster_intake.py::test_partial_inline_definition_keeps_unspecified_stored_fields"
+  ],
+  [
+    "cluster-inline-written-gaps",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "fields[\"gaps\"].extend(gaps(definition, root))",
+    "pass",
+    "tests/unit/test_cluster_intake.py::test_secret_bundle_inline_credentials_and_definition_alias"
+  ]
+]

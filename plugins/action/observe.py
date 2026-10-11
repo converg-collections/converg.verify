@@ -63,17 +63,6 @@ class ActionModule(ActionBase):
             }
 
         try:
-            socket_path = self._connection.socket_path
-        except AttributeError:
-            socket_path = None
-        if not socket_path:
-            return {
-                **result,
-                "failed": True,
-                "msg": f"no persistent connection socket for {device}",
-            }
-
-        try:
             run = spool.require_run()
             spool.verify_stream(run, prefix=True)
             plan = spool.read_anchored(run, "plan")
@@ -100,8 +89,23 @@ class ActionModule(ActionBase):
         mine = [item for item in obligations if item.get("device") == device]
         reads = [item for item in plan["reads"] if item["device"] == device]
 
-        def reader(command: str, timeout: float) -> str:
-            return _read(socket_path, command, timeout)
+        if pack.declaration.transport == "cliconf":
+            socket_path = getattr(self._connection, "socket_path", None)
+            if not socket_path:
+                return {**result, "failed": True, "msg": f"no persistent connection socket for {device}"}
+
+            def reader(command: str, timeout: float) -> str:
+                return _read(socket_path, command, timeout)
+        elif pack.declaration.transport == "kubernetes":
+            from ansible_collections.converg.verify.plugins.plugin_utils.bindings.api_reader import (
+                Reader,
+            )
+
+            variables = ((task_vars or {}).get("hostvars") or {}).get(device, {})
+            reader = Reader(variables)
+            result["converg_credentials"] = reader.credential
+        else:
+            return {**result, "failed": True, "msg": "unsupported platform transport"}
 
         observations, rounds = observing.observe_device(
             device,

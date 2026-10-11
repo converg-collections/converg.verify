@@ -281,7 +281,7 @@ class CallbackModule(CallbackBase):
         if start is not None and start[0] > ended_monotonic:
             start = None
             start_status = "invalid_order"
-        action = str(task.resolved_action or task.action or "")
+        action = str(task.action or "")
         adapter = adapters.for_action(action)
         args, available, rebuilt = self._arguments(
             payload, task, adapter, rebuild=not (skipped or unreachable)
@@ -290,7 +290,8 @@ class CallbackModule(CallbackBase):
         if adapter is not None and available:
             raw_args = getattr(task, "args", None)
             written = adapting.written_paths(adapter, raw_args)
-            fields = adapter.extract(args, written=written)
+            fields = (adapter.extract(args, result=payload, written=written)
+                      if getattr(adapter, "accepts_result", False) else adapter.extract(args, written=written))
             if written is None:
                 fields.update(written_check="skipped", alias_check="skipped",
                               checks_skip_reason=adapting.written_skip_reason(raw_args))
@@ -314,6 +315,7 @@ class CallbackModule(CallbackBase):
         return {
             "sequence": sequence,
             "action": action,
+            "resolved_action": str(task.resolved_action or ""),
             "host": delegated_to or self._inventory_host_name(result),
             "inventory_host": self._inventory_host_name(result),
             "play": self._play(task),

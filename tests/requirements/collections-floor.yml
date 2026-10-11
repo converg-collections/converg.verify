@@ -13,3 +13,5 @@ collections:
     version: "11.4.2"
   - name: arista.eos
     version: "12.2.0"
+  - name: kubernetes.core
+    version: "6.6.0"

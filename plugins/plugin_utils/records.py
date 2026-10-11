@@ -94,6 +94,7 @@ class CapturedTask:
     skipped: bool = False
     unreachable: bool = False
     ignored: bool = False
+    resolved_action: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "fields", _freeze_mapping(self.fields))

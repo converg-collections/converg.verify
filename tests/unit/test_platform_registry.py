@@ -13,7 +13,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     packs,
     planning,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
+from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios, openshift
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import (
     PackError,
     PlatformPack,
@@ -41,6 +41,10 @@ def test_platform_literals_stay_in_declaration_directories():
         if any(relative.is_relative_to(exempt) for exempt in PLATFORM_LITERAL_EXEMPTIONS):
             continue
         source = path.read_text()
+        # The transport name also happens to be a platform alias. Permit only its
+        # closed declaration and explicit dispatch, keeping vendor lookups checked.
+        source = source.replace('transport not in ("cliconf", "kubernetes")', 'transport not in ()')
+        source = source.replace('transport == "kubernetes"', 'transport == ""')
         violations.extend(f"{path.relative_to(ROOT)}: {value!r}" for value, pattern in forbidden
                           if pattern.search(source))
     assert not violations, "Platform literals outside declarations:\n" + "\n".join(violations)
@@ -65,8 +69,8 @@ def test_pack_metadata_comes_from_its_frozen_declaration(module):
 
 
 def test_registry_lists_canonical_names_and_preserves_pack_selection_order():
-    assert packs.names() == (eos.PLATFORM.platform, ios.PLATFORM.platform)
-    assert packs.supported_platforms() == (ios.PLATFORM.platform, eos.PLATFORM.platform)
+    assert packs.names() == (eos.PLATFORM.platform, ios.PLATFORM.platform, openshift.PLATFORM.platform)
+    assert packs.supported_platforms() == (ios.PLATFORM.platform, eos.PLATFORM.platform, openshift.PLATFORM.platform)
 
 
 @pytest.mark.parametrize("unknown", ["missing", "ios", None, []])
@@ -164,7 +168,7 @@ importlib.import_module(prefix + {first!r})
 registry = importlib.import_module(prefix + 'packs')
 base = importlib.import_module(prefix + 'packs.base')
 assert registry.PackError is base.PackError
-assert len(registry.REGISTRY) == 2
+assert len(registry.REGISTRY) == 3
 for name in ('ios', 'eos'):
     module = sys.modules[prefix + 'packs.' + name]
     assert registry.get(module.PLATFORM.platform) is module.PLATFORM

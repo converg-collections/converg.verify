@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     ios_bgp,
     ios_lag,
     ios_ospf,
+    openshift_advertisement,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Binding,
@@ -21,7 +22,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
-_MODULES = (ios_bgp, eos_bgp, ios_ospf, eos_ospf, ios_acl, eos_acl, ios_lag, eos_lag)
+_MODULES = (ios_bgp, eos_bgp, ios_ospf, eos_ospf, ios_acl, eos_acl, ios_lag, eos_lag, openshift_advertisement)
 
 
 def _build_registry(modules) -> dict[tuple[str, str], Binding]:

@@ -1,0 +1,261 @@
+[
+  [
+    "cluster-raw-routeadvertisements",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        return value\n    except Exception:",
+    "        return {**value, \"raw\": raw} if kind == \"routeadvertisements\" else value\n    except Exception:",
+    "tests/unit/test_cluster_advertisement.py::test_planted_secret_through_observe_publish_enforce[routeadvertisements]"
+  ],
+  [
+    "cluster-schema-routeadvertisements",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"routeadvertisements\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_projected_schema_rejects_raw_fields_and_types[routeadvertisements]"
+  ],
+  [
+    "cluster-types-routeadvertisements",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"routeadvertisements\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_typed_projection_and_fixed_parse_errors[routeadvertisements]"
+  ],
+  [
+    "cluster-raw-frrconfigurations",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        return value\n    except Exception:",
+    "        return {**value, \"raw\": raw} if kind == \"frrconfigurations\" else value\n    except Exception:",
+    "tests/unit/test_cluster_advertisement.py::test_planted_secret_through_observe_publish_enforce[frrconfigurations]"
+  ],
+  [
+    "cluster-schema-frrconfigurations",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"frrconfigurations\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_projected_schema_rejects_raw_fields_and_types[frrconfigurations]"
+  ],
+  [
+    "cluster-types-frrconfigurations",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"frrconfigurations\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_typed_projection_and_fixed_parse_errors[frrconfigurations]"
+  ],
+  [
+    "cluster-raw-frrnodestates",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        return value\n    except Exception:",
+    "        return {**value, \"raw\": raw} if kind == \"frrnodestates\" else value\n    except Exception:",
+    "tests/unit/test_cluster_advertisement.py::test_planted_secret_through_observe_publish_enforce[frrnodestates]"
+  ],
+  [
+    "cluster-schema-frrnodestates",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"frrnodestates\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_projected_schema_rejects_raw_fields_and_types[frrnodestates]"
+  ],
+  [
+    "cluster-types-frrnodestates",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"frrnodestates\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_typed_projection_and_fixed_parse_errors[frrnodestates]"
+  ],
+  [
+    "cluster-raw-bgpsessionstates",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        return value\n    except Exception:",
+    "        return {**value, \"raw\": raw} if kind == \"bgpsessionstates\" else value\n    except Exception:",
+    "tests/unit/test_cluster_advertisement.py::test_planted_secret_through_observe_publish_enforce[bgpsessionstates]"
+  ],
+  [
+    "cluster-schema-bgpsessionstates",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"bgpsessionstates\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_projected_schema_rejects_raw_fields_and_types[bgpsessionstates]"
+  ],
+  [
+    "cluster-types-bgpsessionstates",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"bgpsessionstates\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_typed_projection_and_fixed_parse_errors[bgpsessionstates]"
+  ],
+  [
+    "cluster-raw-nodes",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        return value\n    except Exception:",
+    "        return {**value, \"raw\": raw} if kind == \"nodes\" else value\n    except Exception:",
+    "tests/unit/test_cluster_advertisement.py::test_planted_secret_through_observe_publish_enforce[nodes]"
+  ],
+  [
+    "cluster-schema-nodes",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"nodes\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_projected_schema_rejects_raw_fields_and_types[nodes]"
+  ],
+  [
+    "cluster-types-nodes",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "        validate_item(item, kind)",
+    "        if kind != \"nodes\":\n            validate_item(item, kind)",
+    "tests/unit/test_cluster_advertisement.py::test_typed_projection_and_fixed_parse_errors[nodes]"
+  ],
+  [
+    "cluster-fixed-parse-errors",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "    except Exception:  # noqa: BLE001\n        raise PackError(\"cluster_projection_failed: invalid or incomplete API object\") from None",
+    "    except Exception as error:  # noqa: BLE001\n        raise PackError(str(error)) from None",
+    "tests/unit/test_cluster_advertisement.py::test_typed_projection_and_fixed_parse_errors[nodes]"
+  ],
+  [
+    "cluster-parser-continuation",
+    "plugins/plugin_utils/packs/cluster_projection.py",
+    "if body.get(\"metadata\", {}).get(\"continue\"):",
+    "if False:",
+    "tests/unit/test_cluster_advertisement.py::test_parser_refuses_continuation_without_quoting_body"
+  ],
+  [
+    "cluster-http-continuation",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "if listed and (body.get(\"metadata\") or {}).get(\"continue\"):",
+    "if False:",
+    "tests/unit/test_cluster_advertisement.py::test_truncated_list_never_proves"
+  ],
+  [
+    "cluster-list-limit",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "query_params=[(\"limit\", 500)] if listed else []",
+    "query_params=[]",
+    "tests/unit/test_cluster_advertisement.py::test_planted_secret_through_observe_publish_enforce[nodes]"
+  ],
+  [
+    "cluster-counter-list",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "current < previous",
+    "False",
+    "tests/unit/test_cluster_advertisement.py::test_replay_refuses_cluster_history_regression[list_version]"
+  ],
+  [
+    "cluster-counter-object",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "version < versions[key]",
+    "False",
+    "tests/unit/test_cluster_advertisement.py::test_replay_refuses_cluster_history_regression[object_version]"
+  ],
+  [
+    "cluster-identity-drift",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "identity is not None and value != identity",
+    "False",
+    "tests/unit/test_cluster_advertisement.py::test_replay_refuses_cluster_history_regression[identity]"
+  ],
+  [
+    "cluster-history-hook",
+    "plugins/plugin_utils/deciding.py",
+    "                validate_history(device_observations, reads)",
+    "                pass",
+    "tests/unit/test_cluster_advertisement.py::test_replay_refuses_cluster_history_regression[list_version]"
+  ],
+  [
+    "cluster-current-generation",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "ra[\"accepted\"] and ra[\"observed_generation\"] == ra[\"generation\"]",
+    "ra[\"accepted\"]",
+    "tests/unit/test_cluster_advertisement.py::test_stale_accepted_generation_never_proves"
+  ],
+  [
+    "cluster-generated-reference",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "and tuple(g[\"reference\"]) == (selected[0], config_name, node_name)",
+    "and True",
+    "tests/unit/test_cluster_advertisement.py::test_generated_reference_must_name_the_selected_object"
+  ],
+  [
+    "cluster-running-vrf",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "and r[\"vrf\"] == router[\"vrf\"]\n                                and prefix in r[\"networks\"]",
+    "and prefix in r[\"networks\"]",
+    "tests/unit/test_cluster_advertisement.py::test_running_config_must_match_router_context"
+  ],
+  [
+    "cluster-realization-conversion",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "and state[\"conversion_ok\"]",
+    "and True",
+    "tests/unit/test_cluster_advertisement.py::test_realization_requires_each_component[conversion]"
+  ],
+  [
+    "cluster-realization-reload",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "and state[\"reload_ok\"]",
+    "and True",
+    "tests/unit/test_cluster_advertisement.py::test_realization_requires_each_component[reload]"
+  ],
+  [
+    "cluster-realization-network",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "and prefix in r[\"networks\"]",
+    "and True",
+    "tests/unit/test_cluster_advertisement.py::test_realization_requires_each_component[network]"
+  ],
+  [
+    "cluster-realization-remote_as",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "and r[\"neighbors\"].get(neighbor[\"address\"]) == neighbor[\"asn\"]",
+    "and True",
+    "tests/unit/test_cluster_advertisement.py::test_realization_requires_each_component[remote_as]"
+  ],
+  [
+    "cluster-realization-generated_prefix",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "and prefix in r[\"prefixes\"]",
+    "and True",
+    "tests/unit/test_cluster_advertisement.py::test_realization_requires_each_component[generated_prefix]"
+  ],
+  [
+    "cluster-generated-peer",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "n[\"address\"] == neighbor[\"address\"] and n[\"asn\"] == neighbor[\"asn\"] and prefix in n[\"prefixes\"]",
+    "n[\"asn\"] == neighbor[\"asn\"] and prefix in n[\"prefixes\"]",
+    "tests/unit/test_cluster_advertisement.py::test_realization_requires_each_component[generated_peer]"
+  ],
+  [
+    "cluster-generated-asn",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "n[\"address\"] == neighbor[\"address\"] and n[\"asn\"] == neighbor[\"asn\"] and prefix in n[\"prefixes\"]",
+    "n[\"address\"] == neighbor[\"address\"] and prefix in n[\"prefixes\"]",
+    "tests/unit/test_cluster_advertisement.py::test_realization_requires_each_component[generated_asn]"
+  ],
+  [
+    "cluster-uid-row",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "uid = \"-\".join(item.expected[\"uid\"])",
+    "uid = \"00000000-0000-0000-0000-000000000001\"",
+    "tests/unit/test_cluster_advertisement.py::test_uid_mismatch_is_integrity_failure"
+  ],
+  [
+    "cluster-long-selector-key",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        return [value[offset:offset + 16] for offset in range(0, len(value), 16)]",
+    "        return value",
+    "tests/unit/test_cluster_advertisement.py::test_long_selector_text_through_publish[key]"
+  ],
+  [
+    "cluster-long-selector-value",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        return [value[offset:offset + 16] for offset in range(0, len(value), 16)]",
+    "        return value",
+    "tests/unit/test_cluster_advertisement.py::test_long_selector_text_through_publish[value]"
+  ],
+  [
+    "cluster-long-selector-lossless",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "range(0, len(value), 16)",
+    "range(0, min(len(value), 32), 16)",
+    "tests/unit/test_cluster_advertisement.py::test_long_selector_suffix_difference_is_not_lost"
+  ]
+]

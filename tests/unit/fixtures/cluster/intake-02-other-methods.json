@@ -1,0 +1,2355 @@
+[
+  {
+    "hook": "ok",
+    "task_name": "M01 k8s with src (single file)",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "src": "files/ra-default.yaml",
+      "state": "present"
+    },
+    "payload": {
+      "changed": false,
+      "result": {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "creationTimestamp": "2026-10-05T22:41:11Z",
+          "generation": 1,
+          "managedFields": [
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:conditions": {
+                    "k:{\"type\":\"Accepted\"}": {
+                      ".": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:observedGeneration": {},
+                      "f:reason": {},
+                      "f:status": {},
+                      "f:type": {}
+                    }
+                  },
+                  "f:status": {}
+                }
+              },
+              "manager": "clustermanager-routeadvertisements-controller",
+              "operation": "Apply",
+              "subresource": "status",
+              "time": "2026-10-05T22:41:17Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:spec": {
+                  ".": {},
+                  "f:advertisements": {},
+                  "f:frrConfigurationSelector": {},
+                  "f:networkSelectors": {
+                    ".": {},
+                    "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                      ".": {},
+                      "f:networkSelectionType": {}
+                    }
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "OpenAPI-Generator",
+              "operation": "Update",
+              "time": "2026-10-05T22:41:11Z"
+            }
+          ],
+          "name": "default",
+          "resourceVersion": "214568",
+          "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "networkSelectionType": "DefaultNetwork"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T22:41:17Z",
+              "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+              "observedGeneration": 1,
+              "reason": "Accepted",
+              "status": "True",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Accepted"
+        }
+      },
+      "method": "update",
+      "invocation": {
+        "module_args": {
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "src": "files/ra-default.yaml",
+          "state": "present",
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "server_side_apply": null,
+          "hidden_fields": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M02 k8s with src (multi-document file, FRRConfiguration and RouteAdvertisements)",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "src": "files/bgp-bundle.yaml",
+      "state": "present"
+    },
+    "payload": {
+      "changed": false,
+      "result": {
+        "results": [
+          {
+            "changed": false,
+            "result": {
+              "apiVersion": "frrk8s.metallb.io/v1beta1",
+              "kind": "FRRConfiguration",
+              "metadata": {
+                "annotations": {
+                  "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"frrk8s.metallb.io/v1beta1\",\"kind\":\"FRRConfiguration\",\"metadata\":{\"annotations\":{},\"name\":\"provider-eos\",\"namespace\":\"openshift-frr-k8s\"},\"spec\":{\"bgp\":{\"routers\":[{\"asn\":64513,\"neighbors\":[{\"address\":\"192.168.126.2\",\"asn\":64512,\"disableMP\":true,\"toReceive\":{\"allowed\":{\"mode\":\"all\"}}}]}]},\"nodeSelector\":{}}}\n"
+                },
+                "creationTimestamp": "2026-10-04T18:54:46Z",
+                "generation": 5,
+                "managedFields": [
+                  {
+                    "apiVersion": "frrk8s.metallb.io/v1beta1",
+                    "fieldsType": "FieldsV1",
+                    "fieldsV1": {
+                      "f:metadata": {
+                        "f:annotations": {
+                          ".": {},
+                          "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                        }
+                      },
+                      "f:spec": {
+                        ".": {},
+                        "f:bgp": {}
+                      }
+                    },
+                    "manager": "kubectl-client-side-apply",
+                    "operation": "Update",
+                    "time": "2026-10-04T18:54:46Z"
+                  },
+                  {
+                    "apiVersion": "frrk8s.metallb.io/v1beta1",
+                    "fieldsType": "FieldsV1",
+                    "fieldsV1": {
+                      "f:spec": {
+                        "f:bgp": {
+                          "f:routers": {}
+                        },
+                        "f:nodeSelector": {}
+                      }
+                    },
+                    "manager": "kubectl-patch",
+                    "operation": "Update",
+                    "time": "2026-10-05T21:59:01Z"
+                  }
+                ],
+                "name": "provider-eos",
+                "namespace": "openshift-frr-k8s",
+                "resourceVersion": "214638",
+                "uid": "ee4c44e6-fcc5-42af-a9d4-7799e6a82035"
+              },
+              "spec": {
+                "bgp": {
+                  "routers": [
+                    {
+                      "asn": 64513,
+                      "neighbors": [
+                        {
+                          "address": "192.168.126.2",
+                          "asn": 64512,
+                          "disableMP": true,
+                          "dualStackAddressFamily": false,
+                          "toReceive": {
+                            "allowed": {
+                              "mode": "all"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "nodeSelector": {}
+              }
+            },
+            "method": "update"
+          },
+          {
+            "changed": false,
+            "result": {
+              "apiVersion": "k8s.ovn.org/v1",
+              "kind": "RouteAdvertisements",
+              "metadata": {
+                "creationTimestamp": "2026-10-05T22:41:11Z",
+                "generation": 1,
+                "managedFields": [
+                  {
+                    "apiVersion": "k8s.ovn.org/v1",
+                    "fieldsType": "FieldsV1",
+                    "fieldsV1": {
+                      "f:status": {
+                        "f:conditions": {
+                          "k:{\"type\":\"Accepted\"}": {
+                            ".": {},
+                            "f:lastTransitionTime": {},
+                            "f:message": {},
+                            "f:observedGeneration": {},
+                            "f:reason": {},
+                            "f:status": {},
+                            "f:type": {}
+                          }
+                        },
+                        "f:status": {}
+                      }
+                    },
+                    "manager": "clustermanager-routeadvertisements-controller",
+                    "operation": "Apply",
+                    "subresource": "status",
+                    "time": "2026-10-05T22:41:17Z"
+                  },
+                  {
+                    "apiVersion": "k8s.ovn.org/v1",
+                    "fieldsType": "FieldsV1",
+                    "fieldsV1": {
+                      "f:spec": {
+                        ".": {},
+                        "f:advertisements": {},
+                        "f:frrConfigurationSelector": {},
+                        "f:networkSelectors": {
+                          ".": {},
+                          "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                            ".": {},
+                            "f:networkSelectionType": {}
+                          }
+                        },
+                        "f:nodeSelector": {}
+                      }
+                    },
+                    "manager": "OpenAPI-Generator",
+                    "operation": "Update",
+                    "time": "2026-10-05T22:41:11Z"
+                  }
+                ],
+                "name": "default",
+                "resourceVersion": "214568",
+                "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+              },
+              "spec": {
+                "advertisements": [
+                  "PodNetwork"
+                ],
+                "frrConfigurationSelector": {},
+                "networkSelectors": [
+                  {
+                    "networkSelectionType": "DefaultNetwork"
+                  }
+                ],
+                "nodeSelector": {}
+              },
+              "status": {
+                "conditions": [
+                  {
+                    "lastTransitionTime": "2026-10-05T22:41:17Z",
+                    "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+                    "observedGeneration": 1,
+                    "reason": "Accepted",
+                    "status": "True",
+                    "type": "Accepted"
+                  }
+                ],
+                "status": "Accepted"
+              }
+            },
+            "method": "update"
+          }
+        ]
+      },
+      "invocation": {
+        "module_args": {
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "src": "files/bgp-bundle.yaml",
+          "state": "present",
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "server_side_apply": null,
+          "hidden_fields": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M03 k8s with template",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "state": "present",
+      "template": "templates/frr-provider.yaml.j2"
+    },
+    "payload": {
+      "changed": false,
+      "result": {
+        "apiVersion": "frrk8s.metallb.io/v1beta1",
+        "kind": "FRRConfiguration",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"frrk8s.metallb.io/v1beta1\",\"kind\":\"FRRConfiguration\",\"metadata\":{\"annotations\":{},\"name\":\"provider-eos\",\"namespace\":\"openshift-frr-k8s\"},\"spec\":{\"bgp\":{\"routers\":[{\"asn\":64513,\"neighbors\":[{\"address\":\"192.168.126.2\",\"asn\":64512,\"disableMP\":true,\"toReceive\":{\"allowed\":{\"mode\":\"all\"}}}]}]},\"nodeSelector\":{}}}\n"
+          },
+          "creationTimestamp": "2026-10-04T18:54:46Z",
+          "generation": 5,
+          "managedFields": [
+            {
+              "apiVersion": "frrk8s.metallb.io/v1beta1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    ".": {},
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:bgp": {}
+                }
+              },
+              "manager": "kubectl-client-side-apply",
+              "operation": "Update",
+              "time": "2026-10-04T18:54:46Z"
+            },
+            {
+              "apiVersion": "frrk8s.metallb.io/v1beta1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:spec": {
+                  "f:bgp": {
+                    "f:routers": {}
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "kubectl-patch",
+              "operation": "Update",
+              "time": "2026-10-05T21:59:01Z"
+            }
+          ],
+          "name": "provider-eos",
+          "namespace": "openshift-frr-k8s",
+          "resourceVersion": "214638",
+          "uid": "ee4c44e6-fcc5-42af-a9d4-7799e6a82035"
+        },
+        "spec": {
+          "bgp": {
+            "routers": [
+              {
+                "asn": 64513,
+                "neighbors": [
+                  {
+                    "address": "192.168.126.2",
+                    "asn": 64512,
+                    "disableMP": true,
+                    "dualStackAddressFamily": false,
+                    "toReceive": {
+                      "allowed": {
+                        "mode": "all"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "nodeSelector": {}
+        }
+      },
+      "method": "update",
+      "invocation": {
+        "module_args": {
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "state": "present",
+          "definition": [
+            {
+              "apiVersion": "frrk8s.metallb.io/v1beta1",
+              "kind": "FRRConfiguration",
+              "metadata": {
+                "name": "provider-eos",
+                "namespace": "openshift-frr-k8s"
+              },
+              "spec": {
+                "bgp": {
+                  "routers": [
+                    {
+                      "asn": 64513,
+                      "neighbors": [
+                        {
+                          "address": "192.168.126.2",
+                          "asn": 64512,
+                          "disableMP": true,
+                          "toReceive": {
+                            "allowed": {
+                              "mode": "all"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "nodeSelector": {}
+              }
+            }
+          ],
+          "resource_definition": [
+            {
+              "apiVersion": "frrk8s.metallb.io/v1beta1",
+              "kind": "FRRConfiguration",
+              "metadata": {
+                "name": "provider-eos",
+                "namespace": "openshift-frr-k8s"
+              },
+              "spec": {
+                "bgp": {
+                  "routers": [
+                    {
+                      "asn": 64513,
+                      "neighbors": [
+                        {
+                          "address": "192.168.126.2",
+                          "asn": 64512,
+                          "disableMP": true,
+                          "toReceive": {
+                            "allowed": {
+                              "mode": "all"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "nodeSelector": {}
+              }
+            }
+          ],
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "src": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "server_side_apply": null,
+          "hidden_fields": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M04 k8s with apply true (client-side apply)",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "apply": true,
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "src": "files/ra-default.yaml",
+      "state": "present"
+    },
+    "payload": {
+      "changed": true,
+      "result": {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"name\":\"default\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"networkSelectionType\":\"DefaultNetwork\"}],\"nodeSelector\":{}}}"
+          },
+          "creationTimestamp": "2026-10-05T22:41:11Z",
+          "generation": 1,
+          "managedFields": [
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:conditions": {
+                    "k:{\"type\":\"Accepted\"}": {
+                      ".": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:observedGeneration": {},
+                      "f:reason": {},
+                      "f:status": {},
+                      "f:type": {}
+                    }
+                  },
+                  "f:status": {}
+                }
+              },
+              "manager": "clustermanager-routeadvertisements-controller",
+              "operation": "Apply",
+              "subresource": "status",
+              "time": "2026-10-05T22:41:17Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    ".": {},
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:advertisements": {},
+                  "f:frrConfigurationSelector": {},
+                  "f:networkSelectors": {
+                    ".": {},
+                    "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                      ".": {},
+                      "f:networkSelectionType": {}
+                    }
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "OpenAPI-Generator",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:26Z"
+            }
+          ],
+          "name": "default",
+          "resourceVersion": "215854",
+          "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "networkSelectionType": "DefaultNetwork"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T22:41:17Z",
+              "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+              "observedGeneration": 1,
+              "reason": "Accepted",
+              "status": "True",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Accepted"
+        }
+      },
+      "method": "apply",
+      "invocation": {
+        "module_args": {
+          "apply": true,
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "src": "files/ra-default.yaml",
+          "state": "present",
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "server_side_apply": null,
+          "hidden_fields": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M05 k8s with server_side_apply",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "server_side_apply": {
+        "field_manager": "converg-intake-research",
+        "force_conflicts": true
+      },
+      "src": "files/ra-default.yaml",
+      "state": "present"
+    },
+    "payload": {
+      "changed": false,
+      "result": {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"name\":\"default\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"networkSelectionType\":\"DefaultNetwork\"}],\"nodeSelector\":{}}}"
+          },
+          "creationTimestamp": "2026-10-05T22:41:11Z",
+          "generation": 1,
+          "managedFields": [
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:conditions": {
+                    "k:{\"type\":\"Accepted\"}": {
+                      ".": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:observedGeneration": {},
+                      "f:reason": {},
+                      "f:status": {},
+                      "f:type": {}
+                    }
+                  },
+                  "f:status": {}
+                }
+              },
+              "manager": "clustermanager-routeadvertisements-controller",
+              "operation": "Apply",
+              "subresource": "status",
+              "time": "2026-10-05T22:41:17Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    ".": {},
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:advertisements": {},
+                  "f:frrConfigurationSelector": {},
+                  "f:networkSelectors": {
+                    ".": {},
+                    "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                      ".": {},
+                      "f:networkSelectionType": {}
+                    }
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "OpenAPI-Generator",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:26Z"
+            }
+          ],
+          "name": "default",
+          "resourceVersion": "215854",
+          "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "networkSelectionType": "DefaultNetwork"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T22:41:17Z",
+              "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+              "observedGeneration": 1,
+              "reason": "Accepted",
+              "status": "True",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Accepted"
+        }
+      },
+      "method": "update",
+      "invocation": {
+        "module_args": {
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "server_side_apply": {
+            "field_manager": "converg-intake-research",
+            "force_conflicts": true
+          },
+          "src": "files/ra-default.yaml",
+          "state": "present",
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "hidden_fields": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M06 k8s_json_patch adds EgressIP to the RouteAdvertisements",
+    "action": "kubernetes.core.k8s_json_patch",
+    "resolved_action": "kubernetes.core.k8s_json_patch",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "api_version": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "name": "default",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/spec/advertisements",
+          "value": [
+            "PodNetwork",
+            "EgressIP"
+          ]
+        }
+      ]
+    },
+    "payload": {
+      "result": {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"name\":\"default\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"networkSelectionType\":\"DefaultNetwork\"}],\"nodeSelector\":{}}}"
+          },
+          "creationTimestamp": "2026-10-05T22:41:11Z",
+          "generation": 2,
+          "managedFields": [
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:conditions": {
+                    "k:{\"type\":\"Accepted\"}": {
+                      ".": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:observedGeneration": {},
+                      "f:reason": {},
+                      "f:status": {},
+                      "f:type": {}
+                    }
+                  },
+                  "f:status": {}
+                }
+              },
+              "manager": "clustermanager-routeadvertisements-controller",
+              "operation": "Apply",
+              "subresource": "status",
+              "time": "2026-10-05T22:41:17Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    ".": {},
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:advertisements": {},
+                  "f:frrConfigurationSelector": {},
+                  "f:networkSelectors": {
+                    ".": {},
+                    "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                      ".": {},
+                      "f:networkSelectionType": {}
+                    }
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "OpenAPI-Generator",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:33Z"
+            }
+          ],
+          "name": "default",
+          "resourceVersion": "215864",
+          "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork",
+            "EgressIP"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "networkSelectionType": "DefaultNetwork"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T22:41:17Z",
+              "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+              "observedGeneration": 1,
+              "reason": "Accepted",
+              "status": "True",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Accepted"
+        }
+      },
+      "changed": true,
+      "invocation": {
+        "module_args": {
+          "api_version": "k8s.ovn.org/v1",
+          "kind": "RouteAdvertisements",
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "name": "default",
+          "patch": [
+            {
+              "op": "replace",
+              "path": "/spec/advertisements",
+              "value": [
+                "PodNetwork",
+                "EgressIP"
+              ]
+            }
+          ],
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "hidden_fields": [],
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "namespace": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M07 k8s_json_patch restores PodNetwork only",
+    "action": "kubernetes.core.k8s_json_patch",
+    "resolved_action": "kubernetes.core.k8s_json_patch",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "api_version": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "name": "default",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/spec/advertisements",
+          "value": [
+            "PodNetwork"
+          ]
+        }
+      ]
+    },
+    "payload": {
+      "result": {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"name\":\"default\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"networkSelectionType\":\"DefaultNetwork\"}],\"nodeSelector\":{}}}"
+          },
+          "creationTimestamp": "2026-10-05T22:41:11Z",
+          "generation": 3,
+          "managedFields": [
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:conditions": {
+                    "k:{\"type\":\"Accepted\"}": {
+                      ".": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:observedGeneration": {},
+                      "f:reason": {},
+                      "f:status": {},
+                      "f:type": {}
+                    }
+                  },
+                  "f:status": {}
+                }
+              },
+              "manager": "clustermanager-routeadvertisements-controller",
+              "operation": "Apply",
+              "subresource": "status",
+              "time": "2026-10-05T22:52:33Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    ".": {},
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:advertisements": {},
+                  "f:frrConfigurationSelector": {},
+                  "f:networkSelectors": {
+                    ".": {},
+                    "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                      ".": {},
+                      "f:networkSelectionType": {}
+                    }
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "OpenAPI-Generator",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:37Z"
+            }
+          ],
+          "name": "default",
+          "resourceVersion": "215884",
+          "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "networkSelectionType": "DefaultNetwork"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T22:41:17Z",
+              "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+              "observedGeneration": 2,
+              "reason": "Accepted",
+              "status": "True",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Accepted"
+        }
+      },
+      "changed": true,
+      "invocation": {
+        "module_args": {
+          "api_version": "k8s.ovn.org/v1",
+          "kind": "RouteAdvertisements",
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "name": "default",
+          "patch": [
+            {
+              "op": "replace",
+              "path": "/spec/advertisements",
+              "value": [
+                "PodNetwork"
+              ]
+            }
+          ],
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "hidden_fields": [],
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "namespace": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M08 oc apply through command",
+    "action": "ansible.builtin.command",
+    "resolved_action": "ansible.builtin.command",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "cmd": "recorded result",
+      "_ansible_check_mode": false,
+      "_ansible_no_log": false,
+      "_ansible_debug": false,
+      "_ansible_diff": false,
+      "_ansible_verbosity": 0,
+      "_ansible_version": "2.20.8",
+      "_ansible_module_name": "ansible.legacy.command",
+      "_ansible_syslog_facility": "LOG_USER",
+      "_ansible_selinux_special_fs": [
+        "fuse",
+        "nfs",
+        "vboxsf",
+        "ramfs",
+        "9p",
+        "vfat"
+      ],
+      "_ansible_socket": null,
+      "_ansible_shell_executable": "/bin/sh",
+      "_ansible_keep_remote_files": false,
+      "_ansible_tmpdir": "/home/eparenti/.ansible/tmp/ansible-tmp-1791240757.3934-618738-147429016836851/",
+      "_ansible_remote_tmp": "~/.ansible/tmp",
+      "_ansible_ignore_unknown_opts": false,
+      "_ansible_target_log_info": null,
+      "_ansible_tracebacks_for": []
+    },
+    "payload": {
+      "changed": true,
+      "stdout": "recorded result",
+      "stderr": "recorded result",
+      "rc": 0,
+      "cmd": "recorded result",
+      "start": "2026-10-05 22:52:38.802421",
+      "end": "2026-10-05 22:52:44.487053",
+      "delta": "0:00:05.684632",
+      "msg": "recorded result",
+      "invocation": {
+        "module_args": {
+          "cmd": "recorded result",
+          "_uses_shell": false,
+          "expand_argument_vars": true,
+          "stdin_add_newline": true,
+          "strip_empty_ends": true,
+          "_raw_params": "recorded result",
+          "argv": null,
+          "chdir": null,
+          "executable": null,
+          "creates": null,
+          "removes": null,
+          "stdin": null
+        }
+      },
+      "stdout_lines": [
+        "recorded result"
+      ],
+      "stderr_lines": [
+        "recorded result"
+      ],
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "skipped",
+    "task_name": "M09 oc apply through command in check mode",
+    "action": "ansible.builtin.command",
+    "resolved_action": "ansible.builtin.command",
+    "task_no_log": false,
+    "task_check_mode": true,
+    "args": {
+      "cmd": "recorded result",
+      "_ansible_check_mode": true,
+      "_ansible_no_log": false,
+      "_ansible_debug": false,
+      "_ansible_diff": false,
+      "_ansible_verbosity": 0,
+      "_ansible_version": "2.20.8",
+      "_ansible_module_name": "ansible.legacy.command",
+      "_ansible_syslog_facility": "LOG_USER",
+      "_ansible_selinux_special_fs": [
+        "fuse",
+        "nfs",
+        "vboxsf",
+        "ramfs",
+        "9p",
+        "vfat"
+      ],
+      "_ansible_socket": null,
+      "_ansible_shell_executable": "/bin/sh",
+      "_ansible_keep_remote_files": false,
+      "_ansible_tmpdir": "/home/eparenti/.ansible/tmp/ansible-tmp-1791240764.6456277-618889-118665453591605/",
+      "_ansible_remote_tmp": "~/.ansible/tmp",
+      "_ansible_ignore_unknown_opts": false,
+      "_ansible_target_log_info": null,
+      "_ansible_tracebacks_for": []
+    },
+    "payload": {
+      "changed": false,
+      "stdout": "recorded result",
+      "stderr": "recorded result",
+      "rc": 0,
+      "cmd": "recorded result",
+      "start": null,
+      "end": null,
+      "delta": null,
+      "msg": "recorded result",
+      "invocation": {
+        "module_args": {
+          "cmd": "recorded result",
+          "_uses_shell": false,
+          "expand_argument_vars": true,
+          "stdin_add_newline": true,
+          "strip_empty_ends": true,
+          "_raw_params": "recorded result",
+          "argv": null,
+          "chdir": null,
+          "executable": null,
+          "creates": null,
+          "removes": null,
+          "stdin": null
+        }
+      },
+      "stdout_lines": [
+        "recorded result"
+      ],
+      "stderr_lines": [
+        "recorded result"
+      ],
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M10 community.okd.k8s with src",
+    "action": "community.okd.k8s",
+    "resolved_action": "kubernetes.core.k8s_info",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "src": "files/ra-default.yaml",
+      "state": "present"
+    },
+    "payload": {
+      "changed": false,
+      "result": {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"annotations\":{},\"name\":\"default\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"networkSelectionType\":\"DefaultNetwork\"}],\"nodeSelector\":{}}}\n"
+          },
+          "creationTimestamp": "2026-10-05T22:41:11Z",
+          "generation": 3,
+          "managedFields": [
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:conditions": {
+                    "k:{\"type\":\"Accepted\"}": {
+                      ".": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:observedGeneration": {},
+                      "f:reason": {},
+                      "f:status": {},
+                      "f:type": {}
+                    }
+                  },
+                  "f:status": {}
+                }
+              },
+              "manager": "clustermanager-routeadvertisements-controller",
+              "operation": "Apply",
+              "subresource": "status",
+              "time": "2026-10-05T22:52:37Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {}
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:advertisements": {},
+                  "f:frrConfigurationSelector": {},
+                  "f:networkSelectors": {
+                    ".": {},
+                    "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                      ".": {},
+                      "f:networkSelectionType": {}
+                    }
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "OpenAPI-Generator",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:37Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                }
+              },
+              "manager": "kubectl-client-side-apply",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:44Z"
+            }
+          ],
+          "name": "default",
+          "resourceVersion": "215891",
+          "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "networkSelectionType": "DefaultNetwork"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T22:41:17Z",
+              "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+              "observedGeneration": 3,
+              "reason": "Accepted",
+              "status": "True",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Accepted"
+        }
+      },
+      "method": "update",
+      "invocation": {
+        "module_args": {
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "src": "files/ra-default.yaml",
+          "state": "present",
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "item_ok",
+    "task_name": "M11 k8s over a loop of files",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "src": "files/frr-provider-eos.yaml",
+      "state": "present"
+    },
+    "payload": {
+      "changed": false,
+      "result": {
+        "apiVersion": "frrk8s.metallb.io/v1beta1",
+        "kind": "FRRConfiguration",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"frrk8s.metallb.io/v1beta1\",\"kind\":\"FRRConfiguration\",\"metadata\":{\"annotations\":{},\"name\":\"provider-eos\",\"namespace\":\"openshift-frr-k8s\"},\"spec\":{\"bgp\":{\"routers\":[{\"asn\":64513,\"neighbors\":[{\"address\":\"192.168.126.2\",\"asn\":64512,\"disableMP\":true,\"toReceive\":{\"allowed\":{\"mode\":\"all\"}}}]}]},\"nodeSelector\":{}}}\n"
+          },
+          "creationTimestamp": "2026-10-04T18:54:46Z",
+          "generation": 5,
+          "managedFields": [
+            {
+              "apiVersion": "frrk8s.metallb.io/v1beta1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    ".": {},
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:bgp": {}
+                }
+              },
+              "manager": "kubectl-client-side-apply",
+              "operation": "Update",
+              "time": "2026-10-04T18:54:46Z"
+            },
+            {
+              "apiVersion": "frrk8s.metallb.io/v1beta1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:spec": {
+                  "f:bgp": {
+                    "f:routers": {}
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "kubectl-patch",
+              "operation": "Update",
+              "time": "2026-10-05T21:59:01Z"
+            }
+          ],
+          "name": "provider-eos",
+          "namespace": "openshift-frr-k8s",
+          "resourceVersion": "214638",
+          "uid": "ee4c44e6-fcc5-42af-a9d4-7799e6a82035"
+        },
+        "spec": {
+          "bgp": {
+            "routers": [
+              {
+                "asn": 64513,
+                "neighbors": [
+                  {
+                    "address": "192.168.126.2",
+                    "asn": 64512,
+                    "disableMP": true,
+                    "dualStackAddressFamily": false,
+                    "toReceive": {
+                      "allowed": {
+                        "mode": "all"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "nodeSelector": {}
+        }
+      },
+      "method": "update",
+      "invocation": {
+        "module_args": {
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "src": "files/frr-provider-eos.yaml",
+          "state": "present",
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "server_side_apply": null,
+          "hidden_fields": null
+        }
+      },
+      "_ansible_no_log": false,
+      "item": "files/frr-provider-eos.yaml",
+      "ansible_loop_var": "item",
+      "_ansible_item_label": "files/frr-provider-eos.yaml"
+    }
+  },
+  {
+    "hook": "item_ok",
+    "task_name": "M11 k8s over a loop of files",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "kubeconfig": "/recorded/automation.kubeconfig",
+      "src": "files/ra-default.yaml",
+      "state": "present"
+    },
+    "payload": {
+      "changed": false,
+      "result": {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"annotations\":{},\"name\":\"default\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"networkSelectionType\":\"DefaultNetwork\"}],\"nodeSelector\":{}}}\n"
+          },
+          "creationTimestamp": "2026-10-05T22:41:11Z",
+          "generation": 3,
+          "managedFields": [
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:conditions": {
+                    "k:{\"type\":\"Accepted\"}": {
+                      ".": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:observedGeneration": {},
+                      "f:reason": {},
+                      "f:status": {},
+                      "f:type": {}
+                    }
+                  },
+                  "f:status": {}
+                }
+              },
+              "manager": "clustermanager-routeadvertisements-controller",
+              "operation": "Apply",
+              "subresource": "status",
+              "time": "2026-10-05T22:52:37Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {}
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:advertisements": {},
+                  "f:frrConfigurationSelector": {},
+                  "f:networkSelectors": {
+                    ".": {},
+                    "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                      ".": {},
+                      "f:networkSelectionType": {}
+                    }
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "OpenAPI-Generator",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:37Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                }
+              },
+              "manager": "kubectl-client-side-apply",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:44Z"
+            }
+          ],
+          "name": "default",
+          "resourceVersion": "215891",
+          "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "networkSelectionType": "DefaultNetwork"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T22:41:17Z",
+              "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+              "observedGeneration": 3,
+              "reason": "Accepted",
+              "status": "True",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Accepted"
+        }
+      },
+      "method": "update",
+      "invocation": {
+        "module_args": {
+          "kubeconfig": "/recorded/automation.kubeconfig",
+          "src": "files/ra-default.yaml",
+          "state": "present",
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "server_side_apply": null,
+          "hidden_fields": null
+        }
+      },
+      "_ansible_no_log": false,
+      "item": "files/ra-default.yaml",
+      "ansible_loop_var": "item",
+      "_ansible_item_label": "files/ra-default.yaml"
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M11 k8s over a loop of files",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "state": "present",
+      "src": "files/{{ item }}"
+    },
+    "payload": {
+      "results": [
+        {
+          "changed": false,
+          "result": {
+            "apiVersion": "frrk8s.metallb.io/v1beta1",
+            "kind": "FRRConfiguration",
+            "metadata": {
+              "annotations": {
+                "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"frrk8s.metallb.io/v1beta1\",\"kind\":\"FRRConfiguration\",\"metadata\":{\"annotations\":{},\"name\":\"provider-eos\",\"namespace\":\"openshift-frr-k8s\"},\"spec\":{\"bgp\":{\"routers\":[{\"asn\":64513,\"neighbors\":[{\"address\":\"192.168.126.2\",\"asn\":64512,\"disableMP\":true,\"toReceive\":{\"allowed\":{\"mode\":\"all\"}}}]}]},\"nodeSelector\":{}}}\n"
+              },
+              "creationTimestamp": "2026-10-04T18:54:46Z",
+              "generation": 5,
+              "managedFields": [
+                {
+                  "apiVersion": "frrk8s.metallb.io/v1beta1",
+                  "fieldsType": "FieldsV1",
+                  "fieldsV1": {
+                    "f:metadata": {
+                      "f:annotations": {
+                        ".": {},
+                        "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                      }
+                    },
+                    "f:spec": {
+                      ".": {},
+                      "f:bgp": {}
+                    }
+                  },
+                  "manager": "kubectl-client-side-apply",
+                  "operation": "Update",
+                  "time": "2026-10-04T18:54:46Z"
+                },
+                {
+                  "apiVersion": "frrk8s.metallb.io/v1beta1",
+                  "fieldsType": "FieldsV1",
+                  "fieldsV1": {
+                    "f:spec": {
+                      "f:bgp": {
+                        "f:routers": {}
+                      },
+                      "f:nodeSelector": {}
+                    }
+                  },
+                  "manager": "kubectl-patch",
+                  "operation": "Update",
+                  "time": "2026-10-05T21:59:01Z"
+                }
+              ],
+              "name": "provider-eos",
+              "namespace": "openshift-frr-k8s",
+              "resourceVersion": "214638",
+              "uid": "ee4c44e6-fcc5-42af-a9d4-7799e6a82035"
+            },
+            "spec": {
+              "bgp": {
+                "routers": [
+                  {
+                    "asn": 64513,
+                    "neighbors": [
+                      {
+                        "address": "192.168.126.2",
+                        "asn": 64512,
+                        "disableMP": true,
+                        "dualStackAddressFamily": false,
+                        "toReceive": {
+                          "allowed": {
+                            "mode": "all"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "nodeSelector": {}
+            }
+          },
+          "method": "update",
+          "invocation": {
+            "module_args": {
+              "kubeconfig": "/recorded/automation.kubeconfig",
+              "src": "files/frr-provider-eos.yaml",
+              "state": "present",
+              "api_version": "v1",
+              "wait": false,
+              "wait_sleep": 5,
+              "wait_timeout": 120,
+              "append_hash": false,
+              "apply": false,
+              "continue_on_error": false,
+              "force": false,
+              "delete_all": false,
+              "kind": null,
+              "name": null,
+              "namespace": null,
+              "resource_definition": null,
+              "context": null,
+              "host": null,
+              "api_key": null,
+              "username": null,
+              "password": null,
+              "validate_certs": null,
+              "ca_cert": null,
+              "client_cert": null,
+              "client_key": null,
+              "proxy": null,
+              "no_proxy": null,
+              "proxy_headers": null,
+              "persist_config": null,
+              "impersonate_user": null,
+              "impersonate_groups": null,
+              "wait_condition": null,
+              "merge_type": null,
+              "validate": null,
+              "template": null,
+              "delete_options": null,
+              "label_selectors": null,
+              "generate_name": null,
+              "server_side_apply": null,
+              "hidden_fields": null
+            }
+          },
+          "failed": false,
+          "_ansible_no_log": false,
+          "item": "files/frr-provider-eos.yaml",
+          "ansible_loop_var": "item",
+          "_ansible_item_label": "files/frr-provider-eos.yaml"
+        },
+        {
+          "changed": false,
+          "result": {
+            "apiVersion": "k8s.ovn.org/v1",
+            "kind": "RouteAdvertisements",
+            "metadata": {
+              "annotations": {
+                "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"annotations\":{},\"name\":\"default\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"networkSelectionType\":\"DefaultNetwork\"}],\"nodeSelector\":{}}}\n"
+              },
+              "creationTimestamp": "2026-10-05T22:41:11Z",
+              "generation": 3,
+              "managedFields": [
+                {
+                  "apiVersion": "k8s.ovn.org/v1",
+                  "fieldsType": "FieldsV1",
+                  "fieldsV1": {
+                    "f:status": {
+                      "f:conditions": {
+                        "k:{\"type\":\"Accepted\"}": {
+                          ".": {},
+                          "f:lastTransitionTime": {},
+                          "f:message": {},
+                          "f:observedGeneration": {},
+                          "f:reason": {},
+                          "f:status": {},
+                          "f:type": {}
+                        }
+                      },
+                      "f:status": {}
+                    }
+                  },
+                  "manager": "clustermanager-routeadvertisements-controller",
+                  "operation": "Apply",
+                  "subresource": "status",
+                  "time": "2026-10-05T22:52:37Z"
+                },
+                {
+                  "apiVersion": "k8s.ovn.org/v1",
+                  "fieldsType": "FieldsV1",
+                  "fieldsV1": {
+                    "f:metadata": {
+                      "f:annotations": {}
+                    },
+                    "f:spec": {
+                      ".": {},
+                      "f:advertisements": {},
+                      "f:frrConfigurationSelector": {},
+                      "f:networkSelectors": {
+                        ".": {},
+                        "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                          ".": {},
+                          "f:networkSelectionType": {}
+                        }
+                      },
+                      "f:nodeSelector": {}
+                    }
+                  },
+                  "manager": "OpenAPI-Generator",
+                  "operation": "Update",
+                  "time": "2026-10-05T22:52:37Z"
+                },
+                {
+                  "apiVersion": "k8s.ovn.org/v1",
+                  "fieldsType": "FieldsV1",
+                  "fieldsV1": {
+                    "f:metadata": {
+                      "f:annotations": {
+                        "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                      }
+                    }
+                  },
+                  "manager": "kubectl-client-side-apply",
+                  "operation": "Update",
+                  "time": "2026-10-05T22:52:44Z"
+                }
+              ],
+              "name": "default",
+              "resourceVersion": "215891",
+              "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+            },
+            "spec": {
+              "advertisements": [
+                "PodNetwork"
+              ],
+              "frrConfigurationSelector": {},
+              "networkSelectors": [
+                {
+                  "networkSelectionType": "DefaultNetwork"
+                }
+              ],
+              "nodeSelector": {}
+            },
+            "status": {
+              "conditions": [
+                {
+                  "lastTransitionTime": "2026-10-05T22:41:17Z",
+                  "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+                  "observedGeneration": 3,
+                  "reason": "Accepted",
+                  "status": "True",
+                  "type": "Accepted"
+                }
+              ],
+              "status": "Accepted"
+            }
+          },
+          "method": "update",
+          "invocation": {
+            "module_args": {
+              "kubeconfig": "/recorded/automation.kubeconfig",
+              "src": "files/ra-default.yaml",
+              "state": "present",
+              "api_version": "v1",
+              "wait": false,
+              "wait_sleep": 5,
+              "wait_timeout": 120,
+              "append_hash": false,
+              "apply": false,
+              "continue_on_error": false,
+              "force": false,
+              "delete_all": false,
+              "kind": null,
+              "name": null,
+              "namespace": null,
+              "resource_definition": null,
+              "context": null,
+              "host": null,
+              "api_key": null,
+              "username": null,
+              "password": null,
+              "validate_certs": null,
+              "ca_cert": null,
+              "client_cert": null,
+              "client_key": null,
+              "proxy": null,
+              "no_proxy": null,
+              "proxy_headers": null,
+              "persist_config": null,
+              "impersonate_user": null,
+              "impersonate_groups": null,
+              "wait_condition": null,
+              "merge_type": null,
+              "validate": null,
+              "template": null,
+              "delete_options": null,
+              "label_selectors": null,
+              "generate_name": null,
+              "server_side_apply": null,
+              "hidden_fields": null
+            }
+          },
+          "failed": false,
+          "_ansible_no_log": false,
+          "item": "files/ra-default.yaml",
+          "ansible_loop_var": "item",
+          "_ansible_item_label": "files/ra-default.yaml"
+        }
+      ],
+      "msg": "recorded result",
+      "changed": false
+    }
+  },
+  {
+    "hook": "ok",
+    "task_name": "M12 k8s with kubeconfig from the environment only",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "src": "files/ra-default.yaml",
+      "state": "present"
+    },
+    "payload": {
+      "changed": false,
+      "result": {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"annotations\":{},\"name\":\"default\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"networkSelectionType\":\"DefaultNetwork\"}],\"nodeSelector\":{}}}\n"
+          },
+          "creationTimestamp": "2026-10-05T22:41:11Z",
+          "generation": 3,
+          "managedFields": [
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:conditions": {
+                    "k:{\"type\":\"Accepted\"}": {
+                      ".": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:observedGeneration": {},
+                      "f:reason": {},
+                      "f:status": {},
+                      "f:type": {}
+                    }
+                  },
+                  "f:status": {}
+                }
+              },
+              "manager": "clustermanager-routeadvertisements-controller",
+              "operation": "Apply",
+              "subresource": "status",
+              "time": "2026-10-05T22:52:37Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {}
+                },
+                "f:spec": {
+                  ".": {},
+                  "f:advertisements": {},
+                  "f:frrConfigurationSelector": {},
+                  "f:networkSelectors": {
+                    ".": {},
+                    "k:{\"networkSelectionType\":\"DefaultNetwork\"}": {
+                      ".": {},
+                      "f:networkSelectionType": {}
+                    }
+                  },
+                  "f:nodeSelector": {}
+                }
+              },
+              "manager": "OpenAPI-Generator",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:37Z"
+            },
+            {
+              "apiVersion": "k8s.ovn.org/v1",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    "f:kubectl.kubernetes.io/last-applied-configuration": {}
+                  }
+                }
+              },
+              "manager": "kubectl-client-side-apply",
+              "operation": "Update",
+              "time": "2026-10-05T22:52:44Z"
+            }
+          ],
+          "name": "default",
+          "resourceVersion": "215891",
+          "uid": "0da2f13a-5d56-4220-90bf-9f589e16db59"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "networkSelectionType": "DefaultNetwork"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T22:41:17Z",
+              "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+              "observedGeneration": 3,
+              "reason": "Accepted",
+              "status": "True",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Accepted"
+        }
+      },
+      "method": "update",
+      "invocation": {
+        "module_args": {
+          "src": "files/ra-default.yaml",
+          "state": "present",
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "kubeconfig": null,
+          "context": null,
+          "host": null,
+          "api_key": null,
+          "username": null,
+          "password": null,
+          "validate_certs": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "server_side_apply": null,
+          "hidden_fields": null
+        }
+      },
+      "_ansible_no_log": false
+    }
+  },
+  {
+    "hook": "failed",
+    "task_name": "M13 k8s with an inline bearer token (masked argument)",
+    "action": "kubernetes.core.k8s",
+    "resolved_action": "kubernetes.core.k8s",
+    "task_no_log": false,
+    "task_check_mode": false,
+    "args": {
+      "api_key": "test-token",
+      "host": "https://127.0.0.1:16444",
+      "src": "files/ra-default.yaml",
+      "state": "present",
+      "validate_certs": false
+    },
+    "payload": {
+      "reason": "Forbidden",
+      "msg": "recorded result",
+      "invocation": {
+        "module_args": {
+          "api_key": "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER",
+          "host": "https://127.0.0.1:16444",
+          "src": "files/ra-default.yaml",
+          "state": "present",
+          "validate_certs": false,
+          "api_version": "v1",
+          "wait": false,
+          "wait_sleep": 5,
+          "wait_timeout": 120,
+          "append_hash": false,
+          "apply": false,
+          "continue_on_error": false,
+          "force": false,
+          "delete_all": false,
+          "kind": null,
+          "name": null,
+          "namespace": null,
+          "resource_definition": null,
+          "kubeconfig": null,
+          "context": null,
+          "username": null,
+          "password": null,
+          "ca_cert": null,
+          "client_cert": null,
+          "client_key": null,
+          "proxy": null,
+          "no_proxy": null,
+          "proxy_headers": null,
+          "persist_config": null,
+          "impersonate_user": null,
+          "impersonate_groups": null,
+          "wait_condition": null,
+          "merge_type": null,
+          "validate": null,
+          "template": null,
+          "delete_options": null,
+          "label_selectors": null,
+          "generate_name": null,
+          "server_side_apply": null,
+          "hidden_fields": null
+        }
+      },
+      "changed": false,
+      "exception": "recorded result",
+      "_ansible_no_log": false
+    }
+  }
+]

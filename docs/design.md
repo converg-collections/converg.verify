@@ -329,8 +329,9 @@ Development and tests target ansible-core 2.20, which matches the AAP 2.7 stream
 supported range widens only to versions actually tested.
 
 The collection depends on the Python standard library and Ansible. No third party runtime
-dependency is added without a measured need. The collection is self-contained. It does
-not require a separately installed Python package.
+dependency is added without a measured need. The network platforms need no separately installed Python package.
+The OpenShift API reader needs the optional packages in `requirements-openshift.txt`.
+It imports the client only when observing a cluster host.
 
 The repository root is the collection root:
 

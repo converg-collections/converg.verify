@@ -1,0 +1,35 @@
+# Cluster reader credentials
+
+Install `requirements-openshift.txt` in the controller's Python environment. Apply
+`files/openshift-reader.yml` with an administrator's kubeconfig, then build a
+kubeconfig for `system:serviceaccount:openshift-frr-k8s:converg-reader` using a
+short-lived token. The role grants only get and list on the seven observed resources.
+
+Declare the reader on the inventory host:
+
+```yaml
+sno:
+  ansible_connection: local
+  converg_platform: openshift
+  converg_kubeconfig: /secure/path/converg-reader.kubeconfig
+  converg_context: converg-reader
+  converg_credential_source: converg-reader
+```
+
+The host declaration selects credentials. Task arguments and ambient authentication
+variables never select the observer's credentials. The reader reports the declared
+credential source in its action result and in the stored cluster identity. This names
+which configured credential was used; it does not authenticate the account name.
+
+To explicitly reuse the automation's kubeconfig, point `converg_kubeconfig` at that
+file and set `converg_credential_source: automation-kubeconfig-fallback`. That named
+fallback is retained in the same output and evidence. No automatic fallback occurs.
+
+The reader imports the client lazily. A missing client produces
+`cluster_client_missing`. Client errors carry fixed text and, when available, the
+HTTP status. Neither kubeconfig contents nor client exception bodies are retained.
+
+The supported deployment is a single-node cluster. Multi-node operation has not been
+certified. The observation evidence records the namespace UID, cluster ID, release
+version, release image digest and API server. The identity read is shared by all
+cluster obligations and does not enumerate advertisement members.

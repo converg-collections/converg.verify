@@ -186,7 +186,7 @@ def network_hosts(hostvars: dict) -> dict[str, str]:
     """Map declared network hosts to canonical platforms when one is known."""
     found: dict[str, str] = {}
     for host, variables in (hostvars or {}).items():
-        platform = (variables or {}).get("ansible_network_os")
+        platform = (variables or {}).get("converg_platform") or (variables or {}).get("ansible_network_os")
         if not platform:
             continue
         declared = str(platform).strip()
@@ -234,6 +234,20 @@ def build_plan(
 
     for task in tasks:
         result = classify.classify(task, hosts)
+        if result.klass == classify.SUPPORTED_CONFIG and bindings.declared_read(hosts[task.host], "platform.identity") is not None:
+            from ansible_collections.converg.verify.plugins.plugin_utils.bindings.api_reader import (
+                target_conflict,
+            )
+
+            try:
+                conflict = target_conflict(task.fields, hostvars.get(task.host, {}))
+            except ValueError:
+                conflict = True
+            if conflict:
+                result = classify.Classification(
+                    classify.PLATFORM_CONFLICT,
+                    "the task cluster endpoint differs from, or cannot be compared with, its declared observation endpoint",
+                )
         plan.coverage.extend(classify.coverage_for(task, result))
         if result.klass == classify.SUPPORTED_CONFIG:
             applied.append(task)
@@ -295,6 +309,10 @@ def build_plan(
         platform = hosts[obligation.device]
         # Required kind reads and platform additions must all seal in declared order.
         instances = []
+        identity = bindings.declared_read(platform, "platform.identity")
+        if identity is not None:
+            instances.append(ReadInstance.create(obligation.device, platform, identity.read_id,
+                                                 identity.cell, {}, identity.command))
         kind = category.kind(obligation.kind)
         binding = bindings.get(category.name, platform)
         required = kind.reads + (binding.kind_reads.get(kind.name, ()) if binding else ())

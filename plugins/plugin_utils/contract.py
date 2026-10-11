@@ -25,6 +25,11 @@ class Platform:
     read_module: str
     read_only_actions: tuple[str, ...]
     shared_reads: tuple[Read, ...] = ()
+    transport: str = "cliconf"
+
+    def __post_init__(self):
+        if self.transport not in ("cliconf", "kubernetes"):
+            raise ValueError("unsupported platform transport")
 
 
 @dataclass(frozen=True)

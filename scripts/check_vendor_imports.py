@@ -54,15 +54,16 @@ def _plugin_paths() -> list[str]:
 
     names = set(SHARED_PLUGINS)
     for platform in packs.REGISTRY.values():
-        namespace, collection, short = platform.platform.split(".")
-        prefix = f"{namespace}.{collection}.plugins"
-        for kind in ("action", "cliconf", "terminal"):
-            names.add(f"{prefix}.{kind}.{short}")
+        if platform.transport == "cliconf":
+            namespace, collection, short = platform.platform.split(".")
+            prefix = f"{namespace}.{collection}.plugins"
+            for kind in ("action", "cliconf", "terminal"):
+                names.add(f"{prefix}.{kind}.{short}")
         for action in (platform.read_module, *platform.read_only_actions):
             names.add(_module_path(action))
     for binding in bindings.REGISTRY.values():
-        for action in binding.adapters:
-            names.add(_module_path(action))
+        for adapter in binding.adapters.values():
+            names.add(_module_path(adapter.action))
     return sorted(names)
 
 

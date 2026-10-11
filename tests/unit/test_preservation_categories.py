@@ -121,7 +121,7 @@ def test_preservation_without_bgp_uses_declared_health_and_witness(probe, monkey
 @pytest.mark.parametrize('reason', sorted(preservation.REASON_TEXT))
 def test_other_category_refutation_cannot_be_relabelled_unknown(probe, reason):
     item, obs = probe_input(probe)
-    result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
+    result = preservation_evaluate({**context(), 'subjects': [obligation().subject.to_dict()]}, ['ios-01'], [obs], [item])
     assert result['findings'][0]['status'] == 'REFUTED'
     result['findings'][0].update(status='UNKNOWN', evidence_scope='none', in_scope=False, exclusion_reason=reason)
     result['counts'].update(refuted=0, unknown=1)

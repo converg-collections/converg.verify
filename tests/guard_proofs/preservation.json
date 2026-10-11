@@ -529,7 +529,7 @@
     "plugins/plugin_utils/preservation.py",
     "    category = get(finding[\"category\"])\n    cell = Cell.from_dict(dimensions)\n    matches = [(category, cell)] if any(binding.covers(cell) for binding in bindings.for_category(category.name)) else []",
     "    matches = [(category, cell) for category, cell in declared if cell.to_dict() == dimensions]",
-    "tests/unit/test_preservation_categories.py::test_refutation_cannot_switch_category_by_rewriting_cell[validator]"
+    "tests/unit/test_preservation_categories.py::test_carried_categories_disambiguate_identical_cells[bgp]"
   ],
   [
     "unresolved-category-cannot-prove",

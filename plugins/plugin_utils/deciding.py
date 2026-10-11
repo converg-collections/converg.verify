@@ -296,6 +296,13 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
         try:
             _validate_round_span(device, device_observations, reads, policy)
             _validate_schedule(device, device_observations, started, policy)
+            history_pack = packs.for_platform(planned_packs.get(device)) if isinstance(planned_packs, Mapping) else None
+            if history_pack is not None and history_pack.declaration.transport == "kubernetes":
+                from ansible_collections.converg.verify.plugins.plugin_utils.bindings.api_reader import (
+                    validate_history,
+                )
+
+                validate_history(device_observations, reads)
         except ValueError as error:
             _problem(problems, str(error))
 

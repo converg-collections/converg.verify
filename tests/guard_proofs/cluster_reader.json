@@ -1,0 +1,100 @@
+[
+  [
+    "cluster-client-error-text",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "raise RuntimeError(f\"cluster_request_failed: HTTP {status}\") from None",
+    "raise RuntimeError(str(error)) from None",
+    "tests/unit/test_cluster_reader.py::test_token_through_real_observe[401]"
+  ],
+  [
+    "cluster-transport-error-text",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "raise RuntimeError(\"cluster_request_failed: transport or response failure\") from None",
+    "raise RuntimeError(str(error)) from None",
+    "tests/unit/test_cluster_reader.py::test_token_through_real_observe[timeout]"
+  ],
+  [
+    "cluster-identity-raw",
+    "plugins/plugin_utils/packs/openshift.py",
+    "        return value",
+    "        return {**value, \"raw\": raw}",
+    "tests/unit/test_cluster_reader.py::test_token_through_real_observe[None]"
+  ],
+  [
+    "cluster-identity-types",
+    "plugins/plugin_utils/packs/openshift.py",
+    "    if any(not isinstance(v, str) for v in value.values()):",
+    "    if False:",
+    "tests/unit/test_cluster_reader.py::test_identity_schema_refuses_untyped_values[version]"
+  ],
+  [
+    "cluster-identity-attachment",
+    "plugins/plugin_utils/planning.py",
+    "        if identity is not None:",
+    "        if False:",
+    "tests/unit/test_cluster_reader.py::test_identity_attaches_to_every_obligation"
+  ],
+  [
+    "cluster-request-authority",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "        if command not in {r.command",
+    "        if False and command not in {r.command",
+    "tests/unit/test_cluster_reader.py::test_reader_refuses_undeclared_request"
+  ],
+  [
+    "cluster-fallback-name",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "        self.credential = declared if declared in (\"converg-reader\", \"automation-kubeconfig-fallback\") else \"invalid\"",
+    "        self.credential = \"converg-reader\"",
+    "tests/unit/test_cluster_reader.py::test_explicit_fallback_is_named"
+  ],
+  [
+    "cluster-host-credentials",
+    "plugins/action/observe.py",
+    "            variables = ((task_vars or {}).get(\"hostvars\") or {}).get(device, {})",
+    "            variables = task_vars or {}",
+    "tests/unit/test_cluster_reader.py::test_cluster_action_uses_host_credentials_without_socket"
+  ],
+  [
+    "cluster-lazy-client",
+    "plugins/plugin_utils/packs/openshift.py",
+    "import json\n",
+    "import kubernetes\nimport json\n",
+    "tests/unit/test_cluster_reader.py::test_collection_loads_without_cluster_client"
+  ],
+  [
+    "cluster-rbac-read-only",
+    "files/openshift-reader.yml",
+    "verbs: [get, list]\n      - apiGroups: [frrk8s.metallb.io]",
+    "verbs: [get, list, create]\n      - apiGroups: [frrk8s.metallb.io]",
+    "tests/unit/test_cluster_reader.py::test_shipped_reader_role_has_only_declared_read_permissions"
+  ],
+  [
+    "cluster-credential-plugin-diagnostics",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "with _private_client():\n                configuration",
+    "with __import__('contextlib').nullcontext():\n                configuration",
+    "tests/unit/test_cluster_reader.py::test_client_diagnostics_never_print_credentials[credential_plugin]"
+  ],
+  [
+    "cluster-request-diagnostics",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "with _private_client():\n                response",
+    "with __import__('contextlib').nullcontext():\n                response",
+    "tests/unit/test_cluster_reader.py::test_client_diagnostics_never_print_credentials[request]"
+  ],
+  [
+    "cluster-logging-restored",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "        logging.disable(previous)",
+    "        logging.disable(logging.CRITICAL)",
+    "tests/unit/test_cluster_reader.py::test_client_diagnostics_never_print_credentials[request]"
+  ],
+  [
+    "cluster-client-warning-text",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "warnings.simplefilter(\"ignore\")",
+    "warnings.simplefilter(\"always\")",
+    "tests/unit/test_cluster_reader.py::test_client_diagnostics_never_print_credentials[warning]"
+  ]
+]

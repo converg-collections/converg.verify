@@ -76,6 +76,7 @@ jobs:
           python -m venv .venv-dev
           .venv-dev/bin/python -m pip install --upgrade pip
           .venv-dev/bin/python -m pip install "ansible-core~=${{ matrix.ansible-core }}.0" pytest==9.1.1
+          .venv-dev/bin/python -m pip install -r requirements-openshift.txt
       - name: Install vendor collections
         run: |
           .venv-dev/bin/ansible-galaxy collection install \

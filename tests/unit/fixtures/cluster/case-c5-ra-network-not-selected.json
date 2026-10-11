@@ -1,0 +1,913 @@
+{
+  "routeadvertisements": {
+    "apiVersion": "v1",
+    "items": [
+      {
+        "apiVersion": "k8s.ovn.org/v1",
+        "kind": "RouteAdvertisements",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"k8s.ovn.org/v1\",\"kind\":\"RouteAdvertisements\",\"metadata\":{\"annotations\":{},\"name\":\"c5-network-not-selected\"},\"spec\":{\"advertisements\":[\"PodNetwork\"],\"frrConfigurationSelector\":{},\"networkSelectors\":[{\"clusterUserDefinedNetworkSelector\":{\"networkSelector\":{\"matchLabels\":{\"converg-lab\":\"matches-nothing\"}}},\"networkSelectionType\":\"ClusterUserDefinedNetworks\"}],\"nodeSelector\":{}}}\n"
+          },
+          "creationTimestamp": "2026-10-05T21:59:47Z",
+          "generation": 1,
+          "name": "c5-network-not-selected",
+          "resourceVersion": "209549",
+          "uid": "731f76a5-8974-4421-ba63-4a440c45506f"
+        },
+        "spec": {
+          "advertisements": [
+            "PodNetwork"
+          ],
+          "frrConfigurationSelector": {},
+          "networkSelectors": [
+            {
+              "clusterUserDefinedNetworkSelector": {
+                "networkSelector": {
+                  "matchLabels": {
+                    "converg-lab": "matches-nothing"
+                  }
+                }
+              },
+              "networkSelectionType": "ClusterUserDefinedNetworks"
+            }
+          ],
+          "nodeSelector": {}
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-10-05T21:59:47Z",
+              "message": "configuration pending: no networks selected",
+              "observedGeneration": 1,
+              "reason": "ConfigurationPending",
+              "status": "False",
+              "type": "Accepted"
+            }
+          ],
+          "status": "Not Accepted: configuration pending: no networks selected"
+        }
+      }
+    ],
+    "kind": "List",
+    "metadata": {
+      "resourceVersion": ""
+    }
+  },
+  "frrconfigurations": {
+    "apiVersion": "v1",
+    "items": [
+      {
+        "apiVersion": "frrk8s.metallb.io/v1beta1",
+        "kind": "FRRConfiguration",
+        "metadata": {
+          "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"frrk8s.metallb.io/v1beta1\",\"kind\":\"FRRConfiguration\",\"metadata\":{\"annotations\":{},\"name\":\"provider-eos\",\"namespace\":\"openshift-frr-k8s\"},\"spec\":{\"bgp\":{\"routers\":[{\"asn\":64513,\"neighbors\":[{\"address\":\"192.168.126.2\",\"asn\":64512,\"disableMP\":true,\"toReceive\":{\"allowed\":{\"mode\":\"all\"}}}]}]},\"nodeSelector\":{}}}\n"
+          },
+          "creationTimestamp": "2026-10-04T18:54:46Z",
+          "generation": 5,
+          "name": "provider-eos",
+          "namespace": "openshift-frr-k8s",
+          "resourceVersion": "209460",
+          "uid": "ee4c44e6-fcc5-42af-a9d4-7799e6a82035"
+        },
+        "spec": {
+          "bgp": {
+            "routers": [
+              {
+                "asn": 64513,
+                "neighbors": [
+                  {
+                    "address": "192.168.126.2",
+                    "asn": 64512,
+                    "disableMP": true,
+                    "dualStackAddressFamily": false,
+                    "toReceive": {
+                      "allowed": {
+                        "mode": "all"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "nodeSelector": {}
+        }
+      }
+    ],
+    "kind": "List",
+    "metadata": {
+      "resourceVersion": ""
+    }
+  },
+  "frrnodestates": {
+    "apiVersion": "v1",
+    "items": [
+      {
+        "apiVersion": "frrk8s.metallb.io/v1beta1",
+        "kind": "FRRNodeState",
+        "metadata": {
+          "creationTimestamp": "2026-10-04T18:52:27Z",
+          "generation": 1,
+          "name": "sno",
+          "resourceVersion": "209594",
+          "uid": "356d0105-e2df-4454-b32b-5149e0ad1bf6"
+        },
+        "spec": {},
+        "status": {
+          "lastConversionResult": "success",
+          "lastReloadResult": "success",
+          "runningConfig": "Building configuration...\n\nCurrent configuration:\n!\nfrr version 10.4.3\nfrr defaults traditional\nhostname sno\nlog stdout informational\nlog timestamp precision 3\nservice integrated-vtysh-config\n!\nip prefix-list 192.168.126.2-inpl-ipv4 seq 1 permit any\nip prefix-list 192.168.126.2-allowed-ipv4 seq 1 deny any\n!\nipv6 prefix-list 192.168.126.2-allowed-ipv6 seq 1 deny any\nipv6 prefix-list 192.168.126.2-inpl-ipv4 seq 2 permit any\n!\nroute-map 192.168.126.2-out permit 1\n match ip address prefix-list 192.168.126.2-allowed-ipv4\nexit\n!\nroute-map 192.168.126.2-out permit 2\n match ipv6 address prefix-list 192.168.126.2-allowed-ipv6\nexit\n!\nroute-map 192.168.126.2-in permit 3\n match ip address prefix-list 192.168.126.2-inpl-ipv4\nexit\n!\nroute-map 192.168.126.2-in permit 4\n match ipv6 address prefix-list 192.168.126.2-inpl-ipv4\nexit\n!\nrouter bgp 64513\n no bgp ebgp-requires-policy\n no bgp default ipv4-unicast\n bgp graceful-restart preserve-fw-state\n no bgp network import-check\n neighbor 192.168.126.2 remote-as 64512\n !\n address-family ipv4 unicast\n  neighbor 192.168.126.2 activate\n  neighbor 192.168.126.2 route-map 192.168.126.2-in in\n  neighbor 192.168.126.2 route-map 192.168.126.2-out out\n exit-address-family\nexit\n!\nend\n"
+        }
+      }
+    ],
+    "kind": "List",
+    "metadata": {
+      "resourceVersion": ""
+    }
+  },
+  "bgpsessionstates": {
+    "apiVersion": "v1",
+    "items": [
+      {
+        "apiVersion": "frrk8s.metallb.io/v1beta1",
+        "kind": "BGPSessionState",
+        "metadata": {
+          "creationTimestamp": "2026-10-05T21:59:33Z",
+          "generateName": "sno-",
+          "generation": 1,
+          "labels": {
+            "frrk8s.metallb.io/node": "sno",
+            "frrk8s.metallb.io/peer": "192.168.126.2",
+            "frrk8s.metallb.io/vrf": ""
+          },
+          "name": "sno-phtgq",
+          "namespace": "openshift-frr-k8s",
+          "ownerReferences": [
+            {
+              "apiVersion": "v1",
+              "kind": "Pod",
+              "name": "frr-k8s-4rlzm",
+              "uid": "629f4f6e-f346-45f8-8de1-29484f8cb2b2"
+            }
+          ],
+          "resourceVersion": "209521",
+          "uid": "3d8c5e0d-21f5-40b4-8e0c-35fcdcaded28"
+        },
+        "spec": {},
+        "status": {
+          "bfdStatus": "N/A",
+          "bgpStatus": "Established",
+          "node": "sno",
+          "peer": "192.168.126.2"
+        }
+      }
+    ],
+    "kind": "List",
+    "metadata": {
+      "resourceVersion": ""
+    }
+  },
+  "nodes": {
+    "items": [
+      {
+        "kind": "Node",
+        "apiVersion": "v1",
+        "metadata": {
+          "name": "sno",
+          "uid": "da92334f-24d9-42ec-b068-6aa38a5cec0b",
+          "resourceVersion": "218443",
+          "creationTimestamp": "2026-10-04T18:17:03Z",
+          "labels": {
+            "beta.kubernetes.io/arch": "amd64",
+            "beta.kubernetes.io/os": "linux",
+            "kubernetes.io/arch": "amd64",
+            "kubernetes.io/hostname": "sno",
+            "kubernetes.io/os": "linux",
+            "node-role.kubernetes.io/control-plane": "",
+            "node-role.kubernetes.io/master": "",
+            "node-role.kubernetes.io/worker": "",
+            "node.openshift.io/os_id": "rhel"
+          },
+          "annotations": {
+            "k8s.ovn.org/host-cidrs": "[\"192.168.126.10/24\"]",
+            "k8s.ovn.org/l3-gateway-config": "{\"default\":{\"mode\":\"shared\",\"bridge-id\":\"br-ex\",\"interface-id\":\"br-ex_sno\",\"mac-address\":\"52:54:00:c0:4e:10\",\"ip-addresses\":[\"192.168.126.10/24\"],\"ip-address\":\"192.168.126.10/24\",\"next-hops\":[\"192.168.126.1\"],\"next-hop\":\"192.168.126.1\",\"node-port-enable\":\"true\",\"vlan-id\":\"0\"}}",
+            "k8s.ovn.org/layer2-topology-version": "2.0",
+            "k8s.ovn.org/node-chassis-id": "2afdb5cb-783d-417e-bd60-77f833e5a4fc",
+            "k8s.ovn.org/node-encap-ips": "[\"192.168.126.10\"]",
+            "k8s.ovn.org/node-id": "2",
+            "k8s.ovn.org/node-masquerade-subnet": "{\"ipv4\":\"169.254.0.0/17\",\"ipv6\":\"fd69::/112\"}",
+            "k8s.ovn.org/node-primary-ifaddr": "{\"ipv4\":\"192.168.126.10/24\"}",
+            "k8s.ovn.org/node-subnets": "{\"default\":[\"10.128.0.0/23\"]}",
+            "k8s.ovn.org/node-transit-switch-port-ifaddr": "{\"ipv4\":\"100.88.0.2/16\"}",
+            "k8s.ovn.org/zone-name": "sno",
+            "machineconfiguration.openshift.io/controlPlaneTopology": "SingleReplica",
+            "machineconfiguration.openshift.io/currentConfig": "rendered-master-8485802db88f70fde1dc7c6d303050b8",
+            "machineconfiguration.openshift.io/desiredConfig": "rendered-master-8485802db88f70fde1dc7c6d303050b8",
+            "machineconfiguration.openshift.io/desiredDrain": "uncordon-rendered-master-8485802db88f70fde1dc7c6d303050b8",
+            "machineconfiguration.openshift.io/firstPivotConfig": "rendered-master-be7f0897a6ca80128503d01637b2a7a1",
+            "machineconfiguration.openshift.io/lastAppliedDrain": "uncordon-rendered-master-8485802db88f70fde1dc7c6d303050b8",
+            "machineconfiguration.openshift.io/lastObservedServerCAAnnotation": "false",
+            "machineconfiguration.openshift.io/lastSyncedControllerConfigResourceVersion": "176515",
+            "machineconfiguration.openshift.io/post-config-action": "",
+            "machineconfiguration.openshift.io/reason": "",
+            "machineconfiguration.openshift.io/state": "Done",
+            "tuned.openshift.io/bootcmdline": "",
+            "tuned.openshift.io/bootcmdline-deps": "4.22.15,default:1",
+            "volumes.kubernetes.io/controller-managed-attach-detach": "true"
+          },
+          "managedFields": [
+            {
+              "manager": "kubelet",
+              "operation": "Update",
+              "apiVersion": "v1",
+              "time": "2026-10-04T18:17:03Z",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    ".": {},
+                    "f:volumes.kubernetes.io/controller-managed-attach-detach": {}
+                  },
+                  "f:labels": {
+                    ".": {},
+                    "f:beta.kubernetes.io/arch": {},
+                    "f:beta.kubernetes.io/os": {},
+                    "f:kubernetes.io/arch": {},
+                    "f:kubernetes.io/hostname": {},
+                    "f:kubernetes.io/os": {},
+                    "f:node-role.kubernetes.io/control-plane": {},
+                    "f:node-role.kubernetes.io/master": {},
+                    "f:node.openshift.io/os_id": {}
+                  }
+                }
+              }
+            },
+            {
+              "manager": "sno",
+              "operation": "Update",
+              "apiVersion": "v1",
+              "time": "2026-10-04T18:21:11Z",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    "f:k8s.ovn.org/host-cidrs": {},
+                    "f:k8s.ovn.org/l3-gateway-config": {},
+                    "f:k8s.ovn.org/layer2-topology-version": {},
+                    "f:k8s.ovn.org/node-chassis-id": {},
+                    "f:k8s.ovn.org/node-encap-ips": {},
+                    "f:k8s.ovn.org/node-id": {},
+                    "f:k8s.ovn.org/node-masquerade-subnet": {},
+                    "f:k8s.ovn.org/node-primary-ifaddr": {},
+                    "f:k8s.ovn.org/node-subnets": {},
+                    "f:k8s.ovn.org/node-transit-switch-port-ifaddr": {},
+                    "f:k8s.ovn.org/zone-name": {}
+                  }
+                }
+              },
+              "subresource": "status"
+            },
+            {
+              "manager": "cluster-node-tuning-operator",
+              "operation": "Update",
+              "apiVersion": "v1",
+              "time": "2026-10-04T18:25:45Z",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    "f:tuned.openshift.io/bootcmdline": {},
+                    "f:tuned.openshift.io/bootcmdline-deps": {}
+                  }
+                }
+              }
+            },
+            {
+              "manager": "machine-config-controller",
+              "operation": "Update",
+              "apiVersion": "v1",
+              "time": "2026-10-05T19:18:23Z",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    "f:machineconfiguration.openshift.io/controlPlaneTopology": {},
+                    "f:machineconfiguration.openshift.io/desiredConfig": {},
+                    "f:machineconfiguration.openshift.io/lastAppliedDrain": {}
+                  },
+                  "f:labels": {
+                    "f:node-role.kubernetes.io/worker": {}
+                  }
+                }
+              }
+            },
+            {
+              "manager": "machine-config-daemon",
+              "operation": "Update",
+              "apiVersion": "v1",
+              "time": "2026-10-05T19:18:33Z",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:metadata": {
+                  "f:annotations": {
+                    "f:machineconfiguration.openshift.io/currentConfig": {},
+                    "f:machineconfiguration.openshift.io/desiredDrain": {},
+                    "f:machineconfiguration.openshift.io/firstPivotConfig": {},
+                    "f:machineconfiguration.openshift.io/lastObservedServerCAAnnotation": {},
+                    "f:machineconfiguration.openshift.io/lastSyncedControllerConfigResourceVersion": {},
+                    "f:machineconfiguration.openshift.io/post-config-action": {},
+                    "f:machineconfiguration.openshift.io/reason": {},
+                    "f:machineconfiguration.openshift.io/state": {}
+                  }
+                }
+              }
+            },
+            {
+              "manager": "kubelet",
+              "operation": "Update",
+              "apiVersion": "v1",
+              "time": "2026-10-05T23:14:51Z",
+              "fieldsType": "FieldsV1",
+              "fieldsV1": {
+                "f:status": {
+                  "f:allocatable": {
+                    "f:memory": {}
+                  },
+                  "f:capacity": {
+                    "f:memory": {}
+                  },
+                  "f:conditions": {
+                    "k:{\"type\":\"DiskPressure\"}": {
+                      "f:lastHeartbeatTime": {}
+                    },
+                    "k:{\"type\":\"MemoryPressure\"}": {
+                      "f:lastHeartbeatTime": {}
+                    },
+                    "k:{\"type\":\"PIDPressure\"}": {
+                      "f:lastHeartbeatTime": {}
+                    },
+                    "k:{\"type\":\"Ready\"}": {
+                      "f:lastHeartbeatTime": {},
+                      "f:lastTransitionTime": {},
+                      "f:message": {},
+                      "f:reason": {},
+                      "f:status": {}
+                    }
+                  },
+                  "f:images": {},
+                  "f:nodeInfo": {
+                    "f:bootID": {}
+                  },
+                  "f:runtimeHandlers": {}
+                }
+              },
+              "subresource": "status"
+            }
+          ]
+        },
+        "spec": {},
+        "status": {
+          "capacity": {
+            "cpu": "8",
+            "ephemeral-storage": "125238252Ki",
+            "hugepages-1Gi": "0",
+            "hugepages-2Mi": "0",
+            "memory": "20475832Ki",
+            "pods": "250"
+          },
+          "allocatable": {
+            "cpu": "7500m",
+            "ephemeral-storage": "114345831029",
+            "hugepages-1Gi": "0",
+            "hugepages-2Mi": "0",
+            "memory": "19324856Ki",
+            "pods": "250"
+          },
+          "conditions": [
+            {
+              "type": "MemoryPressure",
+              "status": "False",
+              "lastHeartbeatTime": "2026-10-05T23:14:51Z",
+              "lastTransitionTime": "2026-10-04T18:17:03Z",
+              "reason": "KubeletHasSufficientMemory",
+              "message": "kubelet has sufficient memory available"
+            },
+            {
+              "type": "DiskPressure",
+              "status": "False",
+              "lastHeartbeatTime": "2026-10-05T23:14:51Z",
+              "lastTransitionTime": "2026-10-04T18:17:03Z",
+              "reason": "KubeletHasNoDiskPressure",
+              "message": "kubelet has no disk pressure"
+            },
+            {
+              "type": "PIDPressure",
+              "status": "False",
+              "lastHeartbeatTime": "2026-10-05T23:14:51Z",
+              "lastTransitionTime": "2026-10-04T18:17:03Z",
+              "reason": "KubeletHasSufficientPID",
+              "message": "kubelet has sufficient PID available"
+            },
+            {
+              "type": "Ready",
+              "status": "True",
+              "lastHeartbeatTime": "2026-10-05T23:14:51Z",
+              "lastTransitionTime": "2026-10-05T19:15:28Z",
+              "reason": "KubeletReady",
+              "message": "kubelet is posting ready status"
+            }
+          ],
+          "addresses": [
+            {
+              "type": "InternalIP",
+              "address": "192.168.126.10"
+            },
+            {
+              "type": "Hostname",
+              "address": "sno"
+            }
+          ],
+          "daemonEndpoints": {
+            "kubeletEndpoint": {
+              "Port": 10250
+            }
+          },
+          "nodeInfo": {
+            "machineID": "c23d042d7625402fb106b09315b758b1",
+            "systemUUID": "c23d042d7625402fb106b09315b758b1",
+            "bootID": "077fad5e-acc1-404b-b7af-cda43e204328",
+            "kernelVersion": "5.14.0-687.48.1.el9_8.x86_64",
+            "osImage": "Red Hat Enterprise Linux CoreOS 9.8.20260915-0 (Plow)",
+            "containerRuntimeVersion": "cri-o://1.35.8-11.rhaos4.22.giteaf45bc.el9",
+            "kubeletVersion": "v1.35.6",
+            "kubeProxyVersion": "",
+            "operatingSystem": "linux",
+            "architecture": "amd64"
+          },
+          "images": [
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:219f87c76b946c6f78f3deeade39ae929ba8eae0116ccb48d4cea59b5b3ac5ff"
+              ],
+              "sizeBytes": 2100628557
+            },
+            {
+              "names": [
+                "registry.redhat.io/redhat/redhat-operator-index@sha256:58c917a0c1d445bde917bc3683cde6fb928026cbad9c2e1771cbc3658c32173f",
+                "registry.redhat.io/redhat/redhat-operator-index@sha256:d38e1321f947abbe9ba20f0c430b6c083a56d739cf31a8b8b6dd85cc82fafcce",
+                "registry.redhat.io/redhat/redhat-operator-index:v4.22"
+              ],
+              "sizeBytes": 1583154652
+            },
+            {
+              "names": [
+                "registry.redhat.io/redhat/redhat-operator-index@sha256:3ec0de7d3240f2296abc01c6326c893c6c0f4a27df2f64eb4eb0062fa2b49bdc"
+              ],
+              "sizeBytes": 1582801948
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:1c6bd911347f5f611998c151776046789b724e88e4292701607e80bbdd4d7ec6"
+              ],
+              "sizeBytes": 1198607422
+            },
+            {
+              "names": [
+                "registry.redhat.io/redhat/community-operator-index@sha256:500ef8cb66b81a69089af85bd506ff811ae3a0e4977879efee8245b0c766f19e",
+                "registry.redhat.io/redhat/community-operator-index@sha256:6f384cc6ebba4e770c4b2df945796695a3cb43654196524de89a9467b380f89b",
+                "registry.redhat.io/redhat/community-operator-index:v4.22"
+              ],
+              "sizeBytes": 1127742409
+            },
+            {
+              "names": [
+                "registry.redhat.io/redhat/community-operator-index@sha256:fb86b32aac657ee1ba80d07a0b053bbd9ac1b4d0b09e7941f7cb7383b067ae9a"
+              ],
+              "sizeBytes": 1127501759
+            },
+            {
+              "names": [
+                "registry.redhat.io/redhat/community-operator-index@sha256:1c2ac4240c81e16fe3202b54e38eb39e1ce65e63acbc4fc45ebaf47e72292cf7"
+              ],
+              "sizeBytes": 1127175106
+            },
+            {
+              "names": [
+                "registry.redhat.io/redhat/certified-operator-index@sha256:d6625f6d0f1fdd5a407a7caf2a3837ade646c2fa9f056a79f6eb7a9049f30c53"
+              ],
+              "sizeBytes": 1074722252
+            },
+            {
+              "names": [
+                "registry.redhat.io/redhat/certified-operator-index@sha256:2fb4abc6c11aba4723badfc1dacf8a02fe98194e58a828a6e34fd3faee2034a0",
+                "registry.redhat.io/redhat/certified-operator-index@sha256:d9a58d498288775dd1278ff9b7be71fd6350f1812fffd4a2e8a2a97d5458e366",
+                "registry.redhat.io/redhat/certified-operator-index:v4.22"
+              ],
+              "sizeBytes": 1074559428
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:f7b1e8f7448d892f208efca159dd7f305a790cc71190747527097a9351de4ab5"
+              ],
+              "sizeBytes": 978850173
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:798c445d272a6b94c48ae418e0100455a6c8ad5a543ae1e21810a79c7257b7c5"
+              ],
+              "sizeBytes": 934784758
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:6729aeeec9a232dc222e1a92a5af22e5f8ce0c1f0a95e3f1e1e08bd4ed03d3b1"
+              ],
+              "sizeBytes": 798036414
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:db27c90df4aaf5781d2dc3cca3021eee61e11363f5ebb5d70a937bc079e207f7"
+              ],
+              "sizeBytes": 776558081
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:e66e8c7180b89a7d7a6435c82f37b5177175538995646e10817823b8ac5124e4"
+              ],
+              "sizeBytes": 761278481
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:1ae2a2c06db6b5a51e2e696a7a80f2f817eea209adfbd7b282fe2e80d60340c6"
+              ],
+              "sizeBytes": 676331335
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:1827ccba3b7072f0f84e2811c35849adfd9a8929d54a10a8d60d8a9ca8a4f06d"
+              ],
+              "sizeBytes": 594808110
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:f5d25f821e54ee03574add5357069a7ae8b091cc575757d321cbf8756a254475"
+              ],
+              "sizeBytes": 573308395
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:3ea529f3e6d145f88a5d6f2fe28b092cf05addcd60eba03a4b2211d2c0929fcb"
+              ],
+              "sizeBytes": 560454617
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:f9b84252000cfd42862aa3c6433e6a5c8abc70fd041175e65f60ceb2c1b7d103"
+              ],
+              "sizeBytes": 550954897
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:d650f364fb631b99770b5841ce98bb809b0123de483d110bd0342bd6bd0d7080"
+              ],
+              "sizeBytes": 540392137
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:374ecfe0044dfad8c4f5de8bc36fd18fc9bac8190d36e332d0547d7b61c2f17d"
+              ],
+              "sizeBytes": 513430229
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:d305f3428d49ab681e73f3ba6b244cdcbf5e5b2dbc265e368913760cc7b5d6c8"
+              ],
+              "sizeBytes": 492353176
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:43494b60d89eead1fb6c4e5232b14702880e72bb7e102c01b37097612b8aec80"
+              ],
+              "sizeBytes": 464345948
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:eca138f4b3f170793caf5243e340015d809cddcbde68484f8f9af4ef89ac9bf3"
+              ],
+              "sizeBytes": 442593547
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:5a9600be133e22aba93259b375c75f6ad19436a43cd939cd769e55c47731a89e"
+              ],
+              "sizeBytes": 439908153
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:58e37785e922707a6f47cdbd415dbfa3ffa33c657a6e807aadacc9bc7ed2e0cd"
+              ],
+              "sizeBytes": 435902477
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:94f1aa61d79ed3d17319967d8d5eeab948e27e20f4ea7df592fb5a16322712bf"
+              ],
+              "sizeBytes": 435760751
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:48cf24df6d7ded5f436f41eafa614445f0186717e9aa01c06d9f86bd39969493"
+              ],
+              "sizeBytes": 433700675
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:e4ae694641ed77bd33b4b926a3fc6414cb9ab6be84dbf9d245a9db40eb22121e"
+              ],
+              "sizeBytes": 429276935
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:92adcb315cd43e4e420297272b7928573c5ef518580876d66c00e374fcefd25c"
+              ],
+              "sizeBytes": 427305618
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:4610c136d26762cbf450c4c8bb9c4f01b2a3507626e13fa87a34be78ad738cdb"
+              ],
+              "sizeBytes": 394651629
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:eda668eaa96797a5b41c323549e986e3812a8fd867c8b4e9d22e6f64d86a4062"
+              ],
+              "sizeBytes": 389886012
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:0c1c312cc78bff666e077a8e5d8ae8150707eec4528e5a5bd2f8c70e3942f76f"
+              ],
+              "sizeBytes": 383880130
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:a4ba3a23c2c15c3a82b21eee087e4f645cd88a363a0a9118e80dc80be20b57b0"
+              ],
+              "sizeBytes": 382725547
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:8c079df699a07e1105f8e1e550260dcc3dece188dc0178fc8903c38d11489222"
+              ],
+              "sizeBytes": 380033859
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:115b914e31c7844e35e9b1e33aab7dd92709da9d61ea0e27243112c8050f5296"
+              ],
+              "sizeBytes": 378052164
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:94ed6e8e2ec281b806e33352992e6be18a74c8a1d47f8fceda0e6d086b7d915b"
+              ],
+              "sizeBytes": 372840615
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:a6fdecdc35e719e6c7c2982ff70aeb43cec51213ea45e41317a461b5719c63b5"
+              ],
+              "sizeBytes": 372651656
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:191420db6a04b3d713a7c4b0cb38f705416d54193ea5073d9a7040461aa44a4c"
+              ],
+              "sizeBytes": 371688171
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:882ad65fe1132498b257f88f5bdac0dd727b8cb1ce98e0fbcfd70575a5021cef"
+              ],
+              "sizeBytes": 370214686
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-release@sha256:fed788eac1c99388dd9b78dda4d6a73e39b70abb00ca918d2bb456a97187f0c1"
+              ],
+              "sizeBytes": 369406646
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:ecfdff8382333707daddffcf3896fb96478bdc2d85b24917bf5a76b629ecb539"
+              ],
+              "sizeBytes": 368568885
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:8dd018f047dd79f1a97cf2225902181d1c57ea51da0972a7ffd3d67eabd17a51"
+              ],
+              "sizeBytes": 366750002
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:99aeac2a2341d5d785fe32f990c01ed1705e1d63c77f0d58f12c3a6f66bd4590"
+              ],
+              "sizeBytes": 365333730
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:1139b8af0bdcafb8c26b1738b33b6873a6b945d713f7563791db86dc765626e5"
+              ],
+              "sizeBytes": 359232655
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:5027aedb0e2885869f6df3965a57b4cf5cecde8961112ddb9d539fa638ec94c9"
+              ],
+              "sizeBytes": 356580979
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:ed79643bd65c218046d8e6d67e79e7b1716adf7cbb8aa949d6e6af228238979e"
+              ],
+              "sizeBytes": 355401363
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:bfbfaee2b431cd255a6ee2e06ef6d5ffd774335f31087173057cdbb85bc7d934"
+              ],
+              "sizeBytes": 353383344
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:6f8daa2b52f6d59c5afdc48b90917be447c4257f45d6d9ae1f6ccd4d23eed354"
+              ],
+              "sizeBytes": 346974445
+            },
+            {
+              "names": [
+                "quay.io/openshift-release-dev/ocp-v4.0-art-dev@sha256:c70174bc9fa9549ee64250a8b5d0fcf0ce25d2c6a8812d313692303da65d000c"
+              ],
+              "sizeBytes": 342505519
+            }
+          ],
+          "runtimeHandlers": [
+            {
+              "name": "crun",
+              "features": {
+                "recursiveReadOnlyMounts": true,
+                "userNamespaces": true
+              }
+            },
+            {
+              "name": "",
+              "features": {
+                "recursiveReadOnlyMounts": true,
+                "userNamespaces": true
+              }
+            },
+            {
+              "name": "runc",
+              "features": {
+                "recursiveReadOnlyMounts": true,
+                "userNamespaces": true
+              }
+            }
+          ],
+          "features": {
+            "supplementalGroupsPolicy": true
+          }
+        }
+      }
+    ]
+  },
+  "identity_namespace": {
+    "metadata": {
+      "uid": "225752c3-544a-426b-8ab2-e6d9599664cc"
+    }
+  },
+  "identity_version": {
+    "apiVersion": "config.openshift.io/v1",
+    "kind": "ClusterVersion",
+    "metadata": {
+      "creationTimestamp": "2026-10-04T18:04:15Z",
+      "generation": 2,
+      "name": "version",
+      "resourceVersion": "191144",
+      "uid": "4a1a9708-da4b-401a-a8db-115d0308c3d7"
+    },
+    "spec": {
+      "channel": "stable-4.22",
+      "clusterID": "4ca3a1b5-d00f-430d-bb4e-fa98158fbf9b"
+    },
+    "status": {
+      "availableUpdates": null,
+      "capabilities": {
+        "enabledCapabilities": [
+          "Build",
+          "CSISnapshot",
+          "CloudControllerManager",
+          "CloudCredential",
+          "Console",
+          "DeploymentConfig",
+          "ImageRegistry",
+          "Ingress",
+          "Insights",
+          "MachineAPI",
+          "NodeTuning",
+          "OperatorLifecycleManager",
+          "OperatorLifecycleManagerV1",
+          "Storage",
+          "baremetal",
+          "marketplace",
+          "openshift-samples"
+        ],
+        "knownCapabilities": [
+          "Build",
+          "CSISnapshot",
+          "CloudControllerManager",
+          "CloudCredential",
+          "Console",
+          "DeploymentConfig",
+          "ImageRegistry",
+          "Ingress",
+          "Insights",
+          "MachineAPI",
+          "NodeTuning",
+          "OperatorLifecycleManager",
+          "OperatorLifecycleManagerV1",
+          "Storage",
+          "baremetal",
+          "marketplace",
+          "openshift-samples"
+        ]
+      },
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-10-05T09:35:34Z",
+          "status": "True",
+          "type": "RetrievedUpdates"
+        },
+        {
+          "lastTransitionTime": "2026-10-04T18:04:37Z",
+          "message": "Capabilities match configured spec",
+          "reason": "AsExpected",
+          "status": "False",
+          "type": "ImplicitlyEnabledCapabilities"
+        },
+        {
+          "lastTransitionTime": "2026-10-04T18:04:37Z",
+          "message": "Payload loaded version=\"4.22.15\" image=\"quay.io/openshift-release-dev/ocp-release@sha256:fed788eac1c99388dd9b78dda4d6a73e39b70abb00ca918d2bb456a97187f0c1\" architecture=\"amd64\"",
+          "reason": "PayloadLoaded",
+          "status": "True",
+          "type": "ReleaseAccepted"
+        },
+        {
+          "lastTransitionTime": "2026-10-04T18:48:22Z",
+          "message": "Done applying 4.22.15",
+          "status": "True",
+          "type": "Available"
+        },
+        {
+          "lastTransitionTime": "2026-10-05T19:20:37Z",
+          "status": "False",
+          "type": "Failing"
+        },
+        {
+          "lastTransitionTime": "2026-10-04T18:48:22Z",
+          "message": "Cluster version is 4.22.15",
+          "status": "False",
+          "type": "Progressing"
+        }
+      ],
+      "desired": {
+        "channels": [
+          "candidate-4.22",
+          "candidate-4.23",
+          "candidate-5.0",
+          "eus-4.22",
+          "fast-4.22",
+          "stable-4.22"
+        ],
+        "image": "quay.io/openshift-release-dev/ocp-release@sha256:fed788eac1c99388dd9b78dda4d6a73e39b70abb00ca918d2bb456a97187f0c1",
+        "url": "https://access.redhat.com/errata/RHSA-2026:68552",
+        "version": "4.22.15"
+      },
+      "history": [
+        {
+          "completionTime": "2026-10-04T18:48:22Z",
+          "image": "quay.io/openshift-release-dev/ocp-release@sha256:fed788eac1c99388dd9b78dda4d6a73e39b70abb00ca918d2bb456a97187f0c1",
+          "startedTime": "2026-10-04T18:04:37Z",
+          "state": "Completed",
+          "verified": false,
+          "version": "4.22.15"
+        }
+      ],
+      "observedGeneration": 2,
+      "versionHash": "UQkqac9zTjQ="
+    }
+  }
+}

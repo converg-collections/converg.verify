@@ -1,0 +1,2 @@
+# Optional runtime dependency for the OpenShift API reader.
+kubernetes==36.0.3

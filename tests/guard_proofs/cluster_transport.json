@@ -1,0 +1,44 @@
+[
+  [
+    "cluster-tls-verification",
+    "plugins/plugin_utils/bindings/api_reader.py",
+    "        if not configuration.verify_ssl:",
+    "        if False:",
+    "tests/unit/test_cluster_transport.py::test_tls_trust_through_observe[disabled]"
+  ],
+  [
+    "platform-transport-closed",
+    "plugins/plugin_utils/contract.py",
+    "        if self.transport not in (\"cliconf\", \"kubernetes\"):",
+    "        if False:",
+    "tests/unit/test_cluster_transport.py::test_platform_refuses_unknown_transport[unknown]"
+  ],
+  [
+    "observe-transport-closed",
+    "plugins/action/observe.py",
+    "        elif pack.declaration.transport == \"kubernetes\":",
+    "        elif pack.declaration.transport != \"cliconf\":",
+    "tests/unit/test_cluster_transport.py::test_action_dispatches_only_declared_transports[unknown]"
+  ],
+  [
+    "observe-transport-cliconf",
+    "plugins/action/observe.py",
+    "        if pack.declaration.transport == \"cliconf\":",
+    "        if False:",
+    "tests/unit/test_cluster_transport.py::test_action_dispatches_only_declared_transports[cliconf]"
+  ],
+  [
+    "observe-transport-kubernetes",
+    "plugins/action/observe.py",
+    "        elif pack.declaration.transport == \"kubernetes\":",
+    "        elif False:",
+    "tests/unit/test_cluster_transport.py::test_action_dispatches_only_declared_transports[kubernetes]"
+  ],
+  [
+    "history-transport-closed",
+    "plugins/plugin_utils/deciding.py",
+    "history_pack.declaration.transport == \"kubernetes\"",
+    "history_pack.declaration.transport != \"cliconf\"",
+    "tests/unit/test_cluster_transport.py::test_reconcile_checks_only_kubernetes_history[unknown]"
+  ]
+]
