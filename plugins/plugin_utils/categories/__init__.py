@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Intent catalogue, keyed by category rather than Ansible action."""
-from ansible_collections.converg.verify.plugins.plugin_utils.categories import acl, advertisement, bgp, lag, ospf
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
+    acl,
+    advertisement,
+    bgp,
+    lag,
+    ospf,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import PreservationSpec
 
 _MODULES = (bgp, ospf, acl, lag, advertisement)

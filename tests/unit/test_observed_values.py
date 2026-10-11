@@ -53,11 +53,11 @@ def mode_case(monkeypatch, value, *, missing=False, unreadable=False):
 
     def decode(device, values, cell, *, unreadable):
         return c.FamilyFacts((c.FactRecord(c.SubjectKey(device, cell, 'member'), (field,),
-                                         values['acl.ipv4_list'], unreadable_fields),))
+                                         values['acl.list'], unreadable_fields),))
 
     unreadable_fields = frozenset({'mode'}) if unreadable else frozenset()
     category = replace(categories.get('acl'), fields=(field,), rows=rows, decode=decode,
-                       kinds=(c.ClaimKind('acl.mode', ('acl.ipv4_list',), False),),
+                       kinds=(c.ClaimKind('acl.mode', ('acl.list',), False),),
                        preservation=c.PreservationSpec(c.Health('mode', c.Equals('passive')), None,
                                                        lambda cell, count=None: 'members'))
     monkeypatch.setitem(categories.REGISTRY, 'acl', category)
