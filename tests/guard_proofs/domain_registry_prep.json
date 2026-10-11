@@ -71,7 +71,7 @@
   ],
   [
     "ospf-process-key",
-    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "plugins/plugin_utils/categories/ospf.py",
     "key == \"process\" or is_neighbor_key(key)",
     "key == \"wrong\" or is_neighbor_key(key)",
     "tests/unit/test_domain_registry_prep.py::test_ospf_unified_key"

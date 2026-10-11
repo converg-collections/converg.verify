@@ -139,7 +139,8 @@ def test_unresolved_observation_is_unknown_and_is_never_dropped(change):
         item = replace(item, device='ios-02')
     else:
         item = replace(item, cell=None)
-    result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
+    ctx = {**context(), 'subjects': [obligation().subject.to_dict()]}
+    result = preservation_evaluate(ctx, ['ios-01'], [obs], [item])
     assert result['findings']
     assert all(finding['status'] == 'UNKNOWN' for finding in result['findings'])
     assert any('no matching obligation cell' in finding['detail'] for finding in result['findings'])
@@ -444,7 +445,8 @@ def test_unresolved_category_cannot_keep_an_observation(retained):
 
 
 def test_missing_obligation_emits_an_explicit_unresolved_category():
-    result = preservation_evaluate(context(), ['ios-01'], [], [])
+    ctx = {**context(), 'subjects': [obligation().subject.to_dict()]}
+    result = preservation_evaluate(ctx, ['ios-01'], [], [])
     finding = result['findings'][0]
     assert finding['category'] is None
     assert finding['status'] == 'UNKNOWN' and finding['in_scope'] is False

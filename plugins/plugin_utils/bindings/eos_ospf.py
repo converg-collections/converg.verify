@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """OSPF read parsers for EOS.
 
-Pure functions over command JSON. Nothing here is registered yet.
+Pure parsers and literal reads for the default OSPFv2 process.
 
 Certified shapes, all from cEOS 4.32.0F captures in tests/unit/fixtures:
 - `show ip ospf neighbor detail | json`: adjacencyState `full`, `2Ways`, `init`
@@ -24,6 +24,7 @@ import json
 import math
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ospf_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -226,3 +227,76 @@ def _interface(name: str, data: Any, process: str) -> tuple[dict, list]:
         "line_status": None,
         "line_protocol": None,
     }, where), record.parts
+
+
+def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> ParseResult:
+    """Read a process from the enumerated VRF and instance maps; missing means absent."""
+    try:
+        payload = json.loads(raw, object_pairs_hook=_unique_object)
+    except (TypeError, ValueError) as error:
+        raise PackError('OSPF process output is not valid JSON') from error
+    if not isinstance(payload, dict) or not isinstance(payload.get('vrfs'), dict):
+        raise PackError('OSPF process output lacks the VRF map')
+    vrfs = payload['vrfs']
+    if vrf not in vrfs:
+        return f.result({}, ())
+    selected = vrfs[vrf]
+    if not isinstance(selected, dict) or not isinstance(selected.get('instList'), dict):
+        raise PackError('OSPF process output lacks the instance map')
+    instances = selected['instList']
+    if process not in instances:
+        return f.result({}, ())
+    instance = instances[process]
+    if not isinstance(instance, dict):
+        raise PackError('OSPF process instance is not an object')
+    if (instance.get('vrf') != vrf or not ospf.integer(instance.get('instanceId'))
+            or str(instance['instanceId']) != process):
+        raise PackError('OSPF process identity disagrees with its container')
+    router_id = f.ipv4(instance.get('routerId'), 'OSPF process', 'router id')
+    area_list = instance.get('areaList')
+    if not isinstance(area_list, dict):
+        raise PackError('OSPF process lacks the area map')
+    areas = []
+    for key, value in area_list.items():
+        area = f.area(key, 'OSPF process')
+        if not isinstance(value, dict) or value.get('areaId') != area:
+            raise PackError('OSPF process area identity disagrees with its container')
+        areas.append(area)
+    count = f.counter(instance.get('numAreas'), 'OSPF process', 'area count')
+    if len(set(areas)) != count or len(areas) != count:
+        raise PackError('OSPF process area count disagrees with its area list')
+    maximum = instance.get('maxLsaInformation')
+    if not isinstance(maximum, dict):
+        raise PackError('OSPF process lacks maximum LSA information')
+    max_lsa = f.counter(maximum.get('maxLsa'), 'OSPF process', 'maximum LSA count')
+    return f.result({'process': {'router_id': router_id, 'areas': sorted(areas), 'max_lsa': max_lsa}}, ())
+
+
+from functools import partial
+
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import ospf
+
+READS = (
+    c.Read(f.INTERFACE_READ, ospf.CELL, 'show ip ospf interface | json', parse_interface,
+           True, key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
+    c.Read(f.NEIGHBOR_READ, ospf.CELL, 'show ip ospf neighbor detail | json', parse_neighbor_detail,
+           True, (), availability_reason='uncertified_clock_basis',
+           key_domain=f.ospf_key, schema=partial(f.schema, f.NEIGHBOR_READ)),
+    c.Read(f.PROCESS_READ, ospf.CELL, 'show ip ospf | json', parse_process,
+           True, key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
+)
+ADAPTERS = {adapter.action: adapter for adapter in (
+    f.OspfAdapter(PLATFORM.platform, 'ospfv2'),
+    f.OspfAdapter(PLATFORM.platform, 'ospf_interfaces'),
+)}
+ADMISSIONS = tuple(
+    c.Admission(name, 'state' if name == 'adjacency' else name,
+                'OSPF operational interface and adjacency fields',
+                'tests/unit/fixtures/eos_ospf_interface_bdr.json',
+                'OSPF interface and neighbor detail') for name in (*ospf.INTERFACE_FIELDS, 'adjacency'))
+ADMISSIONS += tuple(
+    c.Admission(name, name, 'Enumerated OSPF process fields',
+                'tests/unit/fixtures/eos_ospf_process_default.json',
+                'OSPF process detail') for name in ospf.PROCESS_FIELDS)
+BINDING = c.Binding('ospf', PLATFORM.platform, READS, ADMISSIONS, ADAPTERS,
+                    witnesses=(c.WitnessSource('uptime', c.WitnessKind.EPOCH, 'eos_epoch', resets_on_leaving=False),))

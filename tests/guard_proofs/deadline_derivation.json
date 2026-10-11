@@ -64,7 +64,7 @@
   ],
   [
     "set-pending-row-times-out",
-    "tests/unit/ospf_set_gate.py",
+    "plugins/plugin_utils/categories/ospf.py",
     "failure_code='CONVERGENCE_TIMEOUT'",
     "failure_code='STATE_MISMATCH'",
     "tests/unit/test_ospf_set_gate.py::test_transitional_capture_at_deadline_times_out"

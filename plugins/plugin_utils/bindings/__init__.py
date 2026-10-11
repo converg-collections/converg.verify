@@ -3,7 +3,12 @@
 from inspect import Parameter, signature
 
 from ansible_collections.converg.verify.plugins.plugin_utils import categories, packs
-from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_bgp, ios_bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
+    eos_bgp,
+    eos_ospf,
+    ios_bgp,
+    ios_ospf,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Binding,
     Cell,
@@ -12,7 +17,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
-_MODULES = (ios_bgp, eos_bgp)
+_MODULES = (ios_bgp, eos_bgp, ios_ospf, eos_ospf)
 
 
 def _build_registry(modules) -> dict[tuple[str, str], Binding]:

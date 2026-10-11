@@ -2,27 +2,29 @@
 """Neutral OSPF field vocabulary shared by the vendor OSPF parsers."""
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping
-from ipaddress import IPv4Address
+from types import MappingProxyType
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import ospf
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     ParseResult,
     Unreadable,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
-NEIGHBOR_READ = "ospf.neighbor"
-INTERFACE_READ = "ospf.interface"
+NEIGHBOR_READ = ospf.NEIGHBOR_READ
+INTERFACE_READ = ospf.INTERFACE_READ
+PROCESS_READ = ospf.PROCESS_READ
 
 # RFC 2328 section 10.1 neighbor states, in the spelling the neutral records use.
-STATES = frozenset({"FULL", "2WAY", "INIT", "EXSTART", "EXCHANGE", "LOADING", "DOWN", "ATTEMPT"})
-ROLES = frozenset({"DR", "BDR", "DROTHER"})
-NETWORK_TYPES = frozenset({"broadcast", "loopback"})
+STATES = ospf.STATES
+ROLES = ospf.ROLES
+NETWORK_TYPES = ospf.NETWORK_TYPES
 NO_ROUTER = "0.0.0.0"
-_AREA_LIMIT = 2 ** 32
 
 
 # Reasons an OSPF part carries, from the partial-read vocabulary.
@@ -32,7 +34,6 @@ UNPLACEABLE_LINE = "unplaceable_line"
 _TEXT_LIMIT = 200
 # The printed shape of an interface name: letters, then a number. The OSPF reads
 # key records by the name as the device printed it.
-_INTERFACE_NAME = re.compile(r"[A-Za-z][A-Za-z-]*\d\S*")
 
 
 class UnknownWord(PackError):
@@ -104,11 +105,10 @@ def state(raw: Any, where: str, aliases: dict[str, str] | None = None) -> str:
 
 def area(raw: Any, where: str) -> str:
     """Return an area id as a dotted quad. Accepts the decimal and dotted forms."""
-    if isinstance(raw, str) and raw.isdigit() and raw.isascii() and int(raw) < _AREA_LIMIT:
-        return str(IPv4Address(int(raw)))
-    if is_canonical_ipv4(raw):
-        return raw
-    raise PackError(f"{where} has an invalid OSPF area {raw!r}")
+    try:
+        return ospf.normalize_area(raw)
+    except ValueError as error:
+        raise PackError(f"{where} has an invalid OSPF area {raw!r}") from error
 
 
 def ipv4(raw: Any, where: str, field: str) -> str:
@@ -167,28 +167,6 @@ class _Unread:
 
 
 UNREAD = _Unread()
-
-
-def is_interface_key(key: Any) -> bool:
-    """Say whether `key` is an interface name in the shape the OSPF reads print.
-
-    This is the key domain of the interface reads: a part must name a record by
-    the same printed name the header rule reads for readable records.
-    """
-    return isinstance(key, str) and _INTERFACE_NAME.fullmatch(key) is not None
-
-
-def is_neighbor_key(key: Any) -> bool:
-    """Say whether `key` is a neighbor key, `<router id>/<interface>`, as printed."""
-    if not isinstance(key, str):
-        return False
-    router_id, slash, interface = key.partition("/")
-    return bool(slash) and is_canonical_ipv4(router_id) and is_interface_key(interface)
-
-
-def ospf_key(key: Any) -> bool:
-    """The shared domain of adjacency, interface and process records."""
-    return key == "process" or is_neighbor_key(key) or is_interface_key(key)
 
 
 def closes_word(field: str, word: Any) -> str:
@@ -252,3 +230,178 @@ class Record:
 
 def result(records: dict[str, dict], parts: Iterable[Unreadable]) -> ParseResult:
     return ParseResult(records, tuple(parts))
+
+
+SCHEMA_FIELDS = ospf.SCHEMA_FIELDS
+is_interface_key = ospf.is_interface_key
+is_neighbor_key = ospf.is_neighbor_key
+ospf_key = ospf.ospf_key
+schema = ospf.schema
+CATEGORY = ospf.CATEGORY
+
+
+class OspfAdapter:
+    """Project only readable OSPF leaves; retain other leaves as value-free gaps."""
+
+    states = frozenset({'merged', 'replaced'})
+    state_reasons = MappingProxyType({})
+
+    def __init__(self, platform, module):
+        self.platform, self.module, self.category = platform, module, CATEGORY
+        self.ios = platform == 'cisco.ios.ios'
+        vendor = 'ios' if self.ios else 'eos'
+        collection = 'cisco' if self.ios else 'arista'
+        self.action = f'{collection}.{vendor}.{vendor}_{module}'
+        self.argspec_module = f'ansible_collections.{collection}.{vendor}.plugins.module_utils.network.{vendor}.argspec.{module}.{module}'
+        self.argspec_class = f'{module.capitalize()}Args'
+
+    @property
+    def claimed_fields(self):
+        if self.module == 'ospfv2':
+            base = 'config.processes[]'
+            passive = (('passive_interface', 'passive_interfaces.interface.name[]', 'passive_interfaces.interface.set_interface')
+                       if self.ios else ('passive_interface.interface_list',))
+            process_fields = ('router_id', 'areas[].area_id') + (() if self.ios else ('max_lsa.count',))
+            return ('state', f'{base}.process_id', f'{base}.vrf',
+                    *(f'{base}.{p}' for p in (*passive, *process_fields)))
+        base = 'config[].address_family[]'
+        fields = ('afi', 'priority', 'cost.interface_cost' if self.ios else 'cost')
+        fields += ('process.id', 'process.area_id', 'network.broadcast') if self.ios else (
+            'area.area_id', 'network', 'passive_interface')
+        return ('state', 'config[].name', *(f'{base}.{p}' for p in fields))
+
+    def extract(self, args, written=None):
+        from ansible_collections.converg.verify.plugins.plugin_utils.adapting import coverage_paths
+        shape, leaves = coverage_paths(args, frozenset(), written)
+        result = {'state': args.get('state', 'merged'), 'shape': shape, 'leaf_paths': leaves,
+                  'entries': [], 'claimed': [], 'invalid': []}
+
+        def entry(name, process, vrf, protocol, values, paths):
+            from ansible_collections.converg.verify.plugins.plugin_utils.interfaces import (
+                InterfaceNameError,
+                canonical,
+            )
+            try:
+                key = 'process' if name == 'process' else canonical(self.platform, name)
+                if not ospf.integer(process) or not 1 <= process <= 65535:
+                    raise ValueError('process')
+                if not ospf._text(vrf):
+                    raise ValueError('vrf')
+                for field, value in values.items():
+                    if not CATEGORY.attribute(field).domain(value) or value is None:
+                        raise ValueError('field')
+            except (ValueError, InterfaceNameError):
+                result['invalid'].extend(paths)
+                return
+            cell = {'vrf': vrf, 'protocol': protocol, 'process': str(process)}
+            result['entries'].append({'key': key, 'cell': cell, 'values': values})
+            result['claimed'].extend(paths)
+
+        if self.module == 'ospf_interfaces':
+            for index, config in enumerate(args.get('config') or []):
+                base = f'config[{index}]'
+                for number, af in enumerate(config.get('address_family') or []):
+                    path = f'{base}.address_family[{number}]'
+                    values, paths = {}, [f'{base}.name', f'{path}.afi']
+                    process = af.get('process') or {} if self.ios else {}
+                    raw_area = process.get('area_id') if self.ios else (af.get('area') or {}).get('area_id')
+                    if raw_area is not None:
+                        try:
+                            values['area'] = area(str(raw_area), 'intent')
+                        except PackError:
+                            result['invalid'].append(f'{path}.area')
+                        paths.append(f'{path}.process.area_id' if self.ios else f'{path}.area.area_id')
+                    if self.ios and 'id' in process:
+                        paths.append(f'{path}.process.id')
+                    for field in ('cost', 'priority'):
+                        value = (af.get('cost') or {}).get('interface_cost') if self.ios and field == 'cost' else af.get(field)
+                        if value is not None:
+                            values[field] = value
+                            paths.append(f'{path}.cost.interface_cost' if self.ios and field == 'cost' else f'{path}.{field}')
+                    network = af.get('network')
+                    if (self.ios and isinstance(network, Mapping) and network.get('broadcast') is True
+                            and not any(v for k, v in network.items() if k != 'broadcast')) or network == 'broadcast':
+                        values['network_type'] = 'broadcast'
+                        paths.append(f'{path}.network.broadcast' if self.ios else f'{path}.network')
+                    if not self.ios and af.get('passive_interface') is not None:
+                        values['passive'] = af['passive_interface']
+                        paths.append(f'{path}.passive_interface')
+                    if 'area' in values and values.get('passive') is not True:
+                        values['adjacency'] = True
+                    if values:
+                        entry(config.get('name'), process.get('id', 1), 'default',
+                              'ospfv2' if af.get('afi') == 'ipv4' else 'ospfv3', values, paths)
+        else:
+            for index, process in enumerate((args.get('config') or {}).get('processes') or []):
+                base = f'config.processes[{index}]'
+                paths = [f'{base}.process_id', f'{base}.vrf']
+                values, process_paths = {}, list(paths)
+                if process.get('router_id') is not None:
+                    values['router_id'] = process['router_id']
+                    process_paths.append(f'{base}.router_id')
+                expressed_areas = process.get('areas') or []
+                area_values = []
+                for number, configured_area in enumerate(expressed_areas):
+                    if configured_area.get('area_id') is None:
+                        continue
+                    path = f'{base}.areas[{number}].area_id'
+                    try:
+                        area_values.append(area(str(configured_area['area_id']), 'intent'))
+                    except PackError:
+                        result['invalid'].append(path)
+                    process_paths.append(path)
+                if area_values:
+                    values['areas'] = sorted(set(area_values))
+                if not self.ios and (process.get('max_lsa') or {}).get('count') is not None:
+                    values['max_lsa'] = process['max_lsa']['count']
+                    process_paths.append(f'{base}.max_lsa.count')
+                if values:
+                    entry('process', process.get('process_id', 1), process.get('vrf') or 'default',
+                          'ospfv2', values, process_paths)
+                passive = process.get('passive_interfaces') or {} if self.ios else process.get('passive_interface') or {}
+                if self.ios:
+                    interface = passive.get('interface') or {}
+                    names = interface.get('name') or []
+                    passive_value = interface.get('set_interface')
+                    if not isinstance(passive_value, bool):
+                        names = []
+                    paths += [f'{base}.passive_interfaces.interface.set_interface']
+                    named = [(name, f'{base}.passive_interfaces.interface.name[{i}]', passive_value) for i, name in enumerate(names)]
+                    if process.get('passive_interface') not in (None, 'default'):
+                        named.append((process['passive_interface'], f'{base}.passive_interface', True))
+                else:
+                    named = [(passive['interface_list'], f'{base}.passive_interface.interface_list', True)] if passive.get('interface_list') else []
+                for name, path, passive_value in named:
+                    entry(name, process.get('process_id', 1), process.get('vrf') or 'default', 'ospfv2',
+                          {'passive': passive_value}, [*paths, path])
+        result['claimed'] = sorted(set(result['claimed']) & set(leaves))
+        return result
+
+    def invalid_fields(self, fields):
+        return tuple(fields.get('invalid', ())) + tuple(fields.get('alias_conflicts', ()))
+
+    def supports(self, fields):
+        return fields.get('state') in self.states and not self.invalid_fields(fields)
+
+    def unclaimed_reasons(self, fields):
+        from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
+            UnclaimedReasons,
+        )
+        claimed = set(fields.get('claimed', ())) | {'state'}
+        return UnclaimedReasons(None, {path: 'no_reader_for_leaf' for path in fields.get('leaf_paths', ())
+                                       if path not in claimed})
+
+    def subject_keys(self, device, fields):
+        return tuple(c.SubjectKey(device, c.Cell.from_dict(entry['cell']), entry['key'])
+                     for entry in fields.get('entries', ()))
+
+    def to_assertions(self, device, fields, binding):
+        from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
+            AdapterFieldError,
+        )
+        if not self.supports(fields):
+            raise AdapterFieldError('OSPF fields')
+        return [engine.assert_named(CATEGORY, binding, subject,
+                                    {name: frozenset(value) if name == 'areas' else value
+                                     for name, value in entry['values'].items()}, fields['state'])
+                for subject, entry in zip(self.subject_keys(device, fields), fields['entries'])]

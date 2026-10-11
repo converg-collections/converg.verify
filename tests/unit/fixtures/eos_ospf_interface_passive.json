@@ -1,0 +1,71 @@
+{
+    "vrfs": {
+        "default": {
+            "instList": {
+                "1": {
+                    "interfaces": {
+                        "Ethernet1": {
+                            "state": "dr",
+                            "priority": 1,
+                            "cost": 10,
+                            "neighborCount": 1,
+                            "designatedRouter": "10.100.255.2",
+                            "backupDesignatedRouter": "10.100.255.1",
+                            "helloInterval": 10,
+                            "deadInterval": 40,
+                            "retransmitInterval": 5,
+                            "transmitDelay": 1,
+                            "options": {
+                                "multitopologyCapability": false,
+                                "externalRoutingCapability": false,
+                                "multicastCapability": false,
+                                "nssaCapability": false,
+                                "linkLocalSignaling": false,
+                                "demandCircuitsSupport": false,
+                                "opaqueLsaSupport": false,
+                                "doNotUseInRouteCalc": false
+                            },
+                            "area": "0.0.0.0",
+                            "interfaceAddress": "10.100.0.2",
+                            "interfaceMask": 30,
+                            "interfaceType": "broadcast",
+                            "bfdState": "default",
+                            "passive": false,
+                            "teEnabled": false,
+                            "interfaceSpeed": 1000
+                        },
+                        "Ethernet2": {
+                            "state": "dr",
+                            "priority": 1,
+                            "cost": 10,
+                            "neighborCount": 0,
+                            "designatedRouter": "10.100.255.2",
+                            "helloInterval": 10,
+                            "deadInterval": 40,
+                            "retransmitInterval": 5,
+                            "transmitDelay": 1,
+                            "options": {
+                                "multitopologyCapability": false,
+                                "externalRoutingCapability": false,
+                                "multicastCapability": false,
+                                "nssaCapability": false,
+                                "linkLocalSignaling": false,
+                                "demandCircuitsSupport": false,
+                                "opaqueLsaSupport": false,
+                                "doNotUseInRouteCalc": false
+                            },
+                            "area": "0.0.0.0",
+                            "interfaceAddress": "10.100.3.2",
+                            "interfaceMask": 30,
+                            "interfaceType": "broadcast",
+                            "bfdState": "default",
+                            "passive": true,
+                            "teEnabled": false,
+                            "interfaceSpeed": 1000
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

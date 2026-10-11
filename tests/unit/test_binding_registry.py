@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings, categories, engine
-from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_bgp, ios_bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
+    eos_bgp,
+    eos_ospf,
+    ios_bgp,
+    ios_ospf,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Cell,
@@ -16,11 +21,12 @@ from test_contract import declaration, probe_binding, subject
 
 def test_binding_declarations_and_lookup_preserve_order():
     declared = (ios_bgp.BINDING, eos_bgp.BINDING)
-    assert bindings.declared() == bindings.for_category(bgp.CATEGORY.name) == declared
+    assert bindings.for_category(bgp.CATEGORY.name) == declared
+    assert bindings.declared() == (*declared, ios_ospf.BINDING, eos_ospf.BINDING)
     assert bindings.for_category("unknown") == ()
     assert bindings.get("unknown", declared[0].platform) is None
     assert bindings.get(bgp.CATEGORY.name, "unknown") is None
-    assert bindings.readable_cells() == frozenset({Cell(), *(read.cell for binding in declared for read in binding.reads)})
+    assert bindings.readable_cells() == frozenset({Cell(), *(read.cell for binding in bindings.declared() for read in binding.reads)})
     for binding in declared:
         assert bindings.get(binding.category, binding.platform) is binding
         assert bindings.read_for(binding.platform, "bgp.summary", bgp.CELL) is binding.reads[0]

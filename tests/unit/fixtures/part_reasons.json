@@ -54,6 +54,7 @@
   "arista.eos.eos/ospf.neighbor": [
     "unknown_word"
   ],
+  "arista.eos.eos/ospf.process": [],
   "arista.eos.eos/platform.interfaces": [
     "unmodelled_kind"
   ],
@@ -128,6 +129,9 @@
   ],
   "cisco.ios.ios/ospf.neighbor": [
     "unknown_word",
+    "unplaceable_line"
+  ],
+  "cisco.ios.ios/ospf.process": [
     "unplaceable_line"
   ],
   "cisco.ios.ios/platform.interfaces": [

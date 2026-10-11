@@ -317,13 +317,17 @@ def test_consumed_read_requires_a_part_aware_decoder_at_import(monkeypatch):
     import runpy
 
     from ansible_collections.converg.verify.plugins.plugin_utils import categories
-    from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
+        ios_ospf,
+        ospf_fields,
+    )
     from ospf_set_gate import CATEGORY
 
     binding = install(monkeypatch, IOS)
     category = replace(CATEGORY, decode=lambda device, values, cell: c.FamilyFacts(()))
     monkeypatch.setitem(categories.REGISTRY, 'ospf', category)
-    monkeypatch.setattr(ios_bgp, 'BINDING', binding)
+    binding = replace(binding, reads=(replace(binding.reads[0], key_domain=ospf_fields.is_interface_key), *binding.reads[1:]))
+    monkeypatch.setattr(ios_ospf, 'BINDING', binding)
     with pytest.raises(ValueError, match='ospf consumes ospf.interface but its decoder does not accept parts'):
         runpy.run_path(bindings.__file__)
 

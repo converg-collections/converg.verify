@@ -162,7 +162,7 @@
   ],
   [
     "ospf-preservation-counts-visible",
-    "tests/unit/ospf_set_gate.py",
+    "plugins/plugin_utils/categories/ospf.py",
     "('OSPF neighbors' if count is None else f'{count} OSPF neighbors')",
     "'OSPF neighbors'",
     "tests/unit/test_endpoint_preservation.py::test_ospf_preservation_scope_retains_requested_count"

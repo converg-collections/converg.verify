@@ -123,7 +123,7 @@
     "plugins/plugin_utils/facts.py",
     "\n                            and declared.key_domain is category.key_domain",
     "",
-    "tests/unit/test_ospf_set_gate.py::test_interface_part_marks_its_members"
+    "tests/unit/test_ospf_category.py::test_consumed_interface_parts_do_not_create_subjects"
   ],
   [
     "consumed-read-needs-part-aware-decoder",

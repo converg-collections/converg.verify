@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """OSPF read parsers for IOS-XE.
 
-Pure functions over command text. Nothing here is registered yet.
+Pure parsers and literal reads for the default OSPFv2 process.
 
 Certified shapes, all from IOS-XE 17.06.05 captures in tests/unit/fixtures:
 - `show ip ospf neighbor detail`: broadcast-segment neighbors in states FULL,
@@ -179,10 +179,11 @@ _I_ADJACENT_LINE = _claim("neighbor adjacency", r"Adjacent with\b", _I_ADJACENT,
                           ("adjacent_neighbors",))
 _I_TAIL_LINE = _claim("suppress hello", r"Suppress hello\b", _I_TAIL)
 _I_HELLO_DUE_LINE = _claim("hello due", r"Hello due\b", _I_HELLO_DUE, ("passive",))
+_I_PASSIVE_LINE = _claim("passive interface", r"No Hellos\b", re.compile(r"No Hellos \(Passive interface\)"), ("passive",))
 _I_LINES = (
     _I_START_LINE,
     _I_ADDRESS_LINE, _I_PROCESS_LINE, _I_STATE_LINE, _I_DR_LINE, _I_BDR_LINE,
-    _I_COUNTS_LINE, _I_ADJACENT_LINE, _I_TAIL_LINE, _I_HELLO_DUE_LINE,
+    _I_COUNTS_LINE, _I_ADJACENT_LINE, _I_TAIL_LINE, _I_HELLO_DUE_LINE, _I_PASSIVE_LINE,
     _claim("stub host", r"Loopback interface\b", _I_LOOPBACK_TAIL),
 )
 
@@ -476,6 +477,9 @@ def _interface(start: re.Match, lines: list[str]) -> tuple[dict, list]:
     bdr = _one(lines, _I_BDR_LINE, where, record, required=False)
     hello_due = _one(lines, _I_HELLO_DUE_LINE, where, record, required=False)
 
+    passive = _one(lines, _I_PASSIVE_LINE, where, record, required=False)
+    if passive is not None and hello_due is not None:
+        raise PackError('OSPF interface has both passive and running hello markers')
     listed = _claimed(lines, _I_ADJACENT_LINE)
     neighbor_count, adjacent_count = int(counts["count"]), int(counts["adjacent"])
     if len(listed) != adjacent_count or adjacent_count > neighbor_count:
@@ -515,7 +519,7 @@ def _interface(start: re.Match, lines: list[str]) -> tuple[dict, list]:
         "local_role": local_role,
         "raw_local_state": raw_local_state,
         "network_type": network,
-        "passive": f.UNREAD if hello_due is f.UNREAD else _passive(hello_due),
+        "passive": f.UNREAD if f.UNREAD in (hello_due, passive) else True if passive is not None else _passive(hello_due),
         "priority": priority,
         "dr_router_id": dr_id,
         "bdr_router_id": bdr_id,
@@ -628,8 +632,100 @@ def _passive(hello_due: re.Match | None) -> bool | None:
 
     An interface that sends hellos prints when the next one is due, and that line
     is captured: it means not passive. Only the captured hh:mm:ss timer counts;
-    the read refuses any other rendering before this runs. The passive rendering
-    is not captured, so without the line the value is undetermined (None), never
-    guessed as passive.
+    the read refuses any other rendering before this runs. The explicit passive
+    marker is handled by the caller. Without either marker the value is unknown.
     """
     return False if hello_due is not None else None
+
+
+def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> ParseResult:
+    """Read an enumerated process, keeping other process and VRF blocks separate."""
+    if not isinstance(raw, str):
+        raise PackError('OSPF process output must be text')
+    header = re.compile(r'Routing Process "ospf (?P<process>\d+)" with ID (?P<router_id>\S+)')
+    blocks, current = [], None
+    for line in raw.splitlines():
+        text = line.strip()
+        if not text:
+            continue
+        if text.startswith('Routing Process'):
+            found = header.fullmatch(text)
+            if found is None:
+                raise PackError('OSPF process has a malformed header')
+            current = (found, [])
+            blocks.append(current)
+        elif current is None:
+            raise PackError('OSPF process has text before its header')
+        else:
+            current[1].append(text)
+    records, parts, seen = {}, [], set()
+    for found, lines in blocks:
+        vrf_lines = [line for line in lines if line.startswith('Connected to MPLS VPN Superbackbone')]
+        if len(vrf_lines) > 1:
+            raise PackError('OSPF process repeats its VRF')
+        block_vrf = 'default'
+        if vrf_lines:
+            match = re.fullmatch(r'Connected to MPLS VPN Superbackbone, VRF (\S+)', vrf_lines[0])
+            if match is None:
+                raise PackError('OSPF process has a malformed VRF')
+            block_vrf = match[1]
+        identity = (block_vrf, found['process'])
+        if identity in seen:
+            raise PackError('OSPF process is listed twice')
+        seen.add(identity)
+        if identity != (vrf, process):
+            continue
+        record = f.Record('process')
+        router_id = f.ipv4(found['router_id'], 'OSPF process', 'router id')
+        counts = [line for line in lines if line.startswith('Number of areas in this router')]
+        if len(counts) != 1:
+            raise PackError('OSPF process lacks a single area count')
+        count = re.fullmatch(r'Number of areas in this router is (\d+)\. (\d+) normal (\d+) stub (\d+) nssa', counts[0])
+        if count is None or int(count[1]) != sum(int(count[n]) for n in (2, 3, 4)):
+            raise PackError('OSPF process has an invalid area count')
+        areas = []
+        for line in lines:
+            if not line.startswith('Area ') or line.startswith(('Area has ', 'Area ranges ')):
+                continue
+            match = re.fullmatch(r'Area (?:BACKBONE\((\S+)\)|(\S+))', line)
+            if match is None:
+                record.add(('areas',), f.UNPLACEABLE_LINE, 'unreadable OSPF area header',
+                           'a capture of this area header')
+                continue
+            areas.append(f.area(match[1] or match[2], 'OSPF process'))
+        if len(set(areas)) != len(areas):
+            raise PackError('OSPF process repeats an area')
+        if 'areas' not in record.unread and len(areas) != int(count[1]):
+            raise PackError('OSPF process area count disagrees with its area list')
+        records['process'] = record.values({'router_id': router_id, 'areas': sorted(areas)}, 'OSPF process')
+        parts.extend(record.parts)
+    return f.result(records, parts)
+
+
+from functools import partial
+
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import ospf
+
+READS = (
+    c.Read(f.INTERFACE_READ, ospf.CELL, 'show ip ospf interface', parse_interface,
+           True, key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
+    c.Read(f.NEIGHBOR_READ, ospf.CELL, 'show ip ospf neighbor detail', parse_neighbor_detail,
+           True, ('uptime',), availability_reason='no_certified_age_witness',
+           key_domain=f.ospf_key, schema=partial(f.schema, f.NEIGHBOR_READ)),
+    c.Read(f.PROCESS_READ, ospf.CELL, 'show ip ospf', parse_process,
+           True, key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
+)
+ADAPTERS = {adapter.action: adapter for adapter in (
+    f.OspfAdapter(PLATFORM.platform, 'ospfv2'),
+    f.OspfAdapter(PLATFORM.platform, 'ospf_interfaces'),
+)}
+ADMISSIONS = tuple(
+    c.Admission(name, 'state' if name == 'adjacency' else name,
+                'OSPF operational interface and adjacency fields',
+                'tests/unit/fixtures/ios_ospf_interface_dr.txt',
+                'OSPF interface and neighbor detail') for name in (*ospf.INTERFACE_FIELDS, 'adjacency'))
+ADMISSIONS += tuple(
+    c.Admission(name, name, 'Enumerated OSPF process fields',
+                'tests/unit/fixtures/ios_ospf_process_default.txt',
+                'OSPF process detail') for name in ('router_id', 'areas'))
+BINDING = c.Binding('ospf', PLATFORM.platform, READS, ADMISSIONS, ADAPTERS, witnesses=(UPTIME,))

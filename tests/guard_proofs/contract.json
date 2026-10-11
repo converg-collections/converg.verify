@@ -234,7 +234,7 @@
     "binding-admission-platform",
     "plugins/plugin_utils/contract.py",
     "class Admission:\n    attribute: str",
-    "class Admission:\n    platform: str\n    attribute: str",
+    "class Admission:\n    platform: str = field(default=\"probe\", kw_only=True)\n    attribute: str",
     "tests/unit/test_binding_registry.py::test_platform_is_owned_by_the_binding[Admission]"
   ],
   [
@@ -325,7 +325,7 @@
     "shared-read-owner-order",
     "plugins/plugin_utils/bindings/__init__.py",
     "                   for binding in registry.values()):",
-    "                   for binding in [next(candidate for candidate in registry.values() if candidate.platform == platform)]):",
+    "                   for binding in [next(candidate for candidate in registry.values() if candidate.platform == platform and any(value is read for value in candidate.reads))]):",
     "tests/unit/test_read_authority.py::test_registry_allows_shared_commands_and_separate_platforms[True]"
   ],
   [
@@ -514,7 +514,7 @@
     "values-derive-domain",
     "plugins/plugin_utils/contract.py",
     "object.__setattr__(self, \"domain\", _value_in(values))",
-    "object.__setattr__(self, \"domain\", lambda value: True)",
+    "object.__setattr__(self, \"domain\", lambda value: True)\n            self.domain.values = values",
     "tests/unit/test_claim_kinds.py::test_fact_values_are_the_only_source_of_the_domain"
   ],
   [

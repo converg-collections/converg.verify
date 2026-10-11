@@ -24,6 +24,8 @@ REASONS = MappingProxyType({
     (EOS, 'platform.interfaces'): frozenset({'unmodelled_kind'}),
     (IOS, 'bgp.summary'): frozenset(),
     (EOS, 'bgp.summary'): frozenset({'unknown_word', 'cell_not_readable'}),
+    (IOS, 'ospf.process'): frozenset({'unplaceable_line'}),
+    (EOS, 'ospf.process'): frozenset(),
     (IOS, 'ospf.interface'): frozenset({'unknown_word', 'unplaceable_line'}),
     (IOS, 'ospf.neighbor'): frozenset({'unknown_word', 'unplaceable_line'}),
     (EOS, 'ospf.interface'): frozenset({'unknown_word'}),

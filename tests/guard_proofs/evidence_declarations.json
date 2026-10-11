@@ -225,28 +225,28 @@
   ],
   [
     "ospf-schema-mapping",
-    "tests/unit/ospf_set_gate.py",
+    "plugins/plugin_utils/categories/ospf.py",
     "if not isinstance(value, Mapping):",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_ospf_acquisition_schema_rejects_undeclared_shapes[mapping]"
   ],
   [
     "ospf-schema-key-and-record",
-    "tests/unit/ospf_set_gate.py",
+    "plugins/plugin_utils/categories/ospf.py",
     "if not domain(key) or not isinstance(record, Mapping):",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_ospf_acquisition_schema_rejects_undeclared_shapes[key]"
   ],
   [
     "ospf-schema-closed-fields",
-    "tests/unit/ospf_set_gate.py",
+    "plugins/plugin_utils/categories/ospf.py",
     "if not set(record) <= {field.name for field in fields}:",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_ospf_acquisition_schema_rejects_undeclared_shapes[extra]"
   ],
   [
     "ospf-schema-field-domains",
-    "tests/unit/ospf_set_gate.py",
+    "plugins/plugin_utils/categories/ospf.py",
     "if field.name in record and not field.domain(record[field.name]):",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_ospf_acquisition_schema_rejects_undeclared_shapes[domain]"

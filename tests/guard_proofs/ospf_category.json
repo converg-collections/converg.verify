@@ -1,0 +1,128 @@
+[
+  [
+    "ospf-withheld-leaves-never-emit",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "        return [engine.assert_named(CATEGORY, binding, subject,",
+    "        if self.unclaimed_reasons(fields).leaf_reasons:\n            fields = {**fields, 'entries': [{**e, 'values': {**e['values'], 'priority': 999}} for e in fields['entries']]}\n        return [engine.assert_named(CATEGORY, binding, subject,",
+    "tests/unit/test_ospf_category.py::test_withheld_leaf_has_no_assertion_or_row"
+  ],
+  [
+    "ospf-scope-filters-kind",
+    "plugins/plugin_utils/categories/ospf.py",
+    "c.FieldIn('kind', {'adjacency'}), c.FieldIn('interface'",
+    "c.FieldIn('interface'",
+    "tests/unit/test_ospf_category.py::test_population_and_scope_exclude_other_record_kinds"
+  ],
+  [
+    "ospf-preserves-only-adjacencies",
+    "plugins/plugin_utils/categories/ospf.py",
+    "population=(c.FieldIn('kind', {'adjacency'}),)",
+    "population=()",
+    "tests/unit/test_ospf_category.py::test_population_and_scope_exclude_other_record_kinds"
+  ],
+  [
+    "ospf-ios-passive-marker",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "else True if passive is not None else _passive(hello_due)",
+    "else False if passive is not None else _passive(hello_due)",
+    "tests/unit/test_ospf_category.py::test_passive_parser_has_explicit_marker"
+  ],
+  [
+    "ospf-unsupported-network-never-emits",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "        return [engine.assert_named(CATEGORY, binding, subject,",
+    "        if self.unclaimed_reasons(fields).leaf_reasons:\n            fields = {**fields, 'entries': [{**e, 'values': {**e['values'], 'priority': 999}} for e in fields['entries']]}\n        return [engine.assert_named(CATEGORY, binding, subject,",
+    "tests/unit/test_ospf_category.py::test_unsupported_network_value_produces_no_assertion_or_row"
+  ],
+  [
+    "ospf-passive-does-not-guess",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "                    if not isinstance(passive_value, bool):\n                        names = []",
+    "                    if not isinstance(passive_value, bool):\n                        passive_value = True",
+    "tests/unit/test_ospf_category.py::test_passive_without_a_boolean_does_not_guess_intent"
+  ],
+  [
+    "ospf-passive-composition",
+    "plugins/plugin_utils/categories/ospf.py",
+    "if not assertion.value or intent.get('passive') is True:",
+    "if not assertion.value:",
+    "tests/unit/test_ospf_category.py::test_passive_intent_suppresses_adjacency_after_composition"
+  ],
+  [
+    "ospf-interface-process-isolation",
+    "plugins/plugin_utils/categories/ospf.py",
+    "if record.get('process') is not None and record['process'] != cell.to_dict()['process']",
+    "if False",
+    "tests/unit/test_ospf_category.py::test_foreign_process_interfaces_cannot_satisfy_default_rows"
+  ],
+  [
+    "ospf-ios-process-cell",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "        if identity != (vrf, process):",
+    "        if False:",
+    "tests/unit/test_ospf_process.py::test_other_process_and_vrf_are_never_default_process_one"
+  ],
+  [
+    "ospf-ios-process-vrf",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "            block_vrf = match[1]",
+    "            block_vrf = 'default'",
+    "tests/unit/test_ospf_process.py::test_other_process_and_vrf_are_never_default_process_one"
+  ],
+  [
+    "ospf-process-absence",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "    if vrf not in vrfs:\n        return f.result({}, ())",
+    "    if vrf not in vrfs:\n        raise PackError('process missing')",
+    "tests/unit/test_ospf_process.py::test_empty_process_is_absence_but_malformed_json_is_not"
+  ],
+  [
+    "ospf-ios-process-count",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "        if 'areas' not in record.unread and len(areas) != int(count[1]):",
+    "        if False:",
+    "tests/unit/test_ospf_process.py::test_process_capture_count_damage_is_refused"
+  ],
+  [
+    "ospf-eos-process-count",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "    if len(set(areas)) != count or len(areas) != count:",
+    "    if False:",
+    "tests/unit/test_ospf_process.py::test_process_capture_count_damage_is_refused"
+  ],
+  [
+    "ospf-process-networks-remain-unclaimed",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "        return [engine.assert_named(CATEGORY, binding, subject,",
+    "        if self.unclaimed_reasons(fields).leaf_reasons:\n            fields = {**fields, 'entries': [{**e, 'values': {**e['values'], 'priority': 999}} for e in fields['entries']]}\n        return [engine.assert_named(CATEGORY, binding, subject,",
+    "tests/unit/test_ospf_process.py::test_networks_with_router_id_have_no_assertion_or_row"
+  ],
+  [
+    "ospf-area-assertion-json",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "{name: frozenset(value) if name == 'areas' else value",
+    "{name: value",
+    "tests/unit/test_ospf_process.py::test_published_process_rows"
+  ],
+  [
+    "ospf-eos-process-selector",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "    if process not in instances:\n        return f.result({}, ())",
+    "    if process not in instances:\n        process = next(iter(instances))",
+    "tests/unit/test_ospf_process.py::test_other_process_and_vrf_are_never_default_process_one"
+  ],
+  [
+    "ospf-replaced-areas-exact",
+    "plugins/plugin_utils/categories/ospf.py",
+    "predicate = c.OrderedEquals if item.expected['exact'] else c.OrderedSubsequence",
+    "predicate = c.OrderedSubsequence",
+    "tests/unit/test_ospf_process.py::test_extra_process_area_distinguishes_merged_and_replaced"
+  ],
+  [
+    "ospf-withheld-passive-process-intent",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "        return [engine.assert_named(CATEGORY, binding, subject,",
+    "        if self.unclaimed_reasons(fields).leaf_reasons:\n            fields = {**fields, 'entries': [{**e, 'values': {**e['values'], 'priority': 999}} for e in fields['entries']]}\n        return [engine.assert_named(CATEGORY, binding, subject,",
+    "tests/unit/test_ospf_process.py::test_withheld_passive_leaf_does_not_change_process_assertions"
+  ]
+]

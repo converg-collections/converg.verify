@@ -1,0 +1,11 @@
+Ethernet2 is up
+  Interface Address 10.100.3.2/30, instance 1, VRF default, Area 0.0.0.0
+  Network Type Broadcast, Cost: 10
+  Transmit Delay is 1 sec, State DR, Priority 1
+  Interface Speed: 1000 mbps
+  Designated Router is 10.100.255.2
+  No Backup Designated Router on this network
+  Timer intervals configured, Hello 10, Dead 40, Retransmit 5
+  Neighbor Count is 0 (Passive Interface)
+  No authentication
+  Traffic engineering is disabled

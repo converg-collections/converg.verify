@@ -1,6 +1,6 @@
 """OSPF partial reads reach reconciliation: the part is unavailable, the rest verifies.
 
-No OSPF category or binding is registered yet. This module installs a probe
+This module installs a probe
 category and binding for the duration of each test only, with the real OSPF
 parsers and their key domains, so the parts the parsers return travel the same
 path a registered read will take: the normaliser's key check, the fact index
@@ -289,7 +289,7 @@ CAPTURES = [
         "ios_ospf_neighbor_detail_4d.txt", "ios_ospf_neighbor_detail_absent.txt",
         "ios_ospf_neighbor_detail_exstart.txt", "ios_ospf_neighbor_detail_full.txt")),
     *((IOS, INTERFACE_READ, name) for name in (
-        "ios_ospf_interface_dr.txt", "ios_ospf_interface_loopback_drother.txt")),
+        "ios_ospf_interface_dr.txt", "ios_ospf_interface_loopback_drother.txt", "ios_ospf_interface_passive.txt")),
     *((EOS, NEIGHBOR_READ, name) for name in (
         "eos_ospf_neighbor_absent.json", "eos_ospf_neighbor_detail_2ways.json",
         "eos_ospf_neighbor_detail_bdr_drother.json", "eos_ospf_neighbor_detail_device_order.json",
@@ -297,7 +297,7 @@ CAPTURES = [
         "eos_ospf_neighbor_detail_init.json", "eos_ospf_neighbor_full.json")),
     *((EOS, INTERFACE_READ, name) for name in (
         "eos_ospf_interface_bdr.json", "eos_ospf_interface_drother.json",
-        "eos_ospf_interface_loopback_dr.json")),
+        "eos_ospf_interface_loopback_dr.json", "eos_ospf_interface_passive.json")),
 ]
 
 
@@ -309,10 +309,10 @@ def test_every_real_capture_reads_whole_with_no_part(platform, read_id, name):
 
 
 def test_every_ospf_detail_capture_is_in_the_whole_read_list():
-    # The one capture left out is the neighbor summary table, which the detail
-    # parser refuses by design.
+    # Summary and supplemental text captures have no registered detail parser.
+    # Their meanings are checked beside the corresponding JSON and interface reads.
     assert {name for _, _, name in CAPTURES} == {
-        path.name for path in FIXTURES.glob("*_ospf_*")} - {"ios_ospf_neighbor_full.txt"}
+        path.name for path in FIXTURES.glob("*_ospf_*") if "_process_" not in path.name} - {"ios_ospf_neighbor_full.txt", "ios_ospf_interface_passive_brief.txt", "eos_ospf_interface_passive.txt"}
 
 
 def test_a_field_left_unread_outside_every_part_is_refused_not_published():

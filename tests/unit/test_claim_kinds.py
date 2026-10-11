@@ -341,7 +341,7 @@ def test_the_catalogue_names_each_actions_states_and_refusal_reasons():
                 "are removed; proving their absence needs the configuration read.") in line
         assert "deleted: not admitted by the contract yet" in line
         assert "overridden: not admitted by the contract yet" in line
-    assert adapters.supported_states() == {"merged"}
+    assert adapters.supported_states() == {"merged", "replaced"}
 
 
 def test_attach_needs_the_owned_reads_and_skips_every_other_read():

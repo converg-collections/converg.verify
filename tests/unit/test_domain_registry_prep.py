@@ -26,11 +26,13 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     ospf_fields,
     vrf_fields,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings.ospf_fields import (
+    SCHEMA_FIELDS,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.part_rules import REASONS
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.interface_blocks import EOS, IOS
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
-from ospf_set_gate import SCHEMA_FIELDS
 from test_acl_real_captures import EOS_READS, IOS_READS, read
 from test_deciding import action, decided_run, enforce_action
 from test_observing import Clock

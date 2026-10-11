@@ -171,7 +171,7 @@ def test_conditional_health_fields_survive_publication(monkeypatch, tmp_path, pl
     findings = result.preservation['findings']
     assert len(findings) == 2 and all(f['status'] == 'HEALTHY_AT_READ' for f in findings)
     assert {f['evidence']['fields']['state'] for f in findings} == {'FULL', '2WAY'}
-    assert all(set(f['evidence']['fields']) == {'state', 'pair_role'} for f in findings)
+    assert all(set(f['evidence']['fields']) == {'state', 'pair_role', 'kind'} for f in findings)
     preservation.validate_result(result.preservation, result.status, result.codes)
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
     fragments = [{'device': plan.devices[0], 'plan_digest': plan.digest(),
@@ -245,7 +245,7 @@ def test_refute_capture_unknown_role_cannot_claim_health(monkeypatch):
     result, _, _ = counter_survivors(monkeypatch)
     finding = next(f for f in result.preservation['findings'] if f['peer'] == '10.100.255.3/GigabitEthernet5')
     assert finding['status'] == 'UNKNOWN' and finding['exclusion_reason'] == 'record_age_needs_baseline'
-    assert finding['evidence']['fields'] == {'state': '2WAY', 'pair_role': 'DROTHER/NONE'}
+    assert finding['evidence']['fields'] == {'state': '2WAY', 'pair_role': 'DROTHER/NONE', 'kind': 'adjacency'}
     preservation.validate_result(result.preservation, result.status, result.codes)
 
 
