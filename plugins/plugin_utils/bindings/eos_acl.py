@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ACL read parsers for EOS. Nothing here is registered yet.
+"""ACL read parsers for EOS. List reads are registered in both IP families.
 
 Certified by real captures, byte for byte (tests/unit/fixtures/CAPTURE-NOTES.md):
 `CERTIFIED` names, per read, the captures each parser reads in full. vEOS-lab 4.36.1F
 (the 2026-09-28 probe) and cEOS 4.32.0F (eos-01, P-E9) are both lab platforms.
 
-- `show ip access-lists | json` (`acl.ipv4_list`) and `show ipv6 access-lists | json`
-  (`acl.ipv6_list`): `aclList[]` with `name`, `type` (`Ip4Acl`/`Ip6Acl`), `standard`,
+- `show ip access-lists | json` (`acl.list`) and `show ipv6 access-lists | json`
+  (`acl.list`): `aclList[]` with `name`, `type` (`Ip4Acl`/`Ip6Acl`), `standard`,
   `readonly`, `dynamic`, `countersEnabled`, `implicitRule` and `sequence[]` of
   `{sequenceNumber, text, action, log, counterData, ruleFilter}`. The text is parsed by
   converg's grammar and is the value source; every field `ruleFilter` also carries is
@@ -47,8 +47,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs import interf
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PLATFORM
 
-_V4_WHERE = f"{PLATFORM.pack_name} {f.IPV4_LIST}"
-_V6_WHERE = f"{PLATFORM.pack_name} {f.IPV6_LIST}"
+_V4_WHERE = f"{PLATFORM.pack_name} {f.LIST} ipv4"
+_V6_WHERE = f"{PLATFORM.pack_name} {f.LIST} ipv6"
 _V4_SUMMARY_WHERE = f"{PLATFORM.pack_name} {f.IPV4_SUMMARY}"
 _V6_SUMMARY_WHERE = f"{PLATFORM.pack_name} {f.IPV6_SUMMARY}"
 
@@ -69,9 +69,9 @@ _WARNING_LIST = re.compile(r"Warning: ACL (?P<name>\S+) ")
 
 # The real captures each parser reads in full, byte for byte (see CAPTURE-NOTES.md).
 CERTIFIED = {
-    f.IPV4_LIST: "P-E9 on cEOS 4.32.0F; P-E1 to P-E7, P-E5b, P-E6r, P-E6n, P-E9, P-E9u, N-E1, "
-                 "N-E2, N-E7, M2, M3, M4 on vEOS-lab 4.36.1F",
-    f.IPV6_LIST: "BASE, P-E6n, P-E6r, P-E8, P-E9u on vEOS-lab 4.36.1F",
+    (f.LIST, "ipv4"): "P-E9 on cEOS 4.32.0F; P-E1 to P-E7, P-E5b, P-E6r, P-E6n, P-E9, P-E9u, N-E1, "
+                      "N-E2, N-E7, M2, M3, M4 on vEOS-lab 4.36.1F",
+    (f.LIST, "ipv6"): "BASE, P-E6n, P-E6r, P-E8, P-E9u on vEOS-lab 4.36.1F",
     f.IPV4_SUMMARY: "P-E9 on cEOS 4.32.0F; P-E3, P-E5, N-E2 (after removal), P-E9, P-E9u, "
                     "P-E9s, MA on vEOS-lab 4.36.1F",
     f.IPV6_SUMMARY: "P-E9, P-E9u, MA on vEOS-lab 4.36.1F",
@@ -208,8 +208,12 @@ def _entry(rule: Any, record: dict, afi: str, standard: bool, where: str,
     seq = _get(rule, "sequenceNumber", int, where, owner)
     owner = f"list {name} rule {seq}"
     text = _get(rule, "text", str, where, owner)
+    remark_line = text.split()[:1] == ["remark"]
 
     def unreadable(reason, closes, detail, shown=text):
+        if remark_line:
+            shown = "unreadable remark"
+            detail = "a remark carries a ruleFilter" if "ruleFilter" in rule else "invalid remark"
         parts.append(f.part(name, f.ENTRY_FIELDS, reason, shown, closes, detail))
 
     try:
@@ -242,7 +246,8 @@ def _entry(rule: Any, record: dict, afi: str, standard: bool, where: str,
             record["raw_filter_ip"][number] = raw_ip
     if "hits" in record and not is_remark:
         record["hits"][number] = _hits(rule, where, owner)
-    record["raw"][number] = text
+    if not is_remark:
+        record["raw"][number] = text
     return {"seq": number, **entry}
 
 
@@ -613,8 +618,26 @@ def attachment_records(summary: Mapping[str, dict], lists: Mapping[str, dict],
 
 
 PARSERS = {
-    f.IPV4_LIST: parse_ipv4_lists,
-    f.IPV6_LIST: parse_ipv6_lists,
+    (f.LIST, "ipv4"): parse_ipv4_lists,
+    (f.LIST, "ipv6"): parse_ipv6_lists,
     f.IPV4_SUMMARY: parse_ipv4_summary,
     f.IPV6_SUMMARY: parse_ipv6_summary,
 }
+
+
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import acl
+
+READS = tuple(
+    c.Read(f.LIST, cell, command, parser, True, key_domain=acl.key_domain, schema=f.validate_lists)
+    for cell, command, parser in zip(acl.CELLS,
+                                     ("show ip access-lists | json", "show ipv6 access-lists | json"),
+                                     (parse_ipv4_lists, parse_ipv6_lists))
+)
+BINDING = c.Binding(
+    "acl", PLATFORM.platform, READS,
+    tuple(c.Admission(name, name, "device ACL capture and canonical task grammar",
+                      "tests/unit/fixtures/eos_acl_ipv4_veos_ne1.json", "ACL list JSON projection")
+          for name in ("present", "type", "entries")),
+    {"arista.eos.eos_acls": f.AclsAdapter("eos")},
+)

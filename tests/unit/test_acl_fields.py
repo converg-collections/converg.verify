@@ -82,9 +82,9 @@ def test_every_name_table_names_its_source_and_what_certifies_it():
         assert table.certified_by and table.source
         for capture in table.certified_entries.values():
             assert capture.startswith(("P-E6n", "P-E9", "P-E8", "P-I6", "BASE", f.PORT_HELP,
-                                       f.IGMP_CAPTURE))
+                                       f.IGMP_CAPTURE, "numeric ICMP"))
         for closes in table.open_entries.values():
-            assert closes.startswith("a capture on ios-01")
+            assert closes.startswith(("a capture on ios-01", "a numeric TCP"))
 
 
 def test_the_eos_tables_are_the_devices_own_and_fully_certified():
@@ -93,7 +93,7 @@ def test_the_eos_tables_are_the_devices_own_and_fully_certified():
            *f.EOS_PROTOCOLS.values()]
     assert all(table.certified for table in eos)
     fully = {table.name for table in _tables() if table.certified}
-    assert fully == {table.name for table in eos} | {f.IOS_UDP_PORTS.name, f.IOS_IGMP.name}
+    assert fully == {table.name for table in eos} | {f.IOS_UDP_PORTS.name, f.IOS_IGMP.name, f.IOS_ICMP4.name}
     assert f.EOS_UDP_PORTS.certification("bfd") == f"{f.PE6N}; {f.PE9}"
     assert f.EOS_TCP_PORTS.certification("ftp") == f.PE6N
     assert f.EOS_PROTOCOLS["ipv4"].certification("ip") == f.PE9
@@ -105,21 +105,20 @@ def test_the_eos_tables_are_the_devices_own_and_fully_certified():
 def test_the_ios_tables_certify_what_the_device_printed_and_name_what_stays_open():
     # The port help prints every TCP and UDP name with its number; P-I6 printed some of
     # them in a list read too. TCP 514 has two names, so which one `eq 514` prints is open.
-    assert set(f.IOS_TCP_PORTS.certified_entries) == set(f.IOS_TCP_PORTS.entries) - {
-        "cmd", "syslog"}
-    assert set(f.IOS_TCP_PORTS.open_entries) == {"cmd", "syslog"}
-    assert "eq 514" in f.IOS_TCP_PORTS.open_entries["syslog"]
+    assert set(f.IOS_TCP_PORTS.certified_entries) == set(f.IOS_TCP_PORTS.entries) - {"syslog"}
+    assert set(f.IOS_TCP_PORTS.open_entries) == {"syslog"}
+    assert "514" in f.IOS_TCP_PORTS.open_entries["syslog"]
     assert f.IOS_UDP_PORTS.certified
     assert f.IOS_TCP_PORTS.certification("ftp").startswith(f.PORT_HELP)
     assert f.IOS_TCP_PORTS.certification("www").endswith(f"{f.PI6}: eq 80 prints www")
     assert f.IOS_UDP_PORTS.certification("domain").endswith(f"{f.PI6}: eq 53 prints domain")
-    assert f.IOS_TCP_PORTS.certification("cmd") is None
+    assert "ac3-ios_0.txt" in f.IOS_TCP_PORTS.certification("cmd")
     # Each IGMP word was entered and printed as its number.
     assert f.IOS_IGMP.certified
     assert f.IOS_IGMP.certification("dvmrp") == f"{f.IGMP_CAPTURE}: dvmrp prints as 3"
     # The ICMP help lists names only: every number stays open until it is entered by number.
-    assert not f.IOS_ICMP4.certified_entries
-    assert set(f.IOS_ICMP4.open_entries) == set(f.IOS_ICMP4.entries)
+    assert f.IOS_ICMP4.certified
+    assert not f.IOS_ICMP4.open_entries
     for table in (f.IOS_ICMP6, *f.IOS_PROTOCOLS.values()):
         assert not table.certified_entries
 
@@ -290,20 +289,20 @@ def test_ios_standard_lists_refuse_extended_arguments():
 def test_ios_remarks_are_the_tasks_list_as_written_even_when_repeated():
     entry = ios({"sequence": 10, "grant": "permit", "protocol": "ip", "source": {"any": True},
                  "destination": {"any": True}, "remarks": ["same", "same"]})
-    assert entry["remarks"] == ("same", "same")
-    assert ios({"remarks": ["tail"]}) == {"kind": "remark", "remarks": ("tail",)}
+    assert entry["remarks"] == (f.remark_digest("same"), f.remark_digest("same"))
+    assert ios({"remarks": ["tail"]}) == {"kind": "remark", "remarks": (f.remark_digest("tail"),)}
 
 
 def test_eos_remarks_are_numbered_entries():
     assert eos({"sequence": 45, "remark": "Run by ansible"}) == {
-        "seq": 45, "kind": "remark", "remark": "Run by ansible"}
-    assert rule("remark Run by ansible", f.EOS) == {"kind": "remark", "remark": "Run by ansible"}
+        "seq": 45, "kind": "remark", "remark": f.remark_digest("Run by ansible")}
+    assert rule("remark Run by ansible", f.EOS) == {"kind": "remark", "remark": f.remark_digest("Run by ansible")}
 
 
 def test_eos_remark_space_runs_collapse_on_both_sides():
     # P-E6r: `remark  two  spaces` is stored as `remark two spaces`.
     assert eos({"sequence": 40, "remark": "two  spaces"}) == {
-        "seq": 40, "kind": "remark", "remark": "two spaces"}
+        "seq": 40, "kind": "remark", "remark": f.remark_digest("two spaces")}
     assert rule("remark two spaces", f.EOS) == rule("remark  two  spaces ", f.EOS)
 
 
@@ -723,7 +722,7 @@ def test_the_eos_grammar_reads_every_published_rule():
     parsed = [rule(text, f.EOS) for text in _config_rules(
         "eos_acl_config_published_arista_eos_unit_idempotent.txt")]
     assert parsed[:2] == [
-        {"kind": "remark", "remark": "test"},
+        {"kind": "remark", "remark": f.remark_digest("test")},
         {"kind": "entry", "action": "permit", "protocol": 6, "src": "192.0.2.0/24",
          "dst": f.ANY, "dst_ports": ("eq", (443,)), "log": True},
     ]

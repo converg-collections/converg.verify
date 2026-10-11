@@ -151,13 +151,14 @@ def test_the_parser_uses_the_device_tables():
     assert set(f.IOS_IGMP_REFUSED) == set(tables.IGMP_REFUSED)
 
 
-def test_only_tcp_514_has_two_names_and_it_stays_open():
+def test_tcp_514_has_two_names_and_the_printed_name_is_certified():
     for table in (tables.TCP_PORTS, tables.UDP_PORTS):
         numbers = list(table.values())
         repeated = {number for number in numbers if numbers.count(number) > 1}
         assert repeated == ({514} if table is tables.TCP_PORTS else set())
-    assert {name for name, value in tables.TCP_PORTS.items() if value == 514} == set(
-        f.IOS_TCP_PORTS.open_entries)
+    assert {name for name, value in tables.TCP_PORTS.items() if value == 514} == {"cmd", "syslog"}
+    assert f.IOS_TCP_PORTS.certification("cmd")
+    assert set(f.IOS_TCP_PORTS.open_entries) == {"syslog"}
     assert f.parse_rule("permit tcp any any eq cmd", f.IOS, "ipv4", standard=False)["dst_ports"] == (
         f.parse_rule("permit tcp any any eq syslog", f.IOS, "ipv4", standard=False)["dst_ports"])
 

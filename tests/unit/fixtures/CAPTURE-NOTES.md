@@ -1039,3 +1039,17 @@ the source path, SHA-256 and original UTC read brackets from each burst timing l
 The chain is 026, 032, 038, 044; the schedule-valid refutation case is 019, 025, 032.
 The rebirth has equal counters. The young records test the uncertainty at age zero.
 These captures certify record incarnation, independently of adjacency state.
+
+
+## ACL numeric read-back, 2026-09-27 post captures
+
+Copied byte for byte from `lab-cert-2026-09-27/post/`. IOS XE 17.06.05 and
+cEOS 4.32.0F print TCP 514 as `cmd`, UDP 514 as `syslog`, and all 44 ICMP
+message names. ICMP type 32 prints `mobile-redirect` on IOS and
+`mobile-host-redirect` on EOS. EOS JSON retains numeric protocol/type/code values.
+
+| Fixture | Source | SHA-256 |
+|---|---|---|
+| `ios_acl_names_numeric.txt` | `ac3-ios_0.txt` | `bc71bc7ebffaca37f9b47502a10bbd264d43d5485baffbfc261081e74deaee13` |
+| `eos_acl_names_numeric.json` | `ac3-eos_0.txt` | `20ed60a025d18645409b6a86b82c3ecb2cafee30f75ed2f29e0f6d08dd9e4468` |
+| `eos_acl_names_numeric.txt` | `ac3-eos_1.txt` | `4f991309958043161548a525588d9279237a8121cb91cfe2e73a4e8f595fe19a` |

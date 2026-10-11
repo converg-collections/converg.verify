@@ -77,7 +77,7 @@ def structured_case(monkeypatch, *, platform=IOS, entries=None, name='CONVERG_AC
     """Use the prototype declarations with real lists and the committed device parsers."""
     field, category_name = ('members', 'lag') if lag else ('entries', 'acl')
     cell = c.Cell(()) if lag else c.Cell((('afi', 'ipv4'),))
-    read_id = 'lag.summary' if lag else 'acl.ipv4_list'
+    read_id = 'lag.summary' if lag else 'acl.list'
     fields = (c.FactField('key', c.Role.KEY, text_key),
               c.FactField('present', c.Role.CONFIG, lambda value: value is True),
               c.FactField(field, c.Role.CONFIG, lambda value: isinstance(value, (list, tuple))))

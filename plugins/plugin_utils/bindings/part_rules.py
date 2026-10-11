@@ -55,7 +55,7 @@ REASONS = MappingProxyType({
     **{(platform, read): frozenset({'unmodelled_kind', 'uncertified_name',
                                    'unplaceable_line', 'unknown_word', 'session_state'})
        for platform, reads in (
-           (IOS, ('acl.ipv4_list', 'acl.ipv6_list', 'acl.mac_list', 'acl.config')),
-           (EOS, ('acl.ipv4_list', 'acl.ipv6_list', 'acl.ipv4_summary', 'acl.ipv6_summary')))
+           (IOS, ('acl.list', 'acl.mac_list', 'acl.config')),
+           (EOS, ('acl.list', 'acl.ipv4_summary', 'acl.ipv6_summary')))
        for read in reads},
 })

@@ -43,7 +43,7 @@
   ],
   [
     "acl-json-string-keys",
-    "plugins/plugin_utils/bindings/acl_fields.py",
+    "plugins/plugin_utils/categories/acl.py",
     "str(key): json_value(item)",
     "key: json_value(item)",
     "tests/unit/test_domain_registry_prep.py::test_acl_observation_writes_and_replays_without_key_wrapper"
@@ -51,7 +51,7 @@
   [
     "acl-reasons-declared",
     "plugins/plugin_utils/bindings/part_rules.py",
-    "(IOS, ('acl.ipv4_list',",
+    "(IOS, ('acl.list',",
     "(IOS, ('acl.wrong',",
     "tests/unit/test_domain_registry_prep.py::test_read_ids_and_part_rules"
   ],

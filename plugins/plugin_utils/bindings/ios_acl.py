@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ACL read parsers for IOS-XE. Nothing here is registered yet.
+"""ACL read parsers for IOS-XE. List reads are registered in both IP families.
 
 Certified by real captures on ios-01 (c8000v, IOS XE 17.06.05), byte for byte:
 `CERTIFIED` names, per read, the captures each parser reads in full (see
 tests/unit/fixtures/CAPTURE-NOTES.md). Published samples (Genie golden outputs, Cisco
 documentation, the cisco.ios unit test inputs) cover the forms the lab cannot produce.
 
-- `show ip access-lists` (`acl.ipv4_list`)
-- `show ipv6 access-list` (`acl.ipv6_list`)
+- `show ip access-lists` (`acl.list`)
+- `show ipv6 access-list` (`acl.list`)
 - `show access-lists` (`acl.mac_list`): MAC lists print only here
-- `show running-config | section access-list` (`acl.config`): remarks and the lists the
+- `show running-config | section ^(ip|ipv6) access-list` (`acl.config`): remarks and the lists the
   configuration holds, joined to the list read by `join_config`. A configuration read,
-  unregistered until its projection and diagnostics satisfy configuration secrecy.
+  projected to typed list metadata and remark digests before evidence storage.
 - attachments: the consumer `attachments_from_blocks` of the shared block read
   `platform.interfaces`
 
@@ -54,8 +54,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs import interf
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PLATFORM
 
-_V4_WHERE = f"{PLATFORM.pack_name} {f.IPV4_LIST}"
-_V6_WHERE = f"{PLATFORM.pack_name} {f.IPV6_LIST}"
+_V4_WHERE = f"{PLATFORM.pack_name} {f.LIST} ipv4"
+_V6_WHERE = f"{PLATFORM.pack_name} {f.LIST} ipv6"
 _MAC_WHERE = f"{PLATFORM.pack_name} {f.MAC_LIST}"
 _CONFIG_WHERE = f"{PLATFORM.pack_name} {f.CONFIG}"
 _ATTACH_WHERE = f"{PLATFORM.pack_name} {interface_blocks.PLATFORM_INTERFACES} acl_attachment"
@@ -94,9 +94,9 @@ _CLOSES_SESSION = "nothing: reflexive entries are sessions, not configuration"
 
 # The real captures each parser reads in full, byte for byte (see CAPTURE-NOTES.md).
 CERTIFIED = {
-    f.IPV4_LIST: "P-I6, P-I8b, P-I9, P-I10r, N-I1, N-I2, N-I7, M1a, M1b, M5 on ios-01 "
-                 "17.06.05",
-    f.IPV6_LIST: "P-I8b, P-I10r on ios-01 17.06.05",
+    (f.LIST, "ipv4"): "P-I6, P-I8b, P-I9, P-I10r, N-I1, N-I2, N-I7, M1a, M1b, M5 on ios-01 "
+                      "17.06.05",
+    (f.LIST, "ipv6"): "P-I8b, P-I10r on ios-01 17.06.05",
     f.MAC_LIST: "P-I10r on ios-01 17.06.05",
     f.CONFIG: "P-I8b, P-I10r on ios-01 17.06.05",
     interface_blocks.PLATFORM_INTERFACES: "P-I9, N-I6, M6a, M6b on ios-01 17.06.05",
@@ -123,7 +123,7 @@ def parse_mac_lists(raw: str) -> Mapping[str, dict]:
     """Parse `show access-lists` into the MAC list records, keyed `mac NAME`.
 
     The read also prints every IP and IPv6 list; their headers bound the blocks, and their
-    content is read by `acl.ipv4_list` and `acl.ipv6_list`, not here.
+    content is read by `acl.list` and `acl.list`, not here.
     """
     parts: list[dict] = []
     records: dict[str, dict] = {}
@@ -377,10 +377,10 @@ _CONFIG_MAC_RULE = re.compile(r"(?:permit|deny)\s.*")
 
 
 def parse_config(raw: str) -> Mapping[str, dict]:
-    """Parse `show running-config | section access-list` into per-family list records.
+    """Project ACL headers, sequences and remark digests before evidence storage.
 
     Gives `{family: {key: {remarks, sequences}}}` with family `ipv4`, `ipv6` or `mac`.
-    `remarks` maps a sequence to the remark texts printed with it, in order; `sequences`
+    `remarks` maps a sequence to the remark digests printed with it, in order; `sequences`
     is the set of entry sequences. Remarks print only here, with the sequence of the
     entry they precede (`10 remark ...` then `10 permit ...`, P-I8b). Entries are not
     parsed: the list reads are the value source. A column-zero line that is not a list
@@ -392,36 +392,48 @@ def parse_config(raw: str) -> Mapping[str, dict]:
         raise PackError(f"{_CONFIG_WHERE}: the output is not text")
     result: dict[str, dict[str, dict]] = {"ipv4": {}, "ipv6": {}, "mac": {}}
     current = None
-    for line in raw.splitlines():
+    block = 0
+    for line_number, line in enumerate(raw.splitlines(), 1):
         if not line.strip():
             continue
         if not line[:1].isspace():
-            current = _config_header(line.rstrip(), result)
+            block += 1
+            try:
+                current = _config_header(line.rstrip(), result)
+            except (PackError, f.EntryError):
+                raise PackError(f"ACL configuration line {line_number}, block {block}: invalid or duplicate list header") from None
             continue
         if current is None:
             continue
         text = line.strip()
         remark = _CONFIG_REMARK.fullmatch(text)
         if remark is not None:
-            seq = f.number(remark.group("seq"), 1, f.SEQUENCE_MAX, "sequence")
+            seq = _config_sequence(remark.group("seq"), line_number, block)
             current["remarks"].setdefault(seq, ())
-            current["remarks"][seq] += (remark.group("text"),)
+            current["remarks"][seq] += (f.remark_digest(remark.group("text")),)
             continue
         entry = _CONFIG_ENTRY.fullmatch(text)
         if entry is not None:
-            seq = f.number(entry.group("seq"), 1, f.SEQUENCE_MAX, "sequence")
+            seq = _config_sequence(entry.group("seq"), line_number, block)
             if seq in current["sequences"]:
-                raise PackError(f"{_CONFIG_WHERE}: {current['key']} repeats sequence {seq}")
+                raise PackError(f"ACL configuration line {line_number}, block {block}: repeated sequence")
             current["sequences"].add(seq)
             continue
         if current["family"] == "mac" and _CONFIG_MAC_RULE.fullmatch(text):
             continue
-        raise PackError(f"{_CONFIG_WHERE}: {current['key']} has an unplaceable line {text!r}")
+        raise PackError(f"ACL configuration line {line_number}, block {block}: unplaceable line")
     value = {family: {key: {"remarks": dict(record["remarks"]),
                             "sequences": frozenset(record["sequences"])}
                       for key, record in lists.items()}
              for family, lists in result.items()}
     return f.settle_parts(_CONFIG_WHERE, value, ())
+
+
+def _config_sequence(value, line, block):
+    try:
+        return f.number(value, 1, f.SEQUENCE_MAX, "sequence")
+    except f.EntryError:
+        raise PackError(f"ACL configuration line {line}, block {block}: invalid sequence") from None
 
 
 def _config_header(text: str, result: dict):
@@ -430,53 +442,50 @@ def _config_header(text: str, result: dict):
         if header is not None:
             key = _key(kind, header.group("name"), _CONFIG_WHERE)
             if key in result[family]:
-                raise PackError(f"{_CONFIG_WHERE}: duplicate {family} list {key}")
+                raise PackError("duplicate list header")
             record = {"key": key, "family": family, "remarks": {}, "sequences": set()}
             result[family][key] = record
             return record
     if _CONFIG_LIST_LIKE.fullmatch(text) is not None:
-        raise PackError(f"{_CONFIG_WHERE}: unrecognised list header {text!r}")
+        raise PackError("unrecognised list header")
     return None
 
 
 def join_config(lists: Mapping[str, dict], config: Mapping[str, dict]) -> dict[str, dict]:
-    """Join one family's list read with its configuration read (`parse_config[family]`).
-
-    Each entry gains `remarks`, the remark texts printed with its sequence, as ios_acls
-    expresses them; a remark whose sequence has no entry stays on the list record as
-    `orphan_remarks`. An IP list the list read prints and the configuration does not hold
-    is device-generated: `system` becomes true (rule (e); P-I8b certifies it with
-    `meraki-fqdn-dns`). A configured list the list read does not print refuses the
-    join: the reads disagree. Reflexive lists are never in the configuration.
-    """
-    joined: dict[str, dict] = {}
-    for key, record in lists.items():
-        record = dict(record)
-        held = config.get(key)
-        if held is None:
-            if record["kind"] == f.KIND_IP:
-                record["system"] = True
-            joined[key] = record
-            continue
-        remarks = dict(held["remarks"])
-        if "entries" in record:
-            entries = []
-            for entry in record["entries"]:
-                texts = remarks.pop(str(entry.get("seq")), None)
-                entries.append(entry if texts is None else {**entry, "remarks": texts})
-            record["entries"] = tuple(entries)
-        record["orphan_remarks"] = remarks
-        joined[key] = record
-    missing = sorted(set(config) - set(lists))
-    if missing:
-        raise PackError(f"{_CONFIG_WHERE}: the configuration holds {', '.join(missing)}, "
-                        f"which the list read does not print")
-    return joined
+    """Use the category's configuration join, preserving the parser error boundary."""
+    try:
+        return acl.join_config(lists, config)
+    except ValueError as error:
+        raise PackError(str(error)) from None
 
 
 PARSERS = {
-    f.IPV4_LIST: parse_ipv4_lists,
-    f.IPV6_LIST: parse_ipv6_lists,
+    (f.LIST, "ipv4"): parse_ipv4_lists,
+    (f.LIST, "ipv6"): parse_ipv6_lists,
     f.MAC_LIST: parse_mac_lists,
     f.CONFIG: parse_config,
 }
+
+
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import acl
+
+# Anchored headers exclude unrelated lines containing "access-list". The projection
+# still discards every rule body and hashes remarks before storage if a device returns
+# broader output. The stored schema permits only sequence numbers and digests.
+CONFIG_COMMAND = "show running-config | section ^(ip|ipv6) access-list"
+READS = tuple(
+    c.Read(f.LIST, cell, command, parser, True, key_domain=acl.key_domain, schema=f.validate_lists)
+    for cell, command, parser in zip(acl.CELLS, ("show ip access-lists", "show ipv6 access-list"),
+                                     (parse_ipv4_lists, parse_ipv6_lists))
+) + tuple(c.Read(f.CONFIG, cell, CONFIG_COMMAND, parse_config, True,
+                 key_domain=acl.key_domain, schema=f.validate_config)
+          for cell in acl.CELLS)
+BINDING = c.Binding(
+    "acl", PLATFORM.platform, READS,
+    tuple(c.Admission(name, name, "device ACL capture and canonical task grammar",
+                      "tests/unit/fixtures/ios_acl_ipv4_ni1.txt", "ACL list and remark projection")
+          for name in ("present", "type", "entries")),
+    {"cisco.ios.ios_acls": f.AclsAdapter("ios")},
+    kind_reads={kind: (f.CONFIG,) for kind in (acl.PRESENT, acl.ORDERED, acl.EXACT)},
+)

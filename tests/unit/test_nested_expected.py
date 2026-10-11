@@ -109,5 +109,5 @@ def test_canonical_vlan_and_remarks_are_valid_entry_values():
          'source': {'any': True}, 'destination': {'any': True}}]}, 'ipv6'))
     assert vlan[0]['vlan'] == [False, 55, 226]
     remarks = canonical({'sequence': 10, 'remarks': ['claimed remark']})
-    assert remarks[0]['remarks'] == ['claimed remark']
+    assert remarks[0]['remarks'] == [af.remark_digest('claimed remark')]
     artifact._validate_expected({'entries': vlan + remarks}, 'expected')

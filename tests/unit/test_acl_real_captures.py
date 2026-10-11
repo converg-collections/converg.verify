@@ -90,10 +90,10 @@ def test_every_real_capture_parses_in_full(parse, name):
 
 
 def test_every_certified_read_has_its_captures_here():
-    ios_reads = {f.IPV4_LIST: ios_acl.parse_ipv4_lists, f.IPV6_LIST: ios_acl.parse_ipv6_lists,
+    ios_reads = {(f.LIST, "ipv4"): ios_acl.parse_ipv4_lists, (f.LIST, "ipv6"): ios_acl.parse_ipv6_lists,
                  f.MAC_LIST: ios_acl.parse_mac_lists, f.CONFIG: ios_acl.parse_config,
                  "platform.interfaces": interface_blocks.parse_ios_blocks}
-    eos_reads = {f.IPV4_LIST: eos_acl.parse_ipv4_lists, f.IPV6_LIST: eos_acl.parse_ipv6_lists,
+    eos_reads = {(f.LIST, "ipv4"): eos_acl.parse_ipv4_lists, (f.LIST, "ipv6"): eos_acl.parse_ipv6_lists,
                  f.IPV4_SUMMARY: eos_acl.parse_ipv4_summary,
                  f.IPV6_SUMMARY: eos_acl.parse_ipv6_summary,
                  "platform.interfaces": interface_blocks.parse_eos_blocks}
@@ -160,7 +160,7 @@ def test_the_configuration_join_adds_remarks_and_finds_device_generated_lists():
     config = ios_acl.parse_config(read("ios_acl_config_pi8b.txt"))
     joined = ios_acl.join_config(lists, config["ipv4"])
     first = joined["CONVERG_ACL_V4"]["entries"][0]
-    assert json_shape(first["seq"]) == 10 and json_shape(first["remarks"]) == json_shape(("converg fixture first",))
+    assert json_shape(first["seq"]) == 10 and json_shape(first["remarks"]) == json_shape((f.remark_digest("converg fixture first"),))
     assert all("remarks" not in item for item in joined["CONVERG_ACL_V4"]["entries"][1:])
     assert json_shape(joined["CONVERG_ACL_V4"]["orphan_remarks"]) == json_shape({})
     assert joined["meraki-fqdn-dns"]["system"] is True
@@ -183,18 +183,18 @@ def test_a_remark_with_no_entry_is_an_orphan_and_a_configured_list_must_print():
     text = read("ios_acl_config_pi8b.txt").replace(
         " 20 deny   ip 198", " 15 remark between\n 20 deny   ip 198")
     joined = ios_acl.join_config(lists, ios_acl.parse_config(text)["ipv4"])
-    assert joined["CONVERG_ACL_V4"]["orphan_remarks"] == {"15": ["between"]}
+    assert joined["CONVERG_ACL_V4"]["orphan_remarks"] == {"15": [f.remark_digest("between")]}
     extra = read("ios_acl_config_pi8b.txt") + "ip access-list extended CV_GONE\n"
     with pytest.raises(PackError, match="holds CV_GONE, which the list read does not print"):
         ios_acl.join_config(lists, ios_acl.parse_config(extra)["ipv4"])
 
 
 @pytest.mark.parametrize(("text", "reason"), [
-    ("ip access-list extended A\n bogus line\n", "unplaceable line 'bogus line'"),
+    ("ip access-list extended A\n bogus line\n", "line 2, block 1: unplaceable line"),
     ("ip access-list extended A\n 10 permit ip any any\n 10 deny ip any any\n",
-     "repeats sequence 10"),
-    ("ip access-list extended A\nip access-list extended A\n", "duplicate ipv4 list A"),
-    ("ip access-list fqdn A\n 10 permit ip any any\n", "unrecognised list header"),
+     "line 3, block 1: repeated sequence"),
+    ("ip access-list extended A\nip access-list extended A\n", "line 2, block 2: invalid or duplicate list header"),
+    ("ip access-list fqdn A\n 10 permit ip any any\n", "line 1, block 1: invalid or duplicate list header"),
 ])
 def test_configuration_hostile_inputs_refuse_the_read(text, reason):
     with pytest.raises(PackError, match=reason):
@@ -352,10 +352,10 @@ def test_eos_remark_never_permits():
     (acl,) = [item for item in raw["aclList"] if item["name"] == "CONVERG_ACL_V4"]
     assert acl["sequence"][0]["action"] == "permit" and "ruleFilter" not in acl["sequence"][0]
     first = eos_list("eos_acl_ipv4_veos_pe1.json", "CONVERG_ACL_V4")["entries"][0]
-    assert first == {"seq": 10, "kind": "remark", "remark": "converg fixture first"}
+    assert first == {"seq": 10, "kind": "remark", "remark": f.remark_digest("converg fixture first")}
     assert "action" not in first
     v6 = eos_list("eos_acl_ipv6_veos_pe8.json", "CONVERG_ACL_V6", "ipv6")["entries"]
-    assert v6[1] == {"seq": 20, "kind": "remark", "remark": "v6 fixture"}
+    assert v6[1] == {"seq": 20, "kind": "remark", "remark": f.remark_digest("v6 fixture")}
 
 
 def test_eos_list_flags_type_counters_and_the_implicit_deny():
@@ -394,7 +394,7 @@ def test_the_p_e6r_set():
     assert json_shape(by_seq[10]["dst_ports"]) == json_shape(("eq", (22, 443)))
     assert json_shape((by_seq[20]["src_ports"], by_seq[20]["dst_ports"])) == json_shape((("eq", (67,)), ("eq", (68,))))
     assert json_shape(by_seq[30]["icmp"]) == json_shape((8, None))
-    assert json_shape(by_seq[40]) == json_shape({"seq": 40, "kind": "remark", "remark": "two spaces"})
+    assert json_shape(by_seq[40]) == json_shape({"seq": 40, "kind": "remark", "remark": f.remark_digest("two spaces")})
     assert json_shape(by_seq[50]["protocol"]) == 4                      # prints as 4, never `ip`
     task = f.eos_entry({"sequence": 40, "remark": "two  spaces"}, "ipv4", False)
     assert json_shape(task) == json_shape(by_seq[40])

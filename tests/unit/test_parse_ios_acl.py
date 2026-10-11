@@ -329,10 +329,9 @@ def test_the_mac_read_places_ip_blocks_by_header_and_never_reads_them():
 
 
 def test_the_ios_read_ids_are_the_confirmed_ones():
-    assert (f.IPV4_LIST, f.IPV6_LIST, f.MAC_LIST, f.CONFIG) == (
-        "acl.ipv4_list", "acl.ipv6_list", "acl.mac_list", "acl.config")
-    assert set(ios_acl.PARSERS) == {"acl.ipv4_list", "acl.ipv6_list", "acl.mac_list",
-                                    "acl.config"}
+    assert (f.LIST, f.MAC_LIST, f.CONFIG) == ("acl.list", "acl.mac_list", "acl.config")
+    assert set(ios_acl.PARSERS) == {("acl.list", "ipv4"), ("acl.list", "ipv6"),
+                                    "acl.mac_list", "acl.config"}
 
 
 def test_the_ipv4_read_refuses_a_mac_header():
@@ -635,8 +634,8 @@ def test_attachment_hostile_inputs_refuse_the_read(text, reason):
 
 def test_every_parser_is_listed_by_read_id():
     assert ios_acl.PARSERS == {
-        f.IPV4_LIST: ios_acl.parse_ipv4_lists,
-        f.IPV6_LIST: ios_acl.parse_ipv6_lists,
+        (f.LIST, "ipv4"): ios_acl.parse_ipv4_lists,
+        (f.LIST, "ipv6"): ios_acl.parse_ipv6_lists,
         f.MAC_LIST: ios_acl.parse_mac_lists,
         f.CONFIG: ios_acl.parse_config,
     }

@@ -41,6 +41,9 @@ unreadable fields or records before returning the remaining value.
 """
 from __future__ import annotations
 
+# Bool is not an integer in the canonical evidence schema.
+# pylint: disable=unidiomatic-typecheck
+import hashlib
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -58,8 +61,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult, Unreadable
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
-IPV4_LIST = "acl.ipv4_list"
-IPV6_LIST = "acl.ipv6_list"
+LIST = "acl.list"
 # EOS attachment reads: `show ip access-lists summary | json` and
 # `show ipv6 access-lists summary | json`. IOS attachments come from the shared
 # `platform.interfaces` block read.
@@ -83,6 +85,101 @@ KEY_PREFIX = MappingProxyType({KIND_REFLEXIVE: "reflexive", KIND_ROLE_BASED: "ro
 AFIS = ("ipv4", "ipv6")
 ANY = "any"
 SEQUENCE_MAX = 2147483647
+
+
+def remark_digest(text: str) -> str:
+    """Hash a remark; groups avoid the evidence-text rule's long-token heuristic."""
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return "sha256:" + ":".join(digest[index:index + 16] for index in range(0, 64, 16))
+
+
+def is_remark_digest(value) -> bool:
+    """Validate the declared four-group SHA-256 representation."""
+    return isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{16}(?::[0-9a-f]{16}){3}", value) is not None
+
+
+def entries_domain(value) -> bool:
+    """Validate canonical entry fields, including opaque remark digests."""
+    if not isinstance(value, (list, tuple)):
+        return False
+    scalar_fields = {"seq", "kind", "action", "protocol", "src", "dst", "icmp", "igmp",
+                     "dscp", "precedence", "tos", "option", "log", "log_input", "time_range",
+                     "evaluate", "reflect", "reflect_timeout", "dynamic", "dynamic_timeout",
+                     "vlan", "nexthop_group", "src_ports", "dst_ports", "ttl", "hop_limit",
+                     "tcp_flags", "established", "fragments", "fragment_rules", "tracked",
+                     "src_mac", "dst_mac", "ethertype", "cos"}
+
+    def leaf(item, depth=0):
+        if item is None or type(item) in (str, int, bool):
+            return True
+        return isinstance(item, (list, tuple)) and depth < 3 and all(leaf(child, depth + 1) for child in item)
+
+    for entry in value:
+        if not isinstance(entry, Mapping) or entry.get("kind") not in ("entry", "remark"):
+            return False
+        if set(entry) - scalar_fields - {"remark", "remarks"}:
+            return False
+        if "seq" in entry and (type(entry["seq"]) is not int or not 1 <= entry["seq"] <= SEQUENCE_MAX):
+            return False
+        if "remark" in entry and not is_remark_digest(entry["remark"]):
+            return False
+        if "remarks" in entry and (not isinstance(entry["remarks"], (list, tuple)) or not all(
+                is_remark_digest(item) for item in entry["remarks"])):
+            return False
+        if not all(leaf(item) for name, item in entry.items() if name not in ("remark", "remarks")):
+            return False
+    return True
+
+
+def validate_config(value):
+    """Only family, list key, sequence numbers and grouped remark digests are stored."""
+    def invalid():
+        raise ValueError("invalid ACL configuration projection")
+
+    if not isinstance(value, Mapping) or set(value) != {"ipv4", "ipv6", "mac"}:
+        invalid()
+    for lists in value.values():
+        if not isinstance(lists, Mapping):
+            invalid()
+        for key, record in lists.items():
+            if not key_domain(key) or not isinstance(record, Mapping) or set(record) != {"remarks", "sequences"}:
+                invalid()
+            sequences = record["sequences"]
+            if not isinstance(sequences, (list, tuple)) or any(type(seq) is not int or not 1 <= seq <= SEQUENCE_MAX for seq in sequences):
+                invalid()
+            remarks = record["remarks"]
+            if not isinstance(remarks, Mapping):
+                invalid()
+            for seq, digests in remarks.items():
+                if (not isinstance(seq, str) or not seq.isascii() or not seq.isdigit()
+                        or not 1 <= int(seq) <= SEQUENCE_MAX or str(int(seq)) != seq
+                        or not isinstance(digests, (list, tuple)) or not all(is_remark_digest(digest) for digest in digests)):
+                    invalid()
+
+
+def validate_lists(value):
+    """Validate the declared list parser projection before retaining evidence."""
+    if not isinstance(value, Mapping):
+        raise ValueError("invalid ACL list projection")  # noqa: TRY004
+    allowed = {"key", "present", "kind", "type", "entries", "system", "hits", "raw",
+               "time_range_state", "resolved_entries", "raw_filter_ip", "implicit_deny"}
+    for key, record in value.items():
+        if not key_domain(key) or not isinstance(record, Mapping) or set(record) - allowed:
+            raise ValueError("invalid ACL list record")
+        if record.get("key") != key or record.get("present") is not True or type(record.get("system")) is not bool:
+            raise ValueError("invalid ACL list identity")
+        if record.get("kind") not in (KIND_IP, KIND_REFLEXIVE, KIND_ROLE_BASED, KIND_MAC) or record.get("type") not in (None, "standard", "extended"):
+            raise ValueError("invalid ACL list kind")
+        for name in ("entries", "resolved_entries"):
+            if name == "resolved_entries" and record.get(name) is None:
+                continue
+            if name in record and not entries_domain(record[name]):
+                raise ValueError("invalid ACL entries")
+        if "implicit_deny" in record and type(record["implicit_deny"]) is not bool:
+            raise ValueError("invalid implicit ACL rule")
+        for name in ("hits", "raw", "raw_filter_ip", "time_range_state"):
+            if name in record and not isinstance(record[name], Mapping):
+                raise ValueError("invalid ACL diagnostic map")
 
 
 class EntryError(ValueError):
@@ -192,17 +289,6 @@ def part(key: str, fields, reason: str, text: str, closes: str, detail: str) -> 
             "reason": reason, "text": text[:200], "closes": closes, "detail": detail}
 
 
-def json_value(value):
-    """Make parser values JSON-native without changing canonical entry meaning."""
-    if isinstance(value, Mapping):
-        return {str(key): json_value(item) for key, item in value.items()}
-    if isinstance(value, (set, frozenset)):
-        return [json_value(item) for item in sorted(value)]
-    if isinstance(value, (tuple, list)):
-        return [json_value(item) for item in value]
-    return value
-
-
 def settle_parts(where: str, value, parts) -> ParseResult:
     """Keep readable fields and name every gap; never publish an unread value.
 
@@ -240,14 +326,15 @@ PI6 = "P-I6 (ios-01 show ip access-lists, CONVERG_ACL_V4)"
 PORT_HELP = ios_tables.PORT_CAPTURE
 IGMP_CAPTURE = ios_tables.IGMP_CAPTURE
 _IOS_PORT_CLOSES = "an IOS port help capture (`eq ?`) on the IOS version that prints the name"
-# TCP 514 has two names in the help, `cmd` and `syslog`. Which one the device prints for a
-# rule entered as `eq 514` is not captured, so neither is certified.
+# TCP 514 has two names in the help, `cmd` and `syslog`. The numeric capture prints
+# `cmd`; the `syslog` TCP alias remains uncertified.
 _IOS_514_CLOSES = ("a capture on ios-01 that enters `permit tcp any any eq 514` and reads "
                    "which name `show ip access-lists` prints")
 # What P-I6 and the port capture's CV_PORTS list printed beside the help.
 _IOS_TCP_PRINTS = {
     "www": f"; {PI6}: eq 80 prints www",
     "bgp": f"; {PI6}: eq 179 prints bgp",
+    "cmd": "; numeric-port read-back: eq 514 prints cmd (ac3-ios_0.txt)",
     # `eq 5001` and `eq 5002` print as numbers: no name on 17.06.05.
     "onep-plain": "; prints as entered, and eq 15001 is refused as its duplicate",
     "onep-tls": "; prints as entered, and eq 15002 is refused as its duplicate",
@@ -265,7 +352,7 @@ def _ios_port_certified(entries: Mapping[str, int], protocol: str, prints: Mappi
             for name, value in entries.items() if name not in open_names}
 
 
-_IOS_TCP_OPEN = {"cmd": _IOS_514_CLOSES, "syslog": _IOS_514_CLOSES}
+_IOS_TCP_OPEN = {"syslog": "a numeric TCP 514 capture that prints the alternate syslog spelling"}
 IOS_TCP_PORTS = _table("IOS TCP port name", ios_tables.TCP_PORTS, PORT_HELP, _IOS_PORT_CLOSES,
                        _ios_port_certified(ios_tables.TCP_PORTS, "tcp", _IOS_TCP_PRINTS,
                                            _IOS_TCP_OPEN),
@@ -301,8 +388,8 @@ EOS_UDP_PORTS = _table("EOS UDP port name", eos_tables.UDP_PORTS, eos_tables.SOU
 
 # ICMP for IPv4: the message names ios-01 lists in `permit icmp any any ?` (the same words
 # as the ios_acls argspec flags, with hyphens), with RFC 792 and RFC 1812 type and code
-# numbers. The help prints no numbers, so no entry is certified: each stays open until a
-# capture enters its type and code by number and reads back the name the device prints.
+# numbers. The numeric ICMP capture certifies all 44 names by entering each type and
+# code by number and reading back the name the device prints.
 _ICMP4 = {
     "administratively-prohibited": (3, 13), "alternate-address": (6, None),
     "conversion-error": (31, None), "dod-host-prohibited": (3, 10),
@@ -328,7 +415,7 @@ _IOS_ICMP4_CLOSES = ("a capture on ios-01 that enters this ICMP type and code by
                      "reads back the name `show ip access-lists` prints")
 IOS_ICMP4 = _table("IOS ICMP name", _ICMP4, _ICMP4_SOURCE,
                    "an IOS ICMP help capture (`permit icmp any any ?`) on the IOS version that "
-                   "prints the name", open_entries={name: _IOS_ICMP4_CLOSES for name in _ICMP4})
+                   "prints the name", {name: "numeric ICMP read-back, ac3-ios_0.txt" for name in _ICMP4})
 EOS_ICMP4 = _table("EOS ICMP name", eos_tables.ICMP4, eos_tables.SOURCE, _EOS_CLOSES,
                    _eos_certified(eos_tables.ICMP4))
 # eos_acls argspec ICMP words that are not the device word for the same message. The
@@ -672,7 +759,7 @@ def _remark(text: str, dialect: Dialect) -> dict:
     words = text.split()
     if len(words) < 2:
         raise EntryError("the remark has no text")
-    return {"kind": "remark", "remark": remark_text(" ".join(words[1:]))}
+    return {"kind": "remark", "remark": remark_digest(remark_text(" ".join(words[1:])))}
 
 
 def remark_text(text: str) -> str:
@@ -1132,7 +1219,7 @@ def ios_entry(ace: Mapping, afi: str, list_type: str | None,
         if not isinstance(remarks, list) or not all(
                 isinstance(text, str) and text.strip() for text in remarks):
             raise AdapterFieldError(f"{path}.remarks")
-        remarks = tuple(remarks)
+        remarks = tuple(remark_digest(text) for text in remarks)
     rule_keys = set(ace) - {"sequence", "remarks"}
     if not rule_keys:
         if remarks is None:
@@ -1403,7 +1490,7 @@ def eos_entry(ace: Mapping, afi: str, standard: bool,
         text = ace["remark"]
         if not isinstance(text, str) or not text.strip():
             raise AdapterFieldError(f"{path}.remark")
-        return {**entry, "kind": "remark", "remark": remark_text(text)}
+        return {**entry, "kind": "remark", "remark": remark_digest(remark_text(text))}
     if "fragment_rules" in ace:
         if rule_keys != {"fragment_rules"}:
             raise AdapterFieldError(f"{path}.fragment_rules")
@@ -1548,3 +1635,419 @@ def sorted_entries(entries, where: str) -> tuple[dict, ...]:
             raise EntryError(f"{where}: duplicate sequence number {entry['seq']}")
         seen.add(entry["seq"])
     return tuple(sorted(entries, key=lambda entry: entry["seq"]))
+
+
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils import engine
+from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
+    UnclaimedReasons,
+    _argspec_alias_paths,
+    coverage_paths,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.categories.acl import (
+    CATEGORY,
+    json_value,
+    key_domain,
+)
+
+
+class AclsAdapter:
+    """Claim canonical structured entries and report text-only entries as gaps."""
+
+    states = frozenset({"merged", "replaced"})
+    category = CATEGORY
+
+    def __init__(self, vendor):
+        self.vendor = vendor
+        self.platform = "cisco.ios.ios" if vendor == "ios" else "arista.eos.eos"
+        self.action = f"{'cisco' if vendor == 'ios' else 'arista'}.{vendor}.{vendor}_acls"
+        self.argspec_module = f"ansible_collections.{'cisco' if vendor == 'ios' else 'arista'}.{vendor}.plugins.module_utils.network.{vendor}.argspec.acls.acls"
+        self.argspec_class = "AclsArgs"
+
+    state_reasons = MappingProxyType({})
+
+    @property
+    def claimed_fields(self):
+        return CLAIMED_FIELDS[self.vendor]
+
+    def extract(self, args, written=None):
+        from ansible_collections.converg.verify.plugins.plugin_utils.bindings import acl_fields as f
+
+        ignored = _argspec_alias_paths(self.argspec_module, self.argspec_class)
+        shape, leaf_paths = coverage_paths(args, ignored, written)
+        shape, leaf_paths = list(shape), list(leaf_paths)
+        result = {"state": args.get("state"), "shape": shape, "leaf_paths": leaf_paths,
+                  "lists": [], "invalid": [], "unclaimed": {}}
+        config = args.get("config") or []
+        if not isinstance(config, list):
+            result["invalid"].append("config")
+            return result
+        for i, group in enumerate(config):
+            prefix = f"config[{i}]"
+            if not isinstance(group, Mapping) or group.get("afi") not in f.AFIS or not isinstance(group.get("acls", []), list):
+                result["invalid"].append(prefix)
+                continue
+            for j, source in enumerate(group.get("acls", [])):
+                path = f"{prefix}.acls[{j}]"
+                try:
+                    if not isinstance(source, Mapping) or not key_domain(source.get("name")) or " " in source["name"]:
+                        raise AdapterFieldError(path + ".name")
+                    afi = group["afi"]
+                    if self.vendor == "eos" and source.get("standard") is not None and (
+                            type(source["standard"]) is not bool or afi == "ipv6" and source["standard"]):
+                        raise AdapterFieldError(path + ".standard")
+                    kind = (f.ios_list_type(source, afi, path) if self.vendor == "ios"
+                            else ("standard" if source.get("standard") is True else "extended") if afi == "ipv4" else None)
+                    item = {"name": source["name"], "afi": afi, "type": kind, "entries": []}
+                    aces = source.get("aces") or []
+                    if not isinstance(aces, list):
+                        raise AdapterFieldError(path + ".aces")
+                    withheld = []
+                    for k, ace in enumerate(aces):
+                        at = f"{path}.aces[{k}]"
+                        if self.vendor == "eos" and isinstance(ace, Mapping) and (ace.get("line") is not None or ace.get("ace") is not None):
+                            if ace.get("ace") is not None:
+                                # The documented alias has one coverage spelling even without
+                                # the vendor collection importable in the controller process.
+                                leaf_paths[:] = [leaf for leaf in leaf_paths if leaf != at + ".ace"]
+                                shape[:] = [leaf for leaf in shape if leaf != "config[].acls[].aces[].ace"]
+                                if at + ".line" not in leaf_paths:
+                                    leaf_paths.append(at + ".line")
+                                if "config[].acls[].aces[].line" not in shape:
+                                    shape.append("config[].acls[].aces[].line")
+                            withheld.append(at)
+                            continue
+                        entry = (f.ios_entry(ace, afi, kind, at) if self.vendor == "ios"
+                                 else f.eos_entry(ace, afi, kind == "standard", at))
+                        item["entries"].append(f.json_value(entry))
+                    if withheld:
+                        # Exact equality cannot discard an unparsed member of the intended list.
+                        if result["state"] == "replaced":
+                            item.pop("entries")
+                        for leaf in leaf_paths:
+                            if any(leaf.startswith(at + ".") for at in withheld) or result["state"] == "replaced" and leaf.startswith(path + ".aces["):
+                                result["unclaimed"][leaf] = "unparsed_line_argument"
+                    if not aces and result["state"] != "replaced":
+                        item.pop("entries")
+                    result["lists"].append(item)
+                except (AdapterFieldError, ValueError, TypeError) as error:
+                    result["invalid"].append(error.field if isinstance(error, AdapterFieldError) else path)
+        return result
+
+    def invalid_fields(self, fields):
+        return tuple(fields.get("invalid", ())) + tuple(fields.get("alias_conflicts", ()))
+
+    def supports(self, fields):
+        return fields.get("state") in self.states and not self.invalid_fields(fields)
+
+    def unclaimed_reasons(self, fields):
+        return UnclaimedReasons(None, fields.get("unclaimed", {}))
+
+    def subject_keys(self, device, fields):
+        return tuple(c.SubjectKey(device, c.Cell.from_dict({"afi": item["afi"]}), item["name"])
+                     for item in fields.get("lists", ()))
+
+    def to_assertions(self, device, fields, binding):
+        if not self.supports(fields):
+            raise AdapterFieldError("config")
+        result = []
+        for item, subject in zip(fields["lists"], self.subject_keys(device, fields)):
+            values = {"present": True, "type": item["type"]}
+            if "entries" in item:
+                values["entries"] = item["entries"]
+            result.append(engine.assert_named(CATEGORY, binding, subject, values, fields["state"]))
+        return result
+
+    to_intent = to_assertions
+
+
+# Structured leaves handled by the canonical task grammar. Text-only EOS entries
+# are accounted for by unclaimed_reasons before coverage is marked verified.
+CLAIMED_FIELDS = {
+    "ios": (
+        'state',
+        'config[].acls[].aces[].destination.address',
+        'config[].acls[].aces[].destination.any',
+        'config[].acls[].aces[].destination.host',
+        'config[].acls[].aces[].destination.object_group',
+        'config[].acls[].aces[].destination.port_protocol.eq',
+        'config[].acls[].aces[].destination.port_protocol.gt',
+        'config[].acls[].aces[].destination.port_protocol.lt',
+        'config[].acls[].aces[].destination.port_protocol.neq',
+        'config[].acls[].aces[].destination.port_protocol.range.end',
+        'config[].acls[].aces[].destination.port_protocol.range.start',
+        'config[].acls[].aces[].destination.wildcard_bits',
+        'config[].acls[].aces[].dscp',
+        'config[].acls[].aces[].evaluate',
+        'config[].acls[].aces[].enable_fragments',
+        'config[].acls[].aces[].grant',
+        'config[].acls[].aces[].log.set',
+        'config[].acls[].aces[].log.user_cookie',
+        'config[].acls[].aces[].log_input.set',
+        'config[].acls[].aces[].log_input.user_cookie',
+        'config[].acls[].aces[].option.add_ext',
+        'config[].acls[].aces[].option.any_options',
+        'config[].acls[].aces[].option.com_security',
+        'config[].acls[].aces[].option.dps',
+        'config[].acls[].aces[].option.encode',
+        'config[].acls[].aces[].option.eool',
+        'config[].acls[].aces[].option.ext_ip',
+        'config[].acls[].aces[].option.ext_security',
+        'config[].acls[].aces[].option.finn',
+        'config[].acls[].aces[].option.imitd',
+        'config[].acls[].aces[].option.lsr',
+        'config[].acls[].aces[].option.mtup',
+        'config[].acls[].aces[].option.mtur',
+        'config[].acls[].aces[].option.no_op',
+        'config[].acls[].aces[].option.nsapa',
+        'config[].acls[].aces[].option.record_route',
+        'config[].acls[].aces[].option.router_alert',
+        'config[].acls[].aces[].option.sdb',
+        'config[].acls[].aces[].option.security',
+        'config[].acls[].aces[].option.ssr',
+        'config[].acls[].aces[].option.stream_id',
+        'config[].acls[].aces[].option.timestamp',
+        'config[].acls[].aces[].option.traceroute',
+        'config[].acls[].aces[].option.ump',
+        'config[].acls[].aces[].option.visa',
+        'config[].acls[].aces[].option.zsu',
+        'config[].acls[].aces[].precedence',
+        'config[].acls[].aces[].protocol',
+        'config[].acls[].aces[].protocol_options.ahp',
+        'config[].acls[].aces[].protocol_options.eigrp',
+        'config[].acls[].aces[].protocol_options.esp',
+        'config[].acls[].aces[].protocol_options.gre',
+        'config[].acls[].aces[].protocol_options.hbh',
+        'config[].acls[].aces[].protocol_options.icmp.administratively_prohibited',
+        'config[].acls[].aces[].protocol_options.icmp.alternate_address',
+        'config[].acls[].aces[].protocol_options.icmp.conversion_error',
+        'config[].acls[].aces[].protocol_options.icmp.dod_host_prohibited',
+        'config[].acls[].aces[].protocol_options.icmp.dod_net_prohibited',
+        'config[].acls[].aces[].protocol_options.icmp.echo',
+        'config[].acls[].aces[].protocol_options.icmp.echo_reply',
+        'config[].acls[].aces[].protocol_options.icmp.general_parameter_problem',
+        'config[].acls[].aces[].protocol_options.icmp.host_isolated',
+        'config[].acls[].aces[].protocol_options.icmp.host_precedence_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.host_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.host_tos_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.host_tos_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.host_unknown',
+        'config[].acls[].aces[].protocol_options.icmp.host_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.information_reply',
+        'config[].acls[].aces[].protocol_options.icmp.information_request',
+        'config[].acls[].aces[].protocol_options.icmp.mask_reply',
+        'config[].acls[].aces[].protocol_options.icmp.mask_request',
+        'config[].acls[].aces[].protocol_options.icmp.mobile_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.net_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.net_tos_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.net_tos_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.net_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.network_unknown',
+        'config[].acls[].aces[].protocol_options.icmp.no_room_for_option',
+        'config[].acls[].aces[].protocol_options.icmp.option_missing',
+        'config[].acls[].aces[].protocol_options.icmp.packet_too_big',
+        'config[].acls[].aces[].protocol_options.icmp.parameter_problem',
+        'config[].acls[].aces[].protocol_options.icmp.port_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.precedence_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.protocol_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.reassembly_timeout',
+        'config[].acls[].aces[].protocol_options.icmp.redirect',
+        'config[].acls[].aces[].protocol_options.icmp.router_advertisement',
+        'config[].acls[].aces[].protocol_options.icmp.router_solicitation',
+        'config[].acls[].aces[].protocol_options.icmp.source_quench',
+        'config[].acls[].aces[].protocol_options.icmp.source_route_failed',
+        'config[].acls[].aces[].protocol_options.icmp.time_exceeded',
+        'config[].acls[].aces[].protocol_options.icmp.timestamp_reply',
+        'config[].acls[].aces[].protocol_options.icmp.timestamp_request',
+        'config[].acls[].aces[].protocol_options.icmp.traceroute',
+        'config[].acls[].aces[].protocol_options.icmp.ttl_exceeded',
+        'config[].acls[].aces[].protocol_options.icmp.unreachable',
+        'config[].acls[].aces[].protocol_options.igmp.dvmrp',
+        'config[].acls[].aces[].protocol_options.igmp.host_query',
+        'config[].acls[].aces[].protocol_options.igmp.host_report',
+        'config[].acls[].aces[].protocol_options.igmp.mtrace_resp',
+        'config[].acls[].aces[].protocol_options.igmp.mtrace_route',
+        'config[].acls[].aces[].protocol_options.igmp.pim',
+        'config[].acls[].aces[].protocol_options.igmp.trace',
+        'config[].acls[].aces[].protocol_options.igmp.v1host_report',
+        'config[].acls[].aces[].protocol_options.igmp.v2host_report',
+        'config[].acls[].aces[].protocol_options.igmp.v2leave_group',
+        'config[].acls[].aces[].protocol_options.igmp.v3host_report',
+        'config[].acls[].aces[].protocol_options.ip',
+        'config[].acls[].aces[].protocol_options.ipinip',
+        'config[].acls[].aces[].protocol_options.ipv6',
+        'config[].acls[].aces[].protocol_options.nos',
+        'config[].acls[].aces[].protocol_options.ospf',
+        'config[].acls[].aces[].protocol_options.pcp',
+        'config[].acls[].aces[].protocol_options.pim',
+        'config[].acls[].aces[].protocol_options.protocol_number',
+        'config[].acls[].aces[].protocol_options.sctp',
+        'config[].acls[].aces[].protocol_options.tcp.ack',
+        'config[].acls[].aces[].protocol_options.tcp.established',
+        'config[].acls[].aces[].protocol_options.tcp.fin',
+        'config[].acls[].aces[].protocol_options.tcp.psh',
+        'config[].acls[].aces[].protocol_options.tcp.rst',
+        'config[].acls[].aces[].protocol_options.tcp.syn',
+        'config[].acls[].aces[].protocol_options.tcp.urg',
+        'config[].acls[].aces[].protocol_options.udp',
+        'config[].acls[].aces[].remarks[]',
+        'config[].acls[].aces[].sequence',
+        'config[].acls[].aces[].source.address',
+        'config[].acls[].aces[].source.any',
+        'config[].acls[].aces[].source.host',
+        'config[].acls[].aces[].source.object_group',
+        'config[].acls[].aces[].source.port_protocol.eq',
+        'config[].acls[].aces[].source.port_protocol.gt',
+        'config[].acls[].aces[].source.port_protocol.lt',
+        'config[].acls[].aces[].source.port_protocol.neq',
+        'config[].acls[].aces[].source.port_protocol.range.end',
+        'config[].acls[].aces[].source.port_protocol.range.start',
+        'config[].acls[].aces[].source.wildcard_bits',
+        'config[].acls[].aces[].time_range',
+        'config[].acls[].aces[].tos.max_reliability',
+        'config[].acls[].aces[].tos.max_throughput',
+        'config[].acls[].aces[].tos.min_delay',
+        'config[].acls[].aces[].tos.min_monetary_cost',
+        'config[].acls[].aces[].tos.normal',
+        'config[].acls[].aces[].tos.service_value',
+        'config[].acls[].aces[].ttl.eq',
+        'config[].acls[].aces[].ttl.gt',
+        'config[].acls[].aces[].ttl.lt',
+        'config[].acls[].aces[].ttl.neq',
+        'config[].acls[].aces[].ttl.range.end',
+        'config[].acls[].aces[].ttl.range.start',
+        'config[].acls[].acl_type',
+        'config[].acls[].name',
+        'config[].afi',
+    ),
+    "eos": (
+        'state',
+        'config[].acls[].aces[].destination.address',
+        'config[].acls[].aces[].destination.any',
+        'config[].acls[].aces[].destination.host',
+        'config[].acls[].aces[].destination.port_protocol.eq',
+        'config[].acls[].aces[].destination.port_protocol.gt',
+        'config[].acls[].aces[].destination.port_protocol.lt',
+        'config[].acls[].aces[].destination.port_protocol.neq',
+        'config[].acls[].aces[].destination.port_protocol.range',
+        'config[].acls[].aces[].destination.port_protocol.range.start',
+        'config[].acls[].aces[].destination.port_protocol.range.end',
+        'config[].acls[].aces[].destination.subnet_address',
+        'config[].acls[].aces[].destination.wildcard_bits',
+        'config[].acls[].aces[].fragment_rules',
+        'config[].acls[].aces[].fragments',
+        'config[].acls[].aces[].grant',
+        'config[].acls[].aces[].line',
+        'config[].acls[].aces[].hop_limit.eq',
+        'config[].acls[].aces[].hop_limit.gt',
+        'config[].acls[].aces[].hop_limit.lt',
+        'config[].acls[].aces[].hop_limit.neq',
+        'config[].acls[].aces[].hop_limit.range.start',
+        'config[].acls[].aces[].hop_limit.range.end',
+        'config[].acls[].aces[].log',
+        'config[].acls[].aces[].protocol',
+        'config[].acls[].aces[].protocol_options.icmp.administratively_prohibited',
+        'config[].acls[].aces[].protocol_options.icmp.alternate_address',
+        'config[].acls[].aces[].protocol_options.icmp.conversion_error',
+        'config[].acls[].aces[].protocol_options.icmp.dod_host_prohibited',
+        'config[].acls[].aces[].protocol_options.icmp.dod_net_prohibited',
+        'config[].acls[].aces[].protocol_options.icmp.echo',
+        'config[].acls[].aces[].protocol_options.icmp.echo_reply',
+        'config[].acls[].aces[].protocol_options.icmp.general_parameter_problem',
+        'config[].acls[].aces[].protocol_options.icmp.host_isolated',
+        'config[].acls[].aces[].protocol_options.icmp.host_precedence_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.host_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.host_tos_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.host_tos_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.host_unknown',
+        'config[].acls[].aces[].protocol_options.icmp.host_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.information_reply',
+        'config[].acls[].aces[].protocol_options.icmp.information_request',
+        'config[].acls[].aces[].protocol_options.icmp.mask_reply',
+        'config[].acls[].aces[].protocol_options.icmp.mask_request',
+        'config[].acls[].aces[].protocol_options.icmp.message_code',
+        'config[].acls[].aces[].protocol_options.icmp.message_num',
+        'config[].acls[].aces[].protocol_options.icmp.message_type',
+        'config[].acls[].aces[].protocol_options.icmp.mobile_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.net_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.net_tos_redirect',
+        'config[].acls[].aces[].protocol_options.icmp.net_tos_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.net_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.network_unknown',
+        'config[].acls[].aces[].protocol_options.icmp.no_room_for_option',
+        'config[].acls[].aces[].protocol_options.icmp.option_missing',
+        'config[].acls[].aces[].protocol_options.icmp.packet_too_big',
+        'config[].acls[].aces[].protocol_options.icmp.parameter_problem',
+        'config[].acls[].aces[].protocol_options.icmp.port_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.precedence_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.protocol_unreachable',
+        'config[].acls[].aces[].protocol_options.icmp.reassembly_timeout',
+        'config[].acls[].aces[].protocol_options.icmp.redirect',
+        'config[].acls[].aces[].protocol_options.icmp.router_advertisement',
+        'config[].acls[].aces[].protocol_options.icmp.router_solicitation',
+        'config[].acls[].aces[].protocol_options.icmp.source_quench',
+        'config[].acls[].aces[].protocol_options.icmp.source_route_failed',
+        'config[].acls[].aces[].protocol_options.icmp.time_exceeded',
+        'config[].acls[].aces[].protocol_options.icmp.timestamp_reply',
+        'config[].acls[].aces[].protocol_options.icmp.timestamp_request',
+        'config[].acls[].aces[].protocol_options.icmp.traceroute',
+        'config[].acls[].aces[].protocol_options.icmp.ttl_exceeded',
+        'config[].acls[].aces[].protocol_options.icmp.unreachable',
+        'config[].acls[].aces[].protocol_options.icmpv6.address_unreachable',
+        'config[].acls[].aces[].protocol_options.icmpv6.beyond_scope',
+        'config[].acls[].aces[].protocol_options.icmpv6.echo_reply',
+        'config[].acls[].aces[].protocol_options.icmpv6.echo_request',
+        'config[].acls[].aces[].protocol_options.icmpv6.erroneous_header',
+        'config[].acls[].aces[].protocol_options.icmpv6.fragment_reassembly_exceeded',
+        'config[].acls[].aces[].protocol_options.icmpv6.hop_limit_exceeded',
+        'config[].acls[].aces[].protocol_options.icmpv6.neighbor_advertisement',
+        'config[].acls[].aces[].protocol_options.icmpv6.neighbor_solicitation',
+        'config[].acls[].aces[].protocol_options.icmpv6.no_admin',
+        'config[].acls[].aces[].protocol_options.icmpv6.no_route',
+        'config[].acls[].aces[].protocol_options.icmpv6.packet_too_big',
+        'config[].acls[].aces[].protocol_options.icmpv6.parameter_problem',
+        'config[].acls[].aces[].protocol_options.icmpv6.port_unreachable',
+        'config[].acls[].aces[].protocol_options.icmpv6.redirect_message',
+        'config[].acls[].aces[].protocol_options.icmpv6.reject_route',
+        'config[].acls[].aces[].protocol_options.icmpv6.router_advertisement',
+        'config[].acls[].aces[].protocol_options.icmpv6.router_solicitation',
+        'config[].acls[].aces[].protocol_options.icmpv6.source_address_failed',
+        'config[].acls[].aces[].protocol_options.icmpv6.source_routing_error',
+        'config[].acls[].aces[].protocol_options.icmpv6.time_exceeded',
+        'config[].acls[].aces[].protocol_options.icmpv6.unreachable',
+        'config[].acls[].aces[].protocol_options.icmpv6.unrecognized_ipv6_option',
+        'config[].acls[].aces[].protocol_options.icmpv6.unrecognized_next_header',
+        'config[].acls[].aces[].protocol_options.ip.nexthop_group',
+        'config[].acls[].aces[].protocol_options.ipv6.nexthop_group',
+        'config[].acls[].aces[].protocol_options.tcp.flags.ack',
+        'config[].acls[].aces[].protocol_options.tcp.flags.established',
+        'config[].acls[].aces[].protocol_options.tcp.flags.fin',
+        'config[].acls[].aces[].protocol_options.tcp.flags.psh',
+        'config[].acls[].aces[].protocol_options.tcp.flags.rst',
+        'config[].acls[].aces[].protocol_options.tcp.flags.syn',
+        'config[].acls[].aces[].protocol_options.tcp.flags.urg',
+        'config[].acls[].aces[].remark',
+        'config[].acls[].aces[].sequence',
+        'config[].acls[].aces[].source.address',
+        'config[].acls[].aces[].source.any',
+        'config[].acls[].aces[].source.host',
+        'config[].acls[].aces[].source.port_protocol.eq',
+        'config[].acls[].aces[].source.port_protocol.gt',
+        'config[].acls[].aces[].source.port_protocol.lt',
+        'config[].acls[].aces[].source.port_protocol.neq',
+        'config[].acls[].aces[].source.port_protocol.range',
+        'config[].acls[].aces[].source.port_protocol.range.start',
+        'config[].acls[].aces[].source.port_protocol.range.end',
+        'config[].acls[].aces[].source.subnet_address',
+        'config[].acls[].aces[].source.wildcard_bits',
+        'config[].acls[].aces[].tracked',
+        'config[].acls[].aces[].ttl.eq',
+        'config[].acls[].aces[].ttl.gt',
+        'config[].acls[].aces[].ttl.lt',
+        'config[].acls[].aces[].ttl.neq',
+        'config[].acls[].aces[].vlan',
+        'config[].acls[].name',
+        'config[].acls[].standard',
+        'config[].afi',
+    ),
+}

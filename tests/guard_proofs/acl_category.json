@@ -1,0 +1,107 @@
+[
+  [
+    "acl-ios-remark-digest",
+    "plugins/plugin_utils/bindings/ios_acl.py",
+    "(f.remark_digest(remark.group(\"text\")),)",
+    "(remark.group(\"text\"),)",
+    "tests/unit/test_acl_security.py::test_planted_acl_secrets_through_actions[None-ios]"
+  ],
+  [
+    "acl-eos-remark-digest",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "\"remark\": remark_digest(remark_text(\" \".join(words[1:])))",
+    "\"remark\": remark_text(\" \".join(words[1:]))",
+    "tests/unit/test_acl_security.py::test_planted_acl_secrets_through_actions[None-eos]"
+  ],
+  [
+    "acl-ios-no-raw-config",
+    "plugins/plugin_utils/bindings/ios_acl.py",
+    "return f.settle_parts(_CONFIG_WHERE, value, ())",
+    "return f.settle_parts(_CONFIG_WHERE, {**value, \"raw\": raw}, ())",
+    "tests/unit/test_acl_security.py::test_planted_acl_secrets_through_actions[None-ios]"
+  ],
+  [
+    "acl-eos-no-raw-remark",
+    "plugins/plugin_utils/bindings/eos_acl.py",
+    "if not is_remark:\n        record[\"raw\"][number] = text",
+    "if True:\n        record[\"raw\"][number] = text",
+    "tests/unit/test_acl_security.py::test_planted_acl_secrets_through_actions[None-eos]"
+  ],
+  [
+    "acl-eos-no-remark-in-parts",
+    "plugins/plugin_utils/bindings/eos_acl.py",
+    "        if remark_line:\n",
+    "        if False:\n",
+    "tests/unit/test_acl_security.py::test_planted_acl_secrets_through_actions[bad_remark-eos]"
+  ],
+  [
+    "acl-config-errors-fixed",
+    "plugins/plugin_utils/bindings/ios_acl.py",
+    "block {block}: unplaceable line",
+    "block {block}: unplaceable line {text}",
+    "tests/unit/test_acl_security.py::test_planted_acl_secrets_through_actions[bad_remark-ios]"
+  ],
+  [
+    "acl-config-schema-digests",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "not all(is_remark_digest(digest) for digest in digests)",
+    "False",
+    "tests/unit/test_acl_security.py::test_configuration_schema_refuses_raw_or_mistyped_values"
+  ],
+  [
+    "acl-grouped-digest-format",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "range(0, 64, 16)",
+    "range(0, 16, 16)",
+    "tests/unit/test_acl_category.py::test_grouped_digest_has_one_declared_format"
+  ],
+  [
+    "acl-text-entry-withheld",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "                            withheld.append(at)\n                            continue",
+    "                            item[\"entries\"].append(f.json_value(f.eos_entry(ace, afi, kind == \"standard\", at)))\n                            continue",
+    "tests/unit/test_acl_category.py::test_withheld_text_entry_emits_no_assertion_or_row[line-merged]"
+  ],
+  [
+    "acl-incomplete-exact-withheld",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "                        if result[\"state\"] == \"replaced\":\n                            item.pop(\"entries\")",
+    "                        if False:\n                            item.pop(\"entries\")",
+    "tests/unit/test_acl_category.py::test_withheld_text_entry_emits_no_assertion_or_row[line-replaced]"
+  ],
+  [
+    "acl-derived-entry-parts",
+    "plugins/plugin_utils/categories/acl.py",
+    "for part in unreadable.get(LIST, ())) else frozenset()",
+    "for part in ()) else frozenset()",
+    "tests/unit/test_acl_category.py::test_unreadable_entries_map_to_derived_order_fields"
+  ],
+  [
+    "acl-ordered-entries",
+    "plugins/plugin_utils/categories/acl.py",
+    "c.OrderedSubsequence(tuple(expected[\"entries\"]), partial=True)",
+    "c.OrderedSubsequence(tuple(reversed(expected[\"entries\"])), partial=True)",
+    "tests/unit/test_acl_category.py::test_eight_registered_prototypes"
+  ],
+  [
+    "acl-exact-unsequenced-entries",
+    "plugins/plugin_utils/categories/acl.py",
+    "values = [(\"entries_without_sequence\", c.OrderedEquals(unsequenced))]",
+    "values = [(\"entries_without_sequence\", c.OrderedSubsequence(unsequenced, partial=True))]",
+    "tests/unit/test_acl_capture_verdicts.py::test_exact_unsequenced_rejects_extra_fields_and_entries"
+  ],
+  [
+    "acl-eos-source-range-coverage",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "        'config[].acls[].aces[].source.port_protocol.range',",
+    "        'config[].acls[].aces[].source.port_protocol.unclaimed_range',",
+    "tests/unit/test_acl_category.py::test_eos_string_port_range_is_claimed[source-src_ports]"
+  ],
+  [
+    "acl-eos-destination-range-coverage",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "        'config[].acls[].aces[].destination.port_protocol.range',",
+    "        'config[].acls[].aces[].destination.port_protocol.unclaimed_range',",
+    "tests/unit/test_acl_category.py::test_eos_string_port_range_is_claimed[destination-dst_ports]"
+  ]
+]

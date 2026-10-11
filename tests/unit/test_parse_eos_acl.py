@@ -317,7 +317,7 @@ def test_a_remark_is_not_cross_checked():
     remark = {"text": "remark converg fixture", "sequenceNumber": 10}
     result = eos_acl.parse_ipv4_lists(payload(acl("R", [remark])))
     assert json_shape(result["R"]["entries"]) == json_shape(({"seq": 10, "kind": "remark",
-                                       "remark": "converg fixture"},))
+                                       "remark": f.remark_digest("converg fixture")},))
 
 
 def test_the_anta_samples_lack_the_list_keys_eos_prints_and_are_refused():
@@ -481,8 +481,8 @@ def test_the_summary_refuses_a_repeated_list():
 
 def test_every_parser_is_listed_by_read_id():
     assert eos_acl.PARSERS == {
-        f.IPV4_LIST: eos_acl.parse_ipv4_lists,
-        f.IPV6_LIST: eos_acl.parse_ipv6_lists,
+        (f.LIST, "ipv4"): eos_acl.parse_ipv4_lists,
+        (f.LIST, "ipv6"): eos_acl.parse_ipv6_lists,
         f.IPV4_SUMMARY: eos_acl.parse_ipv4_summary,
         f.IPV6_SUMMARY: eos_acl.parse_ipv6_summary,
     }

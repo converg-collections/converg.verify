@@ -47,7 +47,7 @@ def test_read_ids_and_part_rules(platform):
     reads = ios_acl.PARSERS if platform == IOS else eos_acl.PARSERS
     assert len(reads) == 4
     for read_id in reads:
-        assert REASONS[platform, read_id] == af.REASONS
+        assert REASONS[platform, read_id[0] if isinstance(read_id, tuple) else read_id] == af.REASONS
 
 
 @pytest.mark.parametrize('platform', [IOS, EOS])
@@ -108,7 +108,7 @@ def test_acl_captures_are_json_native(parser, capture):
 @pytest.mark.parametrize('platform', [IOS, EOS], ids=['ios', 'eos'])
 def test_acl_observation_writes_and_replays_without_key_wrapper(monkeypatch, tmp_path, platform):
     cell = c.Cell((('afi', 'ipv4'),))
-    read_id = af.IPV4_LIST
+    read_id = af.LIST
     fields = (c.FactField('present', c.Role.CONFIG, lambda v: type(v) is bool),)
 
     def decode(device, values, cell, *, unreadable):

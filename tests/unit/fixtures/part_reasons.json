@@ -1,11 +1,4 @@
 {
-  "arista.eos.eos/acl.ipv4_list": [
-    "session_state",
-    "uncertified_name",
-    "unknown_word",
-    "unmodelled_kind",
-    "unplaceable_line"
-  ],
   "arista.eos.eos/acl.ipv4_summary": [
     "session_state",
     "uncertified_name",
@@ -13,14 +6,14 @@
     "unmodelled_kind",
     "unplaceable_line"
   ],
-  "arista.eos.eos/acl.ipv6_list": [
+  "arista.eos.eos/acl.ipv6_summary": [
     "session_state",
     "uncertified_name",
     "unknown_word",
     "unmodelled_kind",
     "unplaceable_line"
   ],
-  "arista.eos.eos/acl.ipv6_summary": [
+  "arista.eos.eos/acl.list": [
     "session_state",
     "uncertified_name",
     "unknown_word",
@@ -80,14 +73,7 @@
     "unmodelled_kind",
     "unplaceable_line"
   ],
-  "cisco.ios.ios/acl.ipv4_list": [
-    "session_state",
-    "uncertified_name",
-    "unknown_word",
-    "unmodelled_kind",
-    "unplaceable_line"
-  ],
-  "cisco.ios.ios/acl.ipv6_list": [
+  "cisco.ios.ios/acl.list": [
     "session_state",
     "uncertified_name",
     "unknown_word",
