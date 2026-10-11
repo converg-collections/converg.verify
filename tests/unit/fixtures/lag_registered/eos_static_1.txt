@@ -1,0 +1,24 @@
+{
+    "portChannels": {
+        "Port-Channel6": {
+            "fallbackState": "unconfigured",
+            "activePorts": {
+                "Ethernet3": {
+                    "protocol": "static",
+                    "timeBecameActive": 1791336344.9222295,
+                    "weight": 1,
+                    "collecting": true,
+                    "distributing": true
+                }
+            },
+            "rxPorts": {},
+            "inactivePorts": {},
+            "recircFeature": [],
+            "inactiveLag": false,
+            "minLinks": 0,
+            "minSpeed": "0 gbps",
+            "currWeight": 1,
+            "maxWeight": 16
+        }
+    }
+}

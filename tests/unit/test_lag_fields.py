@@ -194,9 +194,9 @@ def test_every_letter_token_is_in_the_legend_c8000v_prints():
     assert set(f._IOS_MEMBER_TOKENS) - f.IOS_C8000V_LEGEND_TOKENS == {"hot-sby"}
 
 
-def test_the_certified_member_tokens_are_the_four_c8000v_printed():
+def test_the_certified_member_tokens_are_the_five_c8000v_printed():
     # Each is checked against its fixture's rows in test_parse_ios_lag.py.
-    assert set(f.CERTIFIED_IOS_MEMBER_TOKENS) == {"bndl", "susp", "D", "hot-sby"}
+    assert set(f.CERTIFIED_IOS_MEMBER_TOKENS) == {"bndl", "susp", "D", "hot-sby", "P"}
     assert set(f.CERTIFIED_IOS_MEMBER_TOKENS) <= set(f._IOS_MEMBER_TOKENS)
 
 
@@ -461,8 +461,8 @@ def test_partner_fresh_refuses_a_bad_slack(slack):
         f.partner_fresh(SLOW_ACTOR, IN_SYNC, 0, slack)
 
 
-def test_no_lag_binding_is_registered_by_this_lane():
-    assert not any(category == "lag" for category, _ in bindings.REGISTRY)
+def test_lag_bindings_are_registered_on_both_platforms():
+    assert {platform for category, platform in bindings.REGISTRY if category == "lag"} == {f.IOS, f.EOS}
 
 
 # ---- partner_fresh per vendor -----------------------------------------------------------
@@ -543,7 +543,7 @@ def lab_capture_rows():
 
 def test_every_lag_lab_fixture_matches_the_sha_256_its_notes_state():
     rows = lab_capture_rows()
-    assert len(rows) == 61
+    assert len(rows) == 63
     assert len({name for name, _, _ in rows}) == len(rows)
     for name, _source, digest in rows:
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == digest, name

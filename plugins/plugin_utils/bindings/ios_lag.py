@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """EtherChannel and LACP read parsers for IOS-XE.
 
-Pure functions over command text. Nothing here is registered yet.
+Command text parsers and the registered LAG binding.
 
 The reads are the IOS LAG reads declared in `lag_fields`, chosen from what a c8000v on IOS XE 17.06.05 prints. c8000v has no `show
 etherchannel detail`, `show etherchannel N detail` or `show etherchannel N
@@ -60,7 +60,7 @@ _S_RULE = re.compile(r"-+\+-+\+-+\+-+")
 # (`ios_etherchannel_summary_empty_group.txt`); the published samples print `-`.
 _S_ROW = re.compile(
     r"(?P<group>[0-9]+)\s+(?P<bundle>Po[0-9]+)\((?P<flags>[A-Za-z]+)\)"
-    r"(?:\s+(?P<protocol>LACP|PAgP|-)(?P<members>(?:\s+\S+)*))?"
+    r"(?:\s+(?P<protocol>LACP|PAgP|-))?(?P<members>(?:\s+\S+)*)"
 )
 _S_MEMBER = re.compile(r"(?P<name>[^\s()]+)\((?P<token>[A-Za-z-]+)\)")
 # Port-channel flags: R layer 3 or S layer 2, then U in use, D down, or M not in
@@ -248,6 +248,8 @@ def _summary_table_line(line, text, current, bundles, members, parts):
     if not line[:1].isspace():
         row = _S_ROW.fullmatch(text)
         if row is None:
+            raise PackError(f"{_SUMMARY_WHERE}: unrecognized line {text!r}")
+        if row["protocol"] is None and row["members"] and not _S_MEMBER.fullmatch(row["members"].split()[0]):
             raise PackError(f"{_SUMMARY_WHERE}: unrecognized line {text!r}")
         printed = row["bundle"]
         name = f.interface_name(_PLATFORM, printed, _SUMMARY_WHERE)
@@ -859,8 +861,8 @@ def _once(seen: bool, name: str, where: str) -> bool:
     return True
 
 
-# Parsers keyed by their read ids. Not a registry: no Binding declares these
-# reads yet. Each binding declares `key_domain=KEY_DOMAIN` beside the parser.
+# Parsers keyed by read id. Literal reads are registered below; bundle-member
+# and reset reads remain available for parameterized consumers.
 PARSERS: Mapping[str, Callable[[str], Mapping]] = {
     f.SUMMARY_READ: parse_summary,
     f.LACP_INTERNAL_READ: parse_lacp_internal_detail,
@@ -875,6 +877,7 @@ PARSERS: Mapping[str, Callable[[str], Mapping]] = {
 # byte (tests/unit/test_parse_ios_lag.py re-runs every one).
 CERTIFIED: Mapping[str, tuple[str, ...]] = {
     f.SUMMARY_READ: (
+        "lag_registered/ios_static_1.txt",
         "ios_etherchannel_summary_zero_groups.txt", "ios_etherchannel_summary_no_groups.txt",
         "ios_etherchannel_summary_empty_group.txt", "ios_etherchannel_summary_bndl_susp.txt",
         "ios_etherchannel_summary_down.txt", "ios_etherchannel_summary_hot_standby.txt",
@@ -892,3 +895,11 @@ CERTIFIED: Mapping[str, tuple[str, ...]] = {
         "ios_interfaces_po5_etherchannel_none_active.txt"),
     f.MEMBER_RESETS_READ: ("ios_interfaces_gi3.txt",),
 }
+
+
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+
+READS = f.declared_reads(_PLATFORM, PARSERS, f.IOS_COMMANDS)
+ADAPTERS = {adapter.action: adapter for adapter in (
+    f.LagAdapter(_PLATFORM, resource) for resource in ('lag_interfaces', 'lacp', 'lacp_interfaces'))}
+BINDING = c.Binding('lag', _PLATFORM, READS, f.admissions('ios_etherchannel_summary_bndl_susp.txt'), ADAPTERS)

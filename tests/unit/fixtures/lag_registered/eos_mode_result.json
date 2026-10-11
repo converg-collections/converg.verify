@@ -1,0 +1,41 @@
+{
+    "after": [
+        {
+            "members": [
+                {
+                    "member": "Ethernet2",
+                    "mode": "active"
+                },
+                {
+                    "member": "Ethernet3",
+                    "mode": "passive"
+                }
+            ],
+            "name": "Port-Channel6"
+        }
+    ],
+    "before": [
+        {
+            "members": [
+                {
+                    "member": "Ethernet2",
+                    "mode": "active"
+                },
+                {
+                    "member": "Ethernet3",
+                    "mode": "active"
+                }
+            ],
+            "name": "Port-Channel6"
+        }
+    ],
+    "changed": true,
+    "commands": [
+        "interface Ethernet3",
+        "channel-group 6 mode passive"
+    ],
+    "failed": false,
+    "warnings": [
+        "ansible-pylibssh not installed, falling back to paramiko"
+    ]
+}

@@ -1053,3 +1053,14 @@ message names. ICMP type 32 prints `mobile-redirect` on IOS and
 | `ios_acl_names_numeric.txt` | `ac3-ios_0.txt` | `bc71bc7ebffaca37f9b47502a10bbd264d43d5485baffbfc261081e74deaee13` |
 | `eos_acl_names_numeric.json` | `ac3-eos_0.txt` | `20ed60a025d18645409b6a86b82c3ecb2cafee30f75ed2f29e0f6d08dd9e4468` |
 | `eos_acl_names_numeric.txt` | `ac3-eos_1.txt` | `4f991309958043161548a525588d9279237a8121cb91cfe2e73a4e8f595fe19a` |
+
+## EtherChannel static follow-up captures, 2026-10-07
+
+These complete the earlier static grammar. The source names and SHA-256 hashes also
+appear in `lag_registered/provenance.json`. Configuration fixtures in that directory
+retain interface blocks only, with the extraction declared in the manifest.
+
+| Fixture | Source | Device | Meaning | SHA-256 |
+| --- | --- | --- | --- | --- |
+| `lag_registered/ios_static_1.txt` | `lg4x-ios_1.txt` | ios-01 | Static member with blank protocol column | `407ae62d86c645b0a62c95aa5ff982a5451460ea0e14200ced1c78d04d133b84` |
+| `lag_registered/eos_static_1.txt` | `lg4-eos_1.txt` | eos-01 | Static member with protocol static without lacpMode | `3af5a161c4853711825754b2fc6c1b1d4cbddf99abd1b2407f49e5c3904bb6c5` |

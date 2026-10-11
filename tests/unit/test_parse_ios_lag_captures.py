@@ -115,11 +115,10 @@ def test_the_c8000v_legend_is_the_same_in_every_summary_capture():
         assert read(name).startswith(legend), name
 
 
-def test_synthetic_members_on_a_row_without_a_protocol_are_refused():
+def test_static_members_on_a_row_without_a_protocol_are_read():
     raw = read("ios_etherchannel_summary_empty_group.txt").replace(
         "5\tPo5(RD)\t\t\t\n", "5\tPo5(RD)\t\t Gi3(bndl)\n")
-    with pytest.raises(PackError, match="unrecognized line"):
-        ios_lag.parse_summary(raw)
+    assert ios_lag.parse_summary(raw)["members"]["GigabitEthernet3"]["member_state"] == "bundled"
 
 
 def test_synthetic_continuation_under_a_row_without_a_protocol_is_refused():

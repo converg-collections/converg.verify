@@ -1,0 +1,36 @@
+Flags:  S - Device is requesting Slow LACPDUs 
+        F - Device is requesting Fast LACPDUs
+        A - Device is in Active mode       P - Device is in Passive mode     
+
+Channel group 5
+
+Actor (internal) information:
+
+                 Actor                 Actor                Actor
+Port             System ID             Port Number  Age     Flags
+Gi3              32768,001e.49ac.f400  0x4           5s    SA
+
+          LACP Actor           Actor           Actor
+          Port Priority        Oper Key        Port State
+          32768                0x5             0x3D
+
+          Port State Flags Decode:
+          Activity:   Timeout:   Aggregation:   Synchronization:
+          Active      Long       Yes            Yes
+
+          Collecting:   Distributing:   Defaulted:   Expired:
+          Yes           Yes             No           No 
+                 Actor                 Actor                Actor
+Port             System ID             Port Number  Age     Flags
+Gi4              32768,001e.49ac.f400  0x5          25s    SA
+
+          LACP Actor           Actor           Actor
+          Port Priority        Oper Key        Port State
+          32768                0x5             0x3D
+
+          Port State Flags Decode:
+          Activity:   Timeout:   Aggregation:   Synchronization:
+          Active      Long       Yes            Yes
+
+          Collecting:   Distributing:   Defaulted:   Expired:
+          Yes           Yes             No           No 

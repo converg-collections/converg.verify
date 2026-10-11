@@ -1,0 +1,70 @@
+{
+    "after": [
+        {
+            "members": [
+                {
+                    "member": "GigabitEthernet3",
+                    "mode": "active"
+                },
+                {
+                    "member": "GigabitEthernet4",
+                    "mode": "active"
+                }
+            ],
+            "name": "Port-channel5"
+        }
+    ],
+    "before": [
+        {
+            "members": [
+                {
+                    "member": "GigabitEthernet3",
+                    "mode": "active"
+                },
+                {
+                    "member": "GigabitEthernet4",
+                    "mode": "active"
+                }
+            ],
+            "name": "Port-channel5"
+        }
+    ],
+    "changed": true,
+    "commands": [
+        "interface GigabitEthernet4",
+        "channel-group 5 mode passive"
+    ],
+    "deprecations": [
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_bytes' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "Importing 'to_text' from 'ansible.module_utils._text' is deprecated.",
+            "version": "2.24"
+        },
+        {
+            "collection_name": "ansible.builtin",
+            "deprecator": {
+                "resolved_name": "ansible.builtin",
+                "type": null
+            },
+            "msg": "The `ansible.module_utils.common._collections_compat` module is deprecated.",
+            "version": "2.24"
+        }
+    ],
+    "failed": false,
+    "warnings": [
+        "ansible-pylibssh not installed, falling back to paramiko"
+    ]
+}

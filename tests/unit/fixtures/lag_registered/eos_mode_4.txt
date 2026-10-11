@@ -1,0 +1,8 @@
+{
+    "miscLacpSysIds": [],
+    "details": {
+        "priority": 32768,
+        "address": "00:1c:73:e5:fa:09"
+    },
+    "systemId": "8000,00-1c-73-e5-fa-09"
+}

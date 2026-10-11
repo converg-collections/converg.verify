@@ -1,0 +1,233 @@
+[
+  [
+    "lag-consumed-admin_down-cisco.ios.ios",
+    "plugins/plugin_utils/categories/lag.py",
+    "    fields = set()\n    for read_id, parts in unreadable.items():",
+    "    return set()\n    for read_id, parts in unreadable.items():",
+    "tests/unit/test_lag_category.py::test_consumed_parts_never_pass[admin_down-cisco.ios.ios]"
+  ],
+  [
+    "lag-consumed-admin_down-arista.eos.eos",
+    "plugins/plugin_utils/categories/lag.py",
+    "    fields = set()\n    for read_id, parts in unreadable.items():",
+    "    return set()\n    for read_id, parts in unreadable.items():",
+    "tests/unit/test_lag_category.py::test_consumed_parts_never_pass[admin_down-arista.eos.eos]"
+  ],
+  [
+    "lag-consumed-channel_group-cisco.ios.ios",
+    "plugins/plugin_utils/categories/lag.py",
+    "    fields = set()\n    for read_id, parts in unreadable.items():",
+    "    return set()\n    for read_id, parts in unreadable.items():",
+    "tests/unit/test_lag_category.py::test_consumed_parts_never_pass[channel_group-cisco.ios.ios]"
+  ],
+  [
+    "lag-consumed-channel_group-arista.eos.eos",
+    "plugins/plugin_utils/categories/lag.py",
+    "    fields = set()\n    for read_id, parts in unreadable.items():",
+    "    return set()\n    for read_id, parts in unreadable.items():",
+    "tests/unit/test_lag_category.py::test_consumed_parts_never_pass[channel_group-arista.eos.eos]"
+  ],
+  [
+    "lag-withheld-member",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "                if self.platform == EOS and member.get(\"mode\") is None:",
+    "                if False:",
+    "tests/unit/test_lag_category.py::test_partial_member_withholding_has_no_assertion_or_row"
+  ],
+  [
+    "lag-withheld-link",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        return result\n\n    to_intent",
+    "        if result:\n            from dataclasses import replace\n            result[0] = replace(result[0], assertions=(*result[0].assertions, c.Assertion('link', 1, c.Polarity.ASSERTED)))\n        return result\n\n    to_intent",
+    "tests/unit/test_lag_category.py::test_partial_leaf_withholding_has_no_assertion_or_row[link]"
+  ],
+  [
+    "lag-withheld-max_bundle",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        return result\n\n    to_intent",
+    "        if result:\n            from dataclasses import replace\n            result[0] = replace(result[0], assertions=(*result[0].assertions, c.Assertion('max_bundle', 1, c.Polarity.ASSERTED)))\n        return result\n\n    to_intent",
+    "tests/unit/test_lag_category.py::test_partial_leaf_withholding_has_no_assertion_or_row[max_bundle]"
+  ],
+  [
+    "lag-withheld-fast_switchover",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        return result\n\n    to_intent",
+    "        if result:\n            from dataclasses import replace\n            result[0] = replace(result[0], assertions=(*result[0].assertions, c.Assertion('fast_switchover', 1, c.Polarity.ASSERTED)))\n        return result\n\n    to_intent",
+    "tests/unit/test_lag_category.py::test_partial_leaf_withholding_has_no_assertion_or_row[fast_switchover]"
+  ],
+  [
+    "lag-secret-cisco.ios.ios",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "    return blocks\n",
+    "    return {name: {**record, \"raw\": raw} for name, record in blocks.items()}\n",
+    "tests/unit/test_lag_category.py::test_lag_configuration_secrets_through_observe[cisco.ios.ios]"
+  ],
+  [
+    "lag-secret-arista.eos.eos",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "    return blocks\n",
+    "    return {name: {**record, \"raw\": raw} for name, record in blocks.items()}\n",
+    "tests/unit/test_lag_category.py::test_lag_configuration_secrets_through_observe[arista.eos.eos]"
+  ],
+  [
+    "lag-static-eos",
+    "plugins/plugin_utils/bindings/eos_lag.py",
+    "        record[\"summary_mode\"] = \"on\"",
+    "        record[\"summary_mode\"] = \"passive\"",
+    "tests/unit/test_lag_category.py::test_static_capture[arista.eos.eos-Ethernet3]"
+  ],
+  [
+    "lag-mode-drift",
+    "plugins/plugin_utils/categories/lag.py",
+    "        return (row(\"mode\", expected[\"mode\"]),)",
+    "        return (row(\"mode\", \"active\"),)",
+    "tests/unit/test_lag_category.py::test_mode_change_capture[cisco.ios.ios-FAIL-active]"
+  ],
+  [
+    "lag-partner-freshness",
+    "plugins/plugin_utils/categories/lag.py",
+    "        data[\"partner_fresh\"] = bool(fresh)",
+    "        data[\"partner_fresh\"] = True",
+    "tests/unit/test_lag_category.py::test_partner_captures[cisco.ios.ios-GigabitEthernet4-ios_etherchannel_summary_expired_susp.txt-None-ios_lacp_neighbor_detail_partner_cleared.txt-FAIL]"
+  ],
+  [
+    "lag-replaced-members",
+    "plugins/plugin_utils/categories/lag.py",
+    "c.OrderedEquals(tuple(sorted(expected[\"members\"])))",
+    "c.OrderedEquals(())",
+    "tests/unit/test_lag_category.py::test_replaced_members_follow_intent"
+  ],
+  [
+    "lag-shared-alias-cisco.ios.ios",
+    "plugins/plugin_utils/categories/lag.py",
+    "    if printed == canonical:\n        return True",
+    "    return printed == canonical\n    if printed == canonical:\n        return True",
+    "tests/unit/test_lag_category.py::test_shared_interface_aliases_and_parts[cisco.ios.ios-Gi3-GigabitEthernet3]"
+  ],
+  [
+    "lag-shared-alias-arista.eos.eos",
+    "plugins/plugin_utils/categories/lag.py",
+    "    if printed == canonical:\n        return True",
+    "    return printed == canonical\n    if printed == canonical:\n        return True",
+    "tests/unit/test_lag_category.py::test_shared_interface_aliases_and_parts[arista.eos.eos-Et2-Ethernet2]"
+  ],
+  [
+    "lag-uncertified-member-epoch",
+    "plugins/plugin_utils/categories/lag.py",
+    "        \"member_since\",\n        lambda cell, count=None: \"bundle members healthy at read\",",
+    "        None,\n        lambda cell, count=None: \"bundle members healthy at read\",",
+    "tests/unit/test_lag_category.py::test_seven_prototype_cases[arista.eos.eos-Ethernet2-Port-Channel6-PASS-True]"
+  ],
+  [
+    "lag-ios-timer-not-asserted",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        return result\n\n    to_intent",
+    "        if result:\n            from dataclasses import replace\n            result[0] = replace(result[0], assertions=(*result[0].assertions, c.Assertion('rate', 'fast', c.Polarity.ASSERTED)))\n        return result\n\n    to_intent",
+    "tests/unit/test_lag_category.py::test_ios_timer_is_not_claimed_or_asserted"
+  ],
+  [
+    "lag-known-absence-cisco.ios.ios",
+    "plugins/plugin_utils/categories/lag.py",
+    "    c.ClaimKind(\"lag.member.present\", _MEMBER_READS),",
+    "    c.ClaimKind(\"lag.member.present\", _MEMBER_READS + (LACP_INTERNAL_READ,)),",
+    "tests/unit/test_lag_category.py::test_absent_summary_member_refutes_with_lacp_record[cisco.ios.ios]"
+  ],
+  [
+    "lag-known-absence-arista.eos.eos",
+    "plugins/plugin_utils/categories/lag.py",
+    "    c.ClaimKind(\"lag.member.present\", _MEMBER_READS),",
+    "    c.ClaimKind(\"lag.member.present\", _MEMBER_READS + (LACP_INTERNAL_READ,)),",
+    "tests/unit/test_lag_category.py::test_absent_summary_member_refutes_with_lacp_record[arista.eos.eos]"
+  ],
+  [
+    "lag-callback-cisco.ios.ios-lag_interfaces",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        self.argspec_module = (",
+    "        self.unused_argspec_module = (",
+    "tests/unit/test_lag_capture.py::test_lag_callback_records_native_and_rebuilt_arguments[False-merged-cisco.ios.ios-lag_interfaces]"
+  ],
+  [
+    "lag-callback-cisco.ios.ios-lacp",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        self.argspec_module = (",
+    "        self.unused_argspec_module = (",
+    "tests/unit/test_lag_capture.py::test_lag_callback_records_native_and_rebuilt_arguments[False-merged-cisco.ios.ios-lacp]"
+  ],
+  [
+    "lag-callback-cisco.ios.ios-lacp_interfaces",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        self.argspec_module = (",
+    "        self.unused_argspec_module = (",
+    "tests/unit/test_lag_capture.py::test_lag_callback_records_native_and_rebuilt_arguments[False-merged-cisco.ios.ios-lacp_interfaces]"
+  ],
+  [
+    "lag-callback-secret-cisco.ios.ios",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "                entry[\"system\"] = {\"priority\": system[\"priority\"]} if isinstance(system, Mapping) and system.get(\"priority\") is not None else {}",
+    "                entry[\"system\"] = system",
+    "tests/unit/test_lag_capture.py::test_lacp_callback_drops_unclaimed_system_values[cisco.ios.ios]"
+  ],
+  [
+    "lag-callback-arista.eos.eos-lag_interfaces",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        self.argspec_module = (",
+    "        self.unused_argspec_module = (",
+    "tests/unit/test_lag_capture.py::test_lag_callback_records_native_and_rebuilt_arguments[False-merged-arista.eos.eos-lag_interfaces]"
+  ],
+  [
+    "lag-callback-arista.eos.eos-lacp",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        self.argspec_module = (",
+    "        self.unused_argspec_module = (",
+    "tests/unit/test_lag_capture.py::test_lag_callback_records_native_and_rebuilt_arguments[False-merged-arista.eos.eos-lacp]"
+  ],
+  [
+    "lag-callback-arista.eos.eos-lacp_interfaces",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "        self.argspec_module = (",
+    "        self.unused_argspec_module = (",
+    "tests/unit/test_lag_capture.py::test_lag_callback_records_native_and_rebuilt_arguments[False-merged-arista.eos.eos-lacp_interfaces]"
+  ],
+  [
+    "lag-callback-secret-arista.eos.eos",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "                entry[\"system\"] = {\"priority\": system[\"priority\"]} if isinstance(system, Mapping) and system.get(\"priority\") is not None else {}",
+    "                entry[\"system\"] = system",
+    "tests/unit/test_lag_capture.py::test_lacp_callback_drops_unclaimed_system_values[arista.eos.eos]"
+  ],
+  [
+    "lag-mode-disagreement-cisco.ios.ios",
+    "plugins/plugin_utils/categories/lag.py",
+    "                gap.update({\"mode\", \"mode_source\"})\n                data[\"mode_unreadable_reason\"] = MODE_SOURCES_DISAGREE",
+    "                raise ValueError(\"LAG member mode sources disagree\")",
+    "tests/unit/test_lag_fix.py::test_mode_disagreement_is_local[cisco.ios.ios]"
+  ],
+  [
+    "lag-mode-disagreement-arista.eos.eos",
+    "plugins/plugin_utils/categories/lag.py",
+    "                gap.update({\"mode\", \"mode_source\"})\n                data[\"mode_unreadable_reason\"] = MODE_SOURCES_DISAGREE",
+    "                raise ValueError(\"LAG member mode sources disagree\")",
+    "tests/unit/test_lag_fix.py::test_mode_disagreement_is_local[arista.eos.eos]"
+  ],
+  [
+    "lag-ios-ethernet-shape",
+    "plugins/plugin_utils/categories/lag.py",
+    "listed_shape = \"listed\" in member or \"actor_state\" in actor or \"bundle\" in peer",
+    "listed_shape = \"listed\" in member or \"actor_state\" in actor or name.startswith(\"Ethernet\")",
+    "tests/unit/test_lag_fix.py::test_ios_ethernet_member_uses_ios_fields"
+  ],
+  [
+    "lag-member-population-cisco.ios.ios",
+    "plugins/plugin_utils/categories/lag.py",
+    "        population=(c.FieldIn(\"kind\", {\"member\"}),),",
+    "        population=(),",
+    "tests/unit/test_lag_fix.py::test_preservation_population_excludes_bundles_and_system[cisco.ios.ios]"
+  ],
+  [
+    "lag-member-population-arista.eos.eos",
+    "plugins/plugin_utils/categories/lag.py",
+    "        population=(c.FieldIn(\"kind\", {\"member\"}),),",
+    "        population=(),",
+    "tests/unit/test_lag_fix.py::test_preservation_population_excludes_bundles_and_system[arista.eos.eos]"
+  ]
+]

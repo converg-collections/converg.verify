@@ -144,7 +144,7 @@ def test_synthetic_mode_pairs_that_disagree_or_are_not_words_are_refused(change,
         eos_lag.parse_port_channel(json.dumps(data))
 
 
-@pytest.mark.parametrize("key", ["lacpMode", "protocol"])
+@pytest.mark.parametrize("key", ["protocol"])
 def test_synthetic_mode_word_without_its_pair_is_refused(key):
     data = load("eos_port_channel_detailed_static.json")
     del data["portChannels"][PO7]["activePorts"][ET3][key]

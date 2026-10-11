@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """EtherChannel and LACP read parsers for EOS.
 
-Pure functions over command JSON. Nothing here is registered yet.
+Command JSON parsers and the registered LAG binding.
 
 The reads are the EOS LAG reads declared in `lag_fields`. cEOS 4.32.0F refuses every `show lacp neighbor` form (`% Unavailable
 command (This command is deprecated by 'show lacp peer')`), so the partner
@@ -76,7 +76,8 @@ def parse_port_channel(raw: str) -> Mapping[str, object] | ParseResult:
     after an EOS module run that removed every member). A bundle the read does not list is absent. A member's
     `listed` is the list it appears in, `active` or `inactive`.
 
-    An active port prints `lacpMode` and `protocol` together; `summary_mode`
+    An active LACP port prints `lacpMode` and `protocol` together; static ports
+    may print only `protocol: static` (the later static capture). `summary_mode`
     is the mode they mean (`lag_fields.eos_summary_mode`: `off` with `static`
     is `on`). An inactive port prints neither (certified), so its
     `summary_mode` is None and the mode comes from another source. A
@@ -143,11 +144,13 @@ def _port_channel_member(bundle: str, listed: str, member: str, detail: Any,
     where = f"{_SUMMARY_WHERE} {bundle} member {member}"
     detail = _object(detail, where, member)
     printed = [key for key in ("lacpMode", "protocol") if key in detail]
-    if len(printed) == 1:
+    if len(printed) == 1 and not (printed == ["protocol"] and detail["protocol"] == "static"):
         raise PackError(f"{where} prints {printed[0]} without "
                         f"{'protocol' if printed[0] == 'lacpMode' else 'lacpMode'}")
     record: dict[str, Any] = {"bundle": bundle, "listed": listed}
-    if not printed:
+    if printed == ["protocol"] and detail["protocol"] == "static":
+        record["summary_mode"] = "on"
+    elif not printed:
         record["summary_mode"] = None
     else:
         for key in printed:
@@ -512,6 +515,7 @@ PARSERS: Mapping[str, Callable[[str], Mapping]] = {
 # JSON capture of these reads exists yet.
 CERTIFIED: Mapping[str, tuple[str, ...]] = {
     f.SUMMARY_READ: (
+        "lag_registered/eos_static_1.txt",
         "eos_port_channel_detailed_static.json", "eos_port_channel_detailed_inactive.json",
         "eos_port_channel_detailed_passive.json",
         "eos_port_channel_detailed_never_inactive.json",
@@ -529,3 +533,17 @@ CERTIFIED: Mapping[str, tuple[str, ...]] = {
         "eos_lacp_counters.json", "eos_lacp_counters_negotiation.json",
         "eos_lacp_counters_mismatch.json", "eos_lacp_counters_no_members.json"),
 }
+
+
+from dataclasses import replace
+
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+
+READS = f.declared_reads(_PLATFORM, PARSERS, f.EOS_COMMANDS)
+MEMBER_SINCE = c.WitnessSource('member_since', c.WitnessKind.EPOCH, 'eos_epoch_without_clock', resets_on_leaving=True)
+READS = tuple(replace(read, witnesses=('member_since',), availability_reason='uncertified_clock_basis')
+              if read.read_id == f.SUMMARY_READ else read for read in READS)
+ADAPTERS = {adapter.action: adapter for adapter in (
+    f.LagAdapter(_PLATFORM, resource) for resource in ('lag_interfaces', 'lacp', 'lacp_interfaces'))}
+BINDING = c.Binding('lag', _PLATFORM, READS, f.admissions('eos_port_channel_detailed_static.json'), ADAPTERS,
+                    witnesses=(MEMBER_SINCE,))

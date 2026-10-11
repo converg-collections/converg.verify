@@ -1,0 +1,2 @@
+interface Ethernet3
+   channel-group 6 mode passive

@@ -1,0 +1,146 @@
+[
+  {
+    "file": "ios_mode_1.txt",
+    "source": "lg3-after-ios_1.txt",
+    "extraction": "byte identical",
+    "sha256": "e6454dedff39838cb4617d48ab2fffbb443d0f6c94aac7524450820f18ed98de"
+  },
+  {
+    "file": "ios_mode_2.txt",
+    "source": "lg3-after-ios_2.txt",
+    "extraction": "byte identical",
+    "sha256": "fbc31c7c6f5c0cba73d4416195158e3a955429f31f13e079f68873b64aa0b5c3"
+  },
+  {
+    "file": "ios_mode_3.txt",
+    "source": "lg3-after-ios_3.txt",
+    "extraction": "byte identical",
+    "sha256": "b15229803631ed01195409624495f6fb5e9d84a069849081383d55a6ce998849"
+  },
+  {
+    "file": "ios_mode_4.txt",
+    "source": "lg3-after-ios_4.txt",
+    "extraction": "byte identical",
+    "sha256": "d5759e360ee5d3cee65a457c2cea2150bb162907b42cf2e5dace35eef472da9e"
+  },
+  {
+    "file": "ios_mode_5.txt",
+    "source": "lg3-after-ios_5.txt",
+    "extraction": "byte identical",
+    "sha256": "c2f7a6367c170dce734e74da4b2f1bf249f32706bf7d49acb5db2ea0141534ff"
+  },
+  {
+    "file": "ios_mode_config.txt",
+    "source": "lg3-after-ios_8.txt",
+    "extraction": "interface blocks only",
+    "sha256": "5c596b84e30ce07fb92938af0c83e3cccd8167490da6f595bfc20adacafada3c"
+  },
+  {
+    "file": "ios_mode_result.json",
+    "source": "lg-l10-ios-gi4-passive.result.json",
+    "extraction": "byte identical",
+    "sha256": "b4af5bd493378c2de0f523347fb666b314386a8c34580586aafcf5a5a3729f0c"
+  },
+  {
+    "file": "eos_mode_1.txt",
+    "source": "lg3-after-eos_1.txt",
+    "extraction": "byte identical",
+    "sha256": "82141b42df7956ed567a2fad19f2b4a61fe8d02273a04e7c3e8e65fea951b790"
+  },
+  {
+    "file": "eos_mode_2.txt",
+    "source": "lg3-after-eos_2.txt",
+    "extraction": "byte identical",
+    "sha256": "b6dce811f7698f6db11427347c48577cb3aa950aad7222f6acf08a0507ff122d"
+  },
+  {
+    "file": "eos_mode_3.txt",
+    "source": "lg3-after-eos_3.txt",
+    "extraction": "byte identical",
+    "sha256": "f2b41871b3cbdbe1da79ea027f22cac70a47b30d6f2326856b63193a78df09b8"
+  },
+  {
+    "file": "eos_mode_4.txt",
+    "source": "lg3-after-eos_4.txt",
+    "extraction": "byte identical",
+    "sha256": "da8cd80b135785f76fe221b336f536a5816301f32f7dcd071f4503095220342a"
+  },
+  {
+    "file": "eos_mode_5.txt",
+    "source": "lg3-after-eos_5.txt",
+    "extraction": "byte identical",
+    "sha256": "f8fbc26fd9c43831806ad146964b00868e8fa741a668743714d99d980748b2ec"
+  },
+  {
+    "file": "eos_mode_config.txt",
+    "source": "lg3-after-eos_7.txt",
+    "extraction": "interface blocks only",
+    "sha256": "7f7f4189d1f598839bee754d83deeecb864a84dda017eaa4f2b8a796263237ca"
+  },
+  {
+    "file": "eos_mode_result.json",
+    "source": "lg-l10-eos-et3-passive.result.json",
+    "extraction": "byte identical",
+    "sha256": "ad957393cf35ff81e68f2efda665d49ff42fe869b2cdac22b8a39b263f026017"
+  },
+  {
+    "file": "ios_static_0.txt",
+    "source": "lg4x-ios_0.txt",
+    "extraction": "interface blocks only",
+    "sha256": "be5b9c19b0a156f58179bd2f26ad5dd2f309211764a9848a046dba84785c0ac3"
+  },
+  {
+    "file": "ios_static_1.txt",
+    "source": "lg4x-ios_1.txt",
+    "extraction": "byte identical",
+    "sha256": "407ae62d86c645b0a62c95aa5ff982a5451460ea0e14200ced1c78d04d133b84"
+  },
+  {
+    "file": "ios_static_2.txt",
+    "source": "lg4x-ios_2.txt",
+    "extraction": "byte identical",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "file": "eos_static_1.txt",
+    "source": "lg4-eos_1.txt",
+    "extraction": "byte identical",
+    "sha256": "3af5a161c4853711825754b2fc6c1b1d4cbddf99abd1b2407f49e5c3904bb6c5"
+  },
+  {
+    "file": "eos_static_2.txt",
+    "source": "lg4-eos_2.txt",
+    "extraction": "byte identical",
+    "sha256": "1f9dd856e543f2df860b89b90fb9ecd3e578db606c7ad2a7bee5cd656ec69c7b"
+  },
+  {
+    "file": "eos_static_3.txt",
+    "source": "lg4-eos_3.txt",
+    "extraction": "byte identical",
+    "sha256": "1f9dd856e543f2df860b89b90fb9ecd3e578db606c7ad2a7bee5cd656ec69c7b"
+  },
+  {
+    "file": "ios_proto_gi3.txt",
+    "source": "s2__ios__125__s2-t30-full-18-show-running-config-interface-gigabitethernet3.txt",
+    "extraction": "interface blocks only",
+    "sha256": "5e7e97d7677e7cfcbcf66113970faed1b8b914c3e01429b9bcaf522702d92860"
+  },
+  {
+    "file": "ios_proto_gi4.txt",
+    "source": "s2__ios__126__s2-t30-full-19-show-running-config-interface-gigabitethernet4.txt",
+    "extraction": "interface blocks only",
+    "sha256": "5c596b84e30ce07fb92938af0c83e3cccd8167490da6f595bfc20adacafada3c"
+  },
+  {
+    "file": "eos_proto_config.txt",
+    "source": "s4b__eos__423__s4b2r-full-19-show-running-config-interfaces-ethernet2-3.txt",
+    "extraction": "interface blocks only",
+    "sha256": "eb23e759671860b6222825ea87b406ccf9b3221c2759a13b0c1c2feaaa103b12"
+  },
+  {
+    "file": "eos_passive_config.txt",
+    "source": "s2c__eos__127__s2c-t30-full-20-show-running-config-section-interface.txt",
+    "extraction": "interface blocks only",
+    "sha256": "a9b596bbe7c70deaafc0e72d2c168637f26559d4a863e83c23bde9cd2f2d0094"
+  }
+]

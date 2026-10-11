@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Neutral EtherChannel and LACP field vocabulary shared by the vendor LAG parsers.
 
-Pure functions. Nothing here is registered. The read ids and commands are
+Shared normalization, evidence schemas, and LAG resource-module intake. The read ids and commands are
 chosen from what the lab devices print in the captures of 2026-09-28: ios-01 is a c8000v on IOS XE 17.06.05 and eos-01 is cEOS
 4.32.0F. Each table names the committed capture that certifies it.
 """
@@ -11,6 +11,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Mapping
+from types import MappingProxyType
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import interfaces
@@ -105,6 +106,7 @@ _IOS_MEMBER_TOKENS = {
 # Member tokens c8000v 17.06.05 printed in a member row, with the fixture that
 # printed each.
 CERTIFIED_IOS_MEMBER_TOKENS: Mapping[str, str] = {
+    "P": "lag_registered/ios_static_1.txt",
     "bndl": "ios_etherchannel_summary_bndl_susp.txt",
     "susp": "ios_etherchannel_summary_bndl_susp.txt",
     "D": "ios_etherchannel_summary_down.txt",
@@ -773,3 +775,367 @@ def eos_partner_fresh(actor_state: Mapping[str, bool] | None,
     if not (in_active_ports and in_peer_read):
         return False
     return partner_fresh(actor_state, partner_state, partner_age, slack)
+
+
+# Exact types keep stored booleans distinct from numeric fields.
+# pylint: disable=unidiomatic-typecheck
+
+
+def json_value(value):
+    """Keep parser meaning while making declared read values JSON-native."""
+    if isinstance(value, ParseResult):
+        return ParseResult(json_value(value.value), value.unreadable)
+    if isinstance(value, Mapping):
+        return {key: json_value(child) for key, child in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_value(child) for child in value]
+    return value
+
+
+_READ_TEXT = frozenset(
+    {
+        "raw",
+        "raw_name",
+        "raw_flags",
+        "raw_protocol",
+        "raw_member_state",
+        "raw_lacp_mode",
+        "raw_reason",
+        "raw_actor_system",
+        "raw_partner_system",
+        "raw_actor_age",
+        "raw_partner_age",
+        "raw_port_state",
+        "raw_partner_port_state",
+        "partner_flags",
+        "system_mac",
+        "bundle",
+        "layer",
+        "protocol",
+        "member_state",
+        "mode",
+        "rate",
+        "listed",
+        "summary_mode",
+        "actor_port_status",
+        "fallback_state",
+        "actor_churn_state",
+        "partner_churn_state",
+    }
+)
+_READ_NUMBERS = frozenset(
+    {
+        "group",
+        "active_members",
+        "min_links",
+        "current_weight",
+        "max_weight",
+        "system_priority",
+        "actor_age",
+        "partner_age",
+        "port_number",
+        "port_priority",
+        "oper_key",
+        "actor_port",
+        "actor_port_priority",
+        "actor_oper_key",
+        "partner_port",
+        "partner_port_priority",
+        "partner_oper_key",
+        "lacpdus_sent",
+        "lacpdus_received",
+        "markers_sent",
+        "markers_received",
+        "marker_responses_sent",
+        "marker_responses_received",
+        "lacpdu_errors",
+        "illegal_received",
+    }
+)
+
+
+def validate_record(value):
+    """Closed typed storage vocabulary for normalized operational LAG records."""
+    if not isinstance(value, Mapping):
+        raise ValueError("LAG record must be an object")  # noqa: TRY004
+    for field, item in value.items():
+        valid = False
+        if field in _READ_TEXT:
+            valid = item is None or isinstance(item, str) and len(item) <= 1024
+        elif field in _READ_NUMBERS:
+            valid = item is None or type(item) is int and item >= 0
+        elif field in {"oper_up", "inactive_lag", "partner_cleared"}:
+            valid = item is None or type(item) is bool
+        elif field == "members":
+            valid = isinstance(item, (list, tuple)) and all(isinstance(name, str) for name in item)
+        elif field in {"state", "actor_state", "partner_state"}:
+            valid = isinstance(item, Mapping) and set(item) == set(STATE_BITS) and all(type(bit) is bool for bit in item.values())
+        elif field in {"actor_system", "partner_system"}:
+            valid = item is None or (
+                isinstance(item, (list, tuple))
+                and len(item) == 2
+                and type(item[0]) is int
+                and 0 <= item[0] <= 65535
+                and isinstance(item[1], str)
+                and re.fullmatch(r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}", item[1])
+            )
+        elif field in {"time_became_active", "time_became_inactive", "actor_last_rx"}:
+            valid = item is None or (
+                isinstance(item, Mapping)
+                and set(item) == {"epoch", "never"}
+                and type(item["never"]) is bool
+                and (item["epoch"] is None or type(item["epoch"]) in (int, float) and math.isfinite(item["epoch"]) and item["epoch"] >= 0)
+            )
+        if not valid:
+            raise ValueError(f"invalid LAG read field {field}")
+
+
+def validate_read(value, *, read_id, domain):
+    if not isinstance(value, Mapping):
+        raise ValueError("LAG read must be an object")  # noqa: TRY004
+    if read_id == SYS_ID_READ:
+        if set(value) != {"system_priority", "system_mac", "raw"}:
+            raise ValueError("invalid LAG system fields")
+        validate_record(value)
+        return
+    if read_id == SUMMARY_READ:
+        if not {"bundles", "members"} <= set(value) or set(value) - {"bundles", "members", "groups_in_use", "aggregators"}:
+            raise ValueError("invalid LAG summary fields")
+        for field in ("groups_in_use", "aggregators"):
+            if value.get(field) is not None and (type(value[field]) is not int or value[field] < 0):
+                raise ValueError("invalid LAG summary count")
+        groups = (value["bundles"], value["members"])
+    else:
+        groups = (value,)
+    for records in groups:
+        if not isinstance(records, Mapping):
+            raise ValueError("LAG records must be an object")  # noqa: TRY004
+        for key, record in records.items():
+            if not domain(key):
+                raise ValueError("invalid LAG read key")
+            validate_record(record)
+
+
+def declared_reads(platform, parsers, commands):
+    """Five literal reads; parameterized bundle and reset reads are separate claims."""
+    from functools import partial
+
+    from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import lag
+
+    def parse(parser, raw):
+        return json_value(parser(raw))
+
+    return tuple(
+        c.Read(
+            read_id,
+            lag.CELL,
+            commands[read_id],
+            partial(parse, parsers[read_id]),
+            True,
+            enumerates=True,
+            key_domain=lag.key_domain,
+            schema=partial(validate_read, read_id=read_id, domain=key_domain(platform)),
+        )
+        for read_id in (SUMMARY_READ, LACP_INTERNAL_READ, LACP_NEIGHBOR_READ, SYS_ID_READ, COUNTERS_READ)
+    )
+
+
+def admissions(fixture):
+    from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+
+    return tuple(
+        c.Admission(attribute, field, "LAG operational read proves this field", "tests/unit/fixtures/" + fixture, "LAG / " + field, None)
+        for attribute, field in (
+            ("bundle", "bundle"),
+            ("mode", "mode"),
+            ("members", "members"),
+            ("system_priority", "system_priority"),
+            ("actor_port_priority", "actor_port_priority"),
+            ("rate", "rate"),
+        )
+    )
+
+
+from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils import engine
+from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
+    AdapterFieldError,
+    UnclaimedReasons,
+    coverage_paths,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.categories.lag import (
+    CATEGORY,
+    CELL,
+    number,
+)
+
+IOS, EOS = 'cisco.ios.ios', 'arista.eos.eos'
+
+
+class LagAdapter:
+    """Six resource modules share intake, with exact written-leaf diagnostics."""
+
+    states = frozenset({"merged", "replaced"})
+    state_reasons = MappingProxyType({})
+
+    def __init__(self, platform, resource):
+        self.platform, self.resource, self.category = platform, resource, CATEGORY
+        vendor = "ios" if platform == IOS else "eos"
+        self.action = f"{'cisco.ios' if platform == IOS else 'arista.eos'}.{vendor}_{resource}"
+        namespace = "cisco.ios" if platform == IOS else "arista.eos"
+        self.argspec_module = (
+            f"ansible_collections.{namespace}.plugins.module_utils.network.{vendor}.argspec.{resource}.{resource}"
+        )
+        self.argspec_class = (resource.title() if platform == IOS else resource.capitalize()) + "Args"
+        leaves = {
+            "lag_interfaces": ("name", "members[].member", "members[].mode"),
+            "lacp": ("system.priority",),
+            "lacp_interfaces": ("name", "port_priority", "timer") if platform == EOS else ("name", "port_priority"),
+        }
+        prefix = "config." if resource == "lacp" else "config[]."
+        self.claimed_fields = ("state", *(prefix + leaf for leaf in leaves[resource]))
+
+    def extract(self, args, written=None):
+        shape, paths = coverage_paths(args, (), written)
+        config = args.get("config")
+        entries = [config] if self.resource == "lacp" else config
+        projected = []
+        for item in entries if isinstance(entries, (list, tuple)) else ():
+            if not isinstance(item, Mapping):
+                projected.append({})
+                continue
+            keys = {
+                "lag_interfaces": ("name", "members"),
+                "lacp": ("system",),
+                "lacp_interfaces": (("name", "port_priority", "timer") if self.platform == EOS
+                                    else ("name", "port_priority", "max_bundle", "fast_switchover")),
+            }[self.resource]
+            entry = {key: (True if key in {"max_bundle", "fast_switchover"} else item[key]) for key in keys if item.get(key) is not None}
+            if "system" in entry:
+                system = entry["system"]
+                entry["system"] = {"priority": system["priority"]} if isinstance(system, Mapping) and system.get("priority") is not None else {}
+            if "members" in entry:
+                entry["members"] = [
+                    {key: member[key] for key in ("member", "mode") if member.get(key) is not None} if isinstance(member, Mapping) else {}
+                    for member in entry["members"]
+                ]
+            projected.append(entry)
+        return {"state": args.get("state", "merged"), "config": projected, "shape": shape, "leaf_paths": paths}
+
+    def _name(self, value, bundle=False):
+        if bundle and (type(value) is int or isinstance(value, str) and value.isdigit()):
+            value = ("Port-channel" if self.platform == IOS else "Port-Channel") + str(value)
+        try:
+            return interfaces.canonical(self.platform, value)
+        except (interfaces.InterfaceNameError, TypeError):
+            raise AdapterFieldError("name") from None
+
+    def invalid_fields(self, fields):
+        invalid = []
+        for index, item in enumerate(fields.get("config", ())):
+            prefix = f"config[{index}]"
+            try:
+                if self.resource != "lacp":
+                    name = self._name(item.get("name"), self.resource == "lag_interfaces")
+                    if self.resource == "lag_interfaces" and not name.lower().startswith("port-channel"):
+                        raise AdapterFieldError("name")
+                if self.resource == "lag_interfaces":
+                    for member in item.get("members", ()):
+                        self._name(member.get("member"))
+                        if member.get("mode") not in {None, "on", "active", "passive", "auto", "desirable"}:
+                            raise AdapterFieldError("mode")
+                if self.resource == "lacp" and not number(item.get("system", {}).get("priority")):
+                    raise AdapterFieldError("priority")
+                if "port_priority" in item and not number(item["port_priority"]):
+                    raise AdapterFieldError("port_priority")
+                if "timer" in item and item["timer"] not in {"fast", "normal", "slow"}:
+                    raise AdapterFieldError("timer")
+            except AdapterFieldError as error:
+                invalid.append(f"{prefix}.{error.field}")
+        return tuple(invalid)
+
+    def unclaimed_reasons(self, fields):
+        reasons, task = {}, None
+        paths = fields.get("leaf_paths", ())
+        for index, item in enumerate(fields.get("config", ())):
+            prefix = f"config[{index}]"
+            if self.resource == "lag_interfaces":
+                for number_, member in enumerate(item.get("members", ())):
+                    member_path = f"{prefix}.members[{number_}]"
+                    reason = None
+                    if member.get("mode") in {"auto", "desirable"}:
+                        reason, task = "no_reader_for_mode", "no_reader_for_mode"
+                    elif self.platform == EOS and member.get("mode") is None:
+                        reason = "mode_required"
+                    if reason:
+                        reasons.update({path: reason for path in paths if path.startswith(member_path + ".")})
+                    link = member_path + ".link"
+                    if link in paths:
+                        reasons[link] = "no_reader_for_leaf"
+            if self.resource == "lacp_interfaces":
+                for leaf in ("max_bundle", "fast_switchover"):
+                    path = prefix + "." + leaf
+                    if path in paths:
+                        try:
+                            bundle = self._name(item.get("name")).lower().startswith("port-channel")
+                        except AdapterFieldError:
+                            bundle = False
+                        reasons[path] = "no_reader_for_leaf" if bundle else "wrong_interface_type"
+        if self.resource == "lag_interfaces" and self.platform == EOS:
+            members = [member for entry in fields.get("config", ()) for member in entry.get("members", ())]
+            if members and all(member.get("mode") is None for member in members):
+                task = "mode_required"
+        if self.resource == "lacp_interfaces" and reasons and not any("port_priority" in entry or "timer" in entry for entry in fields.get("config", ())):
+            task = next(iter(reasons.values()))
+        return UnclaimedReasons(task, reasons)
+
+    def supports(self, fields):
+        return fields.get("state") in self.states and not self.invalid_fields(fields) and not self.unclaimed_reasons(fields).task_reason
+
+    def subject_keys(self, device, fields):
+        result = []
+        for entry in fields.get("config", ()):
+            try:
+                name = "system" if self.resource == "lacp" else self._name(entry.get("name"), self.resource == "lag_interfaces")
+                result.append(c.SubjectKey(device, CELL, name))
+            except AdapterFieldError:
+                continue
+        return tuple(result)
+
+    def to_assertions(self, device, fields, binding):
+        if not self.supports(fields):
+            raise AdapterFieldError("config")
+        result = []
+
+        def add(key, values):
+            if values:
+                result.append(engine.assert_named(CATEGORY, binding, c.SubjectKey(device, CELL, key), values, fields["state"]))
+
+        for item in fields["config"]:
+            if self.resource == "lacp":
+                add("system", {"system_priority": item["system"]["priority"]})
+                continue
+            name = self._name(item["name"], self.resource == "lag_interfaces")
+            if self.resource == "lacp_interfaces":
+                values = {}
+                if "port_priority" in item:
+                    values["actor_port_priority"] = item["port_priority"]
+                if "timer" in item:
+                    values["rate"] = "fast" if item["timer"] == "fast" else "slow"
+                add(name, values)
+                continue
+            admitted = []
+            withheld = False
+            for member in item.get("members", ()):
+                if self.platform == EOS and member.get("mode") is None:
+                    withheld = True
+                    continue
+                key = self._name(member["member"])
+                admitted.append(key)
+                add(key, {"bundle": name, "mode": member.get("mode") or "on"})
+            if fields["state"] == "replaced" and not withheld:
+                add(name, {"members": sorted(admitted)})
+        return result
+
+    to_intent = to_assertions
