@@ -149,8 +149,8 @@
   [
     "counter-reset-is-row-reason",
     "plugins/plugin_utils/contract.py",
-    "\"field_unreadable\", \"counter_reset\"})",
-    "\"field_unreadable\"})",
+    "ROW_REASONS |= UNREADABLE_REASONS | {\"counter_reset\"}",
+    "ROW_REASONS |= UNREADABLE_REASONS",
     "tests/unit/test_row_outcomes.py::test_row_reason_disjoint_from_availability"
   ],
   [

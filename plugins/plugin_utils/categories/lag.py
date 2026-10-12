@@ -92,7 +92,6 @@ FIELDS = (
             ("raw_reason", optional(lambda value: isinstance(value, str))),
         )
     ),
-    c.FactField("mode_unreadable_reason", c.Role.CONFIG, values={MODE_SOURCES_DISAGREE}, optional=True),
     c.FactField("member_state", c.Role.STATE, values=MEMBER_STATES, optional=True),
     *(
         c.FactField(name, c.Role.STATE, optional(boolean), optional=True)
@@ -240,16 +239,16 @@ def _same_interface(printed, canonical):
 
 
 def _parts_for(key, unreadable):
-    fields = set()
+    fields = {}
     for read_id, parts in unreadable.items():
         for part in parts:
             if part.key != key and not (read_id == PLATFORM_INTERFACES_READ and _same_interface(part.key, key)):
                 continue
             if read_id == PLATFORM_INTERFACES_READ:
                 mapping = {"admin_down": {"admin_down"}, "channel_group": {"configured_bundle", "mode", "mode_source"}, "channel_mode": {"mode", "mode_source"}}
-                fields.update(target for source in (part.fields or mapping) for target in mapping.get(source, ()))
+                fields.update({target: part.reason for source in (part.fields or mapping) for target in mapping.get(source, ())})
             else:
-                fields.update(part.fields or {"*"})
+                fields.update({field: part.reason for field in (part.fields or {"*"})})
     return fields
 
 
@@ -279,7 +278,7 @@ def _member(name, summary, internal, neighbor, config, values, unreadable):
     if config is not None and config["channel_group"] is not None and "mode" not in gap:
         config_mode = config["channel_mode"] or "on"
         if config_mode not in MODES:
-            gap.update({"mode", "mode_source"})
+            gap.update({"mode": "unknown_word", "mode_source": "unknown_word"})
             config_mode = None
     state = actor.get("actor_state" if listed_shape else "state")
     if state is not None:
@@ -298,8 +297,7 @@ def _member(name, summary, internal, neighbor, config, values, unreadable):
             sources.append((PLATFORM_INTERFACES_READ, config_mode))
         if sources:
             if any(mode != sources[0][1] for source, mode in sources):
-                gap.update({"mode", "mode_source"})
-                data["mode_unreadable_reason"] = MODE_SOURCES_DISAGREE
+                gap.update({"mode": MODE_SOURCES_DISAGREE, "mode_source": MODE_SOURCES_DISAGREE})
             else:
                 data["mode_source"], data["mode"] = sources[0]
     if LACP_NEIGHBOR_READ in values:
@@ -310,13 +308,15 @@ def _member(name, summary, internal, neighbor, config, values, unreadable):
             fresh = fresh and member.get("listed") == "active" and bool(peer)
         else:
             if peer and "partner_age" not in peer and not peer.get("partner_cleared"):
-                gap.add("partner_fresh")
+                gap["partner_fresh"] = gap.get("partner_age", "field_unreadable")
             period = 1 if state and state["timeout"] else 30
             fresh = fresh and not peer.get("partner_cleared") and peer.get("partner_age", float("inf")) <= 3 * period
         data["partner_fresh"] = bool(fresh)
         data.update({f"partner_{bit}": partner[bit] if partner is not None else None for bit in STATE_BITS})
-        if gap.intersection({"partner_state", "partner_age", "actor_state", "*"}):
-            gap.add("partner_fresh")
+        for source in ("partner_state", "partner_age", "actor_state", "*"):
+            if source in gap:
+                gap["partner_fresh"] = gap[source]
+                break
     epoch = member.get("time_became_active")
     if epoch and not epoch["never"]:
         data["member_since"] = {
@@ -348,7 +348,7 @@ def decode(device, values, cell=CELL, *, unreadable):
         members[name] = _member(name, summary, internal, neighbor, matching[0] if matching else None, values, unreadable)
     records = []
     for name, (data, gap) in sorted(members.items()):
-        records.append(c.FactRecord(c.SubjectKey(device, cell, name), FIELDS, data, frozenset(gap)))
+        records.append(c.FactRecord(c.SubjectKey(device, cell, name), FIELDS, data, frozenset(gap), gap))
     for name, bundle in summary.get("bundles", {}).items():
         gap = _parts_for(name, unreadable)
         listed = [members[member] for member in bundle["members"] if member in members]
@@ -370,14 +370,15 @@ def decode(device, values, cell=CELL, *, unreadable):
                 and len({(tuple(member.get("partner_system") or ()), member.get("partner_oper_key")) for member in active}) == 1
             )
         else:
-            gap.add("partner_consistent")
-        if any(fields.intersection({"*", "member_state"}) for _data, fields in listed) or "members" in gap:
-            gap.update({"active_count", "standby_count", "multiple_bundled", "partner_consistent"})
+            gap.setdefault("partner_consistent", "field_unreadable")
+        if any(set(fields).intersection({"*", "member_state"}) for _data, fields in listed) or "members" in gap:
+            for field in ("active_count", "standby_count", "multiple_bundled", "partner_consistent"):
+                gap.setdefault(field, "field_unreadable")
         if LACP_NEIGHBOR_READ not in values or any(
-            fields.intersection({"*", "partner_fresh", "partner_system", "partner_oper_key"}) for _data, fields in listed
+            set(fields).intersection({"*", "partner_fresh", "partner_system", "partner_oper_key"}) for _data, fields in listed
         ):
-            gap.add("partner_consistent")
-        records.append(c.FactRecord(c.SubjectKey(device, cell, name), FIELDS, data, frozenset(gap)))
+            gap.setdefault("partner_consistent", "field_unreadable")
+        records.append(c.FactRecord(c.SubjectKey(device, cell, name), FIELDS, data, frozenset(gap), gap))
     if SYS_ID_READ in values:
         system = values[SYS_ID_READ]
         records.append(

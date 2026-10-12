@@ -145,7 +145,9 @@ class FactIndex:
                 if part.key == "" and part.fields is None:
                     context = family.context or FactRecord(SubjectKey(device, cell, ""), category.fields,
                                                            {}, frozenset({"*"}))
-                    family = replace(family, context=replace(context, unreadable=frozenset({"*"})), enumerated=False)
+                    family = replace(family, context=replace(
+                        context, unreadable=context.unreadable | {"*"},
+                        unreadable_reasons={"*": part.reason, **context.unreadable_reasons}), enumerated=False)
                     continue
                 subject = SubjectKey(device, cell, part.key)
                 fact = records.get(subject)
@@ -154,8 +156,10 @@ class FactIndex:
                                       {field.name: (part.key if field.name == "key" else True)
                                        for field in category.fields if field.name in {"key", "present"}},
                                       frozenset({"*"}))
-                records[subject] = replace(fact, unreadable=fact.unreadable | (
-                    part.fields if part.fields is not None else frozenset({"*"})))
+                marked = part.fields if part.fields is not None else frozenset({"*"})
+                reasons = {field: part.reason for field in marked}
+                records[subject] = replace(fact, unreadable=fact.unreadable | marked,
+                                           unreadable_reasons={**reasons, **fact.unreadable_reasons})
         return replace(family, records=tuple(records.values()))
 
     def _anchor(self, family, values, records, number):

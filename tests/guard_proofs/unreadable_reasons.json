@@ -1,0 +1,51 @@
+[
+  [
+    "unreadable-reason-closed",
+    "plugins/plugin_utils/contract.py",
+    "if any(not isinstance(reason, str) or reason not in UNREADABLE_REASONS for reason in self.unreadable_reasons.values()):",
+    "if False:",
+    "tests/unit/test_unreadable_reasons.py::test_decoder_reason_outside_vocabulary_is_refused"
+  ],
+  [
+    "unreadable-reason-key-must-be-unreadable",
+    "plugins/plugin_utils/contract.py",
+    "if set(self.unreadable_reasons) - self.unreadable:",
+    "if False:",
+    "tests/unit/test_unreadable_reasons.py::test_reason_key_must_be_unreadable"
+  ],
+  [
+    "evaluate-row-generic-reason",
+    "plugins/plugin_utils/engine.py",
+    "return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(row.field))",
+    "return RowOutcome(RowStatus.UNKNOWN, \"field_unreadable\")",
+    "tests/unit/test_unreadable_reasons.py::test_part_reasoned_row_and_readable_neighbor"
+  ],
+  [
+    "attach-drops-reason",
+    "plugins/plugin_utils/facts.py",
+    "unreadable_reasons={**reasons, **fact.unreadable_reasons})",
+    "unreadable_reasons=fact.unreadable_reasons)",
+    "tests/unit/test_unreadable_reasons.py::test_attach_maps_part_reasons"
+  ],
+  [
+    "health-literal-reason",
+    "plugins/plugin_utils/contract.py",
+    "if outcome.reason in UNREADABLE_REASONS else []",
+    "if outcome.reason == \"field_unreadable\" else []",
+    "tests/unit/test_review_regressions.py::test_conditional_health_reads_only_reached_fields[True]"
+  ],
+  [
+    "advertisement-ambiguous-reason",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "{\"routeadvertisement\": \"selection_ambiguous\"} if uncertain else {}",
+    "{}",
+    "tests/unit/test_cluster_advertisement.py::test_overlapping_selectors_are_named_unknown"
+  ],
+  [
+    "preservation-replay-reason-lookup",
+    "plugins/plugin_utils/preservation.py",
+    "    reason_for = FactRecord.reason_for",
+    "    pass",
+    "tests/unit/test_review_regressions.py::test_conditional_health_reads_only_reached_fields[True]"
+  ]
+]

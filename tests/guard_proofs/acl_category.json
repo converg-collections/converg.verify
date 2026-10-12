@@ -58,22 +58,22 @@
   [
     "acl-text-entry-withheld",
     "plugins/plugin_utils/bindings/acl_fields.py",
-    "                            withheld.append(at)\n                            continue",
-    "                            item[\"entries\"].append(f.json_value(f.eos_entry(ace, afi, kind == \"standard\", at)))\n                            continue",
-    "tests/unit/test_acl_category.py::test_withheld_text_entry_emits_no_assertion_or_row[line-merged]"
+    "                        try:\n                            entry = (f.ios_entry(ace, afi, kind, at) if self.vendor == \"ios\"",
+    "                        if self.vendor == \"eos\" and isinstance(ace, Mapping) and (ace.get(\"line\") is not None or ace.get(\"ace\") is not None):\n                            withheld.append(at)\n                            continue\n                        try:\n                            entry = (f.ios_entry(ace, afi, kind, at) if self.vendor == \"ios\"",
+    "tests/unit/test_acl_category.py::test_eos_text_entries_plan_like_fields"
   ],
   [
     "acl-incomplete-exact-withheld",
     "plugins/plugin_utils/bindings/acl_fields.py",
     "                        if result[\"state\"] == \"replaced\":\n                            item.pop(\"entries\")",
     "                        if False:\n                            item.pop(\"entries\")",
-    "tests/unit/test_acl_category.py::test_withheld_text_entry_emits_no_assertion_or_row[line-replaced]"
+    "tests/unit/test_acl_category.py::test_refused_text_entry_withholds_only_incomplete_claims[line-replaced]"
   ],
   [
     "acl-derived-entry-parts",
     "plugins/plugin_utils/categories/acl.py",
-    "for part in unreadable.get(LIST, ())) else frozenset()",
-    "for part in ()) else frozenset()",
+    "gaps = {field: part.reason for part in unreadable.get(LIST, ())",
+    "gaps = {field: part.reason for part in ()",
     "tests/unit/test_acl_category.py::test_unreadable_entries_map_to_derived_order_fields"
   ],
   [
@@ -103,5 +103,19 @@
     "        'config[].acls[].aces[].destination.port_protocol.range',",
     "        'config[].acls[].aces[].destination.port_protocol.unclaimed_range',",
     "tests/unit/test_acl_category.py::test_eos_string_port_range_is_claimed[destination-dst_ports]"
+  ],
+  [
+    "acl-all-withheld-presence-only",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "if (not aces or withheld and not item.get(\"entries\")) and result[\"state\"] != \"replaced\":",
+    "if not aces and result[\"state\"] != \"replaced\":",
+    "tests/unit/test_acl_category.py::test_all_refused_merged_entries_claim_only_list_presence"
+  ],
+  [
+    "acl-line-remark-parsed",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "    if first == \"remark\":\n        return _remark(text, dialect)",
+    "    if False:\n        return _remark(text, dialect)",
+    "tests/unit/test_acl_category.py::test_eos_line_remark_is_a_digest_everywhere"
   ]
 ]

@@ -173,7 +173,7 @@ def test_conditional_detail_names_alternative_through_reconcile_and_enforce(tmp_
 
 
 def test_row_reason_disjoint_from_availability():
-    assert c.ROW_REASONS == {'value_differs', 'subject_missing', 'condition_unmet', 'field_missing', 'field_unreadable', 'counter_reset', 'scope_undetermined'}
+    assert c.ROW_REASONS == {'value_differs', 'subject_missing', 'condition_unmet', 'field_missing', 'counter_reset', 'scope_undetermined'} | c.UNREADABLE_REASONS
     assert not c.ROW_REASONS & coverage.AVAILABILITY_REASONS
     assert not c.ROW_REASONS & preservation.AVAILABILITY_REASONS
     assert coverage.AVAILABILITY_REASONS == {

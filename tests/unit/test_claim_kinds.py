@@ -223,7 +223,7 @@ def test_parts_attach_to_the_category_whose_kinds_name_the_read_and_whose_bindin
     assert facts["Gi1"].unreadable == frozenset({"up"}) and not facts["Gi2"].unreadable
     assert facts["Gi9"].unreadable == frozenset({"*"})
     failures = verdict._row_failures(item, entry, index)
-    assert "field_unreadable" in failures["EVIDENCE_UNAVAILABLE"]
+    assert "unreadable (unknown_word)" in failures["EVIDENCE_UNAVAILABLE"]
     assert "INTEGRITY_FAILED" not in failures
 
 

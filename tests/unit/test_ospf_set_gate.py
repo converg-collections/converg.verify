@@ -151,7 +151,7 @@ def test_unknown_role_is_unavailable_inside_the_set(monkeypatch):
     payload['vrfs']['default']['instList']['1']['ospfNeighborEntries'][0]['drState'] = 'new-role-word'
     result, _, _ = reconcile(monkeypatch, EOS, ['Ethernet1'], raw(FULL[EOS][1]), [json.dumps(payload)]*3)
     assert result.status == 'FAIL' and result.codes == ['EVIDENCE_UNAVAILABLE']
-    assert 'field_unreadable' in result.summary
+    assert 'unreadable (unknown_word)' in result.summary
 
 
 @pytest.mark.parametrize('field', ['interface', 'area'])
@@ -288,7 +288,7 @@ def test_interface_part_marks_its_members(monkeypatch):
                                       [raw(FULL[IOS][2])] * 3)
     assert result.status == 'FAIL' and result.codes == ['EVIDENCE_UNAVAILABLE']
     assert '10.100.255.2/GigabitEthernet2' in result.summary
-    assert 'field_unreadable' in result.summary
+    assert 'unreadable (unknown_word)' in result.summary
     assert 'ospf.interface on ios-01: GigabitEthernet2 unreadable' in result.summary
     assert 'NEWROLE' in result.summary and result.scope['intent']['proven'] == []
     index = FactIndex(plan.reads, observed, plan.obligations)

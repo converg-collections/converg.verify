@@ -165,18 +165,19 @@ def scope_members(scope, family):
     for fact in family.records:
         if fact.subject.device != scope.device or fact.subject.cell != scope.cell:
             continue
-        unknown, excluded = False, False
+        unknown, excluded = None, False
         for condition in scope.where:
-            if (condition.field in fact.unreadable or "*" in fact.unreadable
-                    or condition.field not in fact.values):
-                unknown = True
+            if condition.field in fact.unreadable or "*" in fact.unreadable:
+                unknown = unknown or fact.reason_for(condition.field)
+            elif condition.field not in fact.values:
+                unknown = unknown or "field_missing"
             elif evaluate_expectation(OneOf(condition.accepted), fact.values[condition.field], fact).status is RowStatus.REFUTED:
                 excluded = True
         if excluded:
             continue
         if unknown:
             return RowOutcome(RowStatus.UNKNOWN, "scope_undetermined",
-                              f"{fact.subject.key}: scope membership cannot be determined")
+                              f"{fact.subject.key}: scope membership cannot be determined ({unknown})")
         members.append(fact)
     return tuple(members)
 
@@ -218,7 +219,7 @@ def evaluate_row(row, fact):
     if row.ceiling not in levels or levels[row.ceiling] > levels[ceiling]:
         raise ValueError("row exceeds its field role evidence ceiling")
     if row.field != "present" and (row.field in fact.unreadable or "*" in fact.unreadable):
-        return RowOutcome(RowStatus.UNKNOWN, "field_unreadable")
+        return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(row.field))
     if row.field not in fact.values:
         if not fact.field(row.field).optional:
             raise ValueError("required fact field is missing")
@@ -236,7 +237,7 @@ def evaluate_expectation(expected, actual, fact=None):
         for number, (condition, alternative) in enumerate(expected.alternatives):
             if condition is not None:
                 if fact is not None and (condition.field in fact.unreadable or "*" in fact.unreadable):
-                    return RowOutcome(RowStatus.UNKNOWN, "field_unreadable")
+                    return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(condition.field))
                 if fact is None or condition.field not in fact.values:
                     continue
                 matched = evaluate_expectation(OneOf(condition.accepted),

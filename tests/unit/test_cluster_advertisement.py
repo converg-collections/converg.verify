@@ -251,6 +251,7 @@ def test_overlapping_selectors_are_named_unknown(monkeypatch, tmp_path, kubeconf
     result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data)
     assert result.status == 'FAIL' and 'EVIDENCE_UNAVAILABLE' in result.codes
     assert 'scope_undetermined' in str(result)
+    assert 'selection_ambiguous' in result.summary
 
 
 def test_generated_reference_must_name_the_selected_object(monkeypatch, tmp_path, kubeconfig):

@@ -271,7 +271,9 @@ def decode(device, values, cell, *, unreadable):
                         members[key] = (expected, uncertain)
     for key, (value, uncertain) in members.items():
         records.append(
-            c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset({"routeadvertisement"}) if uncertain else frozenset())
+            c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value,
+                         frozenset({"routeadvertisement"}) if uncertain else frozenset(),
+                         {"routeadvertisement": "selection_ambiguous"} if uncertain else {})
         )
     return c.FamilyFacts(tuple(records))
 

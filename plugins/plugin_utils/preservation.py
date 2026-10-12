@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from itertools import product
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     adapters,
@@ -19,6 +19,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Cell,
+    FactRecord,
     FamilyFacts,
     Kind,
     Role,
@@ -40,6 +41,14 @@ from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
     finite_nonnegative,
     valid_read_timing,
 )
+
+
+class _PartialFact(SimpleNamespace):
+    """Partial health facts reuse the record lookup with no retained cause mapping."""
+
+    unreadable_reasons = MappingProxyType({})
+    reason_for = FactRecord.reason_for
+
 
 POLICY = "preservation_unknown_nonblocking"
 EXPIRED = frozenset({DEADLINE_EXPIRED, HORIZON_EXPIRED})
@@ -141,7 +150,7 @@ def presence_only_health(category):
         if not values:
             return False
         domains.append(values)
-    return all(health.holds(SimpleNamespace(values=dict(zip(names, values)), unreadable=frozenset()))
+    return all(health.holds(_PartialFact(values=dict(zip(names, values)), unreadable=frozenset()))
                for values in product(*domains))
 
 
@@ -365,10 +374,11 @@ def _finding(device: str, peer: str | None, reference: str | None,
         item["exclusion_reason"] = "population_undetermined"
         item["detail"] = "Preservation population membership cannot be determined; preservation is unknown."
         return item
-    unavailable = spec.health.unreadable_fields(fact) if fact is not None else []
+    unavailable = spec.health.unreadable_reasons(fact) if fact is not None else {}
     if unavailable:
         item["exclusion_reason"] = "health_field_unreadable"
-        item["detail"] = f"Health field unreadable: {', '.join(unavailable)}; preservation is unknown."
+        detail = ", ".join(f"{field} ({reason})" for field, reason in unavailable.items())
+        item["detail"] = f"Health field unreadable: {detail}; preservation is unknown."
         return item
     timing = index.bracket(device, reference)
     shortest = timing["read_started_monotonic"] - start
@@ -789,11 +799,11 @@ def _validate_witness_classification(finding: dict, domains) -> None:
     if (not isinstance(unreadable, list) or any(not isinstance(name, str) for name in unreadable)
             or not set(unreadable) <= {"*", *(field.name for field in category.fields)}):
         raise ValueError("invalid retained unreadable fields")
-    health_fact = SimpleNamespace(values=retained, fields=category.fields, unreadable=frozenset(unreadable))
+    health_fact = _PartialFact(values=retained, fields=category.fields, unreadable=frozenset(unreadable))
     if spec.population and finding["peer"] is not None and finding["exclusion_reason"] not in {
             "unread_cell", "missing_read_timing", "missing_change_start"}:
-        population_fact = SimpleNamespace(values=retained, unreadable=frozenset(unreadable),
-                                          subject=SubjectKey(finding["device"], cell, finding["peer"]))
+        population_fact = _PartialFact(values=retained, unreadable=frozenset(unreadable),
+                                       subject=SubjectKey(finding["device"], cell, finding["peer"]))
         membership = _population_status(spec, population_fact)
         if membership is RowStatus.REFUTED:
             raise ValueError("INTEGRITY_FAILED: finding is outside its preservation population")
@@ -851,7 +861,7 @@ def _validate_witness_classification(finding: dict, domains) -> None:
                    and source.basis == age.get("basis")), None)
     if anchor is not None and (source is None or anchor["read_id"] != source.anchor_read):
         raise ValueError("finding alters its witness anchor read")
-    fact = SimpleNamespace(values=neighbor, fields=category.fields, unreadable=frozenset(unreadable))
+    fact = _PartialFact(values=neighbor, fields=category.fields, unreadable=frozenset(unreadable))
     timing, start = evidence["read_timing"], evidence["started_monotonic"]
     if ((source is None and finding["status"] != "HEALTHY_AT_READ")
             or not valid_read_timing(timing) or not finite_nonnegative(start)

@@ -163,10 +163,10 @@ def decode(device, values, cell, *, unreadable):
                                                   for entry in record["entries"]]
             record["sequence_positions"] = [{"index": index, "seq": entry["seq"]}
                                             for index, entry in enumerate(record["entries"]) if "seq" in entry]
-        gaps = frozenset({"entries_without_sequence", "sequence_positions"}) if any(
-            part.key == key and (part.fields is None or "entries" in part.fields)
-            for part in unreadable.get(LIST, ())) else frozenset()
-        records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, record, gaps))
+        gaps = {field: part.reason for part in unreadable.get(LIST, ())
+                if part.key == key and (part.fields is None or "entries" in part.fields)
+                for field in ("entries_without_sequence", "sequence_positions")}
+        records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, record, frozenset(gaps), gaps))
     return c.FamilyFacts(tuple(records))
 
 

@@ -83,12 +83,12 @@ def plan_for(monkeypatch, platform, claims, preservation=False):
     return plan
 
 
-def publish(monkeypatch, tmp_path, plan, texts, status, case):
+def publish(monkeypatch, tmp_path, plan, texts, status, case, *, later_texts=None):
     observations = []
     for offset, read in enumerate(plan.reads):
         declaration = bindings.read_for(read.platform, read.read_id, read.cell)
         pack = packs.for_platform(read.platform)
-        rounds = tuple(Acquisition(number, declaration.parse(texts[read.read_id]),
+        rounds = tuple(Acquisition(number, declaration.parse((later_texts if number and later_texts is not None else texts)[read.read_id]),
                        timing(20 + number * 10 + offset * .2, 20.1 + number * 10 + offset * .2)) for number in range(3))
         observations.append(Observation(read.read, read.device, pack.name, pack.version, rounds).to_dict())
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
@@ -210,7 +210,7 @@ def test_consumed_parts_never_pass(monkeypatch, tmp_path, platform, source):
     result, _ = publish(monkeypatch, tmp_path, plan, texts, 'FAIL', f'parts-{platform}-{source}')
     assert 'EVIDENCE_UNAVAILABLE' in result.codes
     assert 'unmodelled_kind' in str(result)
-    assert 'field_unreadable' in str(result)
+    assert 'unreadable (unmodelled_kind)' in str(result)
     other = 'GigabitEthernet4' if platform == IOS else 'Ethernet3'
     expected = {member: 'UNKNOWN' if source == 'admin_down' else 'HEALTHY_AT_READ', other: 'UNKNOWN'}
     assert {finding['peer']: finding['status'] for finding in result.preservation['findings']} == expected
@@ -221,6 +221,8 @@ def test_consumed_parts_never_pass(monkeypatch, tmp_path, platform, source):
     if source == 'admin_down':
         assert lag.CATEGORY.preservation.health.unreadable_fields(fact) == ['admin_down']
         assert not lag.CATEGORY.preservation.health.holds(fact)
+        finding = next(finding for finding in result.preservation['findings'] if finding['peer'] == member)
+        assert finding['detail'] == 'Health field unreadable: admin_down (unmodelled_kind); preservation is unknown.'
 
 
 @pytest.mark.parametrize('platform', [IOS, EOS])

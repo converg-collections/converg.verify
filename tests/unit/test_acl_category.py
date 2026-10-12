@@ -1,12 +1,19 @@
 """Registered ACL claims through planning, publication and replay."""
 import json
 from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
 
 import pytest
+from ansible.errors import AnsibleError
+from ansible_collections.converg.verify.plugins.action import decide as decide_action
+from ansible_collections.converg.verify.plugins.action import observe as observe_action
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     adapters,
     artifact,
     bindings,
+    deciding,
+    observing,
     planning,
     spool,
 )
@@ -16,6 +23,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import acl
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Acquisition, Observation
 from read_fixtures import timing
+from support.ledger import anchor_run
+from test_deciding import action, enforce_action
 from test_seal_logic import HOSTVARS
 from test_structured_expected import publish
 
@@ -146,8 +155,8 @@ def test_numeric_names_from_real_device_captures():
 
 @pytest.mark.parametrize('state', ['merged', 'replaced'])
 @pytest.mark.parametrize('text_key', ['line', 'ace'])
-def test_withheld_text_entry_emits_no_assertion_or_row(state, text_key):
-    raw_task = task(EOS, [{'sequence': 70, text_key: 'deny ip any any'}, permit(20)], state=state)
+def test_refused_text_entry_withholds_only_incomplete_claims(state, text_key):
+    raw_task = task(EOS, [{'sequence': 70, text_key: 'permit tcp any any eq nosuchport'}, permit(20)], state=state)
     plan = plan_for(raw_task)
     assert plan.coverage[0]['disposition'] == 'verified'
     withheld = {item['path']: item for item in plan.coverage if item['disposition'] == 'unclaimed'}
@@ -168,7 +177,7 @@ def test_withheld_text_entry_emits_no_assertion_or_row(state, text_key):
         assert f.json_value(entry_obligations[0].expected['entries']) == expected
         for row in entry_obligations[0].rows:
             assert f.json_value(row.expected.items) == expected
-    assert 'deny ip any any' not in json.dumps(raw_task)
+    assert 'permit tcp any any eq nosuchport' not in json.dumps(raw_task)
 
 
 @pytest.mark.parametrize('state', ['deleted', 'overridden', 'gathered', 'rendered', 'parsed'])
@@ -226,7 +235,7 @@ def test_unreadable_entries_map_to_derived_order_fields(platform):
                       {'entries': [{'kind': 'entry', 'action': 'permit'}]}, category='acl', cell=acl.CELLS[0])
     row = acl.rows_for(item)[0]
     outcome = engine.evaluate_row(row, record)
-    assert outcome.status == c.RowStatus.UNKNOWN and outcome.reason == 'field_unreadable'
+    assert outcome.status == c.RowStatus.UNKNOWN and outcome.reason == 'uncertified_name'
 
 
 @pytest.mark.parametrize('side,field', [('source', 'src_ports'), ('destination', 'dst_ports')])
@@ -243,3 +252,194 @@ def test_eos_string_port_range_is_claimed(side, field):
     assert f.json_value(assertions[0].value)[0][field] == ['range', [20, 30]]
     entries = next(item for item in plan.obligations if item.kind == acl.ORDERED)
     assert f.json_value(entries.expected['entries'])[0][field] == ['range', [20, 30]]
+
+
+# Field tasks are written independently of the text parser. The keys are device
+# lines from the six captures, including their named ports and IPv6 rules.
+def eos_field_aces():
+    def entry(protocol='ip', source=None, destination=None, **extra):
+        return {'grant': 'permit', 'protocol': protocol,
+                'source': source or {'any': True}, 'destination': destination or {'any': True}, **extra}
+
+    def port(value):
+        return {'any': True, 'port_protocol': {'eq': value}}
+
+    return {
+        'remark converg fixture first': {'remark': 'converg fixture first'},
+        'permit tcp host 192.0.2.1 any eq ssh': entry('tcp', {'host': '192.0.2.1'}, port('22')),
+        'deny ip 198.51.100.0/24 any log': entry(source={'subnet_address': '198.51.100.0/24'}, grant='deny', log=True),
+        'permit udp any any eq domain': entry('udp', destination=port('53')),
+        'permit icmp any any echo': entry('icmp', protocol_options={'icmp': {'message_type': 8}}),
+        'permit tcp any any eq bgp': entry('tcp', destination=port('179')),
+        'permit ip 192.0.2.0/24 any': entry(source={'subnet_address': '192.0.2.0/24'}),
+        'permit ip 192.0.2.0 0.0.255.0 any': entry(source={'address': '192.0.2.0', 'wildcard_bits': '0.0.255.0'}),
+        'permit tcp any any eq 8443': entry('tcp', destination=port('8443')),
+        'permit ip any any': entry(),
+        'permit tcp any any eq ssh https': entry('tcp', destination=port('22 443')),
+        'permit udp any eq bootps any eq bootpc': entry('udp', port('67'), port('68')),
+        'remark two spaces': {'remark': 'two spaces'},
+        'permit 4 any any': entry('4'),
+        'permit ipv6 any any': entry('ipv6'),
+        'permit tcp any any eq ssh': entry('tcp', destination=port('22')),
+        'remark v6 fixture': {'remark': 'v6 fixture'},
+        'deny ipv6 2001:db8::/32 any log': entry('ipv6', {'subnet_address': '2001:db8::/32'}, grant='deny', log=True),
+        'permit icmpv6 any any echo-request': entry('icmpv6', protocol_options={'icmpv6': {'message_type': 128}}),
+        'permit tcp 2001:db8::/64 any eq ssh': entry('tcp', {'subnet_address': '2001:db8::/64'}, port('22')),
+    }
+
+
+@pytest.mark.parametrize('text_key', ['line', 'ace'])
+@pytest.mark.parametrize('capture,count', [
+    ('eos_acl_ipv4_veos_pe1.json', 5),
+    ('eos_acl_ipv4_veos_pe6.json', 10),
+    ('eos_acl_ipv4_veos_pe9.json', 6),
+    ('eos_acl_ipv4_veos_pe6r_cv_e6.json', 5),
+    ('eos_acl_ipv6_veos_pe8.json', 4),
+    ('eos_acl_ipv6_veos_pe6r_cv_e8.json', 2),
+])
+def test_eos_text_entries_plan_like_fields(capture, count, text_key):
+    raw = (FIXTURES / capture).read_text()
+    afi = 'ipv6' if 'ipv6' in capture else 'ipv4'
+    parsed = (eos_acl.parse_ipv6_lists if afi == 'ipv6' else eos_acl.parse_ipv4_lists)(raw)
+    fields = eos_field_aces()
+    compared = 0
+    for source in json.loads(raw)['aclList']:
+        record = parsed[source['name']]
+        if record['system']:
+            continue
+        lines = [{'sequence': rule['sequenceNumber'], text_key: rule['text']} for rule in source['sequence']]
+        aces = [{'sequence': rule['sequenceNumber'], **fields[rule['text']]} for rule in source['sequence']]
+        line_task = task(EOS, lines, name=source['name'], afi=afi, extra={'standard': source['standard']})
+        plans = [plan_for(line_task), plan_for(task(EOS, aces, name=source['name'], afi=afi,
+                                                  extra={'standard': source['standard']}))]
+        expected = [{key: value for key, value in entry.items() if key != 'hits'} for entry in record['entries']]
+        for plan in plans:
+            assertions = [assertion for intent in plan.intents for assertion in intent.assertions if assertion.attribute == 'entries']
+            obligations = [item for item in plan.obligations if item.kind == acl.ORDERED]
+            assert len(assertions) == len(obligations) == 1
+            assert c.values_equal(f.json_value(assertions[0].value), expected)
+            assert c.values_equal(f.json_value(obligations[0].expected['entries']), expected)
+            assert len(obligations[0].rows) == 1
+            assert c.values_equal(f.json_value(obligations[0].rows[0].expected.items), expected)
+        for index in range(len(lines)):
+            leaf = f'config[0].acls[0].aces[{index}].line'
+            coverage = [item for item in plans[0].coverage if item.get('path') == leaf]
+            assert len(coverage) == 1 and coverage[0]['disposition'] == 'verified'
+        assert not any(leaf.endswith('.ace') for leaf in line_task['fields']['leaf_paths'])
+        assert not any(item['disposition'] == 'unclaimed' for item in plans[0].coverage)
+        compared += len(lines)
+    assert compared == count
+
+
+@pytest.mark.parametrize('text_key', ['line', 'ace'])
+def test_all_refused_merged_entries_claim_only_list_presence(text_key):
+    raw_task = task(EOS, [{'sequence': 70, text_key: 'permit tcp any any eq nosuchport'},
+                          {'sequence': 80, text_key: 'not-an-acl-rule'}])
+    assert 'entries' not in raw_task['fields']['lists'][0]
+    plan = plan_for(raw_task)
+    assert all(assertion.attribute != 'entries' for intent in plan.intents for assertion in intent.assertions)
+    assert [item.kind for item in plan.obligations] == [acl.PRESENT]
+    assert all(row.field != 'entries' for item in plan.obligations for row in item.rows)
+    withheld = {item['path']: item for item in plan.coverage if item['disposition'] == 'unclaimed'}
+    for leaf in raw_task['fields']['leaf_paths']:
+        if '.aces[' in leaf:
+            assert withheld[leaf]['reason'] == 'unparsed_line_argument'
+
+
+@pytest.mark.parametrize('ace,leaf', [
+    ({'sequence': 0, 'line': 'permit ip any any'}, 'sequence'),
+    ({'sequence': 10, 'line': 'permit ip any any', 'ace': 'deny ip any any'}, 'ace'),
+    ({'sequence': 10, 'line': 'permit ip any any', 'unknown': True}, 'unknown'),
+    ({'sequence': 10, 'grant': 'permit', 'protocol': 'tcp', 'source': {'any': True},
+      'destination': {'any': True, 'port_protocol': {'eq': 'nosuchport'}}}, 'destination.port_protocol.eq'),
+])
+def test_only_line_leaf_errors_are_withheld(ace, leaf):
+    raw_task = task(EOS, [ace])
+    assert raw_task['fields']['invalid'] == ['config[0].acls[0].aces[0].' + leaf]
+    assert raw_task['fields']['unclaimed'] == {}
+    plan = planning.build_plan([raw_task], HOSTVARS, preservation_enabled=False)
+    assert not plan.intents and not plan.obligations
+
+
+def observe_and_publish_acl(tmp_path, monkeypatch, plan, capture, status):
+    device = plan.reads[0].device
+    run = spool.open_run(base_dir=tmp_path / 'spool')
+    spool.seal_run(run)
+    plan.run_id, plan.observation_started_at = run.token, monotonic()
+    spool.write_document(run, 'plan', {**plan.to_dict(), 'digest': plan.digest()})
+    anchor_run(run)
+    commands = {read.command: (FIXTURES / capture).read_text() for read in plan.reads}
+
+    class FixtureConnection:
+        def __init__(self, socket_path):
+            assert socket_path == 'fixture-socket'
+
+        def get(self, *, command):
+            return commands[command]
+
+    monkeypatch.setattr(observe_action, 'Connection', FixtureConnection)
+    observer = action(observe_action, monkeypatch)
+    observer._task.delegate_to = device
+    observer._connection = SimpleNamespace(socket_path='fixture-socket')
+    observed = observer.run()
+    assert not observed.get('failed'), observed
+    anchor_run(run)
+    sealed = spool.read_document(run, 'plan')
+    fragment = spool.read_anchored(run, observing.observation_document_name(device))
+    result = deciding.reconcile(sealed, [fragment])
+    assert result.status == status, result.summary
+    published = action(decide_action, monkeypatch).run()
+    anchor_run(run)
+    assert spool.read_document(run, 'verdict')['status'] == status
+    body, _ = deciding.build_body_and_counts(sealed, [fragment])
+    replay = artifact.recomputed_result(result, body)
+    assert replay['status'] == status and replay['failure_codes'] == result.codes
+    stored_plan, fragments, problems = deciding.load_evidence(run)
+    assert not problems
+    replayed = deciding.reconcile(stored_plan, fragments, run_id=run.token)
+    assert replayed.status == status and replayed.codes == result.codes
+    assert [item.to_dict() for item in replayed.findings] == [item.to_dict() for item in result.findings]
+    if status == 'PASS':
+        enforced = action(enforce_action, monkeypatch).run()
+        assert enforced['converg_status'] == 'PASS'
+    else:
+        assert result.codes == ['STATE_MISMATCH']
+        with pytest.raises(AnsibleError, match='STATE_MISMATCH') as caught:
+            action(enforce_action, monkeypatch).run()
+        enforced = str(caught.value)
+    return result, [observed, published, enforced, sealed, body, replay]
+
+
+@pytest.mark.parametrize('text_key', ['line', 'ace'])
+@pytest.mark.parametrize('text,status', [('converg fixture first', 'PASS'), ('private intended remark', 'FAIL')])
+def test_eos_line_remark_is_a_digest_everywhere(tmp_path, monkeypatch, capsys, text_key, text, status):
+    raw_task = task(EOS, [{'sequence': 10, text_key: 'remark ' + text}])
+    expected = [{'seq': 10, 'kind': 'remark', 'remark': f.remark_digest(text)}]
+    assert raw_task['fields']['lists'][0]['entries'] == expected
+    plan = plan_for(raw_task)
+    entry = next(item for item in plan.obligations if item.kind == acl.ORDERED)
+    assert f.json_value(entry.expected['entries']) == expected
+    assert f.json_value(entry.rows[0].expected.items) == expected
+    result, surfaces = observe_and_publish_acl(tmp_path, monkeypatch, plan, 'eos_acl_ipv4_veos_pe9.json', status)
+    captured = capsys.readouterr()
+    surfaces += [raw_task, plan.to_dict(), result.summary, [finding.to_dict() for finding in result.findings],
+                 captured.out, captured.err]
+    surfaces += [path.read_bytes().decode(errors='replace') for path in tmp_path.rglob('*') if path.is_file()]
+    assert all(text not in str(surface) for surface in surfaces)
+
+
+@pytest.mark.parametrize('state', ['merged', 'replaced'])
+@pytest.mark.parametrize('capture,status', [
+    ('eos_acl_ipv4_veos_pe9.json', 'PASS'),
+    ('eos_acl_ipv4_veos_m4_after.json', 'PASS'),
+    ('eos_acl_ipv4_veos_ne1.json', 'FAIL'),
+])
+def test_eos_line_entries_through_observe_publish_and_recompute(tmp_path, monkeypatch, capture, status, state):
+    payload = json.loads((FIXTURES / 'eos_acl_ipv4_veos_pe9.json').read_text())
+    source = next(item for item in payload['aclList'] if item['name'] == 'CONVERG_ACL_V4')
+    aces = [{'sequence': rule['sequenceNumber'], 'line': rule['text']} for rule in source['sequence']]
+    plan = plan_for(task(EOS, aces, state=state))
+    assert any(item.kind == (acl.EXACT if state == 'replaced' else acl.ORDERED) for item in plan.obligations)
+    result, _ = observe_and_publish_acl(tmp_path, monkeypatch, plan, capture, status)
+    if status == 'FAIL':
+        assert result.codes == ['STATE_MISMATCH']

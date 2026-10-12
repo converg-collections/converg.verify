@@ -229,10 +229,11 @@ def decode(device, values, cell=CELL, unreadable=None):
     value = values["bgp.summary"]
     if not isinstance(value, Mapping) or not isinstance(value.get("neighbors"), Mapping):
         raise TypeError("the normalized observation has no neighbors mapping")
-    whole = any(part.key == "" and part.fields is None
-                for part in (unreadable or {}).get("bgp.summary", ()))
-    if whole:
-        return c.FamilyFacts((), replace(process_fact(device, value, cell), unreadable=frozenset({"*"})),
+    whole = next((part for part in (unreadable or {}).get("bgp.summary", ())
+                  if part.key == "" and part.fields is None), None)
+    if whole is not None:
+        return c.FamilyFacts((), replace(process_fact(device, value, cell), unreadable=frozenset({"*"}),
+                                         unreadable_reasons={"*": whole.reason}),
                              enumerated=False)
     if value.get("vrf", "default") != cell.to_dict().get("vrf"):
         raise ValueError("BGP read VRF differs from the requested cell")

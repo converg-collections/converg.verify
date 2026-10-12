@@ -448,11 +448,11 @@
     "tests/unit/test_partial_reads.py::test_consumed_parts_are_delivered_to_decoder"
   ],
   [
-    "unreadable-retained-part-never-proves",
+    "licence-terminal-prefix",
     "plugins/plugin_utils/verdict.py",
+    "if \"unreadable (\" in failures.get(\"EVIDENCE_UNAVAILABLE\", \"\"):",
     "if \"field_unreadable\" in failures.get(\"EVIDENCE_UNAVAILABLE\", \"\"):",
-    "if False:",
-    "tests/unit/test_partial_reads.py::test_retained_unreadable_part_cannot_be_overruled_by_later_samples"
+    "tests/unit/test_lag_fix.py::test_mode_disagreement_is_local"
   ],
   [
     "replaced-assigns",

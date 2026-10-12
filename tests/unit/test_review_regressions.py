@@ -132,7 +132,7 @@ def test_conditional_health_reads_only_reached_fields(tmp_path, monkeypatch, sel
     def decode(device, values, cell):
         family = bgp.decode(device, values, cell)
         return replace(family, records=tuple(
-            replace(fact, unreadable=frozenset({'remote_as'})) if fact.subject.key == '10.100.0.9' else fact
+            replace(fact, unreadable=frozenset({'remote_as'}), unreadable_reasons={'remote_as': 'unknown_word'}) if fact.subject.key == '10.100.0.9' else fact
             for fact in family.records))
 
     category = replace(bgp.CATEGORY, decode=decode, preservation=replace(bgp.CATEGORY.preservation, health=health))
@@ -145,7 +145,7 @@ def test_conditional_health_reads_only_reached_fields(tmp_path, monkeypatch, sel
     assert finding['status'] == ('UNKNOWN' if selected else 'HEALTHY_AT_READ')
     if selected:
         assert finding['exclusion_reason'] == 'health_field_unreadable'
-        assert 'remote_as' in finding['detail']
+        assert finding['detail'] == 'Health field unreadable: remote_as (unknown_word); preservation is unknown.'
     assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
 
 

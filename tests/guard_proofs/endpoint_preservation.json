@@ -72,8 +72,8 @@
   [
     "replay-fact-has-unreadable",
     "plugins/plugin_utils/preservation.py",
-    "fact = SimpleNamespace(values=neighbor, fields=category.fields, unreadable=frozenset(unreadable))",
-    "fact = SimpleNamespace(values=neighbor, fields=category.fields)",
+    "fact = _PartialFact(values=neighbor, fields=category.fields, unreadable=frozenset(unreadable))",
+    "fact = _PartialFact(values=neighbor, fields=category.fields)",
     "tests/unit/test_endpoint_preservation.py::test_conditional_health_fields_survive_publication"
   ],
   [

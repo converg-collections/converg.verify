@@ -90,7 +90,7 @@ def test_eos_unknown_idle_reason_is_unreadable(tmp_path, monkeypatch):
     index = FactIndex(plan.reads, observations, plan.obligations)
     fact = index.history(session)[-1].family.get(session.subject)
     row = next(r for r in bgp.rows_for(session) if r.field == 'state')
-    assert engine.evaluate_row(row, fact) == c.RowOutcome(c.RowStatus.UNKNOWN, 'field_unreadable')
+    assert engine.evaluate_row(row, fact) == c.RowOutcome(c.RowStatus.UNKNOWN, 'unknown_word')
     # Transient values and stored parts carry the same refusal reason.
     live = {**fragment, 'observations': [o.to_dict() for o in observations]}
     for record, observation in zip(live['observations'], observations):

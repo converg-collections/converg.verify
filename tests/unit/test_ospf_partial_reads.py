@@ -77,10 +77,10 @@ def decode(device, values, cell, *, unreadable):
     records = []
     for read_id, value in values.items():
         for key, record in value.items():
-            parts = frozenset(field for part in unreadable.get(read_id, ()) if part.key == key
-                              for field in (part.fields or {"*"}))
+            parts = {field: part.reason for part in unreadable.get(read_id, ()) if part.key == key
+                     for field in (part.fields or {"*"})}
             records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS,
-                                        {"key": key, "present": True, **record}, parts))
+                                        {"key": key, "present": True, **record}, frozenset(parts), parts))
     return c.FamilyFacts(tuple(records))
 
 
@@ -102,11 +102,12 @@ CATEGORY = replace(bgp.CATEGORY, name="ospf", cells=("instance", "vrf"), fields=
 
 
 def probe_reads(platform):
-    return {read_id: c.Read(read_id, CELL, command, parse, True, key_domain=DOMAINS[read_id])
+    return {read_id: c.Read(read_id, CELL, command, parse, True, key_domain=DOMAINS[read_id],
+                            schema=bindings.declared_read(platform, read_id).schema)
             for (owner, read_id), (command, parse) in PARSERS.items() if owner == platform}
 
 
-def reconcile(monkeypatch, platform, raws, expectations):
+def reconcile(monkeypatch, platform, raws, expectations, *, publish_to=None):
     """Seal a probe plan, observe `raws` once, and reconcile.
 
     `expectations` is a list of (read id, subject key, {field: expected value}).
@@ -116,12 +117,14 @@ def reconcile(monkeypatch, platform, raws, expectations):
     monkeypatch.setitem(categories.REGISTRY, "ospf", CATEGORY)
     monkeypatch.setitem(bindings.REGISTRY, ("ospf", platform), c.Binding(
         "ospf", platform, tuple(declared.values()), (), {}))
+    monkeypatch.setattr(bindings, '_READ_REGISTRY', bindings._build_read_registry(bindings.REGISTRY))
     device = DEVICE[platform]
     instances = {read_id: ReadInstance.create(device, platform, read_id, CELL, {}, read.command)
                  for read_id, read in declared.items()}
     items = [Obligation(f"{number:016x}", device, "ospf.probe", key, {"read": read_id, **fields},
                         cell=CELL, category="ospf", reads=(instances[read_id].read,))
              for number, (read_id, key, fields) in enumerate(expectations)]
+    items = [replace(item, rows=rows(item)) for item in items]
     used = {read_id for read_id, _, _ in expectations}
     pack = packs.for_platform(platform)
     observations = []
@@ -129,9 +132,6 @@ def reconcile(monkeypatch, platform, raws, expectations):
         parsed = declared[read_id].parse(raws[read_id])
         record = Observation(instances[read_id].read, device, pack.name, pack.version,
                              (Acquisition(0, parsed, timing()),)).to_dict()
-        # A live reconciliation keeps the parser result with its parts. The stored
-        # evidence does not carry parts yet, so JSON holds only the value.
-        record["rounds"][0]["value"] = parsed
         observations.append(record)
     plan = planning.Plan(
         run_id="ospf-partial", observation_started_at=0, devices=[device],
@@ -140,7 +140,26 @@ def reconcile(monkeypatch, platform, raws, expectations):
         preservation={"enabled": False, "started_monotonic": None, "excluded": {}})
     sealed = {**plan.to_dict(), "digest": plan.digest()}
     fragment = {"device": device, "plan_digest": plan.digest(), "observations": observations}
-    return deciding.reconcile(sealed, [fragment]), [item.obligation_id for item in items]
+    result = deciding.reconcile(sealed, [fragment])
+    if publish_to is not None:
+        from ansible.errors import AnsibleError
+        from ansible_collections.converg.verify.plugins.plugin_utils import artifact, spool
+        from test_deciding import action, decided_run, enforce_action
+
+        spool.close_run()
+        try:
+            body, _ = deciding.build_body_and_counts(sealed, [fragment])
+            written = artifact.write(publish_to / 'published', plan.run_id, result, body, {})
+            assert written.path.is_file()
+            assert artifact.recomputed_result(result, body)['status'] == result.status
+            run = decided_run(publish_to, monkeypatch, sealed, [fragment])
+            assert spool.read_document(run, 'verdict')['summary'] == result.summary
+            assert action(enforce_action, monkeypatch, args={'mode': 'audit'}).run()['converg_status'] == 'FAIL'
+            with pytest.raises(AnsibleError, match='EVIDENCE_UNAVAILABLE'):
+                action(enforce_action, monkeypatch).run()
+        finally:
+            spool.close_run()
+    return result, [item.obligation_id for item in items]
 
 
 def edit_block(raw, header, old, new):
@@ -245,7 +264,8 @@ def test_the_row_on_a_part_is_unavailable_and_every_other_row_verifies(monkeypat
     assert result.codes == ["EVIDENCE_UNAVAILABLE"]
     unavailable = findings[ids[0]]
     assert unavailable.code == "EVIDENCE_UNAVAILABLE"
-    for words in ("field_unreadable", key, field, text, closes, DEVICE[platform]):
+    reason = 'unplaceable_line' if case in {'ios trailing text on the DR line', 'ios unreadable hello timer'} else 'unknown_word'
+    for words in (f"unreadable ({reason})", key, field, text, closes, DEVICE[platform]):
         assert words in unavailable.detail
     # The key was read, so the subject is present, and the other rows verify.
     assert all(findings[i].status == "met" for i in ids[1:]), result.findings
@@ -327,3 +347,9 @@ def test_a_part_text_is_cut_to_one_line_of_device_text():
     record = Record("GigabitEthernet5")
     record.add(("passive",), "unplaceable_line", "x" * 500, "a capture")
     assert len(record.parts[0].text) == 200
+
+
+def test_unknown_word_publishes_and_replays(monkeypatch, tmp_path):
+    platform, read_id, raw, (key, field, value), *_ = CASES['ios unknown neighbor state']
+    result, _ = reconcile(monkeypatch, platform, {read_id: raw}, [(read_id, key, {field: value})], publish_to=tmp_path)
+    assert 'unreadable (unknown_word)' in result.summary

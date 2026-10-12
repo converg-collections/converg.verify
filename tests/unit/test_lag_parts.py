@@ -297,7 +297,7 @@ def test_a_member_part_leaves_only_its_fields_unknown_and_proves_its_presence():
     raw = edited("ios_etherchannel_summary_bndl_susp.txt", "Gi4(susp)", "Gi4(sus)")
     facts = family(ios_lag.parse_summary(raw))
     assert outcome(facts, GI4, "member_state", "suspended") == c.RowOutcome(
-        c.RowStatus.UNKNOWN, "field_unreadable")
+        c.RowStatus.UNKNOWN, "unknown_word")
     assert outcome(facts, GI4, "bundle", PO5).status is c.RowStatus.PROVEN
     assert outcome(facts, GI4, "present", True).status is c.RowStatus.PROVEN
     assert outcome(facts, GI4, "present", True, c.Polarity.ABSENT).status is c.RowStatus.REFUTED
@@ -309,7 +309,7 @@ def test_a_bundle_part_leaves_its_flags_unknown_and_its_members_read():
     raw = edited("ios_etherchannel_summary_bndl_susp.txt", "Po5(RU)", "Po5(RX)")
     facts = family(ios_lag.parse_summary(raw))
     for field in ("layer", "oper_up"):
-        assert outcome(facts, PO5, field, True).reason == "field_unreadable"
+        assert outcome(facts, PO5, field, True).reason == "unknown_word"
     assert outcome(facts, PO5, "members", (GI3, GI4)).status is c.RowStatus.PROVEN
     assert outcome(facts, GI3, "member_state", "bundled").status is c.RowStatus.PROVEN
 
@@ -603,7 +603,7 @@ def test_the_engine_proves_the_uncertified_member_present_and_leaves_the_bundle_
     stub = facts.get(subject(ZZ4))
     assert stub is not None and stub.unreadable == frozenset({"*"})
     assert outcome(facts, ZZ4, "present", True).status is c.RowStatus.PROVEN
-    assert outcome(facts, ZZ4, "member_state", "suspended").reason == "field_unreadable"
-    assert outcome(facts, PO5, "members", (GI3, GI4)).reason == "field_unreadable"
+    assert outcome(facts, ZZ4, "member_state", "suspended").reason == "uncertified_name"
+    assert outcome(facts, PO5, "members", (GI3, GI4)).reason == "uncertified_name"
     assert outcome(facts, PO5, "oper_up", True).status is c.RowStatus.PROVEN
     assert outcome(facts, GI3, "member_state", "bundled").status is c.RowStatus.PROVEN

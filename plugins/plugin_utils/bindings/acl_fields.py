@@ -1705,20 +1705,23 @@ class AclsAdapter:
                     withheld = []
                     for k, ace in enumerate(aces):
                         at = f"{path}.aces[{k}]"
-                        if self.vendor == "eos" and isinstance(ace, Mapping) and (ace.get("line") is not None or ace.get("ace") is not None):
-                            if ace.get("ace") is not None:
-                                # The documented alias has one coverage spelling even without
-                                # the vendor collection importable in the controller process.
-                                leaf_paths[:] = [leaf for leaf in leaf_paths if leaf != at + ".ace"]
-                                shape[:] = [leaf for leaf in shape if leaf != "config[].acls[].aces[].ace"]
-                                if at + ".line" not in leaf_paths:
-                                    leaf_paths.append(at + ".line")
-                                if "config[].acls[].aces[].line" not in shape:
-                                    shape.append("config[].acls[].aces[].line")
+                        if self.vendor == "eos" and isinstance(ace, Mapping) and ace.get("ace") is not None:
+                            # The documented alias has one coverage spelling even without
+                            # the vendor collection importable in the controller process.
+                            leaf_paths[:] = [leaf for leaf in leaf_paths if leaf != at + ".ace"]
+                            shape[:] = [leaf for leaf in shape if leaf != "config[].acls[].aces[].ace"]
+                            if at + ".line" not in leaf_paths:
+                                leaf_paths.append(at + ".line")
+                            if "config[].acls[].aces[].line" not in shape:
+                                shape.append("config[].acls[].aces[].line")
+                        try:
+                            entry = (f.ios_entry(ace, afi, kind, at) if self.vendor == "ios"
+                                     else f.eos_entry(ace, afi, kind == "standard", at))
+                        except AdapterFieldError as error:
+                            if self.vendor != "eos" or error.field != at + ".line":
+                                raise
                             withheld.append(at)
                             continue
-                        entry = (f.ios_entry(ace, afi, kind, at) if self.vendor == "ios"
-                                 else f.eos_entry(ace, afi, kind == "standard", at))
                         item["entries"].append(f.json_value(entry))
                     if withheld:
                         # Exact equality cannot discard an unparsed member of the intended list.
@@ -1727,7 +1730,7 @@ class AclsAdapter:
                         for leaf in leaf_paths:
                             if any(leaf.startswith(at + ".") for at in withheld) or result["state"] == "replaced" and leaf.startswith(path + ".aces["):
                                 result["unclaimed"][leaf] = "unparsed_line_argument"
-                    if not aces and result["state"] != "replaced":
+                    if (not aces or withheld and not item.get("entries")) and result["state"] != "replaced":
                         item.pop("entries")
                     result["lists"].append(item)
                 except (AdapterFieldError, ValueError, TypeError) as error:

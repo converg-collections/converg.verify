@@ -63,7 +63,7 @@ def test_unreadable_field_never_proves(monkeypatch):
     finding = next(f for f in result.findings if f.obligation_id == session['obligation_id'])
     assert result.status == 'FAIL'
     assert finding.code == 'EVIDENCE_UNAVAILABLE'
-    for text in ('field_unreadable', '10.100.0.2', 'ios-01', 'state opaque', 'P-probe'):
+    for text in ('unreadable (unknown_word)', '10.100.0.2', 'ios-01', 'state opaque', 'P-probe'):
         assert text in finding.detail
     assert session['obligation_id'] in result.scope['intent']['obligations']
     assert any(f.status == 'met' for f in result.findings)
@@ -147,7 +147,7 @@ def test_unreadable_condition_cannot_choose_proving_alternative(monkeypatch):
     fact = index.history(item)[0].family.get(item.subject)
     row = replace(bgp.rows_for(item)[0], field='state', expected=c.Conditional((
         (c.FieldIn('remote_as', frozenset({65002})), c.Equals('Established')),)))
-    assert engine.evaluate_row(row, fact) == c.RowOutcome(c.RowStatus.UNKNOWN, 'field_unreadable')
+    assert engine.evaluate_row(row, fact) == c.RowOutcome(c.RowStatus.UNKNOWN, 'unknown_word')
 
 
 def test_touched_part_never_passes_before_or_after_replay(tmp_path, monkeypatch):

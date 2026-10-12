@@ -18,6 +18,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     get,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    UNREADABLE_REASONS,
     Cell,
     Role,
     RowOutcome,
@@ -424,7 +425,7 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
         failures = _row_failures(obligation, entry, index)
         if "INTEGRITY_FAILED" in failures:
             return Licence(failures=failures)
-        if "field_unreadable" in failures.get("EVIDENCE_UNAVAILABLE", ""):
+        if "unreadable (" in failures.get("EVIDENCE_UNAVAILABLE", ""):
             return Licence(failures=failures, terminal=entry.family is not None and not entry.family.enumerated)
     # Time running out after at least one complete round is not a failed read: a point
     # claim is judged on the last complete round, and a temporal claim did not settle.
@@ -493,7 +494,8 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 fact = None
                 subject = row.scope if isinstance(row, SetRow) else row.subject
                 label = "scoped subjects" if isinstance(row, SetRow) else row.subject.key
-                outcome = engine.RowOutcome(RowStatus.UNKNOWN, "field_unreadable")
+                reason = entry.family.context.reason_for("*") if entry.family.context is not None else "field_unreadable"
+                outcome = engine.RowOutcome(RowStatus.UNKNOWN, reason)
             elif isinstance(row, SetRow):
                 fact, subject = None, row.scope
                 outcome = engine.evaluate_set_row(row, entry.family)
@@ -503,10 +505,11 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 outcome = engine.evaluate_row(row, fact)
                 label = row.subject.key
             if outcome.status is RowStatus.UNKNOWN:
+                reason = f"unreadable ({outcome.reason})" if outcome.reason in UNREADABLE_REASONS else outcome.reason
                 failures["EVIDENCE_UNAVAILABLE"] = (
-                    f"{label} / {row.field}: {outcome.reason}; "
+                    f"{label} / {row.field}: {reason}; "
                     f"evidence needed from {row.human_read} to evaluate {row.expected.to_dict()['kind']}")
-                if outcome.reason == "field_unreadable":
+                if outcome.reason in UNREADABLE_REASONS:
                     failures["EVIDENCE_UNAVAILABLE"] += (
                         f" on {subject.device}; {index.unreadable_detail(subject)}")
                 lands_in = fact.field(row.field).lands_in if fact is not None and outcome.reason == "field_missing" else None

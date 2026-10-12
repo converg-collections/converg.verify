@@ -200,11 +200,11 @@ def decode(device, values, cell, *, unreadable):
     names = {field.name for field in FIELDS}
     for key, peer in neighbors.items():
         interface = interfaces.get(peer.get('interface'), {})
-        parts = {field for part in unreadable.get(NEIGHBOR_READ, ()) if part.key == key
+        parts = {field: part.reason for part in unreadable.get(NEIGHBOR_READ, ()) if part.key == key
                  for field in (part.fields or names)}
-        joined_parts = {field for part in unreadable.get(INTERFACE_READ, ())
+        joined_parts = {field: part.reason for part in unreadable.get(INTERFACE_READ, ())
                         if part.key == peer.get('interface') for field in (part.fields or names)}
-        parts.update(joined_parts & {'area', 'local_role'})
+        parts.update({field: reason for field, reason in joined_parts.items() if field in {'area', 'local_role'}})
         value = {'key': key, 'present': True, 'kind': 'adjacency', **{name: value for name, value in peer.items() if name in names}}
         for field in ('area', 'local_role'):
             if field in interface:
@@ -214,22 +214,22 @@ def decode(device, values, cell, *, unreadable):
             else:
                 raise ValueError(f"interface {peer.get('interface')} lacks {field} without a part")
         if 'neighbor_role' in parts or 'local_role' in parts:
-            parts.add('pair_role')
+            parts['pair_role'] = parts.get('neighbor_role', parts.get('local_role'))
         else:
             value['pair_role'] = f"{value.get('local_role') or 'NONE'}/{value.get('neighbor_role') or 'NONE'}"
-        records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(parts)))
+        records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(parts), parts))
     for key, interface in interfaces.items():
-        parts = {field for part in unreadable.get(INTERFACE_READ, ()) if part.key == key
+        parts = {field: part.reason for part in unreadable.get(INTERFACE_READ, ()) if part.key == key
                  for field in (part.fields or names)}
         value = {'key': key, 'present': True, 'kind': 'interface',
                  **{name: value for name, value in interface.items() if name in names
                     and not (name in {'passive', 'cost', 'priority'} and value is None)}}
-        records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(parts)))
+        records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(parts), parts))
     for key, process in values.get(PROCESS_READ, {}).items():
-        parts = {field for part in unreadable.get(PROCESS_READ, ()) if part.key == key
+        parts = {field: part.reason for part in unreadable.get(PROCESS_READ, ()) if part.key == key
                  for field in (part.fields or names)}
         value = {'key': key, 'present': True, 'kind': 'process', **process}
-        records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(parts)))
+        records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(parts), parts))
     return c.FamilyFacts(tuple(records))
 
 

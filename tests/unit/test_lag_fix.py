@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import bindings, engine
+from ansible_collections.converg.verify.plugins.plugin_utils import bindings, engine, spool
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import lag
 from test_lag_category import (
@@ -41,8 +41,10 @@ def test_mode_disagreement_is_local(monkeypatch, tmp_path, platform):
             continue
         assert new.unreadable == old.unreadable | {'mode', 'mode_source'}
         assert 'mode' not in new.values and 'mode_source' not in new.values
-        assert new.values['mode_unreadable_reason'] == 'sources_disagree'
-        assert {key: value for key, value in new.values.items() if key != 'mode_unreadable_reason'} == {
+        assert new.unreadable_reasons == {'mode': 'sources_disagree', 'mode_source': 'sources_disagree'}
+        assert 'mode_unreadable_reason' not in new.values
+        assert all(field.name != 'mode_unreadable_reason' for field in new.fields)
+        assert new.values == {
             key: value for key, value in old.values.items() if key not in {'mode', 'mode_source'}}
     claims = [item(platform, 'member.mode', changed, {'mode': 'passive'}),
               replace(item(platform, 'member.mode', healthy, {'mode': 'active'}), obligation_id='0000000000000002'),
@@ -52,14 +54,19 @@ def test_mode_disagreement_is_local(monkeypatch, tmp_path, platform):
             outcome = engine.evaluate_row(row, after.get(row.subject))
             assert outcome.status is (c.RowStatus.UNKNOWN if claim.peer == changed else c.RowStatus.PROVEN)
             if claim.peer == changed:
-                assert outcome.reason == 'field_unreadable'
+                assert outcome.reason == 'sources_disagree'
     plan = plan_for(monkeypatch, platform, claims)
     result, _ = publish(monkeypatch, tmp_path, plan, texts, 'FAIL', platform + '-mode-disagreement')
     assert 'EVIDENCE_UNAVAILABLE' in result.codes
     assert 'INTEGRITY_FAILED' not in result.codes
-    assert 'field_unreadable' in result.summary
+    assert 'unreadable (sources_disagree)' in result.summary
     assert {finding.obligation_id: finding.status for finding in result.findings} == {
         claims[0].obligation_id: 'failed', claims[1].obligation_id: 'met', claims[2].obligation_id: 'met'}
+    spool.close_run()
+    recovery_plan = plan_for(monkeypatch, platform, [item(platform, 'member.mode', changed, {'mode': 'active'})])
+    retained, _ = publish(monkeypatch, tmp_path / 'recovery', recovery_plan, texts, 'FAIL',
+                          platform + '-retained-mode-disagreement', later_texts=captures(platform))
+    assert 'unreadable (sources_disagree)' in retained.summary
 
 
 def test_ios_ethernet_member_uses_ios_fields(monkeypatch, tmp_path):

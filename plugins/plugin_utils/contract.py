@@ -271,14 +271,26 @@ class FactField:
             raise ValueError(f"fact field {self.name} has an empty lands_in text")
 
 
+UNREADABLE_REASONS = frozenset({
+    "field_unreadable", "unmodelled_kind", "unknown_word", "unplaceable_line",
+    "uncertified_name", "cell_not_readable", "session_state", "sources_disagree", "selection_ambiguous",
+})
+
+
 @dataclass(frozen=True)
 class FactRecord:
     subject: SubjectKey
     fields: tuple[FactField, ...]
     values: Mapping[str, Any]
     unreadable: frozenset[str] = frozenset()
+    unreadable_reasons: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
+        if set(self.unreadable_reasons) - self.unreadable:
+            raise ValueError("reason key must be unreadable")
+        if any(not isinstance(reason, str) or reason not in UNREADABLE_REASONS for reason in self.unreadable_reasons.values()):
+            raise ValueError("unknown unreadable reason")
+        object.__setattr__(self, "unreadable_reasons", _freeze(self.unreadable_reasons))
         schema = {f.name: f for f in self.fields}
         if set(self.values) - set(schema):
             raise ValueError("untyped fact field")
@@ -289,6 +301,9 @@ class FactRecord:
             if name not in self.values or not spec.domain(self.values[name]):
                 raise ValueError(f"invalid fact field {name}: {self.values.get(name)!r}")
         object.__setattr__(self, "values", _freeze(self.values))
+
+    def reason_for(self, field):
+        return self.unreadable_reasons.get(field, self.unreadable_reasons.get("*", "field_unreadable"))
 
     def field(self, name):
         return next(f for f in self.fields if f.name == name)
@@ -572,7 +587,7 @@ class RowStatus(StrEnum):
 
 
 ROW_REASONS = frozenset({"value_differs", "subject_missing", "condition_unmet", "field_missing"})
-ROW_REASONS |= frozenset({"field_unreadable", "counter_reset"})
+ROW_REASONS |= UNREADABLE_REASONS | {"counter_reset"}
 ROW_REASONS |= frozenset({"scope_undetermined"})
 
 
@@ -585,7 +600,7 @@ class RowOutcome:
     def __post_init__(self):
         object.__setattr__(self, "status", RowStatus(self.status))
         allowed = {RowStatus.PROVEN: {None}, RowStatus.REFUTED: {"value_differs", "subject_missing"},
-                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing", "field_unreadable", "counter_reset", "scope_undetermined"}}
+                   RowStatus.UNKNOWN: {"condition_unmet", "field_missing", "counter_reset", "scope_undetermined"} | UNREADABLE_REASONS}
         if self.reason not in allowed[self.status]:
             raise ValueError("reason does not match row status")
 
@@ -669,7 +684,10 @@ class Health:
             return []
         outcome = evaluate_expectation(self.expected, fact.values[self.field], fact)
         # Unreachable alternatives do not read their condition fields.
-        return sorted(names.intersection(fact.unreadable)) if outcome.reason == "field_unreadable" else []
+        return sorted(names.intersection(fact.unreadable)) if outcome.reason in UNREADABLE_REASONS else []
+
+    def unreadable_reasons(self, fact: FactRecord) -> dict[str, str]:
+        return {name: fact.reason_for(name) for name in self.unreadable_fields(fact)}
 
     def holds(self, fact: FactRecord):
         from ansible_collections.converg.verify.plugins.plugin_utils.engine import (

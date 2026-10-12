@@ -187,7 +187,7 @@ def test_unreadable_process_area_keeps_router_id_proof(tmp_path):
     by_id = {item.obligation_id: item.kind for item in plan.obligations}
     assert any(finding.status == 'met' and by_id[finding.obligation_id] == 'ospf.process.router_id'
                for finding in result.findings)
-    assert 'field_unreadable' in result.summary and 'unreadable OSPF area header' in result.summary
+    assert 'unreadable (unplaceable_line)' in result.summary and 'unreadable OSPF area header' in result.summary
     publish(tmp_path, 'ios-process-unreadable-area', result, plan, observed)
 
 
