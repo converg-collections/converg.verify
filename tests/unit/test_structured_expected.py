@@ -112,7 +112,7 @@ def structured_case(monkeypatch, *, platform=IOS, entries=None, name='CONVERG_AC
 
     command = 'show etherchannel summary' if lag else ('show ip access-lists' if platform == IOS else 'show ip access-lists | json')
     read = c.Read(read_id, cell, command, parser, True, key_domain=text_key,
-                  schema=lambda value: None if isinstance(value, Mapping) else (_ for _ in ()).throw(ValueError('not a mapping')))
+                  schema=lambda value: None if isinstance(value, Mapping) else (_ for _ in ()).throw(ValueError('not a mapping')), enumerates=True)
     binding = c.Binding(category_name, platform, (read,), (), {})
     monkeypatch.setitem(categories.REGISTRY, category_name, category)
     monkeypatch.setitem(bindings.REGISTRY, (category_name, platform), binding)

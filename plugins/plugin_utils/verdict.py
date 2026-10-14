@@ -59,6 +59,9 @@ CODE_PRECEDENCE = (
     "PRESERVATION_REFUTED",
 )
 KNOWN_CODES = frozenset(CODE_PRECEDENCE)
+# The evidence line limit, and the longest first clause a summary keeps when the scope needs room.
+SUMMARY_LIMIT = 1024
+SUMMARY_HEAD_LIMIT = 256
 
 
 @dataclass(frozen=True)
@@ -107,11 +110,8 @@ class Verdict:
             "unclaimed": coverage_record.unclaimed(self.coverage),
         }
         object.__setattr__(self, "scope", scope)
-        text = scope_text(scope)
         base = self.summary.split("; scope: ", 1)[0]
-        suffix = "; scope: " + text
-        # Keep the full scope and warning when a diagnostic needs truncation.
-        object.__setattr__(self, "summary", base[:max(0, 1024 - len(suffix))] + suffix)
+        object.__setattr__(self, "summary", bounded_summary(base, scope, self.preservation))
 
 
 def _covered_domains(obligations: list[Obligation], findings: list[Finding]) -> list[dict]:
@@ -166,6 +166,10 @@ def plan_devices(plan: dict) -> set:
 
 def render_domains(domains: object) -> str:
     """Describe registered category cells with their own bounded proof counts."""
+    return "; ".join(_domain_descriptions(domains)) or "0/0 proven, no domain"
+
+
+def _domain_descriptions(domains: object) -> list[str]:
     if not isinstance(domains, list):
         raise TypeError("intent domains must be a list")
     keys, descriptions = [], []
@@ -190,10 +194,14 @@ def render_domains(domains: object) -> str:
                             + category.describe_domain(cell))
     if keys != sorted(set(keys)):
         raise ValueError("intent domains must be unique and sorted")
-    return "; ".join(descriptions) or "0/0 proven, no domain"
+    return descriptions
 
 
 def scope_text(scope: dict) -> str:
+    return _scope_text(scope, scope["intent"]["domain"], scope["preservation"])
+
+
+def _scope_text(scope: dict, domain: str, preserved: str) -> str:
     intent = scope["intent"]
     labels = {"point": "read", "points": "sampled reads",
               "interval": "certified interval", "none": "none"}
@@ -202,9 +210,9 @@ def scope_text(scope: dict) -> str:
         separator = "; on "
     else:
         separator = " on " if intent["domains"] else ", on "
-    return (f"{intent['domain']}{separator}{counted(len(intent['devices']), 'device')} "
+    return (f"{domain}{separator}{counted(len(intent['devices']), 'device')} "
             f"(evidence: {evidence}); "
-            + scope["preservation"]
+            + preserved
             + f"; {counted(sum(item['path'] is None for item in scope['unclaimed']), 'unclaimed task')}, "
             + f"{unclaimed_leaf_text(scope['unclaimed'])} on "
             + counted(len(coverage_record.devices(scope["unclaimed"])), "device")
@@ -216,6 +224,44 @@ def scope_text(scope: dict) -> str:
                 item["reason"] == "no_certified_enumeration" for item in scope["unclaimed"]) else ""))
 
 
+def bounded_summary(base: str, scope: dict, report: dict | None) -> str:
+    """Join a verdict text and its scope within the evidence line limit.
+
+    The verdict and `validate_scope` both call this, so the stored summary is always its own
+    recomputation. When the line is too long, the verdict detail after its first clause gives
+    way first, then whole preservation clauses (named by a count), then whole intent domains.
+    The leading code and first clause always survive.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils import preservation
+
+    clauses = preservation.summary_clauses(report)
+    if clauses.render() != scope["preservation"]:
+        raise ValueError("scope differs from preservation evidence")
+    descriptions = _domain_descriptions(scope["intent"]["domains"])
+
+    def suffix(elided, dropped=0):
+        domain = scope["intent"]["domain"]
+        if dropped:
+            domain = "; ".join([*descriptions[:len(descriptions) - dropped],
+                                f"and {counted(dropped, 'more domain')} (see scope.intent.domains)"])
+        return "; scope: " + _scope_text(scope, domain, clauses.render(elided))
+
+    full = suffix(0)
+    if len(base) + len(full) <= SUMMARY_LIMIT:
+        return base + full
+    head = base.split(";", 1)[0][:SUMMARY_HEAD_LIMIT]
+    if len(head) + len(full) <= SUMMARY_LIMIT:
+        return base[:SUMMARY_LIMIT - len(full)] + full
+    steps = [(elided, 0) for elided in range(1, clauses.count + 1)]
+    steps += [(clauses.count, dropped) for dropped in range(1, len(descriptions) + 1)]
+    text = full
+    for elided, dropped in steps:
+        text = suffix(elided, dropped)
+        if len(head) + len(text) <= SUMMARY_LIMIT:
+            return head + text
+    return head[:max(0, SUMMARY_LIMIT - len(text))] + text
+
+
 def unclaimed_leaf_text(records: list[dict]) -> str:
     count = sum(item["path"] is not None for item in records)
     return f"{count} unclaimed {'leaf' if count == 1 else 'leaves'}"
@@ -224,8 +270,6 @@ def unclaimed_leaf_text(records: list[dict]) -> str:
 def validate_scope(scope: object, summary: object, report: dict | None, status: str,
                    plan: dict | None = None) -> None:
     """Require an explicit, summary-visible scope even without preservation."""
-    from ansible_collections.converg.verify.plugins.plugin_utils import preservation
-
     if not isinstance(scope, dict) or set(scope) != {"intent", "preservation", "unclaimed"}:
         raise ValueError("missing or invalid verdict scope")
     coverage_record.validate(scope["unclaimed"])
@@ -264,9 +308,7 @@ def validate_scope(scope: object, summary: object, report: dict | None, status: 
     if status == "PASS" and (not intent["obligations"]
                              or intent["proven"] != intent["obligations"]):
         raise ValueError("every intent obligation must be proven")
-    if scope["preservation"] != preservation.summary_scope(report):
-        raise ValueError("scope differs from preservation evidence")
-    if not isinstance(summary, str) or not summary.endswith("; scope: " + scope_text(scope)):
+    if not isinstance(summary, str) or summary != bounded_summary(summary.split("; scope: ", 1)[0], scope, report):
         raise ValueError("summary must display the verdict scope")
 
 
@@ -526,7 +568,7 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
             elif outcome.status is RowStatus.REFUTED:
                 if outcome.reason == "subject_missing":
                     if row.missing_code == "STATE_MISMATCH" and not all(
-                            index.read_for(obligation, ref).enumerates for ref in obligation.reads
+                            _lists_subject(index.read_for(obligation, ref)) for ref in obligation.reads
                             if not index.reads[ref].read_id.startswith("platform.")):
                         raise ValueError("subject absence needs an enumerating read")
                     failures[row.missing_code] = row.missing_detail or row.detail
@@ -539,6 +581,18 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
     except (ValueError, KeyError, TypeError) as error:
         failures["INTEGRITY_FAILED"] = str(error)
     return failures
+
+
+def _lists_subject(read) -> bool:
+    """Whether the read would print the subject if the claim held, so its absence refutes the claim.
+
+    A read that enumerates its cell does. So does a lookup keyed only by the subject or its sealed
+    intent (one bundle's members): it refutes the claim but never proves a removal, which still
+    needs `enumerates`.
+    """
+    return read.enumerates or (bool(read.parameters) and all(
+        read.sources.get(name, name) == "key" or read.sources.get(name, name).startswith("attribute:")
+        for name in read.parameters))
 
 
 def _proven_details(obligation, entry):

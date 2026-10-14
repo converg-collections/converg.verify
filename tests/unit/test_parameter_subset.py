@@ -15,7 +15,7 @@ def test_unsent_cell_parameter_is_declared_and_checked():
     read = c.Read('probe.read', c.Cell.from_dict({'vrf': '{vrf}', 'process': '{process}'}),
                   'show ip ospf {process}', lambda raw: {}, True,
                   parameters=('vrf', 'process'),
-                  domains={'vrf': _vrf, 'process': lambda value: value in {'1', '2'}})
+                  domains={'vrf': _vrf, 'process': lambda value: value in {'1', '2'}}, enumerates=True)
     selected = c.Cell.from_dict({'vrf': 'CV_O', 'process': '2'})
     assert read.arguments(c.SubjectKey('router', selected, 'process')) == {'vrf': 'CV_O', 'process': '2'}
     assert read.command_for({'vrf': 'CV_O', 'process': '2'}, selected) == 'show ip ospf 2'
@@ -28,4 +28,4 @@ def test_unsent_cell_parameter_is_declared_and_checked():
 def test_command_field_outside_the_declaration_is_still_refused():
     with pytest.raises(ValueError, match='undeclared or formatted parameter'):
         c.Read('probe.read', c.Cell.from_dict({'vrf': '{vrf}'}), 'show ip ospf {process} vrf {vrf}',
-               lambda raw: {}, True, parameters=('vrf',), domains={'vrf': _vrf})
+               lambda raw: {}, True, parameters=('vrf',), domains={'vrf': _vrf}, enumerates=True)

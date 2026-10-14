@@ -224,7 +224,9 @@ def test_scope_cannot_change_domain(part):
     else:
         scope["preservation"] = "all sessions preserved"
     summary = "all good; scope: " + verdict.scope_text(scope)
-    with pytest.raises(ValueError):
+    message = {"intent": "intent domain differs from its covered domains",
+               "preservation": "scope differs from preservation evidence"}[part]
+    with pytest.raises(ValueError, match=message):
         verdict.validate_scope(scope, summary, decision.preservation, "PASS")
 
 
@@ -306,7 +308,7 @@ def hsrp_category(monkeypatch):
                 f"outside transcript intent on vlan {cell.to_dict()['vlan']}")))
     monkeypatch.setitem(categories.REGISTRY, category.name, category)
     binding = c.Binding(category.name, ios.PLATFORM.platform,
-        tuple(c.Read('hsrp.groups', cell, 'show hsrp', lambda raw: {}, True, schema=schema) for cell in cells),
+        tuple(c.Read('hsrp.groups', cell, 'show hsrp', lambda raw: {}, True, schema=schema, enumerates=True) for cell in cells),
         (c.Admission('enabled', 'active', 'test declaration', 'negative fixture',
                      'show hsrp / active'),), {})
     monkeypatch.setitem(bindings.REGISTRY, (binding.category, binding.platform), binding)

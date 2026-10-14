@@ -2,22 +2,22 @@
   [
     "preservation-zero-proven-opening",
     "plugins/plugin_utils/preservation.py",
-    "openings.append(f\"preservation evaluated for {'; '.join(evaluated)}\")",
-    "openings.append(f\"preservation proven for {'; '.join(evaluated)} over the change window\")",
+    "(\"preservation evaluated for \", _grouped(evaluated), \"\"),",
+    "(\"preservation proven for \", _grouped(evaluated), \" over the change window\"),",
     "tests/unit/test_preservation_summary.py::test_preservation_opening_publication[healthy]"
   ],
   [
     "preservation-empty-proven-opening",
     "plugins/plugin_utils/preservation.py",
-    "openings.append(f\"preservation evaluated for {'; '.join(evaluated)}\")",
-    "openings.append(f\"preservation proven for {'; '.join(evaluated)} over the change window\")",
+    "(\"preservation evaluated for \", _grouped(evaluated), \"\"),",
+    "(\"preservation proven for \", _grouped(evaluated), \" over the change window\"),",
     "tests/unit/test_preservation_summary.py::test_empty_findings_do_not_claim_proof"
   ],
   [
     "preservation-mixed-proven-domains",
     "plugins/plugin_utils/preservation.py",
-    "if preserved:\n            proven.append(category.preservation.scope(cell, preserved))",
-    "if True:\n            proven.append(category.preservation.scope(cell, preserved))",
+    "if preserved:\n            proven.append((category, preserved, category.preservation.scope(cell, preserved)))",
+    "if True:\n            proven.append((category, preserved, category.preservation.scope(cell, preserved)))",
     "tests/unit/test_preservation_summary.py::test_mixed_domain_opening_publication[5]"
   ]
 ]

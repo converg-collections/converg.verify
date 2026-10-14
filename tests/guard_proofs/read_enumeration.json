@@ -1,0 +1,65 @@
+[
+  [
+    "read-enumeration-required",
+    "plugins/plugin_utils/contract.py",
+    "enumerates: bool = field(kw_only=True)",
+    "enumerates: bool = True",
+    "tests/unit/test_read_enumeration.py::test_a_read_must_declare_enumeration"
+  ],
+  [
+    "read-enumeration-is-boolean",
+    "plugins/plugin_utils/contract.py",
+    "if not isinstance(self.enumerates, bool):",
+    "if False:",
+    "tests/unit/test_read_enumeration.py::test_a_read_must_declare_enumeration"
+  ],
+  [
+    "bundle-members-is-a-lookup",
+    "plugins/plugin_utils/bindings/ios_lag.py",
+    "parse_bundle_members(raw)), True, enumerates=False,",
+    "parse_bundle_members(raw)), True, enumerates=True,",
+    "tests/unit/test_read_enumeration.py::test_every_declared_read_has_its_audited_enumeration"
+  ],
+  [
+    "ios-process-read-enumerates-its-cell",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "'show ip ospf {process}', parse_process_any,\n           True, enumerates=True,",
+    "'show ip ospf {process}', parse_process_any,\n           True, enumerates=False,",
+    "tests/unit/test_ospf_cells.py::test_no_process_verdicts_are_named"
+  ],
+  [
+    "eos-vrf-neighbor-read-enumerates-its-cell",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "parse_neighbor_detail_vrf,\n           True, (), availability_reason='uncertified_clock_basis', enumerates=True,",
+    "parse_neighbor_detail_vrf,\n           True, (), availability_reason='uncertified_clock_basis', enumerates=False,",
+    "tests/unit/test_read_enumeration.py::test_every_declared_read_has_its_audited_enumeration"
+  ],
+  [
+    "acl-config-read-enumerates",
+    "plugins/plugin_utils/bindings/ios_acl.py",
+    "c.Read(f.CONFIG, cell, CONFIG_COMMAND, parse_config, True, enumerates=True,",
+    "c.Read(f.CONFIG, cell, CONFIG_COMMAND, parse_config, True, enumerates=False,",
+    "tests/unit/test_read_enumeration.py::test_every_declared_read_has_its_audited_enumeration"
+  ],
+  [
+    "lookup-refutes-missing-member",
+    "plugins/plugin_utils/verdict.py",
+    "return read.enumerates or (bool(read.parameters) and all(",
+    "return read.enumerates or (False and all(",
+    "tests/unit/test_read_enumeration.py::test_a_member_missing_from_its_bundle_is_a_state_mismatch[member.mode]"
+  ],
+  [
+    "lookup-keyed-by-intent-only",
+    "plugins/plugin_utils/verdict.py",
+    "read.sources.get(name, name) == \"key\" or read.sources.get(name, name).startswith(\"attribute:\")",
+    "True",
+    "tests/unit/test_read_enumeration.py::test_only_a_lookup_keyed_by_the_subject_or_its_intent_refutes_a_missing_subject"
+  ],
+  [
+    "lookup-needs-parameters",
+    "plugins/plugin_utils/verdict.py",
+    "return read.enumerates or (bool(read.parameters) and all(",
+    "return read.enumerates or (True and all(",
+    "tests/unit/test_read_enumeration.py::test_only_a_lookup_keyed_by_the_subject_or_its_intent_refutes_a_missing_subject"
+  ]
+]

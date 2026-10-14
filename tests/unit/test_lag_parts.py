@@ -153,12 +153,12 @@ def test_an_unknown_word_is_one_part_on_its_subject_and_every_other_record_is_re
 def test_the_declared_read_admits_the_part_in_its_key_domain(case):
     parse, raw, key, *_ = CONVERSIONS[case]
     domain = ios_lag.KEY_DOMAIN if parse.__module__ == ios_lag.__name__ else eos_lag.KEY_DOMAIN
-    declared = c.Read("lag.probe", c.Cell(), "probe", parse, False, key_domain=domain)
+    declared = c.Read("lag.probe", c.Cell(), "probe", parse, False, key_domain=domain, enumerates=True)
     [part] = declared.parse(raw()).unreadable
     assert part.key == key
     # Without a key domain the normaliser cannot check the key, so it refuses the part.
     with pytest.raises(PackError, match="no key in the read domain"):
-        c.Read("lag.probe", c.Cell(), "probe", parse, False).parse(raw())
+        c.Read("lag.probe", c.Cell(), "probe", parse, False, enumerates=True).parse(raw())
 
 
 def test_the_ios_part_carries_the_device_row_and_what_closes_it():
@@ -533,7 +533,7 @@ def test_a_member_of_unknown_type_is_a_whole_record_part_keyed_on_its_printed_na
 def test_the_declared_read_admits_the_printed_name_part(case):
     parse, raw, parts, _ = UNCERTIFIED[case]
     domain = ios_lag.KEY_DOMAIN if parse.__module__ == ios_lag.__name__ else eos_lag.KEY_DOMAIN
-    declared = c.Read("lag.probe", c.Cell(), "probe", parse, False, key_domain=domain)
+    declared = c.Read("lag.probe", c.Cell(), "probe", parse, False, key_domain=domain, enumerates=True)
     assert list(declared.parse(raw()).unreadable) == parts
 
 

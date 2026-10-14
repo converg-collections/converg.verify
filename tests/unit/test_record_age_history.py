@@ -55,7 +55,7 @@ def captured_history(monkeypatch, group, numbers, *, key=KEY, required=3, interv
         kinds=(c.ClaimKind('ospf.adjacency.full', ('ospf.neighbor',), True, witness='uptime'),),
         preservation=c.PreservationSpec(c.Health('state', c.Equals('FULL')), 'uptime', lambda cell, count: 'OSPF adjacency'))
     declaration = c.Read('ospf.neighbor', CELL, 'show ip ospf neighbor detail',
-                        ios_ospf.parse_neighbor_detail, True, ('uptime',), key_domain=is_neighbor_key)
+                        ios_ospf.parse_neighbor_detail, True, ('uptime',), key_domain=is_neighbor_key, enumerates=True)
     binding = c.Binding('ospf', 'cisco.ios.ios', (declaration,), (), {}, witnesses=(ios_ospf.UPTIME,))
     monkeypatch.setitem(categories.REGISTRY, 'ospf', category)
     monkeypatch.setitem(bindings.REGISTRY, ('ospf', binding.platform), binding)

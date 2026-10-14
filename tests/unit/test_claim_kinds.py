@@ -82,9 +82,9 @@ def test_registry_refuses_a_kind_naming_an_undeclared_read():
 def test_a_read_without_its_own_key_domain_takes_its_category_domain(monkeypatch):
     category = replace(declaration(), key_domain=lambda key: key.startswith("k"))
     monkeypatch.setitem(categories.REGISTRY, "probe", category)
-    own = c.Read("probe.own", bgp.CELL, "show own", lambda raw: {}, True)
+    own = c.Read("probe.own", bgp.CELL, "show own", lambda raw: {}, True, enumerates=True)
     wide = c.Read("probe.wide", bgp.CELL, "show wide", lambda raw: {}, True,
-                  key_domain=lambda key: bool(key))
+                  key_domain=lambda key: bool(key), enumerates=True)
     registry = {("probe", IOS): replace(probe_binding(), platform=IOS, reads=(own, wide))}
     bindings._build_read_registry(registry)
     assert own.key_domain is category.key_domain
@@ -131,7 +131,7 @@ def two_read_category(decode):
 @pytest.fixture
 def joined(monkeypatch):
     own = c.Read("probe.own", bgp.CELL, "show probe own", lambda raw: {}, True,
-                 key_domain=lambda key: bool(key))
+                 key_domain=lambda key: bool(key), enumerates=True)
     binding = c.Binding("probe", IOS, (own,), (), {})
     monkeypatch.setitem(bindings.REGISTRY, ("probe", IOS), binding)
     item = Obligation("1" * 16, "ios-01", "probe.joined", "Gi1", {}, cell=bgp.CELL, category="probe")
@@ -197,7 +197,7 @@ def test_a_consumed_partial_read_still_needs_an_unreadable_aware_decoder(joined)
 def test_parts_attach_to_the_category_whose_kinds_name_the_read_and_whose_binding_declares_it(monkeypatch):
     # The category name is not the read id's prefix, as when several categories share reads.
     table = c.Read("probe.table", bgp.CELL, "show probe table", lambda raw: {}, True,
-                   key_domain=lambda key: bool(key))
+                   key_domain=lambda key: bool(key), enumerates=True)
     monkeypatch.setitem(bindings.REGISTRY, ("probe_iface", IOS), c.Binding("probe_iface", IOS, (table,), (), {}))
     category = replace(declaration(), name="probe_iface", cells=bgp.CATEGORY.cells, fields=FIELDS,
                        key_domain=table.key_domain,

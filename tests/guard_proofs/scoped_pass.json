@@ -58,7 +58,7 @@
   [
     "summary-must-show-scope",
     "plugins/plugin_utils/verdict.py",
-    "if not isinstance(summary, str) or not summary.endswith(\"; scope: \" + scope_text(scope)):",
+    "if not isinstance(summary, str) or summary != bounded_summary(summary.split(\"; scope: \", 1)[0], scope, report):",
     "if False:",
     "tests/unit/test_scoped_pass.py::test_enforce_rejects_scope_or_warning_removal"
   ],
@@ -114,7 +114,7 @@
   [
     "scope-domain-bound",
     "plugins/plugin_utils/verdict.py",
-    "if scope[\"preservation\"] != preservation.summary_scope(report):",
+    "if clauses.render() != scope[\"preservation\"]:",
     "if False:",
     "tests/unit/test_scoped_pass.py::test_scope_cannot_change_domain[preservation]"
   ],
@@ -128,15 +128,15 @@
   [
     "summary-preserves-scope-budget",
     "plugins/plugin_utils/verdict.py",
-    "base[:max(0, 1024 - len(suffix))] + suffix",
-    "base + suffix",
+    "return base[:SUMMARY_LIMIT - len(full)] + full",
+    "return base + full",
     "tests/unit/test_scoped_pass.py::test_long_failure_keeps_full_scope_and_reestablished_warning"
   ],
   [
     "vacuous-scope-visible",
     "plugins/plugin_utils/preservation.py",
-    "    if vacuous:\n        detail += f\" ({vacuous} vacuous: not Established throughout the window)\"",
-    "    if False:\n        detail += f\" ({vacuous} vacuous: not Established throughout the window)\"",
+    "    if vacuous:\n        qualifier = f\" ({vacuous} vacuous: not Established throughout the window)\"",
+    "    if False:\n        qualifier = f\" ({vacuous} vacuous: not Established throughout the window)\"",
     "tests/unit/test_scoped_pass.py::test_vacuous_preservation_does_not_claim_health"
   ],
   [

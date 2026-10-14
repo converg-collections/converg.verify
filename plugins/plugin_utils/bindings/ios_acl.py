@@ -475,10 +475,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import a
 # broader output. The stored schema permits only sequence numbers and digests.
 CONFIG_COMMAND = "show running-config | section ^(ip|ipv6) access-list"
 READS = tuple(
-    c.Read(f.LIST, cell, command, parser, True, key_domain=acl.key_domain, schema=f.validate_lists)
+    c.Read(f.LIST, cell, command, parser, True, enumerates=True, key_domain=acl.key_domain, schema=f.validate_lists)
     for cell, command, parser in zip(acl.CELLS, ("show ip access-lists", "show ipv6 access-list"),
                                      (parse_ipv4_lists, parse_ipv6_lists))
-) + tuple(c.Read(f.CONFIG, cell, CONFIG_COMMAND, parse_config, True,
+) + tuple(c.Read(f.CONFIG, cell, CONFIG_COMMAND, parse_config, True, enumerates=True,
                  key_domain=acl.key_domain, schema=f.validate_config)
           for cell in acl.CELLS)
 BINDING = c.Binding(

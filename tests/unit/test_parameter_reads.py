@@ -50,7 +50,7 @@ def test_planted_parameter_never_builds_a_command(monkeypatch, value):
 @pytest.mark.parametrize('value', [*UNSAFE_PARAMETERS, None, 42, True, b'CVAF'])
 def test_parameter_floor_refuses_permissive_domain(value):
     read = c.Read('probe.read', c.Cell(), 'show interfaces {member}', lambda raw: {}, True,
-                  parameters=('member',), domains={'member': lambda v: True}, sources={'member': 'key'})
+                  parameters=('member',), domains={'member': lambda v: True}, sources={'member': 'key'}, enumerates=True)
     with pytest.raises(ValueError, match='read parameter is outside its declared domain'):
         read.validate_parameters({'member': value}, c.Cell())
 
@@ -59,7 +59,7 @@ def test_parameter_floor_refuses_permissive_domain(value):
                                  'Ethernet1/1.100', '42', 'A:b/c-d.e_f', 'a', 'x' * 64])
 def test_parameter_floor_admits_command_tokens(value):
     read = c.Read('probe.read', c.Cell(), 'show {value}', lambda raw: {}, True,
-                  parameters=('value',), domains={'value': lambda v: True}, sources={'value': 'key'})
+                  parameters=('value',), domains={'value': lambda v: True}, sources={'value': 'key'}, enumerates=True)
     assert read.command_for({'value': value}, c.Cell()) == 'show ' + value
 
 
@@ -68,7 +68,7 @@ def test_parameter_floor_precedes_every_domain():
     read = c.Read('probe.read', c.Cell(), 'show {first} {second}', lambda raw: {}, True,
                   parameters=('first', 'second'),
                   domains={name: lambda v: calls.append(v) or True for name in ('first', 'second')},
-                  sources={'first': 'key', 'second': 'key'})
+                  sources={'first': 'key', 'second': 'key'}, enumerates=True)
     with pytest.raises(ValueError, match='read parameter is outside its declared domain'):
         read.validate_parameters({'first': 'CVAF', 'second': 'CV>flash:x'}, c.Cell())
     assert calls == []
@@ -94,7 +94,7 @@ def test_parameter_declarations_are_complete(change):
     else:
         values['parameters'] = ('vrf', 'vrf')
     with pytest.raises(ValueError):
-        c.Read(**values)
+        c.Read(**values, enumerates=True)
 
 
 @pytest.mark.parametrize('parameter,key,dimensions,command,domain,sources', [
@@ -106,7 +106,7 @@ def test_parameter_declarations_are_complete(change):
 def test_four_future_consumers(parameter, key, dimensions, command, domain, sources):
     declared_cell = c.Cell.from_dict({name: '{' + parameter + '}' for name in dimensions})
     read = c.Read('probe.read', declared_cell, command, lambda raw: {}, True,
-                  parameters=(parameter,), domains={parameter: domain}, sources=sources)
+                  parameters=(parameter,), domains={parameter: domain}, sources=sources, enumerates=True)
     subject = c.SubjectKey('device', c.Cell.from_dict(dimensions), key)
     expected = key if sources else dimensions[parameter]
     parameters = read.arguments(subject)
@@ -191,7 +191,7 @@ def test_fact_index_keeps_parameterized_values_and_parts(monkeypatch):
     fields = (c.FactField('present', c.Role.CONFIG, lambda value: type(value) is bool),
               c.FactField('resets', c.Role.COUNTER, lambda value: type(value) is int))
     read = c.Read('probe.members', c.Cell(), 'show interfaces {member}', lambda raw: {}, True,
-                  key_domain=domain, parameters=('member',), domains={'member': domain}, sources={'member': 'key'})
+                  key_domain=domain, parameters=('member',), domains={'member': domain}, sources={'member': 'key'}, enumerates=True)
 
     def decode(device, values, cell, unreadable):
         assert len(values.instances) == len(unreadable.instances) == 2
@@ -224,7 +224,7 @@ def test_vrf_interface_parameter_comes_from_its_sealed_attribute(monkeypatch):
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
     read = c.Read('probe.connected', c.Cell(), 'show ip route vrf {vrf} connected', lambda raw: {}, True,
-                  parameters=('vrf',), domains={'vrf': eos_bgp.vrf_parameter}, sources={'vrf': 'attribute:vrf'})
+                  parameters=('vrf',), domains={'vrf': eos_bgp.vrf_parameter}, sources={'vrf': 'attribute:vrf'}, enumerates=True)
     subject = c.SubjectKey('eos-01', c.Cell(), 'Ethernet1')
     expression = c.AssertionSet('probe', subject, EOS, (c.Assertion('vrf', 'BLUE'),))
     other = replace(expression, subject=replace(subject, key='Ethernet2'), assertions=(c.Assertion('vrf', 'OTHER'),))
@@ -252,7 +252,7 @@ def test_vrf_interface_parameter_comes_from_its_sealed_attribute(monkeypatch):
 def test_ospf_cell_supplies_both_vrf_and_process():
     read = c.Read('probe.neighbors', c.Cell((('vrf', '{vrf}'), ('process', '{process}'))),
                   'show ip ospf {process} vrf {vrf}', lambda raw: {}, True,
-                  parameters=('vrf', 'process'), domains={'vrf': eos_bgp.vrf_parameter, 'process': str.isdecimal})
+                  parameters=('vrf', 'process'), domains={'vrf': eos_bgp.vrf_parameter, 'process': str.isdecimal}, enumerates=True)
     subject = c.SubjectKey('device', c.Cell((('vrf', 'BLUE'), ('process', '42'))), 'process')
     parameters = read.arguments(subject)
     assert read.command_for(parameters, subject.cell) == 'show ip ospf 42 vrf BLUE'
@@ -262,7 +262,7 @@ def test_cell_parameter_is_checked_when_command_does_not_send_it():
     read = c.Read('probe.read', c.Cell.from_dict({'vrf': '{vrf}', 'process': '{process}'}),
                   'show ip ospf {process}', lambda raw: {}, True,
                   parameters=('vrf', 'process'),
-                  domains={'vrf': eos_bgp.vrf_parameter, 'process': lambda value: value in {'1', '2'}})
+                  domains={'vrf': eos_bgp.vrf_parameter, 'process': lambda value: value in {'1', '2'}}, enumerates=True)
     selected = c.Cell.from_dict({'vrf': 'CV_O', 'process': '2'})
     subject = c.SubjectKey('router', selected, 'process')
     assert read.arguments(subject) == {'vrf': 'CV_O', 'process': '2'}

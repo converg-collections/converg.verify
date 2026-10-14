@@ -369,7 +369,9 @@ class Read:
     certified: bool
     witnesses: tuple[str, ...] = ()
     availability_reason: str = "no_certified_age_witness"
-    enumerates: bool = True
+    # Whether the command lists every subject of its cell, so a missing subject is evidence of
+    # absence. Every read declares it: a lookup that defaulted to True would prove a removal.
+    enumerates: bool = field(kw_only=True)
     key_domain: Callable[[str], bool] | None = None
     schema: Callable[[Any], None] | None = None
     unreadable_reasons: frozenset[str] | None = None
@@ -432,6 +434,8 @@ class Read:
     def __post_init__(self):
         from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
+        if not isinstance(self.enumerates, bool):
+            raise TypeError(f"read {self.read_id!r} must declare whether it enumerates its cell")
         names = set(self.parameters)
         if (len(names) != len(self.parameters) or names != set(self.domains)
                 or not all(name.isidentifier() and callable(self.domains[name]) for name in names)):

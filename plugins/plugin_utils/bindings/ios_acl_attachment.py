@@ -31,7 +31,7 @@ def parse_slots(raw):
 
 
 # Printed keys precede canonicalization. The decoder maps parts onto canonical interfaces.
-READS = (c.Read(f.SLOTS_READ, category.CELL, COMMAND, parse_slots, True,
+READS = (c.Read(f.SLOTS_READ, category.CELL, COMMAND, parse_slots, True, enumerates=True,
                 key_domain=ib.interface_key, schema=f.validate_slots),)
 BINDING = c.Binding(
     'acl_attachment', ib.IOS, READS,

@@ -58,7 +58,7 @@ def probe(monkeypatch):
     for platform in (eos.PLATFORM.platform, ios.PLATFORM.platform):
         binding = c.Binding(category.name, platform, tuple(
             c.Read('probe.subjects', cell, 'show probe', lambda raw: {}, True,
-                   ('elapsed',) if platform == ios.PLATFORM.platform else ())
+                   ('elapsed',) if platform == ios.PLATFORM.platform else (), enumerates=True)
             for cell in cells), (), {}, witnesses=(replace(probe_source(), name="elapsed"),))
         monkeypatch.setitem(bindings.REGISTRY, (category.name, platform), binding)
     return category
@@ -95,8 +95,10 @@ def test_two_categories_and_cells_keep_populations_separate(probe):
     assert decision.status == 'FAIL'
     assert decision.codes == ['PRESERVATION_REFUTED']
     assert '1 session present at read outside transcript intent in ipv4 unicast' in decision.summary
-    assert ('preservation evaluated for subjects present at read outside transcript intent in partition one; '
-            'subjects present at read outside transcript intent in partition two') in decision.summary
+    # The summary names the shared reason once with its cell count; the report keeps both cells.
+    assert ('preservation evaluated for subjects present at read outside transcript intent in partition one '
+            '(and 1 more cell)') in decision.summary
+    assert 'partition two' not in decision.scope['preservation']
 
 
 @pytest.mark.parametrize('healthy,elapsed,status', [

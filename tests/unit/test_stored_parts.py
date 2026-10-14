@@ -91,7 +91,7 @@ def parser_plan(monkeypatch, case):
                 raise ValueError('invalid test category field')
 
     read = c.Read(read_id, bgp.CELL, 'show vrf detail' if case == 'vrf' else 'show etherchannel summary',
-                  parser, True, key_domain=domain, schema=schema)
+                  parser, True, key_domain=domain, schema=schema, enumerates=True)
     binding = c.Binding(name, IOS, (read,), (), {})
     monkeypatch.setitem(categories.REGISTRY, name, category)
     monkeypatch.setitem(bindings.REGISTRY, (name, IOS), binding)

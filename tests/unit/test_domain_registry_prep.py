@@ -139,7 +139,7 @@ def test_acl_observation_writes_and_replays_without_key_wrapper(monkeypatch, tmp
             assert_json_native(dict(record))
 
     declared = c.Read(read_id, cell, 'show ip access-lists' + (' | json' if platform == EOS else ''),
-                      parser, True, key_domain=domain, schema=schema)
+                      parser, True, key_domain=domain, schema=schema, enumerates=True)
     monkeypatch.setitem(categories.REGISTRY, 'acl', category)
     monkeypatch.setitem(bindings.REGISTRY, ('acl', platform), c.Binding('acl', platform, (declared,), (), {}))
     monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read_id, declared.cell), declared)

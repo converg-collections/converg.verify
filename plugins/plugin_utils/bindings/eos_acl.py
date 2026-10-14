@@ -555,7 +555,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import contract as 
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import acl
 
 READS = tuple(
-    c.Read(f.LIST, cell, command, parser, True, key_domain=acl.key_domain, schema=f.validate_lists)
+    c.Read(f.LIST, cell, command, parser, True, enumerates=True, key_domain=acl.key_domain, schema=f.validate_lists)
     for cell, command, parser in zip(acl.CELLS,
                                      ("show ip access-lists | json", "show ipv6 access-lists | json"),
                                      (parse_ipv4_lists, parse_ipv6_lists))

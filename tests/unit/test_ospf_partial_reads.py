@@ -103,7 +103,7 @@ CATEGORY = replace(bgp.CATEGORY, name="ospf", cells=("instance", "vrf"), fields=
 
 def probe_reads(platform):
     return {read_id: c.Read(read_id, CELL, command, parse, True, key_domain=DOMAINS[read_id],
-                            schema=bindings.declared_read(platform, read_id).schema)
+                            schema=bindings.declared_read(platform, read_id).schema, enumerates=True)
             for (owner, read_id), (command, parse) in PARSERS.items() if owner == platform}
 
 

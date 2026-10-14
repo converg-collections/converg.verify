@@ -916,7 +916,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import contract as 
 
 BUNDLE_MEMBERS = c.Read(
     f.BUNDLE_MEMBERS_READ, c.Cell(), f.IOS_COMMANDS[f.BUNDLE_MEMBERS_READ],
-    lambda raw: f.json_value(parse_bundle_members(raw)), True,
+    lambda raw: f.json_value(parse_bundle_members(raw)), True, enumerates=False,
     parameters=("bundle",), domains={"bundle": f.bundle_parameter},
     sources={"bundle": "attribute:bundle"}, key_domain=f.key_domain(_PLATFORM),
     schema=partial(f.validate_read, read_id=f.BUNDLE_MEMBERS_READ, domain=f.key_domain(_PLATFORM)))

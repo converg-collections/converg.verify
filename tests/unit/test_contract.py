@@ -30,7 +30,7 @@ def declaration():
 def probe_binding():
     cell = c.Cell((("partition", "one"),))
     return c.Binding(
-        "probe", "platform", (c.Read("probe.read", cell, "show probe", lambda raw: {}, True, ("age",)),),
+        "probe", "platform", (c.Read("probe.read", cell, "show probe", lambda raw: {}, True, ("age",), enumerates=True),),
         tuple(c.Admission(a.name, "configured", "Sigma-probe", "negative.txt",
                           "show probe / configured") for a in declaration().attributes), {}, witnesses=(probe_source(),),
     )

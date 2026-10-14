@@ -13,9 +13,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs import interf
 
 READS = (
     c.Read(f.SUMMARY4, category.CELL, 'show ip access-lists summary | json', eos_acl.parse_ipv4_summary,
-           True, key_domain=acl.key_domain, schema=f.validate_summary),
+           True, enumerates=True, key_domain=acl.key_domain, schema=f.validate_summary),
     c.Read(f.SUMMARY6, category.CELL, 'show ipv6 access-lists summary | json', eos_acl.parse_ipv6_summary,
-           True, key_domain=acl.key_domain, schema=f.validate_summary),
+           True, enumerates=True, key_domain=acl.key_domain, schema=f.validate_summary),
 )
 BINDING = c.Binding(
     'acl_attachment', ib.EOS, READS,

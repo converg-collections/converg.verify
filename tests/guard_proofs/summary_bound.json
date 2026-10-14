@@ -1,0 +1,86 @@
+[
+  [
+    "summary-first-clause-survives",
+    "plugins/plugin_utils/verdict.py",
+    "head = base.split(\";\", 1)[0][:SUMMARY_HEAD_LIMIT]",
+    "head = \"\"",
+    "tests/unit/test_summary_bound.py::test_code_survives_a_long_preservation_scope"
+  ],
+  [
+    "summary-detail-gives-way-first",
+    "plugins/plugin_utils/verdict.py",
+    "if len(head) + len(full) <= SUMMARY_LIMIT:\n        return base[:SUMMARY_LIMIT - len(full)] + full",
+    "if False:\n        return base[:SUMMARY_LIMIT - len(full)] + full",
+    "tests/unit/test_summary_bound.py::test_verdict_detail_gives_way_before_any_scope_clause"
+  ],
+  [
+    "summary-elides-fewest-clauses",
+    "plugins/plugin_utils/verdict.py",
+    "if len(head) + len(text) <= SUMMARY_LIMIT:\n            return head + text",
+    "if False:\n            return head + text",
+    "tests/unit/test_summary_bound.py::test_twenty_categories_keep_the_code_and_name_the_elision"
+  ],
+  [
+    "summary-validator-recomputes",
+    "plugins/plugin_utils/verdict.py",
+    "summary != bounded_summary(summary.split(\"; scope: \", 1)[0], scope, report)",
+    "not summary.endswith(\"; scope: \" + scope_text(scope))",
+    "tests/unit/test_summary_bound.py::test_validator_recomputes_the_bounded_summary"
+  ],
+  [
+    "summary-bound-uses-preservation-evidence",
+    "plugins/plugin_utils/verdict.py",
+    "if clauses.render() != scope[\"preservation\"]:",
+    "if False:",
+    "tests/unit/test_summary_bound.py::test_bound_refuses_a_scope_text_from_other_evidence"
+  ],
+  [
+    "summary-domains-give-way-last",
+    "plugins/plugin_utils/verdict.py",
+    "steps += [(clauses.count, dropped) for dropped in range(1, len(descriptions) + 1)]",
+    "steps += []",
+    "tests/unit/test_summary_bound.py::test_intent_domains_give_way_last"
+  ],
+  [
+    "summary-groups-by-category-and-count",
+    "plugins/plugin_utils/preservation.py",
+    "groups.setdefault((category.name, count), []).append(phrase)",
+    "groups.setdefault(category.name, []).append(phrase)",
+    "tests/unit/test_summary_bound.py::test_phrases_group_only_when_category_and_count_match"
+  ],
+  [
+    "summary-groups-names-cell-count",
+    "plugins/plugin_utils/preservation.py",
+    "else f\"{members[0]} (and {counted(len(members) - 1, 'more cell')})\"",
+    "else members[0]",
+    "tests/unit/test_summary_bound.py::test_twenty_categories_keep_the_code_and_name_the_elision"
+  ],
+  [
+    "summary-endpoint-notes-grouped",
+    "plugins/plugin_utils/preservation.py",
+    "if len(found) > 1:",
+    "if False:",
+    "tests/unit/test_summary_bound.py::test_presence_only_categories_share_one_endpoint_note"
+  ],
+  [
+    "summary-elides-listing-first",
+    "plugins/plugin_utils/preservation.py",
+    "keep = self._listed() - min(elide, self._listed())",
+    "keep = self._listed()",
+    "tests/unit/test_summary_bound.py::test_elision_drops_whole_listing_clauses_before_outcomes"
+  ],
+  [
+    "summary-elision-is-named",
+    "plugins/plugin_utils/preservation.py",
+    "if elide:\n            parts.append(",
+    "if False:\n            parts.append(",
+    "tests/unit/test_summary_bound.py::test_twenty_categories_keep_the_code_and_name_the_elision"
+  ],
+  [
+    "summary-elision-range-checked",
+    "plugins/plugin_utils/preservation.py",
+    "or not 0 <= elide <= self.count:",
+    "or False:",
+    "tests/unit/test_summary_bound.py::test_elision_drops_whole_listing_clauses_before_outcomes"
+  ]
+]

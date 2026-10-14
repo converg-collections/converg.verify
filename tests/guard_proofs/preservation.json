@@ -289,7 +289,7 @@
   [
     "scope-always-visible",
     "plugins/plugin_utils/verdict.py",
-    "object.__setattr__(self, \"summary\", base[:max(0, 1024 - len(suffix))] + suffix)",
+    "object.__setattr__(self, \"summary\", bounded_summary(base, scope, self.preservation))",
     "object.__setattr__(self, \"summary\", base)",
     "tests/unit/test_scoped_pass.py::test_scope_is_in_public_artifact_and_summary"
   ],

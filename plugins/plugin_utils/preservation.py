@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import dataclass
 from itertools import product
 from types import MappingProxyType, SimpleNamespace
 
@@ -32,6 +33,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     SubjectKey,
     values_equal,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import counted
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     DEADLINE_EXPIRED,
@@ -717,12 +719,74 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
     return report
 
 
-def summary_scope(report: dict | None) -> str:
-    """Render the same scope for the artifact, public result and role summary."""
+@dataclass(frozen=True)
+class SummaryClauses:
+    """The preservation scope text as whole clauses, so a bounded summary elides clauses, never words.
+
+    `groups` holds (opening, phrases, closing) for the proven and evaluated listings, `notes` the
+    endpoint notes, `qualifier` the vacuous count that follows the listing, and `outcomes` the
+    counted results and holes. Eliding drops listing clauses from the end first, then outcomes.
+    """
+    groups: tuple[tuple[str, tuple[str, ...], str], ...]
+    notes: tuple[str, ...]
+    qualifier: str
+    outcomes: tuple[str, ...]
+
+    @property
+    def count(self) -> int:
+        return self._listed() + len(self.outcomes)
+
+    def _listed(self) -> int:
+        return sum(len(phrases) for _opening, phrases, _closing in self.groups) + len(self.notes)
+
+    def render(self, elide: int = 0) -> str:
+        if isinstance(elide, bool) or not isinstance(elide, int) or not 0 <= elide <= self.count:
+            raise ValueError("invalid preservation scope elision")
+        keep = self._listed() - min(elide, self._listed())
+        parts = []
+        for opening, phrases, closing in self.groups:
+            kept = phrases[:keep]
+            keep -= len(kept)
+            if kept:
+                parts.append(opening + "; ".join(kept) + closing)
+        parts.extend(self.notes[:keep])
+        if elide:
+            parts.append(f"and {counted(elide, 'more scope clause')} (see scope.preservation)")
+        listing = "; ".join(parts) + self.qualifier
+        outcomes = self.outcomes[:len(self.outcomes) - max(0, elide - self._listed())]
+        return "; ".join([listing, *outcomes] if listing else outcomes)
+
+
+def _grouped(items):
+    """Collapse phrases a category rendered with the same count into one clause naming the cell count.
+
+    A phrase is a function of its category, cell and count, so phrases that share the category
+    and the count differ only in the cell. The first one is kept as the example.
+    """
+    groups = {}
+    for category, count, phrase in items:
+        groups.setdefault((category.name, count), []).append(phrase)
+    return tuple(members[0] if len(members) == 1
+                 else f"{members[0]} (and {counted(len(members) - 1, 'more cell')})"
+                 for members in groups.values())
+
+
+def _endpoint_summary(domains):
+    """One endpoint note naming every presence-only category once."""
+    found = sorted({category.name for category, _cell in domains if presence_only_health(category)})
+    if len(found) > 1:
+        return (f"{', '.join(found)} make no endpoint claim because their health rule is presence only",)
+    return tuple(f"{name} makes no endpoint claim because its health rule is presence only" for name in found)
+
+
+def summary_clauses(report: dict | None) -> SummaryClauses:
+    """The one source of the preservation scope text, whole or bounded."""
     if report is None:
-        return "preservation not evaluated; not covered: deletions, other cells, other devices"
+        return SummaryClauses((), (), "", (
+            "preservation not evaluated; not covered: deletions, other cells, other devices",))
     if not report["enabled"]:
-        return "preservation disabled; not covered: deletions, other cells, other devices"
+        return SummaryClauses((), (), "", (
+            "preservation disabled; not covered: deletions, other cells, other devices",))
     counts = report["counts"]
     domains = _scope_domains(report)
     proven, evaluated = [], []
@@ -730,46 +794,50 @@ def summary_scope(report: dict | None) -> str:
         preserved = sum(item["status"] == "PRESERVED" and _finding_domain(item, domains) == (category, cell)
                         for item in report["findings"])
         if preserved:
-            proven.append(category.preservation.scope(cell, preserved))
+            proven.append((category, preserved, category.preservation.scope(cell, preserved)))
         else:
-            evaluated.append(category.preservation.scope(cell))
-    openings = []
-    if proven:
-        openings.append(f"preservation proven for {'; '.join(proven)} over the change window")
-    if evaluated:
-        openings.append(f"preservation evaluated for {'; '.join(evaluated)}")
-    detail = "; ".join(openings)
-    for note in _endpoint_notes(domains):
-        detail += f"; {note}"
+            evaluated.append((category, None, category.preservation.scope(cell)))
+    groups = tuple(group for group in (
+        ("preservation proven for ", _grouped(proven), " over the change window"),
+        ("preservation evaluated for ", _grouped(evaluated), ""),
+    ) if group[1])
+    qualifier = ""
     vacuous = sum(f["status"] == "PRESERVED" and f["healthy_at_start"] == "REFUTED"
                   and f["claim"] != "created_during_window"
                   for f in report["findings"])
     if vacuous:
-        detail += f" ({vacuous} vacuous: not Established throughout the window)"
+        qualifier = f" ({vacuous} vacuous: not Established throughout the window)"
+    outcomes = []
     if counts["healthy_at_read"]:
-        detail += (f"; {counts['healthy_at_read']} healthy at the final read "
-                   "(no certified window witness; health across the change window not claimed)")
+        outcomes.append(f"{counts['healthy_at_read']} healthy at the final read "
+                        "(no certified window witness; health across the change window not claimed)")
     if counts.get("healthy_at_both_ends"):
-        detail += (f"; {counts['healthy_at_both_ends']} healthy at the baseline and at the final read "
-                   "(continuity across the window not claimed)")
+        outcomes.append(f"{counts['healthy_at_both_ends']} healthy at the baseline and at the final read "
+                        "(continuity across the window not claimed)")
     if counts.get("kept"):
-        detail += f"; {counts['kept']} subjects with configuration equal at the baseline and final read"
+        outcomes.append(f"{counts['kept']} subjects with configuration equal at the baseline and final read")
     created = sum(f["claim"] == "created_during_window" for f in report["findings"])
     established = sum(f["claim"] != "created_during_window" and f["status"] == "REESTABLISHED" for f in report["findings"])
     if created:
-        detail += f"; {created} created during the window (absent at baseline)"
+        outcomes.append(f"{created} created during the window (absent at baseline)")
     if established:
-        detail += (f"; {established} re-established during the change window "
-                   "(not Established at some point inside it; prior health unknown; "
-                   "does not distinguish a flap from recovery)")
+        outcomes.append(f"{established} re-established during the change window "
+                        "(not Established at some point inside it; prior health unknown; "
+                        "does not distinguish a flap from recovery)")
     if counts["unknown"]:
         reasons = sorted({REASON_TEXT[f["exclusion_reason"]] for f in report["findings"]
                           if f["status"] == "UNKNOWN"})
-        detail += f"; {counts['unknown']} not proven ({', '.join(reasons)})"
+        outcomes.append(f"{counts['unknown']} not proven ({', '.join(reasons)})")
     if counts["refuted"]:
-        detail += f"; {counts['refuted']} refuted"
-    deletion = next(hole["detail"] for hole in report["open"] if hole["reason"] == "deleted_out_of_band")
-    return detail + f"; {deletion}; not covered: other cells, other devices"
+        outcomes.append(f"{counts['refuted']} refuted")
+    outcomes.append(next(hole["detail"] for hole in report["open"] if hole["reason"] == "deleted_out_of_band"))
+    outcomes.append("not covered: other cells, other devices")
+    return SummaryClauses(groups, _endpoint_summary(domains), qualifier, tuple(outcomes))
+
+
+def summary_scope(report: dict | None) -> str:
+    """Render the same scope for the artifact, public result and role summary."""
+    return summary_clauses(report).render()
 
 
 def apply(decision, report: dict):

@@ -64,7 +64,7 @@ def projected_plan(monkeypatch, platform, key, field="admin_down", expected=Fals
                                          lambda cell, count=None: 'interfaces enabled at read'))
     # The future category has its own cell declaration; the shared read stays platform-owned.
     cell_read = c.Read('lag.summary', c.Cell(), 'show membership', lambda raw: {}, True,
-                       schema=lambda value: None)
+                       schema=lambda value: None, enumerates=True)
     binding = c.Binding('lag', platform, (cell_read,), (), {})
     monkeypatch.setitem(categories.REGISTRY, 'lag', category)
     monkeypatch.setitem(bindings.REGISTRY, ('lag', platform), binding)

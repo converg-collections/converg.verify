@@ -44,7 +44,7 @@ def capture(name: str) -> str:
 def declared(module, read_id: str) -> c.Read:
     """The read as a declaration will register it: parser and key domain."""
     return c.Read(read_id, c.Cell(), "probe", module.PARSERS[read_id], False,
-                  key_domain=module.KEY_DOMAINS[read_id])
+                  key_domain=module.KEY_DOMAINS[read_id], enumerates=True)
 
 
 def parts(module, read_id: str, raw: str) -> tuple[c.ParseResult, list]:
@@ -76,7 +76,7 @@ def test_the_key_domains_admit_printed_keys_and_refuse_malformed_ones(domain, go
 def test_a_part_keyed_outside_the_domain_is_refused_by_the_normaliser():
     read = c.Read(f.DETAIL_READ, c.Cell(), "probe", lambda raw: c.ParseResult(
         {}, (f.part("CV A", ("interfaces",), f.UNCERTIFIED_NAME, "x", "y"),)), False,
-        key_domain=f.vrf_key)
+        key_domain=f.vrf_key, enumerates=True)
     with pytest.raises(PackError, match="no key in the read domain"):
         read.parse("")
 

@@ -26,6 +26,7 @@ READS = tuple(
         "LIST " + path,
         partial(p.parse, kind=kind),
         True,
+        enumerates=True,
         key_domain=lambda key: isinstance(key, str) and p.NAME.fullmatch(key) is not None,
         schema=partial(p.validate, kind=kind),
     )
