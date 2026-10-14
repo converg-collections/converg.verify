@@ -365,7 +365,7 @@
   ],
   [
     "counter-delta-refutes",
-    "plugins/plugin_utils/verdict.py",
+    "plugins/plugin_utils/engine.py",
     "if delta > 0:",
     "if False:",
     "tests/unit/test_row_outcomes.py::test_counter_delta_refutes_through_reconcile_and_enforce"
@@ -379,7 +379,7 @@
   ],
   [
     "counter-refutation-needs-declaration",
-    "plugins/plugin_utils/verdict.py",
+    "plugins/plugin_utils/engine.py",
     "if field.role is Role.COUNTER and field.refutes_stability]",
     "if field.role is Role.COUNTER]",
     "tests/unit/test_witness_sources.py::test_counter_refutation_requires_declaration"

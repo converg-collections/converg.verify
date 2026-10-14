@@ -37,7 +37,7 @@
   [
     "reestablished-warning",
     "plugins/plugin_utils/preservation.py",
-    "if counts[\"reestablished\"]:",
+    "if established:",
     "if False:",
     "tests/unit/test_scoped_pass.py::test_reestablished_fleet_is_visible_and_not_excluded"
   ],
@@ -93,7 +93,7 @@
   [
     "observed-cannot-be-excluded",
     "plugins/plugin_utils/preservation.py",
-    "if finding[\"status\"] in {\"PRESERVED\", \"REESTABLISHED\", \"HEALTHY_AT_READ\"} and not finding[\"in_scope\"]:",
+    "if finding[\"status\"] in {\"PRESERVED\", \"REESTABLISHED\", \"HEALTHY_AT_READ\", \"HEALTHY_AT_BOTH_ENDS\", \"KEPT\"} and not finding[\"in_scope\"]:",
     "if False:",
     "tests/unit/test_scoped_pass.py::test_scope_and_witness_guards"
   ],
@@ -135,8 +135,8 @@
   [
     "vacuous-scope-visible",
     "plugins/plugin_utils/preservation.py",
-    "if vacuous:",
-    "if False:",
+    "    if vacuous:\n        detail += f\" ({vacuous} vacuous: not Established throughout the window)\"",
+    "    if False:\n        detail += f\" ({vacuous} vacuous: not Established throughout the window)\"",
     "tests/unit/test_scoped_pass.py::test_vacuous_preservation_does_not_claim_health"
   ],
   [

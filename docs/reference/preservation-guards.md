@@ -138,19 +138,19 @@ It does not claim live reader certification.
 Clean:
 
 ```text
-converg PASS: 1 obligation met on 1 device; scope: 1/1 obligations proven for transcript intent in ipv4 unicast (default vrf) on 1 device (evidence: sampled reads); preservation proven for 1 session present at read outside transcript intent in ipv4 unicast (default vrf) over the change window; not covered: deletions, other cells, other devices
+converg PASS: 1 obligation met on 1 device; scope: 1/1 obligations proven for transcript intent in ipv4 unicast (default vrf) on 1 device (evidence: sampled reads); preservation proven for 1 session present at read outside transcript intent in ipv4 unicast (default vrf) over the change window; deletions not covered on ios-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices
 ```
 
 Reestablished:
 
 ```text
-converg PASS: 1 obligation met on 1 device; scope: 1/1 obligations proven for transcript intent in ipv4 unicast (default vrf) on 1 device (evidence: sampled reads); preservation proven for 0 sessions present at read outside transcript intent in ipv4 unicast (default vrf) over the change window; 1 re-established during the change window (not Established at some point inside it; prior health unknown; does not distinguish a flap from recovery); not covered: deletions, other cells, other devices
+converg PASS: 1 obligation met on 1 device; scope: 1/1 obligations proven for transcript intent in ipv4 unicast (default vrf) on 1 device (evidence: sampled reads); preservation proven for 0 sessions present at read outside transcript intent in ipv4 unicast (default vrf) over the change window; 1 re-established during the change window (not Established at some point inside it; prior health unknown; does not distinguish a flap from recovery); deletions not covered on ios-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices
 ```
 
 Refuted:
 
 ```text
-converg FAIL: PRESERVATION_REFUTED: 1 obligation met on 1 device; ios-01 neighbor 10.100.0.3: The session is not Established at the read. The witness places a transition to unhealthy or a peer recreation or reboot inside the window. Whether it was healthy at the start is unknown.; scope: 1/1 obligations proven for transcript intent in ipv4 unicast (default vrf) on 1 device (evidence: sampled reads); preservation proven for 0 sessions present at read outside transcript intent in ipv4 unicast (default vrf) over the change window; 1 refuted; not covered: deletions, other cells, other devices
+converg FAIL: PRESERVATION_REFUTED: 1 obligation met on 1 device; ios-01 neighbor 10.100.0.3: The session is not Established at the read. The witness places a transition to unhealthy or a peer recreation or reboot inside the window. Whether it was healthy at the start is unknown.; scope: 1/1 obligations proven for transcript intent in ipv4 unicast (default vrf) on 1 device (evidence: sampled reads); preservation proven for 0 sessions present at read outside transcript intent in ipv4 unicast (default vrf) over the change window; 1 refuted; deletions not covered on ios-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices
 ```
 
 ## Endpoint health and survivor counters

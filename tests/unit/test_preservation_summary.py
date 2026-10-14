@@ -36,7 +36,8 @@ def test_preservation_opening_publication(tmp_path, monkeypatch, state, seconds,
     assert scope.startswith('preservation proven for ' if status == 'PRESERVED' else 'preservation evaluated for ')
     assert clause in scope
     assert scope in result.summary
-    assert scope.endswith('; not covered: deletions, other cells, other devices')
+    assert 'deletions not covered on ios-01: no baseline; add the converg.verify.baseline play' in scope
+    assert scope.endswith('; not covered: other cells, other devices')
     if status != 'PRESERVED':
         assert 'preservation proven for' not in result.summary
 

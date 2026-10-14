@@ -51,7 +51,7 @@
   [
     "presence-only-gap-summary",
     "plugins/plugin_utils/preservation.py",
-    "    \"deleted_out_of_band\": \"out-of-band deletions not covered\",\n    \"unread_cells\": \"cells not read\",\n    \"untouched_devices\": \"untouched devices\",\n",
+    "    \"deleted_out_of_band\": \"out-of-band deletions not covered; add the converg.verify.baseline play before the first change\",\n    \"unread_cells\": \"cells not read\",\n    \"untouched_devices\": \"untouched devices\",\n",
     "",
     "tests/unit/test_presence_gaps.py::test_presence_only_named_availability_survives_actions"
   ]

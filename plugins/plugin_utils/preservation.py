@@ -22,12 +22,15 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     FactRecord,
     FamilyFacts,
     Kind,
+    Polarity,
     Role,
+    Row,
     RowOutcome,
     RowStatus,
     Scope,
     SetRow,
     SubjectKey,
+    values_equal,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
@@ -58,24 +61,31 @@ AVAILABILITY_REASONS = frozenset({
     "missing_read_timing", "missing_change_start", "timing_uncertainty",
     "deleted_out_of_band", "unread_cells", "untouched_devices", "record_age_needs_baseline", "vacuous_needs_history",
     "counter_reset_in_window", "health_field_unreadable", "population_undetermined",
+    "baseline_missing", "baseline_read_failed", "baseline_link_undecidable",
 })
-STATUSES = frozenset({"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ", "UNKNOWN", "REFUTED"})
-EVIDENCE_SCOPES = frozenset({"none", "point", "points", "interval"})
+STATUSES = frozenset({"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ", "HEALTHY_AT_BOTH_ENDS", "KEPT", "UNKNOWN", "REFUTED"})
+EVIDENCE_SCOPES = frozenset({"none", "point", "points", "interval", "endpoints"})
 COUNTS = ("preserved", "reestablished", "healthy_at_read", "unknown", "refuted")
+BASELINE_COUNTS = ("healthy_at_both_ends", "kept")
+DEVICES_NAMED = 3
 REASON_TEXT = {
-    "deleted_out_of_band": "out-of-band deletions not covered",
+    "deleted_out_of_band": "out-of-band deletions not covered; add the converg.verify.baseline play before the first change",
     "unread_cells": "cells not read",
     "untouched_devices": "untouched devices",
     "health_field_unreadable": "health field unreadable",
     "population_undetermined": "preservation population membership unreadable",
-    "vacuous_needs_history": "never-established record needs pre-change history",
-    "record_age_needs_baseline": "record age needs a pre-change read",
+    "vacuous_needs_history": "never-established record needs pre-change history; add the converg.verify.baseline play and certified transition history",
+    "record_age_needs_baseline": "record age needs a pre-change read; add the converg.verify.baseline play before the first change",
     "counter_reset_in_window": "a refuting counter was reset inside the window",
     "no_certified_age_witness": "no certified age witness",
     "uncertified_clock_basis": "uncertified clock basis",
     "unread_cell": "cell not read", "missing_read_timing": "read timing unavailable",
     "missing_change_start": "change start unavailable",
     "timing_uncertainty": "timing uncertainty",
+    "baseline_missing": "no baseline; add the converg.verify.baseline play before the first change",
+    "baseline_read_failed": "the baseline read failed; rerun the converg.verify.baseline play before the first change",
+    "baseline_link_undecidable": "the baseline and final record cannot be linked to the same incarnation",
+
 }
 
 
@@ -231,7 +241,11 @@ def _counter_change(index: FactIndex, obligation: Obligation, subject: SubjectKe
     refuting = [field.name for field in category.fields
                 if field.role is Role.COUNTER and field.refutes_stability]
     previous, reset = None, None
-    for number, entry in enumerate(index.history(obligation)):
+    baseline = index.baseline(obligation)
+    entries = list(enumerate(index.history(obligation)))
+    if baseline is not None and baseline.family is not None:
+        entries.insert(0, ("baseline", baseline))
+    for number, entry in entries:
         fact = entry.family.get(subject) if entry.family is not None else None
         if fact is None:
             previous = None
@@ -318,7 +332,7 @@ def _interval_gap(source, fact, bounds, uncertified_clock):
     if source is None:
         return "the EOS clock basis is uncertified" if uncertified_clock else "no age witness is available"
     if not source.resets_on_leaving:
-        return "the record age needs a pre-change read of the same record"
+        return "the record age needs a pre-change read of the same record; add the converg.verify.baseline play before the first change"
     age = fact.values.get(source.name)
     if isinstance(age, Mapping):
         if age.get("basis") != source.basis:
@@ -338,6 +352,34 @@ def _finding(device: str, peer: str | None, reference: str | None,
              index: FactIndex, policy, start: object,
              problem: tuple[str, str] | None = None, *,
              obligation: Obligation | None = None, claim: str = "interval") -> dict:
+    item = _health_finding(device, peer, reference, index, policy, start, problem,
+                           obligation=obligation, claim=claim)
+    if obligation is None or problem or peer is None:
+        return item
+    spec = get(obligation.category).preservation
+    # Equal configuration never hides a refuted health claim.
+    if not spec.kept or item["status"] == "REFUTED":
+        return item
+    baseline = index.baseline(obligation)
+    if baseline is None:
+        item["detail"] += (" Kept configuration fields are not compared: no baseline; "
+                           "add the converg.verify.baseline play before the first change.")
+        return item
+    if "baseline" not in item["evidence"] or item["claim"] == "created_during_window":
+        return item
+    subject = SubjectKey(device, obligation.cell, peer)
+    prior = baseline.family.get(subject)
+    fact = index.history(obligation)[-1].family.get(subject)
+    if prior is None or fact is None:
+        return item
+    item["evidence"]["counter"] = None
+    return _kept_finding(item, spec, prior, fact)
+
+
+def _health_finding(device: str, peer: str | None, reference: str | None,
+                    index: FactIndex, policy, start: object,
+                    problem: tuple[str, str] | None = None, *,
+                    obligation: Obligation | None = None, claim: str = "interval") -> dict:
     cell = (obligation.cell.to_dict()
             if obligation is not None and isinstance(obligation.cell, Cell) else {})
     item = {"claim_class": "preservation", "device": device, "peer": peer, **cell,
@@ -373,6 +415,8 @@ def _finding(device: str, peer: str | None, reference: str | None,
     if fact is not None and _population_status(spec, fact) is RowStatus.UNKNOWN:
         item["exclusion_reason"] = "population_undetermined"
         item["detail"] = "Preservation population membership cannot be determined; preservation is unknown."
+        return item
+    if _baseline_finding(item, category, fact, obligation, index, policy, start, reference):
         return item
     unavailable = spec.health.unreadable_reasons(fact) if fact is not None else {}
     if unavailable:
@@ -414,6 +458,11 @@ def _finding(device: str, peer: str | None, reference: str | None,
             and not presence_only_health(category)
             and not (source is not None and engine.witness_vacuous(source, fact))):
         item["status"], item["claim"], item["evidence_scope"] = "HEALTHY_AT_READ", "healthy_at_read", "point"
+        if "baseline" in item["evidence"] and item["healthy_at_start"] == "PROVEN":
+            return _outcome(item, "HEALTHY_AT_BOTH_ENDS", "healthy_at_both_ends", "endpoints",
+                            "healthy at the baseline and at the final read (continuity across the window not claimed)")
+        # A point claim says nothing about the window start; the baseline state stays in its evidence.
+        item["healthy_at_start"] = "UNKNOWN"
         item["evidence"]["window_bounds_seconds"] = [shortest, longest]
         item["evidence"]["age_bounds_seconds"] = list(bounds) if bounds is not None else None
         why = _interval_gap(source, fact, bounds, uncertified_clock)
@@ -433,14 +482,14 @@ def _finding(device: str, peer: str | None, reference: str | None,
             item["detail"] = (
                 "The session has not been Established since its record was created, and the record's "
                 "age is not shown; whether it was Established before the change is unknown. "
-                "A pre-change read of the same record and the device's transition history over "
+                "Adding the converg.verify.baseline play before the first change and the device's transition history over "
                 "the window would close this."
             )
         elif (source is not None and not source.resets_on_leaving and fact is not None
                 and engine.witness_bounds(source, fact, policy.clock_skew_bound_seconds) is not None):
-            item["exclusion_reason"] = "record_age_needs_baseline"
+            item["exclusion_reason"] = "baseline_missing"
             item["detail"] = ("The record age predates the change but does not show continuous health; "
-                              "a pre-change read of the same record is needed.")
+                              "add the converg.verify.baseline play before the first change.")
         return item
     item["evidence"].update(age_bounds_seconds=list(bounds),
                             window_bounds_seconds=[shortest, longest])
@@ -492,6 +541,25 @@ def _finding(device: str, peer: str | None, reference: str | None,
     return item
 
 
+def _named(devices: list[str]) -> str:
+    """Name a bounded number of devices so the text stays one safe evidence line."""
+    shown = ", ".join(devices[:DEVICES_NAMED])
+    hidden = len(devices) - DEVICES_NAMED
+    return shown + (f" and {hidden} more" if hidden > 0 else "")
+
+
+def _deletion_coverage(devices: list[str], baselined) -> str:
+    covered = [device for device in devices if device in baselined]
+    missing = [device for device in devices if device not in baselined]
+    parts = []
+    if covered:
+        parts.append(f"deletions covered on {_named(covered)} (baseline)")
+    if missing:
+        parts.append(f"deletions not covered on {_named(missing)}: no baseline; "
+                     "add the converg.verify.baseline play before the first change")
+    return "; ".join(parts) or "deletions not covered: no device was read"
+
+
 def evaluate(context: dict, devices: list[str], index: FactIndex,
              obligations: list[Obligation], policy) -> dict:
     """Derive each population from its obligation's complete read cell."""
@@ -507,6 +575,8 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
               "scope": _scope(domains), "cells": [], "open": [],
               "findings": [], "counts": dict.fromkeys(COUNTS, 0),
               "context": context}
+    if index.baseline_devices:
+        report["counts"].update(dict.fromkeys(BASELINE_COUNTS, 0))
     if not context["enabled"]:
         return report
     if "subjects" not in context and len(domains) > 1 and context["excluded"]:
@@ -527,6 +597,8 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                         if not declared.parameters} for _category, cell in domains):
         descriptions = [f"{category.name}: {category.describe_domain(cell)}" for category, cell in domains]
         report["open"][1]["detail"] = "The plan reads " + "; ".join(descriptions) + ". Every other cell is open."
+    report["open"][0]["detail"] = _deletion_coverage(sorted(devices), index.baseline_devices)
+    report["open"][0]["closing_evidence"] = "Add the converg.verify.baseline play before the first change."
     for device in sorted(devices):
         groups = {(item.category, item.cell): item
                   for item in obligations if item.device == device and isinstance(item.cell, Cell)}
@@ -606,6 +678,11 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                                 members = engine.scope_members(row.scope, entry.family)
                                 if not isinstance(members, RowOutcome):
                                     named.update(fact.subject for fact in members)
+                                before = index.baseline(item)
+                                if before is not None and before.family is not None:
+                                    members = engine.scope_members(row.scope, before.family)
+                                    if not isinstance(members, RowOutcome):
+                                        named.update(fact.subject for fact in members)
                 peers = sorted(fact.subject.key for fact in
                                engine.preservation_population(
                                    (fact for fact in entry.family.records
@@ -619,6 +696,14 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
             if problem and not peers:
                 report["findings"].append(_finding(device, None, reference, index, policy, start, problem,
                                                    obligation=obligation, claim=claim))
+            before = index.baseline(obligation)
+            if problem is None and before is not None and before.family is not None and before.family.enumerated:
+                final_keys = {fact.subject for fact in entry.family.records}
+                deleted = [fact for fact in before.family.records if fact.subject not in final_keys | named
+                           and _population_status(category.preservation, fact) is not RowStatus.REFUTED]
+                for fact in sorted(deleted, key=lambda fact: fact.subject):
+                    report["findings"].append(_finding(device, fact.subject.key, reference, index, policy, start,
+                                                       obligation=obligation, claim=claim))
             for peer in peers:
                 finding = _finding(device, peer, reference, index, policy, start, problem,
                                    obligation=obligation, claim=claim)
@@ -628,7 +713,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                     continue
                 report["findings"].append(finding)
     for item in report["findings"]:
-        report["counts"][item["status"].lower()] += 1
+        report["counts"][item["status"].lower()] = report["counts"].get(item["status"].lower(), 0) + 1
     return report
 
 
@@ -657,14 +742,24 @@ def summary_scope(report: dict | None) -> str:
     for note in _endpoint_notes(domains):
         detail += f"; {note}"
     vacuous = sum(f["status"] == "PRESERVED" and f["healthy_at_start"] == "REFUTED"
+                  and f["claim"] != "created_during_window"
                   for f in report["findings"])
     if vacuous:
         detail += f" ({vacuous} vacuous: not Established throughout the window)"
     if counts["healthy_at_read"]:
         detail += (f"; {counts['healthy_at_read']} healthy at the final read "
                    "(no certified window witness; health across the change window not claimed)")
-    if counts["reestablished"]:
-        detail += (f"; {counts['reestablished']} re-established during the change window "
+    if counts.get("healthy_at_both_ends"):
+        detail += (f"; {counts['healthy_at_both_ends']} healthy at the baseline and at the final read "
+                   "(continuity across the window not claimed)")
+    if counts.get("kept"):
+        detail += f"; {counts['kept']} subjects with configuration equal at the baseline and final read"
+    created = sum(f["claim"] == "created_during_window" for f in report["findings"])
+    established = sum(f["claim"] != "created_during_window" and f["status"] == "REESTABLISHED" for f in report["findings"])
+    if created:
+        detail += f"; {created} created during the window (absent at baseline)"
+    if established:
+        detail += (f"; {established} re-established during the change window "
                    "(not Established at some point inside it; prior health unknown; "
                    "does not distinguish a flap from recovery)")
     if counts["unknown"]:
@@ -673,7 +768,8 @@ def summary_scope(report: dict | None) -> str:
         detail += f"; {counts['unknown']} not proven ({', '.join(reasons)})"
     if counts["refuted"]:
         detail += f"; {counts['refuted']} refuted"
-    return detail + "; not covered: deletions, other cells, other devices"
+    deletion = next(hole["detail"] for hole in report["open"] if hole["reason"] == "deleted_out_of_band")
+    return detail + f"; {deletion}; not covered: other cells, other devices"
 
 
 def apply(decision, report: dict):
@@ -706,16 +802,20 @@ def validate_result(report: object, status: str, codes: list) -> None:
             or report["policy"] != POLICY or report["claim_class"] != "preservation"):
         raise ValueError("invalid preservation policy evidence")
     domains = _scope_domains(report)
-    counts = dict.fromkeys(COUNTS, 0)
+    counts = dict.fromkeys(COUNTS + (BASELINE_COUNTS if set(BASELINE_COUNTS) <= set(report["counts"]) else ()), 0)
     for finding in report["findings"]:
         if (finding.get("claim_class") != "preservation"
                 or finding.get("status") not in STATUSES
                 or not finding.get("detail")):
             raise ValueError("invalid preservation finding")
-        allowed = {"PRESERVED": {"interval"}, "REESTABLISHED": {"interval"}, "REFUTED": {"interval", "points"},
-                   "HEALTHY_AT_READ": {"point"}, "UNKNOWN": {"none"}}[finding["status"]]
+        allowed = {"PRESERVED": {"interval"}, "REESTABLISHED": {"interval"}, "REFUTED": {"interval", "points", "endpoints"},
+                   "HEALTHY_AT_READ": {"point"}, "HEALTHY_AT_BOTH_ENDS": {"endpoints"},
+                   "KEPT": {"endpoints"}, "UNKNOWN": {"none"}}[finding["status"]]
         if finding.get("evidence_scope") not in allowed:
             raise ValueError("finding evidence scope does not fit its status")
+        for name, claim in (("KEPT", "equal_at_baseline_and_read"), ("HEALTHY_AT_BOTH_ENDS", "healthy_at_both_ends")):
+            if (finding["status"] == name) != (finding.get("claim") == claim):
+                raise ValueError("endpoint status is its own claim")
         if (finding["status"] == "HEALTHY_AT_READ") != (finding.get("claim") == "healthy_at_read"):
             raise ValueError("healthy at read is its own claim")
         if finding["status"] == "HEALTHY_AT_READ" and finding.get("healthy_at_start") != "UNKNOWN":
@@ -731,7 +831,7 @@ def validate_result(report: object, status: str, codes: list) -> None:
             raise ValueError("in-scope findings cannot carry exclusions")
         if finding["status"] == "UNKNOWN" and finding["in_scope"]:
             raise ValueError("unknown findings cannot claim proof")
-        if finding["status"] in {"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ"} and not finding["in_scope"]:
+        if finding["status"] in {"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ", "HEALTHY_AT_BOTH_ENDS", "KEPT"} and not finding["in_scope"]:
             raise ValueError("observed outcomes cannot be excluded")
         _validate_witness_classification(finding, domains)
         counts[finding["status"].lower()] += 1
@@ -750,7 +850,10 @@ def validate_result(report: object, status: str, codes: list) -> None:
 
 
 def _validate_counter(counter, category):
-    if not isinstance(counter, Mapping) or set(counter) != {"field", "values", "reads", "direction"}:
+    allowed = {"field", "values", "reads", "direction"}
+    if isinstance(counter, Mapping) and counter.get("direction") == "equal":
+        allowed.add("delta")
+    if not isinstance(counter, Mapping) or set(counter) != allowed:
         raise ValueError("invalid retained counter fields")
     if not any(field.name == counter["field"] and field.role is Role.COUNTER and field.refutes_stability
                for field in category.fields):
@@ -758,12 +861,17 @@ def _validate_counter(counter, category):
     values, reads = counter["values"], counter["reads"]
     if (not isinstance(values, list) or len(values) != 2
             or any(type(value) is not int or value < 0 for value in values)
-            or values[0] == values[1]):
+            or values[0] == values[1] and counter["direction"] != "equal"):
         raise ValueError("invalid retained counter values")
     if (not isinstance(reads, list) or len(reads) != 2
-            or any(type(number) is not int or number < 0 for number in reads)
-            or reads[1] != reads[0] + 1):
+            or type(reads[1]) is not int or reads[1] < 0
+            or (reads[0] != "baseline" and (type(reads[0]) is not int or reads[0] < 0))
+            or counter["direction"] != "equal" and reads[1] != (-1 if reads[0] == "baseline" else reads[0]) + 1):
         raise ValueError("counter evidence needs consecutive retained reads")
+    if counter["direction"] == "equal":
+        if reads[0] != "baseline" or values[0] != values[1] or type(counter["delta"]) is not int or counter["delta"] != 0:
+            raise ValueError("invalid equal counter evidence")
+        return
     if counter["direction"] != ("increase" if values[1] > values[0] else "decrease"):
         raise ValueError("retained counter direction contradicts its values")
 
@@ -789,6 +897,9 @@ def _validate_witness_classification(finding: dict, domains) -> None:
         return
     category, cell = _finding_domain(finding, domains)
     spec = category.preservation
+    if "baseline" in evidence:
+        _validate_baseline_classification(finding, category)
+        return
     retained = evidence.get("fields")
     if (not isinstance(retained, Mapping) or not set(retained) <= set(evidence_fields(category))
             or any(not next(field for field in category.fields if field.name == name).domain(value)
@@ -896,3 +1007,170 @@ def _validate_witness_classification(finding: dict, domains) -> None:
     if (evidence["age_bounds_seconds"] != list(bounds)
             or evidence["window_bounds_seconds"] != [shortest, longest]):
         raise ValueError("finding alters its witness bounds")
+
+
+def _outcome(item, status, claim, scope, detail):
+    item.update(status=status, claim=claim, evidence_scope=scope, detail=detail,
+                in_scope=True, exclusion_reason=None)
+    return item
+
+
+def _gap(item, reason, detail=None):
+    item.update(status="UNKNOWN", evidence_scope="none", in_scope=False,
+                exclusion_reason=reason, detail=detail or REASON_TEXT[reason])
+    return item
+
+
+def _baseline_evidence(index, obligation, fact, reference):
+    before = index._baseline_index
+    bracket = before.bracket(obligation.device, reference, 0) if before is not None else {}
+    return {"read_timing": dict(bracket),
+            "state": fact.values.get(get(obligation.category).preservation.health.field) if fact else None,
+            "fields": _plain(fact.values) if fact is not None else {}}
+
+
+def _baseline_finding(item, category, fact, obligation, index, policy, start, reference):
+    """Use endpoints only for endpoint claims; interval proof needs every link."""
+    baseline = index.baseline(obligation)
+    spec = category.preservation
+    source = index.witness_source(obligation, spec.witness)
+    if baseline is None:
+        return None
+    if baseline.error is not None or baseline.family is None or not baseline.family.enumerated:
+        return _gap(item, "baseline_read_failed")
+    subject = SubjectKey(obligation.device, obligation.cell, item["peer"])
+    prior = baseline.family.get(subject)
+    evidence = _baseline_evidence(index, obligation, prior, reference)
+    if not valid_read_timing(evidence["read_timing"]) or evidence["read_timing"]["read_ended_monotonic"] > start:
+        raise ValueError("baseline ended after the window start")
+    item["evidence"]["baseline"] = evidence
+    healthy = prior is not None and spec.health.holds(prior)
+    unavailable = spec.health.unreadable_reasons(prior) if prior else {}
+    item["healthy_at_start"] = "UNKNOWN" if unavailable else "PROVEN" if healthy else "REFUTED"
+    if prior is not None and _population_status(spec, prior) is RowStatus.UNKNOWN:
+        return _gap(item, "population_undetermined")
+    if prior is not None and fact is None:
+        return _outcome(item, "REFUTED", "present_before_implies_present_after", "endpoints",
+                        f"{subject.key} was present at the baseline and is absent at the final read; the transcript did not name it")
+    if prior is None and fact is not None:
+        if spec.health.holds(fact):
+            return _outcome(item, "REESTABLISHED", "created_during_window", "interval",
+                            "The subject was absent at the baseline and healthy at the final read; created during the window.")
+        return _outcome(item, "PRESERVED", "created_during_window", "interval",
+                        "absent before the window, unhealthy at the read")
+    if prior is None or fact is None:
+        return _gap(item, "baseline_link_undecidable")
+    return _continuity(item, category, spec, source, prior, fact, healthy, unavailable,
+                       obligation, index, policy, subject)
+
+
+def _continuity(item, category, spec, source, prior, fact, healthy, unavailable, obligation, index, policy, subject):
+    """Health across the window for a survivor present at the baseline and the final read."""
+    unavailable.update(spec.health.unreadable_reasons(fact))
+    if unavailable:
+        detail = ", ".join(f"{field} ({reason})" for field, reason in unavailable.items())
+        return _gap(item, "health_field_unreadable", f"Health field unreadable: {detail}; preservation is unknown.")
+    moved = _counter_change(index, obligation, subject)
+    if moved is not None:
+        item["evidence"]["counter"] = moved
+        if moved["direction"] == "increase":
+            return _outcome(item, "REFUTED", "no_in_window_transition_to_unhealthy_and_no_in_window_rebirth", "points",
+                            f"The {moved['field']} counter increased from {moved['values'][0]} to {moved['values'][1]}.")
+        return _gap(item, "counter_reset_in_window")
+    row = Row(subject, spec.health.field, spec.health.expected, Polarity.ASSERTED,
+              "stable", "interval" if spec.witness else "points", "baseline health", witness=spec.witness)
+    vacuous = source is not None and engine.witness_vacuous(source, fact)
+    chain_row = row
+    if vacuous:
+        # A never witness has no numeric age. Another certified record-age witness
+        # may link its incarnation; the transition counter must still remain equal.
+        for field in category.fields:
+            other = index.witness_source(obligation, field.name) if field.role is Role.WITNESS else None
+            if other is not None and not other.resets_on_leaving and engine.witness_bounds(other, fact, policy.clock_skew_bound_seconds):
+                from dataclasses import replace
+
+                chain_row = replace(row, witness=field.name)
+                break
+    chain_start, _span, refuted = engine._record_chain(
+        chain_row, obligation, index, policy, details=True, require_health=not vacuous)
+    if refuted:
+        return _outcome(item, "REFUTED", "no_in_window_transition_to_unhealthy_and_no_in_window_rebirth", "points",
+                        "; ".join(refuted.values()))
+    counters = [field.name for field in category.fields if field.role is Role.COUNTER and field.refutes_stability]
+    equal = None
+    for name in counters:
+        b, f = prior.values.get(name), fact.values.get(name)
+        if (type(b) is int and b == f and name not in prior.unreadable | fact.unreadable
+                and "*" not in prior.unreadable | fact.unreadable):
+            equal = {"field": name, "values": [b, f], "reads": ["baseline", len(index.history(obligation)) - 1],
+                     "direction": "equal", "delta": 0}
+            break
+    if chain_start == -1 and (not vacuous or equal is not None):
+        if equal is not None:
+            item["evidence"]["counter"] = equal
+        return _outcome(item, "PRESERVED", "healthy_before_implies_healthy_after", "interval",
+                        "The baseline and every read link the same record with no refuting counter increase. "
+                        + ("Preservation holds vacuously." if vacuous else "The health rule holds throughout the chain."))
+    if vacuous:
+        return _gap(item, "vacuous_needs_history")
+    if source is not None and not source.resets_on_leaving or counters:
+        return _gap(item, "baseline_link_undecidable")
+    if source is None and healthy and spec.health.holds(fact) and not presence_only_health(category):
+        return _outcome(item, "HEALTHY_AT_BOTH_ENDS", "healthy_at_both_ends", "endpoints",
+                        "healthy at the baseline and at the final read (continuity across the window not claimed)")
+    return None
+
+
+def _kept_finding(item, spec, prior, fact):
+    from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import observed_value
+
+    pairs = {}
+    for name in spec.kept:
+        reason = next((record.reason_for(name) for record in (prior, fact)
+                       if name in record.unreadable or "*" in record.unreadable), None)
+        if reason is not None or name not in prior.values or name not in fact.values:
+            return _gap(item, "health_field_unreadable",
+                        f"Kept field unreadable: {name} ({reason or 'field_unreadable'}); preservation is unknown.")
+        pairs[name] = {"baseline": _plain(prior.values[name]), "read": _plain(fact.values[name])}
+    item["evidence"]["fields"] = pairs
+    for name, pair in pairs.items():
+        if not values_equal(pair["baseline"], pair["read"]):
+            return _outcome(item, "REFUTED", "configuration_kept", "endpoints",
+                            f"{name} changed from {observed_value(pair['baseline'])} to {observed_value(pair['read'])}.")
+    return _outcome(item, "KEPT", "equal_at_baseline_and_read", "endpoints",
+                    "The kept configuration fields are equal at the baseline and final read.")
+
+
+def _validate_baseline_classification(finding, category):
+    """Check endpoint shapes here; artifact replay checks the complete chain and documents."""
+    evidence = finding["evidence"]
+    before = evidence["baseline"]
+    if (not isinstance(before, Mapping) or set(before) != {"read_timing", "state", "fields"}
+            or not valid_read_timing(before["read_timing"])
+            or before["read_timing"]["read_ended_monotonic"] > evidence["started_monotonic"]):
+        raise ValueError("invalid baseline evidence or ordering")
+    fields = {field.name: field for field in category.fields}
+    if (not isinstance(before["fields"], Mapping) or not set(before["fields"]) <= set(fields)
+            or any(not fields[name].domain(value) for name, value in before["fields"].items())):
+        raise ValueError("invalid baseline fact fields")
+    status, claim = finding["status"], finding["claim"]
+    if status == "KEPT" or claim == "configuration_kept":
+        pairs = evidence["fields"]
+        if not category.preservation.kept or set(pairs) != set(category.preservation.kept):
+            raise ValueError("kept evidence differs from declared fields")
+        for name, pair in pairs.items():
+            if (set(pair) != {"baseline", "read"} or not fields[name].domain(pair["read"])
+                    or not values_equal(pair["baseline"], before["fields"].get(name))):
+                raise ValueError("invalid kept endpoint fields")
+        equal = all(values_equal(pair["baseline"], pair["read"]) for pair in pairs.values())
+        if (status == "KEPT") != equal:
+            raise ValueError("kept finding contradicts endpoint fields")
+    counter = evidence.get("counter")
+    if counter is not None:
+        _validate_counter(counter, category)
+        if counter["direction"] == "equal" and status != "PRESERVED":
+            raise ValueError("equal linked counter must support preservation")
+        if counter["direction"] == "increase" and status != "REFUTED":
+            raise ValueError("increasing counter refutes preservation")
+        if counter["direction"] == "decrease" and finding["exclusion_reason"] != "counter_reset_in_window":
+            raise ValueError("reset counter cannot prove preservation")

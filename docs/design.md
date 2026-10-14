@@ -30,9 +30,13 @@ The result is PASS or FAIL. There is no partial pass and no warning-only mode.
 - It does not decide a verdict inside a vendor pack. Vendor code reads and normalizes.
   The vendor-neutral core decides.
 
-## 3. User experience
+## 3. One callback, one opening play (optional), one final play
 
-The user enables one callback and adds one final play.
+The user enables one callback, can add one optional opening play, and adds one final play.
+
+The opening play runs `converg.verify.baseline` on the network hosts before the first change.
+It records the pre-change state and anchors each device document in the capture ledger.
+The final play seals those documents and refuses baselines taken after the first mutation.
 
     [defaults]
     callbacks_enabled = converg.verify.capture

@@ -16,6 +16,9 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    baseline as baseline_record,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     categories,
     classify,
@@ -135,8 +138,11 @@ class Plan:
         "enabled": True, "started_monotonic": None, "excluded": {},
     })
 
+    baseline: dict | None = None
+
     def to_dict(self) -> dict[str, Any]:
         return {
+            **({"baseline": self.baseline} if self.baseline is not None else {}),
             "run_id": self.run_id,
             "observation_started_at": self.observation_started_at,
             "devices": list(self.devices),
@@ -199,7 +205,7 @@ def captured_task(record: dict) -> CapturedTask:
     return CapturedTask.from_dict(_normalize(record))
 
 
-def build_plan(
+def _build_plan(
     task_records: list[dict],
     hostvars: dict,
     *,
@@ -366,6 +372,13 @@ def build_plan(
     return plan
 
 
+def build_plan(task_records, hostvars, *, baseline=None, **kwargs) -> Plan:
+    plan = _build_plan(task_records, hostvars, **kwargs)
+    if baseline:
+        plan.baseline = baseline_record.seal(baseline, plan.devices, plan.preservation["started_monotonic"])
+    return plan
+
+
 def seal_capture(run: spool.Run, hostvars: dict, *,
                  preservation_enabled: bool = True,
                  written: dict[str, str] | None = None) -> tuple[Plan, int]:
@@ -379,8 +392,21 @@ def seal_capture(run: spool.Run, hostvars: dict, *,
     else:
         records = spool.read_tasks(run)
 
+    documents = []
+    try:
+        current = spool.require_ledger(run)
+        for name in sorted(current.anchors):
+            if name.startswith("baseline_"):
+                document = spool.read_anchored(run, name)
+                if baseline_record.document_name(document["device"]) != name:
+                    raise ValueError("baseline document name differs from its device")
+                if baseline_record.digest(document) != current.anchors[name].sha256:
+                    raise ValueError("baseline document is not in the canonical spool encoding")
+                documents.append(document)
+    except (spool.SpoolError, ValueError, KeyError, TypeError) as error:
+        capture_failure = str(error)
     plan = build_plan(records, hostvars, capture_failure=capture_failure,
-                      preservation_enabled=preservation_enabled)
+                      preservation_enabled=preservation_enabled, baseline=documents)
     coverage_record.validate(plan.coverage)
     plan.sampling_policy = replace(
         plan.sampling_policy,

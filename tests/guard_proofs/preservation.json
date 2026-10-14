@@ -429,7 +429,7 @@
   [
     "artifact-evidence-fields",
     "plugins/plugin_utils/artifact.py",
-    "                evidence = _mapping(finding[\"evidence\"], \"preservation.evidence\", frozenset({\n                    \"started_monotonic\", \"read_timing\", \"age\", \"state\", \"age_bounds_seconds\",\n                    \"window_bounds_seconds\", \"clock_skew_bound_seconds\", \"counter\", \"fields\",\n                }) | (set(finding[\"evidence\"]) & {\"anchor\", \"clock_drift_bound_ppm\", \"unreadable\"}))\n",
+    "                evidence = _mapping(finding[\"evidence\"], \"preservation.evidence\", frozenset({\n                    \"started_monotonic\", \"read_timing\", \"age\", \"state\", \"age_bounds_seconds\",\n                    \"window_bounds_seconds\", \"clock_skew_bound_seconds\", \"counter\", \"fields\",\n                }) | (set(finding[\"evidence\"]) & {\"anchor\", \"clock_drift_bound_ppm\", \"unreadable\", \"baseline\"}))\n",
     "                evidence = finding[\"evidence\"]\n",
     "tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope"
   ],

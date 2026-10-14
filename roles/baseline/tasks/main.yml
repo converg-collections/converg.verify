@@ -1,0 +1,6 @@
+---
+- name: Read the device before the first change
+  converg.verify.baseline:
+  delegate_to: "{{ inventory_hostname }}"
+  tags:
+    - always

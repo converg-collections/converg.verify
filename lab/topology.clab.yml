@@ -29,6 +29,9 @@
 #
 # The c8000v is a full VM inside its container and needs roughly 3 minutes before SSH answers.
 # Its NIC count is fixed when the VM starts, so any new ios-01 link means a full redeploy.   NEW
+# A vEOS-lab router, veos-01, runs as its own lab from veos.clab.yml and shares the segment
+# bridge convergbr0 (Ethernet1). It is deployed and destroyed separately; never add it here
+# without the full-redeploy cost above.
 name: converg-lab
 
 mgmt:

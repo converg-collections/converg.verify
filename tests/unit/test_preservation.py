@@ -144,7 +144,7 @@ def test_population_is_all_read_peers_except_all_named_peers():
                                  "safi": "unicast", "population": "present_at_read"}]
     assert {h["reason"] for h in result["open"]} == {
         "deleted_out_of_band", "unread_cells", "untouched_devices"}
-    assert "key set only" in result["open"][0]["closing_evidence"]
+    assert "converg.verify.baseline" in result["open"][0]["closing_evidence"]
 
 
 def test_no_read_or_empty_read_cannot_hide_domain():

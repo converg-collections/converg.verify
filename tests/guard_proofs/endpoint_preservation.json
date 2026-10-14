@@ -30,8 +30,8 @@
   [
     "survivor-counter-increase-refutes",
     "plugins/plugin_utils/preservation.py",
-    "if moved[\"direction\"] == \"increase\":",
-    "if False:",
+    "        if moved[\"direction\"] == \"increase\":\n            item[\"status\"], item[\"evidence_scope\"] = \"REFUTED\", \"points\"",
+    "        if False:\n            item[\"status\"], item[\"evidence_scope\"] = \"REFUTED\", \"points\"",
     "tests/unit/test_endpoint_preservation.py::test_survivor_counter_increase_refutes_and_enforce_refuses"
   ],
   [
@@ -44,8 +44,8 @@
   [
     "counter-replay",
     "plugins/plugin_utils/preservation.py",
-    "    if counter is not None:\n",
-    "    if False:\n",
+    "    if counter is not None:\n        _validate_counter(counter, category)\n        before, after = counter[\"values\"]",
+    "    if False:\n        _validate_counter(counter, category)\n        before, after = counter[\"values\"]",
     "tests/unit/test_endpoint_preservation.py::test_counter_refutation_cannot_be_relabelled_unknown"
   ],
   [
@@ -93,7 +93,7 @@
   [
     "counter-shape",
     "plugins/plugin_utils/preservation.py",
-    "if not isinstance(counter, Mapping) or set(counter) != {\"field\", \"values\", \"reads\", \"direction\"}:",
+    "if not isinstance(counter, Mapping) or set(counter) != allowed:",
     "if False:",
     "tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[fields]"
   ],
@@ -107,14 +107,14 @@
   [
     "counter-values",
     "plugins/plugin_utils/preservation.py",
-    "if (not isinstance(values, list) or len(values) != 2\n            or any(type(value) is not int or value < 0 for value in values)\n            or values[0] == values[1]):",
+    "if (not isinstance(values, list) or len(values) != 2\n            or any(type(value) is not int or value < 0 for value in values)\n            or values[0] == values[1] and counter[\"direction\"] != \"equal\"):",
     "if False:",
     "tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[values]"
   ],
   [
     "counter-read-order",
     "plugins/plugin_utils/preservation.py",
-    "if (not isinstance(reads, list) or len(reads) != 2\n            or any(type(number) is not int or number < 0 for number in reads)\n            or reads[1] != reads[0] + 1):",
+    "if (not isinstance(reads, list) or len(reads) != 2\n            or type(reads[1]) is not int or reads[1] < 0\n            or (reads[0] != \"baseline\" and (type(reads[0]) is not int or reads[0] < 0))\n            or counter[\"direction\"] != \"equal\" and reads[1] != (-1 if reads[0] == \"baseline\" else reads[0]) + 1):",
     "if False:",
     "tests/unit/test_endpoint_preservation.py::test_counter_evidence_has_a_declared_shape[reads]"
   ],
@@ -149,7 +149,7 @@
   [
     "endpoint-cannot-be-excluded",
     "plugins/plugin_utils/preservation.py",
-    "if finding[\"status\"] in {\"PRESERVED\", \"REESTABLISHED\", \"HEALTHY_AT_READ\"} and not finding[\"in_scope\"]:",
+    "if finding[\"status\"] in {\"PRESERVED\", \"REESTABLISHED\", \"HEALTHY_AT_READ\", \"HEALTHY_AT_BOTH_ENDS\", \"KEPT\"} and not finding[\"in_scope\"]:",
     "if finding[\"status\"] in {\"PRESERVED\", \"REESTABLISHED\"} and not finding[\"in_scope\"]:",
     "tests/unit/test_endpoint_preservation.py::test_endpoint_claim_cannot_describe_window_health[excluded]"
   ],

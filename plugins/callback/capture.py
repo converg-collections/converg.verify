@@ -53,8 +53,9 @@ from ansible import context
 from ansible.plugins.callback import CallbackBase
 from ansible_collections.converg.verify.plugins.plugin_utils import adapters, adapting, spool
 
-ANCHORING_ACTIONS = frozenset({"converg.verify.seal", "converg.verify.observe",
-                               "converg.verify.decide"})
+ANCHORING_ACTIONS = frozenset({
+    "converg.verify.baseline", "converg.verify.seal", "converg.verify.observe",
+    "converg.verify.decide"})
 PR_GET_DUMPABLE = 3
 PR_SET_DUMPABLE = 4
 

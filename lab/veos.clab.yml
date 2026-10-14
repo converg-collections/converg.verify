@@ -1,0 +1,47 @@
+# converg lab, vEOS addition: one Arista vEOS-lab beside converg-lab (topology.clab.yml).
+# It is its own containerlab lab, so deploying or destroying it never touches ios-01, eos-01 or
+# eos-02. It needs bridge convergbr0, which topology.clab.yml documents how to create.
+#   Deploy  ON the lab host: sudo containerlab deploy  -t veos.clab.yml --runtime podman
+#   Destroy ON the lab host: sudo containerlab destroy -t veos.clab.yml --runtime podman
+# Never pass topology.clab.yml, --reconfigure or --all for this node.
+#
+# Node:
+#   veos-01  Arista vEOS-lab 4.36.1F  AS 65004  router-id 10.100.255.4  Loopback0 10.100.255.4/32
+# Links:
+#   veos-01:eth1 (Ethernet1) on bridge convergbr0 with ios-01 Gi5, eos-01 Ethernet4, eos-02
+#     Ethernet1. Unaddressed default switchport at rest.
+#   veos-01:eth2 (Ethernet2) to a host-side veth with no peer: a routed or layer 2 port for ACL
+#     attachment captures. Unaddressed default switchport at rest.
+#
+# vEOS is a VM, so its VRF data plane does not use the host kernel's iptables modules (the cEOS
+# VRF failure on this host). It needs QEMU_MEMORY=4096 (2 GB is OOM-killed and SSH never
+# answers) and QEMU_CPU=host,level=9,pmu=off (qemu aborts on MSR 0x345 otherwise). The image has
+# ZTP disabled in its vmdk. SSH answers about 2 minutes after start. The VM's NIC count is fixed
+# when it starts, so a new link means redeploying this node. The rest config is running-only and
+# is lost if the VM restarts: re-apply it from the lab runbook.
+name: converg-veos
+
+mgmt:
+  network: converg-veos-mgmt
+  ipv4-subnet: 172.30.33.0/24
+
+topology:
+  kinds:
+    arista_veos:
+      image: localhost/vrnetlab/arista_veos:4.36.1F
+
+  nodes:
+    veos-01:
+      kind: arista_veos
+      mgmt-ipv4: 172.30.33.14
+      ports: ["127.0.0.1:46014:22"]
+      env:
+        QEMU_MEMORY: "4096"
+        QEMU_CPU: "host,level=9,pmu=off"
+
+    convergbr0:
+      kind: bridge
+
+  links:
+    - endpoints: ["veos-01:eth1", "convergbr0:cvg-veos01"]     # segment, beside ios-01 Gi5
+    - endpoints: ["veos-01:eth2", "host:cvg-veos01-e2"]        # peerless port for ACL captures

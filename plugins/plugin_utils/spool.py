@@ -139,6 +139,7 @@ def evidence_document_names(path: Path) -> list[str]:
     """Every converg evidence document present in one run directory."""
     names = {name for name in EVIDENCE_DOCUMENTS if os.path.lexists(path / f"{name}.json")}
     names.update(item.stem for item in path.glob("observations_*.json"))
+    names.update(item.stem for item in path.glob("baseline_*.json"))
     return sorted(names)
 
 

@@ -21,7 +21,6 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     UNREADABLE_REASONS,
     Cell,
     Role,
-    RowOutcome,
     RowStatus,
     SetRow,
     values_equal,
@@ -544,98 +543,20 @@ def _proven_details(obligation, entry):
     return sanitize_message("; ".join(details)) if details else ""
 
 
-def _accepted(expected, fact):
-    """The value set selected on this fact, with the evaluator's first-match rule."""
-    from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
-        Conditional,
-        Equals,
-        OneOf,
-    )
-
-    if isinstance(expected, Conditional):
-        for condition, alternative in expected.alternatives:
-            if condition is None:
-                return _accepted(alternative, fact)
-            if condition.field in fact.unreadable or "*" in fact.unreadable:
-                return ()
-            if condition.field in fact.values and engine.evaluate_expectation(
-                    OneOf(condition.accepted), fact.values[condition.field], fact).status is RowStatus.PROVEN:
-                return _accepted(alternative, fact)
-        return ()
-    if isinstance(expected, Equals):
-        return (expected.value,)
-    return tuple(expected.values) if isinstance(expected, OneOf) else ()
+def _accepted(*args, **kwargs):
+    return engine._accepted(*args, **kwargs)
 
 
-def _incarnation(source, first, last, index, obligation, number, policy):
-    if source is None:
-        return "undecidable"
-    low = engine.witness_bounds(source, first, policy.clock_skew_bound_seconds)
-    high = engine.witness_bounds(source, last, policy.clock_skew_bound_seconds)
-    if low is None or high is None:
-        return "undecidable"
-    before = index.witness_bracket(obligation, source.name, number - 1)
-    after = index.witness_bracket(obligation, source.name, number)
-    start0, end0 = before["read_started_monotonic"], before["read_ended_monotonic"]
-    start1, end1 = after["read_started_monotonic"], after["read_ended_monotonic"]
-    overlap = max(start0 - low[1], start1 - high[1]) <= min(end0 - low[0], end1 - high[0])
-    if high[0] > end1 - start0 and overlap:
-        return "same"
-    if start1 - high[1] > end0 or not overlap:
-        return "rebirth"
-    return "undecidable"
+def _incarnation(*args, **kwargs):
+    return engine._incarnation(*args, **kwargs)
 
 
-def _pair(row, first, last, obligation, index, policy, number):
-    """Counters refute without a witness; only a witnessed still pair can link."""
-    if first is None or last is None:
-        return "unlinked", {}
-    source = index.witness_source(obligation, row.witness)
-    incarnation = _incarnation(source, first, last, index, obligation, number, policy)
-    label = f"{row.subject.key} between rounds {number - 1} and {number}"
-    if incarnation == "rebirth":
-        return "refuted", {"STATE_MISMATCH": f"{label}: the record was rebuilt"}
-    counters = [field.name for field in first.fields
-                if field.role is Role.COUNTER and field.refutes_stability]
-    result, failures = "still", {}
-    for name in counters:
-        old, new = first.values.get(name), last.values.get(name)
-        if (name in first.unreadable or name in last.unreadable
-                or "*" in first.unreadable or "*" in last.unreadable
-                or not all(isinstance(value, int) and not isinstance(value, bool) for value in (old, new))):
-            result = "unlinked"
-            continue
-        delta = new - old
-        if delta > 0:
-            if len(_accepted(row.expected, last)) == 1:
-                return "refuted", {"STATE_MISMATCH": f"{label} / {name}: counter increased by {delta}"}
-            result = "inconclusive"
-        elif delta < 0:
-            if incarnation == "same":
-                result = "clear"
-            else:
-                result = "unknown"
-                failures["EVIDENCE_UNAVAILABLE"] = (
-                    f"{label} / {name}: counter_reset; the counter fell from {old} to {new}; "
-                    "the record may have been rebuilt or the counter cleared, and no witness tells which")
-    if failures:
-        return "unknown", failures
-    if result == "still" and incarnation != "same":
-        result = "unlinked"
-    return result, {}
+def _pair(*args, **kwargs):
+    return engine._pair(*args, **kwargs)
 
 
-def _member_rows(rows, family):
-    concrete = []
-    for row in rows:
-        if isinstance(row, SetRow):
-            members = engine.scope_members(row.scope, family)
-            if isinstance(members, RowOutcome):
-                return None
-            concrete.extend(row.for_subject(fact.subject) for fact in members)
-        else:
-            concrete.append(row)
-    return tuple(concrete)
+def _member_rows(*args, **kwargs):
+    return engine._member_rows(*args, **kwargs)
 
 
 def _counter_failures(obligation, index, policy, pair_number=None):
@@ -657,31 +578,8 @@ def _counter_failures(obligation, index, policy, pair_number=None):
     return {}
 
 
-def _record_chain(row, obligation, index, policy):
-    history = index.history(obligation)
-    start = len(history) - 1
-    for number in range(len(history) - 1, 0, -1):
-        before, after = (history[n].family for n in (number - 1, number))
-        earlier, later = (_member_rows((row,), family) for family in (before, after))
-        if earlier is None or later is None:
-            break
-        if {member.subject for member in earlier} != {member.subject for member in later}:
-            break
-        linked = True
-        for member in later:
-            first, last = before.get(member.subject), after.get(member.subject)
-            status, _failures = _pair(member, first, last, obligation, index, policy, number)
-            if (status != "still" or engine.evaluate_row(member, first).status is not RowStatus.PROVEN
-                    or engine.evaluate_row(member, last).status is not RowStatus.PROVEN):
-                linked = False
-                break
-        if not linked:
-            break
-        start = number - 1
-    first = index.witness_bracket(obligation, row.witness, start)
-    last = index.witness_bracket(obligation, row.witness, -1)
-    span = max(0, last["read_started_monotonic"] - first["read_ended_monotonic"])
-    return start, span
+def _record_chain(*args, **kwargs):
+    return engine._record_chain(*args, **kwargs)
 
 
 def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPolicy,
@@ -722,7 +620,8 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
             if span < target:
                 return None
             basis = "record_age"
-            details.append(f"{row.subject.key}: held from read {start} to read {len(index.history(obligation)) - 1} "
+            origin = "the baseline" if start == -1 else f"read {start}"
+            details.append(f"{row.subject.key}: held from {origin} to read {len(index.history(obligation)) - 1} "
                            f"({span:.1f} s): same record by {source.name}, refuting counters still")
             continue
         if bounds[0] < target:

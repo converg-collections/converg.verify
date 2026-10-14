@@ -1,0 +1,114 @@
+[
+  [
+    "baseline-order-check",
+    "plugins/plugin_utils/baseline.py",
+    "elif ended > started:",
+    "elif False:",
+    "tests/unit/test_baseline_preservation.py::test_late_baseline_cannot_start_a_chain"
+  ],
+  [
+    "baseline-command-equality",
+    "plugins/plugin_utils/baseline.py",
+    "read != expected[read.read]",
+    "False",
+    "tests/unit/test_baseline.py::test_baseline_command_must_equal_registered_declaration"
+  ],
+  [
+    "baseline-never-judges-intent",
+    "plugins/plugin_utils/verdict.py",
+    "            start, span = _record_chain(declared_row, obligation, index, policy)",
+    "            start, span = _record_chain(declared_row, obligation, index, policy)\n            if index.baseline(obligation) is not None:\n                span = (index.witness_bracket(obligation, row.witness, -1)[\"read_started_monotonic\"]\n                        - index.baseline_bracket(obligation, row.witness)[\"read_ended_monotonic\"])",
+    "tests/unit/test_baseline_preservation.py::test_named_broken_chain_cannot_borrow_baseline_span"
+  ],
+  [
+    "baseline-rebirth-refutes",
+    "plugins/plugin_utils/engine.py",
+    "                    if status == \"refuted\":",
+    "                    if False:",
+    "tests/unit/test_baseline_preservation.py::test_real_series[rebirth-numbers1-REFUTED-None-10.100.255.2/GigabitEthernet2]"
+  ],
+  [
+    "baseline-young-is-unknown",
+    "plugins/plugin_utils/engine.py",
+    "        if all_linked:\n            start = -1",
+    "        if True:\n            start = -1",
+    "tests/unit/test_baseline_preservation.py::test_real_series[young-numbers2-UNKNOWN-baseline_link_undecidable-10.100.255.2/GigabitEthernet2]"
+  ],
+  [
+    "deleted-out-of-band-refutes",
+    "plugins/plugin_utils/preservation.py",
+    "                for fact in sorted(deleted, key=lambda fact: fact.subject):",
+    "                for fact in []:",
+    "tests/unit/test_baseline_preservation.py::test_deleted_out_of_band_refutes"
+  ],
+  [
+    "created-never-fails",
+    "plugins/plugin_utils/preservation.py",
+    "return _outcome(item, \"REESTABLISHED\", \"created_during_window\", \"interval\",",
+    "return _outcome(item, \"REFUTED\", \"created_during_window\", \"interval\",",
+    "tests/unit/test_baseline_preservation.py::test_created_never_fails[True-REESTABLISHED]"
+  ],
+  [
+    "kept-field-difference-refutes",
+    "plugins/plugin_utils/preservation.py",
+    "        if not values_equal(pair[\"baseline\"], pair[\"read\"]):",
+    "        if not True:",
+    "tests/unit/test_baseline_preservation.py::test_kept_fields_compare_type_strictly[change1-REFUTED]"
+  ],
+  [
+    "kept-is-not-preserved",
+    "plugins/plugin_utils/preservation.py",
+    "return _outcome(item, \"KEPT\", \"equal_at_baseline_and_read\", \"endpoints\",",
+    "return _outcome(item, \"PRESERVED\", \"equal_at_baseline_and_read\", \"endpoints\",",
+    "tests/unit/test_baseline_preservation.py::test_kept_is_not_preserved"
+  ],
+  [
+    "counter-equal-needs-incarnation",
+    "plugins/plugin_utils/preservation.py",
+    "if chain_start == -1 and (not vacuous or equal is not None):",
+    "if (chain_start == -1 or equal is not None) and (not vacuous or equal is not None):",
+    "tests/unit/test_baseline_preservation.py::test_counter_equal_needs_incarnation"
+  ],
+  [
+    "baseline-replay-head",
+    "plugins/plugin_utils/baseline.py",
+    "if digest(document) != entry[\"sha256\"]:",
+    "if False:",
+    "tests/unit/test_baseline.py::test_replay_refuses_baseline_head_mismatch"
+  ],
+  [
+    "baseline-missing-names-the-play",
+    "plugins/plugin_utils/preservation.py",
+    "\"baseline_missing\": \"no baseline; add the converg.verify.baseline play before the first change\",",
+    "\"baseline_missing\": \"no baseline\",",
+    "tests/unit/test_baseline_preservation.py::test_missing_baseline_names_the_play"
+  ],
+  [
+    "kept-never-hides-refutation",
+    "plugins/plugin_utils/preservation.py",
+    "    if not spec.kept or item[\"status\"] == \"REFUTED\":\n        return item",
+    "    if not spec.kept:\n        return item",
+    "tests/unit/test_baseline_preservation.py::test_kept_never_hides_a_counter_increase"
+  ],
+  [
+    "baseline-point-claim-start-unknown",
+    "plugins/plugin_utils/preservation.py",
+    "        item[\"healthy_at_start\"] = \"UNKNOWN\"\n        item[\"evidence\"][\"window_bounds_seconds\"] = [shortest, longest]",
+    "        item[\"evidence\"][\"window_bounds_seconds\"] = [shortest, longest]",
+    "tests/unit/test_baseline_preservation.py::test_unhealthy_baseline_with_healthy_read_stays_a_point_claim"
+  ],
+  [
+    "kept-without-baseline-names-the-play",
+    "plugins/plugin_utils/preservation.py",
+    "    if baseline is None:\n        item[\"detail\"] += (",
+    "    if baseline is None:\n        return item\n        item[\"detail\"] += (",
+    "tests/unit/test_baseline_preservation.py::test_kept_without_baseline_keeps_health_and_names_the_play"
+  ],
+  [
+    "deletion-coverage-is-bounded",
+    "plugins/plugin_utils/preservation.py",
+    "    shown = \", \".join(devices[:DEVICES_NAMED])",
+    "    shown = \", \".join(devices)",
+    "tests/unit/test_baseline_preservation.py::test_deletion_coverage_stays_one_safe_line_on_a_large_fleet"
+  ]
+]

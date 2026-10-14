@@ -7,6 +7,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
+    baseline as baseline_record,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     facts,
     packs,
@@ -42,7 +45,7 @@ def load_evidence(run: spool.Run) -> tuple[dict, list[dict], list[tuple[str, str
         problems.append(_integrity(f"{name} is not anchored"))
     documents = {}
     names = ["run", "seal", "plan"]
-    names.extend(sorted(name for name in current.anchors if name.startswith("observations_")))
+    names.extend(sorted(name for name in current.anchors if name.startswith(("observations_", "baseline_"))))
     for name in names:
         try:
             documents[name] = spool.read_anchored(run, name)
@@ -60,6 +63,7 @@ def _integrity(detail: str) -> tuple[str, str]:
 
 def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict[str, int]]:
     """Build the artifact body and counts determined by the retained evidence."""
+    fragments, baseline = split_fragments(fragments)
     observations = [
         record
         for fragment in fragments
@@ -73,6 +77,8 @@ def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict
         "reads": plan.get("reads", []),
         "observations": observations,
     }
+    if baseline:
+        body["baseline"] = baseline_record.accepted(plan, baseline)
     counts = {
         "obligations": len(plan.get("obligations", [])),
         "observations": len(observations),
@@ -153,8 +159,13 @@ def _validate_schedule(device: str, observations: list[Observation], started: fl
         lower = max(timing["read_ended_monotonic"] for timing in brackets) + policy.interval
 
 
+def split_fragments(fragments):
+    return ([item for item in fragments if not isinstance(item, dict) or "platform" not in item],
+            [item for item in fragments if isinstance(item, dict) and "platform" in item])
+
+
 def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
-              problems=()) -> verdict.Verdict:
+              problems=(), baseline=None) -> verdict.Verdict:
     """Require one fresh fragment per device, then invoke the verdict engine."""
     if not isinstance(plan, Mapping):
         return verdict.decide([], facts.FactIndex([], [], []),
@@ -202,7 +213,8 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
     seen: set[str] = set()
     observations: list[Observation] = []
 
-    for index, fragment in enumerate(fragments):
+    ordinary, embedded = split_fragments(fragments)
+    for index, fragment in enumerate(ordinary):
         if not isinstance(fragment, Mapping):
             _problem(problems, f"observation fragment {index} is malformed")
             continue
@@ -315,7 +327,15 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
         )
 
     obligations = _obligations(plan, problems)
-    index = facts.FactIndex(reads, observations, obligations)
+    baseline = embedded if baseline is None else baseline
+    baseline_inputs = []
+    try:
+        for document in baseline_record.accepted(plan, baseline):
+            baseline_inputs.append(([ReadInstance.from_dict(item) for item in document["reads"]],
+                                    [Observation(**item) for item in document["observations"]]))
+    except (TypeError, ValueError, KeyError, AttributeError) as error:
+        _problem(problems, str(error))
+    index = facts.FactIndex(reads, observations, obligations, baseline_inputs)
     decision = verdict.decide(obligations, index, problems, coverage=plan.get("coverage", []), policy=policy)
     try:
         report = preservation.evaluate(plan.get("preservation"), sorted(expected_devices),

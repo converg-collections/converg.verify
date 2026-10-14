@@ -319,7 +319,7 @@ def _validate_observation(value: Any, index: int, reads: Mapping[tuple[str, str]
 
 
 def _validate_body(body: Any) -> tuple[str, ...]:
-    document = _mapping(body, "body", _BODY_FIELDS)
+    document = _mapping(body, "body", _BODY_FIELDS | ({"baseline"} if isinstance(body, Mapping) and "baseline" in body else set()))
     for index, item in enumerate(_list(document["intent"], "body.intent")):
         _validate_intent(item, index)
     reads = {_validate_read(item, index): bindings.read_for(
@@ -331,6 +331,15 @@ def _validate_body(body: Any) -> tuple[str, ...]:
         _validate_observation(item, index, reads)
         for index, item in enumerate(_list(document["observations"], "body.observations"))
     }
+    for baseline in _list(document.get("baseline", []), "body.baseline"):
+        from ansible_collections.converg.verify.plugins.plugin_utils.baseline import inspect
+
+        if baseline["device"] not in {item["device"] for item in document["reads"]}:
+            raise ArtifactError("baseline device is not in the plan")
+        try:
+            inspect(baseline)
+        except (ValueError, TypeError, KeyError) as error:
+            raise ArtifactError(str(error)) from error
     return tuple(sorted(vendors))
 
 
@@ -404,7 +413,7 @@ def _validate_decision(decision: Any) -> None:
                 evidence = _mapping(finding["evidence"], "preservation.evidence", frozenset({
                     "started_monotonic", "read_timing", "age", "state", "age_bounds_seconds",
                     "window_bounds_seconds", "clock_skew_bound_seconds", "counter", "fields",
-                }) | (set(finding["evidence"]) & {"anchor", "clock_drift_bound_ppm", "unreadable"}))
+                }) | (set(finding["evidence"]) & {"anchor", "clock_drift_bound_ppm", "unreadable", "baseline"}))
                 if evidence["age"] is not None:
                     _mapping(evidence["age"], "preservation.age", _AGE_FIELDS | (
                         {"anchor_uncertainty_seconds"} if "anchor" in evidence else set()))
@@ -530,6 +539,7 @@ def write(
     _safe_text(run_id, "run_id", pattern=_RUN_ID)
     _validate_decision(decision)
     vendors = _validate_body(body)
+    _validate_baseline_replay(decision, body)
     _validate_runtime(runtime)
     intended = _payload(run_id, decision, body, runtime)
     try:
@@ -607,7 +617,9 @@ def _public_fields(decision: Any, vendors: tuple[str, ...]) -> dict[str, Any]:
 def recomputed_result(decision: Any, body: dict[str, Any]) -> dict[str, Any]:
     """Validate replay inputs and project the same public fields without writing evidence."""
     _validate_decision(decision)
-    return _public_fields(decision, _validate_body(body))
+    vendors = _validate_body(body)
+    _validate_baseline_replay(decision, body)
+    return _public_fields(decision, vendors)
 
 
 def public_result(
@@ -642,3 +654,40 @@ def public_result(
             "body_sha256": written.digest,
         },
     }
+
+
+def _validate_baseline_replay(decision, body):
+    """Recompute baseline findings from retained documents, never their summary fields."""
+    report = getattr(decision, "preservation", None)
+    used = report and any("baseline" in item["evidence"] for item in report["findings"])
+    if not body.get("baseline") and not used:
+        return
+    from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
+    from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+        Obligation,
+        Observation,
+        ReadInstance,
+    )
+
+    try:
+        obligations = [Obligation(**item) for item in body["obligations"]]
+        index = FactIndex([ReadInstance.from_dict(item) for item in body["reads"]],
+                          [Observation(**item) for item in body["observations"]], obligations,
+                          baseline=[([ReadInstance.from_dict(item) for item in document["reads"]],
+                                     [Observation(**item) for item in document["observations"]])
+                                    for document in body.get("baseline", [])])
+        policy = SamplingPolicy()
+        if report is None:
+            raise ValueError("baseline evidence has no preservation report")
+        retained = next((item["evidence"] for item in report["findings"]
+                         if item["evidence"]["clock_skew_bound_seconds"] is not None), None)
+        if retained:
+            policy = SamplingPolicy(clock_skew_bound_seconds=retained["clock_skew_bound_seconds"],
+                                    clock_drift_bound_ppm=retained["clock_drift_bound_ppm"])
+        devices = sorted({item["device"] for item in body["reads"]})
+        recomputed = preservation.evaluate(report["context"], devices, index, obligations, policy)
+        if recomputed != report:
+            raise ValueError("baseline findings differ from the retained documents")
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise ArtifactError(f"INTEGRITY_FAILED: baseline replay: {error}") from error

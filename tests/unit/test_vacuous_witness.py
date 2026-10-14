@@ -56,10 +56,11 @@ def test_never_is_unknown_with_a_named_reason_through_reconcile_and_enforce(tmp_
     assert finding['detail'] == (
         "The session has not been Established since its record was created, and the record's "
         "age is not shown; whether it was Established before the change is unknown. "
-        "A pre-change read of the same record and the device's transition history over "
+        "Adding the converg.verify.baseline play before the first change and the device's transition history over "
         "the window would close this."
     )
-    assert '1 not proven (never-established record needs pre-change history)' in result.summary
+    assert '1 not proven (never-established record needs pre-change history;' in result.summary
+    assert 'converg.verify.baseline' in result.summary
     decided_run(tmp_path, monkeypatch, plan=sealed, fragments=[fragment])
     assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
 

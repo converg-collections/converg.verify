@@ -7,13 +7,14 @@ first mutation start are protected by the plan digest. Later variables cannot
 change them.
 
 Preservation uses the same role order and acquisition policy as intent. It uses
-the complete final summary already collected for intent and adds no device reads.
+the complete final summary already collected for intent. The optional opening
+`converg.verify.baseline` play adds reads before the change.
 
 ## Population and window
 
-For each planned touched device, the population is every neighbour present in
-the read's default VRF, IPv4 unicast cell, except every neighbour named in a
-captured task. Exclusions include tasks reporting `changed: false`, and are
+For each planned device and obligation group, the population includes unnamed
+subjects at the final read and, when available, at the baseline. Category population
+rules apply at each end. Captured task subjects and set-row members are excluded. Exclusions include tasks reporting `changed: false`, and are
 collected before intent composition. There is no declared blast radius.
 Unsupported mutations still fail the intent gate.
 
@@ -37,8 +38,9 @@ Preservation has its own `preservation` object in both the result and evidence:
 
 - `claim_class`: `preservation`.
 - `findings`: one result per observed neighbour outside the excluded set. Each carries
-  `evidence_scope`: `none`, `point`, `points`, or `interval`.
+  `evidence_scope`: `none`, `point`, `points`, `endpoints`, or `interval`.
 - `counts`: separate `preserved`, `reestablished`, `healthy_at_read`, `unknown`, and `refuted` counts.
+  Baseline results also carry `healthy_at_both_ends` and `kept`.
 - `cells`: each observed cell and its `present_at_read` population.
 - `open`: all three domain holes and their closing evidence.
 - `context`: the sealed switch, exclusions and mutation start.
@@ -46,7 +48,8 @@ Preservation has its own `preservation` object in both the result and evidence:
 
 A failed or missing read has an UNKNOWN finding. Its peer is null when the
 population cannot be enumerated. Such a finding counts an unresolved read cell,
-not an observed session. An empty successful read never closes the deletion hole.
+not an observed session. With the `converg.verify.baseline` play, an empty final read
+can refute preservation for subjects the baseline showed but the transcript did not name.
 
 REFUTED preservation adds `PRESERVATION_REFUTED` and blocks enforcement.
 UNKNOWN preservation is nonblocking under the named policy. Each UNKNOWN
@@ -79,8 +82,11 @@ anchored witness; missing clock evidence makes its interval unknown.
 An unhealthy endpoint remains UNKNOWN with its evidence availability reason.
 
 The claim kind is derived from the sealed read's platform, cell and category
-binding. Only a certified witness that resets on leaving the health predicate
-can license an interval preservation claim. A point cell cannot be PRESERVED.
+binding. A certified resetting witness can license an interval preservation claim.
+A record-age witness needs the `converg.verify.baseline` play and a complete chain of
+still links from that baseline. Health must hold at every link; a rebirth or counter
+increase refutes the claim. A young record with undecidable links remains UNKNOWN
+with `baseline_link_undecidable`. Without a baseline the existing point limit remains.
 A record age can still prove an in-window rebirth as REESTABLISHED or REFUTED.
 The evidence retains the health rule's fields so conditional health rules replay.
 
@@ -89,11 +95,14 @@ proves an in-window transition, even if both reads show a healthy state. It is
 REFUTED, has evidence scope `points`, and blocks with `PRESERVATION_REFUTED`.
 The evidence names the field, both values, both read indices and the direction.
 A decrease is UNKNOWN with `counter_reset_in_window`. It does not override an
-increase elsewhere in the retained history. Equal counters add no claim.
+increase elsewhere in the retained history. The counter history starts at the accepted
+baseline. Equal baseline and final values prove continuity only when the incarnation
+is linked across every read. Without that link the result is `baseline_link_undecidable`.
 
 A vacuous PRESERVED result is counted separately in the summary wording.
-It does not mean that the session was healthy. Deletions, other cells and other
-devices remain declared limits. Transcript-named peers define the intent domain;
+It does not mean that the session was healthy. A subject absent at baseline has a
+vacuous preservation implication and never fails as a creation. Deletion coverage is
+reported per device; other cells and other devices remain declared limits. Transcript-named peers define the intent domain;
 they are not outcome-selected exclusions from preservation.
 
 ## Exact operator wording
@@ -128,7 +137,7 @@ HEALTHY_AT_READ, healthy endpoint on a synthetic point-only clock source:
 
 HEALTHY_AT_READ, healthy record-age endpoint:
 
-> The subject meets the health rule (state 'FULL') at the final read. Health across the change window is not claimed: the record age needs a pre-change read of the same record.
+> The subject meets the health rule (state 'FULL') at the final read. Health across the change window is not claimed: the record age needs a pre-change read of the same record; add the converg.verify.baseline play before the first change.
 
 REFUTED, observed counter increase:
 
@@ -179,18 +188,17 @@ healthy-before implication. The evidence cannot establish that stronger result.
 
 All enabled results report these holes:
 
-1. Sessions deleted during the run are invisible. Closing evidence is a baseline
-   of the neighbour key set only, no values. The current build does not acquire it.
+1. Without the `converg.verify.baseline` play before the first change, subjects deleted
+   during the run are invisible. An accepted baseline closes this gap for its decoded
+   obligation groups. An unnamed deletion is REFUTED with `present_before_implies_present_after`.
 2. Every cell outside default VRF, IPv4 unicast remains open. That includes IPv6,
    VPNv4, EVPN and other VRFs.
 3. Effects on untouched devices in the routing domain remain open. Distance is
    not a sound bound.
 
-These holes describe the current build. They are not the 0.1.0 scope, which covers
-preservation across every 0.1.0 service. Planned work closes each one: a pre-change
-baseline of the neighbour key set, reads for every cell the five services express,
-and reads of devices the change did not touch. Every enabled result keeps reporting
-these holes. EOS BGP now uses a shared device clock read to anchor its session ages.
+Every enabled result reports these limits. The optional `converg.verify.baseline`
+play closes deletions for accepted baseline groups. Wider cell and device coverage
+requires reads for those cells and devices. EOS BGP now uses a shared device clock read to anchor its session ages.
 Within the certified range it can report PRESERVED, REESTABLISHED, or REFUTED.
 Missing or uncertified evidence remains a named UNKNOWN.
 
@@ -232,3 +240,62 @@ Existing fixture recognition does not establish the reset and reboot properties
 for every platform version.
 
 See the [per-guard red output and release gates](preservation-guards.md).
+
+
+## Optional pre-change baseline
+
+Place this play before every mutating play, with the capture callback enabled:
+
+```yaml
+- name: Read the network before the change
+  hosts: network
+  gather_facts: false
+  roles:
+    - converg.verify.baseline
+```
+
+The play reads every parameterless declaration and shared platform read once per cell.
+A failed read stays in its document while the other reads continue. The seal rejects a
+baseline taken after any device's first mutation, including a mutation on another host.
+Without paired task timing the order is unproven. The baseline is optional. Its absence
+does not fail a run. Add the `converg.verify.baseline` play to cover deletions, establish
+pre-change record health, or compare retained configuration fields. A never-established
+record also needs a certified transition counter or device history; the play alone does
+not prove that no transition happened.
+
+
+## Baseline endpoint claims
+
+`HEALTHY_AT_BOTH_ENDS` means healthy at the baseline and at the final read. Its
+claim is `healthy_at_both_ends` and scope is `endpoints`. It claims no continuity.
+
+A category may declare `PreservationSpec.kept` with CONFIG field names. Survivors
+with equal values at both ends receive `KEPT`, claim `equal_at_baseline_and_read`,
+and scope `endpoints`. A type-strict difference refutes `configuration_kept`. An
+unreadable field remains UNKNOWN with its field-local reason. A refuted health
+result (a rebuilt record or a counted transition) takes precedence over `KEPT`.
+Without a baseline the health result stands, and its detail says that kept fields
+were not compared and names the play. No current category adds kept fields in
+this change.
+
+A point claim (`HEALTHY_AT_READ`) reports `healthy_at_start` as UNKNOWN even when a
+baseline exists, because the baseline instant is not the window start. The
+baseline state stays in `evidence.baseline`.
+
+The deletion hole and the summary use the same text: `deletions covered on
+<devices> (baseline)` and `deletions not covered on <devices>: no baseline; add the
+converg.verify.baseline play before the first change`. Each group names at most
+three devices and counts the rest (`and 47 more`), so the text stays within the
+evidence line limit on a large fleet. `body.baseline` lists every device that has one.
+
+Each finding that uses a baseline retains its bracket, state, and fields under
+`evidence.baseline`. The artifact retains complete baseline documents, including
+the exact read requests. Sealing compares those requests to registered declarations,
+then checks their order against the global first mutation. Replay checks the document
+head against the sealed digest and recomputes findings from the retained documents.
+`history()` remains observation rounds only; the baseline has a separate fact index.
+
+The device log reader awaits captures. BGP has no certified transition counter yet,
+so its never-established gap still needs the `converg.verify.baseline` play plus
+certified transition history. Platform defaults for created merged subjects are
+unchanged and outside this baseline implementation.

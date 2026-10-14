@@ -752,9 +752,13 @@ class PreservationSpec:
     describe: Callable[[Cell, int | None], str]
     # Empty selects every unnamed record. describe names a declared population in plain words.
     population: tuple[FieldIn, ...] = ()
+    kept: tuple[str, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, "population", tuple(self.population))
+        object.__setattr__(self, "kept", tuple(self.kept))
+        if len(set(self.kept)) != len(self.kept) or any(not isinstance(name, str) for name in self.kept):
+            raise ValueError("kept fields must be distinct names")
         if not callable(self.describe):
             raise TypeError("preservation has no scope description")
 
@@ -942,6 +946,10 @@ class Category:
 
     def __post_init__(self):
         object.__setattr__(self, "kinds", tuple(self.kinds))
+        if isinstance(self.preservation, PreservationSpec) and any(
+                not any(field.name == name and field.role is Role.CONFIG for field in self.fields)
+                for name in self.preservation.kept):
+            raise ValueError("kept fields must name category CONFIG fields")
         if len({kind.name for kind in self.kinds}) != len(self.kinds):
             raise ValueError(f"category {self.name!r} declares a claim kind twice")
 

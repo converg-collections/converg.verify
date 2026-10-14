@@ -240,11 +240,13 @@ def test_bgp_scope_and_counted_summary_are_byte_identical():
     assert preservation.summary_scope(report()) == (
         'preservation proven for 1 session present at read outside transcript intent in '
         'ipv4 unicast (default vrf) over the change window; '
-        'not covered: deletions, other cells, other devices')
+        'deletions not covered on ios-01: no baseline; '
+        'add the converg.verify.baseline play before the first change; not covered: other cells, other devices')
     assert preservation.summary_scope(report(ctx={**context(), 'excluded': {'ios-01': ['10.100.0.3']}})) == (
         'preservation evaluated for sessions present at read outside transcript intent in '
         'ipv4 unicast (default vrf); '
-        'not covered: deletions, other cells, other devices')
+        'deletions not covered on ios-01: no baseline; '
+        'add the converg.verify.baseline play before the first change; not covered: other cells, other devices')
 
 
 @pytest.mark.parametrize('renderer', [None, lambda cell, count: '', lambda cell, count: ' ',

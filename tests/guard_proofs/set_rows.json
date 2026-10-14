@@ -37,8 +37,8 @@
   [
     "set-row-scope-names-survivors",
     "plugins/plugin_utils/preservation.py",
-    "                                    named.update(fact.subject for fact in members)",
-    "                                    pass",
+    "                                    named.update(fact.subject for fact in members)\n                                before = index.baseline(item)",
+    "                                    pass\n                                before = index.baseline(item)",
     "tests/unit/test_ospf_set_gate.py::test_set_scope_names_members_for_preservation"
   ],
   [
@@ -148,7 +148,7 @@
   ],
   [
     "set-row-chain-needs-same-members",
-    "plugins/plugin_utils/verdict.py",
+    "plugins/plugin_utils/engine.py",
     "if {member.subject for member in earlier} != {member.subject for member in later}:",
     "if False:",
     "tests/unit/test_ospf_set_gate.py::test_set_interval_keeps_members_from_every_retained_read[False-membership]"

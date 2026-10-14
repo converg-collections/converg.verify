@@ -244,7 +244,7 @@ def test_health_evidence_rejects_undeclared_fields(monkeypatch):
 def test_refute_capture_unknown_role_cannot_claim_health(monkeypatch):
     result, _, _ = counter_survivors(monkeypatch)
     finding = next(f for f in result.preservation['findings'] if f['peer'] == '10.100.255.3/GigabitEthernet5')
-    assert finding['status'] == 'UNKNOWN' and finding['exclusion_reason'] == 'record_age_needs_baseline'
+    assert finding['status'] == 'UNKNOWN' and finding['exclusion_reason'] == 'baseline_missing'
     assert finding['evidence']['fields'] == {'state': '2WAY', 'pair_role': 'DROTHER/NONE', 'kind': 'adjacency'}
     preservation.validate_result(result.preservation, result.status, result.codes)
 

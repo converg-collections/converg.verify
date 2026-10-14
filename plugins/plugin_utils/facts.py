@@ -58,7 +58,7 @@ class CellFacts:
 
 class FactIndex:
     def __init__(self, reads: list[ReadInstance], observations: list[Observation],
-                 obligations: list[Obligation]):
+                 obligations: list[Obligation], baseline=None):
         self.reads = {item.read: item for item in reads}
         self.observations: dict[str, Observation] = {}
         self._cells: dict[tuple, tuple[CellFacts, ...]] = {}
@@ -69,6 +69,13 @@ class FactIndex:
         for obligation in obligations:
             self._groups.setdefault(self._key(obligation), set()).update(obligation.reads)
         self.update(observations)
+        self.baseline_devices = set()
+        self._baseline_index = None
+        if baseline:
+            before_reads = [item for reads, _observations in baseline for item in reads]
+            self.baseline_devices = {item.device for item in before_reads}
+            before_observations = [item for _reads, observations in baseline for item in observations]
+            self._baseline_index = FactIndex(before_reads, before_observations, obligations)
 
     def update(self, observations: list[Observation]) -> None:
         """Decode only newly completed rounds while observing a device."""
@@ -203,6 +210,22 @@ class FactIndex:
         if not obligation.reads or any(read not in self.observations for read in obligation.reads):
             return ()
         return tuple(self.observations[read] for read in obligation.reads)
+
+    def baseline(self, obligation: Obligation) -> CellFacts | None:
+        before = self._baseline_index
+        if before is None:
+            return None
+        if any(ref not in before.reads or ref not in before.observations for ref in obligation.reads):
+            return None
+        if any(before.observations[ref].error for ref in obligation.reads):
+            return CellFacts(None, ValueError("baseline_read_failed"))
+        history = before.history(obligation)
+        return history[0] if history else None
+
+    def baseline_bracket(self, obligation, name):
+        if self._baseline_index is None:
+            return {}
+        return self._baseline_index.witness_bracket(obligation, name, 0)
 
     def history(self, obligation: Obligation) -> tuple[CellFacts, ...]:
         return self._cells.get(self._key(obligation), ())

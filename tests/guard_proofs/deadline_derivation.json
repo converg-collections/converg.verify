@@ -43,14 +43,14 @@
   ],
   [
     "rebirth-refutation-is-mismatch",
-    "plugins/plugin_utils/verdict.py",
+    "plugins/plugin_utils/engine.py",
     "{\"STATE_MISMATCH\": f\"{label}: the record was rebuilt\"}",
     "{row.failure_code: f\"{label}: the record was rebuilt\"}",
     "tests/unit/test_ospf_set_gate.py::test_equal_counter_rebirth_refutes_the_set"
   ],
   [
     "counter-refutation-is-mismatch",
-    "plugins/plugin_utils/verdict.py",
+    "plugins/plugin_utils/engine.py",
     "{\"STATE_MISMATCH\": f\"{label} / {name}: counter increased by {delta}\"}",
     "{row.failure_code: f\"{label} / {name}: counter increased by {delta}\"}",
     "tests/unit/test_deadline_derivation.py::test_counter_increase_keeps_mismatch_with_timeout_row"
