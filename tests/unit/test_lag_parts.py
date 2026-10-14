@@ -375,8 +375,8 @@ def test_a_mode_with_no_source_is_absent_and_names_what_supplies_it():
 
 
 def test_every_field_with_no_read_source_names_the_read_that_supplies_it():
-    assert set(f.LANDS_IN) == {"mode", "actor_port_priority", "max_bundle", "fast_switchover",
-                               "link", "partner_age", "member_since"}
+    # IOS max_bundle and fast_switchover now come from platform.interfaces; EOS has no such leaf.
+    assert set(f.LANDS_IN) == {"mode", "actor_port_priority", "link", "partner_age", "member_since"}
     for field, text in f.LANDS_IN.items():
         assert "no read source" in text, field
         assert "configuration read" in text or "clock read" in text, field

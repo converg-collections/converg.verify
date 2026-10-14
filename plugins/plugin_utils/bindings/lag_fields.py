@@ -157,10 +157,6 @@ LANDS_IN: Mapping[str, str] = {
              "channel-group configuration read supplies it"),
     "actor_port_priority": ("a static member's LACP port priority has no read source yet; "
                             "the interface configuration read supplies it"),
-    "max_bundle": ("max_bundle has no read source on ios yet; the interface configuration "
-                   "read supplies it"),
-    "fast_switchover": ("fast_switchover has no read source on ios yet; the interface "
-                        "configuration read supplies it"),
     "link": "link has no read source on ios yet; the interface configuration read supplies it",
     "partner_age": ("partner_age has no read source on eos yet; the device clock read "
                     "anchors actorLastRxTime"),
@@ -890,9 +886,39 @@ def validate_record(value):
             raise ValueError(f"invalid LAG read field {field}")
 
 
+def bundle_parameter(value):
+    """Only the canonical IOS bundle name sealed by the adapter is a command argument."""
+    match = re.fullmatch(r"Port-channel([1-9][0-9]{0,2})", value) if isinstance(value, str) else None
+    return bool(match and int(match[1]) <= 255)
+
+
+def validate_bundle_members(value, domain):
+    if set(value) != {"configured", "members"}:
+        raise ValueError("invalid LAG bundle member fields")
+    configured, members = value["configured"], value["members"]
+    if (not isinstance(configured, (tuple, list)) or not all(domain(name) for name in configured)
+            or len(set(configured)) != len(configured) or not isinstance(members, Mapping) or set(members) != set(configured)):
+        raise ValueError("invalid LAG configured members")
+    for record in members.values():
+        required = {"raw_name", "listed", "bundled", "raw_lacp_mode"}
+        if not isinstance(record, Mapping) or not required <= set(record) or set(record) - required - {"lacp_mode"}:
+            raise ValueError("invalid LAG bundle member record")
+        if (not isinstance(record["raw_name"], str) or len(record["raw_name"]) > 1024
+                or record["listed"] not in {"active", "passive"} or type(record["bundled"]) is not bool
+                or record["bundled"] != (record["listed"] == "active")
+                or record["raw_lacp_mode"] is not None and (not isinstance(record["raw_lacp_mode"], str)
+                                                            or len(record["raw_lacp_mode"]) > 1024)
+                or record["raw_lacp_mode"] is None and "lacp_mode" in record
+                or "lacp_mode" in record and record["lacp_mode"] not in {"active", "passive"}):
+            raise ValueError("invalid LAG bundle member value")
+
+
 def validate_read(value, *, read_id, domain):
     if not isinstance(value, Mapping):
         raise ValueError("LAG read must be an object")  # noqa: TRY004
+    if read_id == BUNDLE_MEMBERS_READ:
+        validate_bundle_members(value, domain)
+        return
     if read_id == SYS_ID_READ:
         if set(value) != {"system_priority", "system_mac", "raw"}:
             raise ValueError("invalid LAG system fields")
@@ -991,7 +1017,7 @@ class LagAdapter:
         leaves = {
             "lag_interfaces": ("name", "members[].member", "members[].mode"),
             "lacp": ("system.priority",),
-            "lacp_interfaces": ("name", "port_priority", "timer") if platform == EOS else ("name", "port_priority"),
+            "lacp_interfaces": ("name", "port_priority", "timer") if platform == EOS else ("name", "port_priority", "max_bundle", "fast_switchover"),
         }
         prefix = "config." if resource == "lacp" else "config[]."
         self.claimed_fields = ("state", *(prefix + leaf for leaf in leaves[resource]))
@@ -1008,10 +1034,10 @@ class LagAdapter:
             keys = {
                 "lag_interfaces": ("name", "members"),
                 "lacp": ("system",),
-                "lacp_interfaces": (("name", "port_priority", "timer") if self.platform == EOS
+                "lacp_interfaces": (("name", "port_priority", "timer", "max_bundle", "fast_switchover") if self.platform == EOS
                                     else ("name", "port_priority", "max_bundle", "fast_switchover")),
             }[self.resource]
-            entry = {key: (True if key in {"max_bundle", "fast_switchover"} else item[key]) for key in keys if item.get(key) is not None}
+            entry = {key: item[key] for key in keys if item.get(key) is not None}
             if "system" in entry:
                 system = entry["system"]
                 entry["system"] = {"priority": system["priority"]} if isinstance(system, Mapping) and system.get("priority") is not None else {}
@@ -1049,6 +1075,10 @@ class LagAdapter:
                     raise AdapterFieldError("priority")
                 if "port_priority" in item and not number(item["port_priority"]):
                     raise AdapterFieldError("port_priority")
+                if "max_bundle" in item and (type(item["max_bundle"]) is not int or not 1 <= item["max_bundle"] <= 8):
+                    raise AdapterFieldError("max_bundle")
+                if "fast_switchover" in item and type(item["fast_switchover"]) is not bool:
+                    raise AdapterFieldError("fast_switchover")
                 if "timer" in item and item["timer"] not in {"fast", "normal", "slow"}:
                     raise AdapterFieldError("timer")
             except AdapterFieldError as error:
@@ -1081,13 +1111,21 @@ class LagAdapter:
                             bundle = self._name(item.get("name")).lower().startswith("port-channel")
                         except AdapterFieldError:
                             bundle = False
-                        reasons[path] = "no_reader_for_leaf" if bundle else "wrong_interface_type"
+                        if self.platform == EOS:
+                            reasons[path] = "no_admission_for_leaf"
+                        elif not bundle:
+                            reasons[path] = "wrong_interface_type"
         if self.resource == "lag_interfaces" and self.platform == EOS:
             members = [member for entry in fields.get("config", ()) for member in entry.get("members", ())]
             if members and all(member.get("mode") is None for member in members):
                 task = "mode_required"
-        if self.resource == "lacp_interfaces" and reasons and not any("port_priority" in entry or "timer" in entry for entry in fields.get("config", ())):
-            task = next(iter(reasons.values()))
+        if self.resource == "lacp_interfaces" and reasons:
+            admitted = any(
+                "port_priority" in entry or self.platform == EOS and "timer" in entry
+                or any(leaf in entry and f"config[{index}].{leaf}" not in reasons for leaf in ("max_bundle", "fast_switchover"))
+                for index, entry in enumerate(fields.get("config", ())))
+            if not admitted:
+                task = next(iter(reasons.values()))
         return UnclaimedReasons(task, reasons)
 
     def supports(self, fields):
@@ -1123,6 +1161,8 @@ class LagAdapter:
                     values["actor_port_priority"] = item["port_priority"]
                 if "timer" in item:
                     values["rate"] = "fast" if item["timer"] == "fast" else "slow"
+                if self.platform == IOS and name.startswith("Port-channel"):
+                    values.update({leaf: item[leaf] for leaf in ("max_bundle", "fast_switchover") if leaf in item})
                 add(name, values)
                 continue
             admitted = []

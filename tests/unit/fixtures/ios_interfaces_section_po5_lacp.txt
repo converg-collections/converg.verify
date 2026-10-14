@@ -1,0 +1,13 @@
+interface Port-channel5
+ ip address 10.100.5.1 255.255.255.252
+ no negotiation auto
+ no mop enabled
+ no mop sysid
+ lacp fast-switchover
+ lacp max-bundle 1
+interface GigabitEthernet3
+ no ip address
+ shutdown
+ negotiation auto
+ no mop enabled
+ no mop sysid

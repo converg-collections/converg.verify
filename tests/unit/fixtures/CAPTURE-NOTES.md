@@ -1111,3 +1111,17 @@ A4 on cEOS 4.32.0F cannot certify attachment verification. Its saved
 `ac2-a_0.txt`, `ac2-b_0.txt`, `ac2-c_0.txt` summary reads have empty attachment
 lists. The parser captures above do not replace a successful capture on the
 deployed vEOS. EOS attachment verification remains uncertified until that capture.
+| `ios_interfaces_po5_etherchannel_static.txt` | `lg4x-ios_3.txt` | ios-01 | `show interfaces Port-channel5 etherchannel`, 2026-10-07 01:27:01.404185 to 01:27:01.525175 UTC, same round as `lag_registered/ios_static_0.txt` to `_2.txt`: static Gi3 in the active list, no `LACP Mode` line; byte identical | `e6501a2b5d7d724ed5f27a76dafb89a6ef766fe52be50f4fba1a6cd4f3f9e6ad` |
+
+## IOS bundle LACP interface projection
+
+`ios_interfaces_section_po5_lacp.txt` combines the exact Port-channel5 block from
+`s5-5__ios__019__s5-5-after-full-17-show-running-config-interface-port-channel5.txt`
+(c8000v IOS XE 17.06.05, 2026-09-28, `show running-config interface Port-channel5`)
+with the exact GigabitEthernet3 block from `ios_interfaces_section_ni6.txt`.
+`ios_interfaces_section_po5_max_bundle.txt` uses the same member block and the
+Port-channel5 block from
+`s5-4__ios__019__s5-4-after-full-17-show-running-config-interface-port-channel5.txt`.
+Only command framing outside the interface block is removed. These are composed
+section fixtures, not captures of one simultaneous read. The first has both LACP
+lines; the second has only `lacp max-bundle 1`.

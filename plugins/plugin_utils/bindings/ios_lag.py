@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
+from functools import partial
 
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import lag_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import ParseResult
@@ -673,7 +674,10 @@ def parse_bundle_members(raw: str) -> Mapping[str, object] | ParseResult:
     Member List" means bundled; "Passive Member List" means not bundled
     (suspended, hot standby or down). The `LACP Mode:`
     line under each port is the member's LACP mode, a `mode_source`
-    (`lag_fields.ios_member_mode`). A word outside the table is an unreadable
+    (`lag_fields.ios_member_mode`). A static bundle prints no such line under
+    any port (`ios_interfaces_po5_etherchannel_static.txt`): its records keep
+    `raw_lacp_mode` None and have no `lacp_mode`. The first listed port fixes
+    which form the read is, and a port that breaks it is refused. A word outside the table is an unreadable
     part on that member (`mode` and `mode_source`): the record keeps
     `raw_lacp_mode` and has no `lacp_mode`, and the decode join passes None
     for this source. The counts do not use the word, so they still hold. A
@@ -698,16 +702,27 @@ def parse_bundle_members(raw: str) -> Mapping[str, object] | ParseResult:
     counts: dict[str, int] = {}
     phase = "start"
     current_list: str | None = None
-    port: str | None = None  # a port whose LACP Mode line is still expected
+    port: str | None = None  # a port whose LACP Mode line may follow
+    static: bool | None = None  # no port prints an LACP Mode line; set by the first port
     for line in lines:
         text = line.strip()
         if not text:
             continue
         if port is not None:
             match = _B_MODE.fullmatch(text)
+            if match is None and static is not False:
+                # A static member: this line is the next item of the read.
+                static = True
+                listed[port]["raw_lacp_mode"] = None
+                port = None
+        if port is not None:
             if match is None:
                 raise PackError(f"{_MEMBERS_WHERE} member {port}: expected the LACP Mode "
                                 f"line, found {text!r}")
+            if static:
+                raise PackError(f"{_MEMBERS_WHERE} member {port}: an LACP Mode line after "
+                                "a member that printed none")
+            static = False
             try:
                 if port not in uncertified:
                     listed[port]["lacp_mode"] = _bundle_member_mode(match["mode"], port, text)
@@ -892,14 +907,26 @@ CERTIFIED: Mapping[str, tuple[str, ...]] = {
                       "ios_lacp_counters_empty.txt"),
     f.BUNDLE_MEMBERS_READ: (
         "ios_interfaces_po5_etherchannel.txt", "ios_interfaces_po5_etherchannel_hot_standby.txt",
-        "ios_interfaces_po5_etherchannel_none_active.txt"),
+        "ios_interfaces_po5_etherchannel_none_active.txt", "ios_interfaces_po5_etherchannel_static.txt"),
     f.MEMBER_RESETS_READ: ("ios_interfaces_gi3.txt",),
 }
 
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 
-READS = f.declared_reads(_PLATFORM, PARSERS, f.IOS_COMMANDS)
+BUNDLE_MEMBERS = c.Read(
+    f.BUNDLE_MEMBERS_READ, c.Cell(), f.IOS_COMMANDS[f.BUNDLE_MEMBERS_READ],
+    lambda raw: f.json_value(parse_bundle_members(raw)), True,
+    parameters=("bundle",), domains={"bundle": f.bundle_parameter},
+    sources={"bundle": "attribute:bundle"}, key_domain=f.key_domain(_PLATFORM),
+    schema=partial(f.validate_read, read_id=f.BUNDLE_MEMBERS_READ, domain=f.key_domain(_PLATFORM)))
+READS = (*f.declared_reads(_PLATFORM, PARSERS, f.IOS_COMMANDS), BUNDLE_MEMBERS)
 ADAPTERS = {adapter.action: adapter for adapter in (
     f.LagAdapter(_PLATFORM, resource) for resource in ('lag_interfaces', 'lacp', 'lacp_interfaces'))}
-BINDING = c.Binding('lag', _PLATFORM, READS, f.admissions('ios_etherchannel_summary_bndl_susp.txt'), ADAPTERS)
+ADMISSIONS = (*f.admissions('ios_etherchannel_summary_bndl_susp.txt'), *(
+    c.Admission(attribute, field, "IOS interface configuration projects this bundle field",
+                "tests/unit/fixtures/ios_interfaces_section_po5_lacp.txt", "LAG / " + field, None)
+    for attribute, field in (("max_bundle", "lacp_max_bundle"), ("fast_switchover", "lacp_fast_switchover"))))
+BINDING = c.Binding('lag', _PLATFORM, READS, ADMISSIONS, ADAPTERS,
+                    kind_reads={"lag.member.mode": (f.BUNDLE_MEMBERS_READ,),
+                                "lag.member.bundled": (f.BUNDLE_MEMBERS_READ,)})

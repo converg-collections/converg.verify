@@ -224,6 +224,8 @@ def damaged_line(platform, field, token):
         return f'shutdown {token}'
     if field in ('channel_group', 'channel_mode'):
         return f'channel-group 5 mode {token}'
+    if field in ('lacp_max_bundle', 'lacp_fast_switchover'):
+        return field.replace('lacp_', 'lacp ').replace('_', '-') + ' ' + token
     if field == 'vrf_forwarding':
         return f'vrf forwarding BLUE {token}'
     prefix = 'ip access-group' if field.startswith('access') else (
@@ -231,8 +233,10 @@ def damaged_line(platform, field, token):
     return f'{prefix} {token} {field.rsplit("_", 1)[-1]}'
 
 
-@pytest.mark.parametrize('platform', [ib.IOS, ib.EOS], ids=['ios', 'eos'])
-@pytest.mark.parametrize('field', sorted(ib.FIELDS))
+@pytest.mark.parametrize('platform,field', [(platform, field) for platform in (ib.IOS, ib.EOS)
+    for field in sorted(ib.FIELDS) if platform == ib.IOS or not field.startswith('lacp_')],
+    ids=[field + '-' + ('ios' if platform == ib.IOS else 'eos') for platform in (ib.IOS, ib.EOS)
+         for field in sorted(ib.FIELDS) if platform == ib.IOS or not field.startswith('lacp_')])
 @pytest.mark.parametrize('affected', [False, True], ids=['readable', 'unreadable'])
 def test_projected_field_gap_through_enforce(monkeypatch, tmp_path, platform, field, affected):
     key, raw, _tokens = planted_fixture(platform)
@@ -279,11 +283,12 @@ def test_projected_field_gap_through_enforce(monkeypatch, tmp_path, platform, fi
         assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
 
 
-@pytest.mark.parametrize('platform', [ib.IOS, ib.EOS])
-@pytest.mark.parametrize('field', sorted(ib.FIELDS))
+@pytest.mark.parametrize('platform,field', [(platform, field) for platform in (ib.IOS, ib.EOS)
+    for field in sorted(ib.FIELDS) if platform == ib.IOS or not field.startswith('lacp_')])
 def test_duplicate_projected_field_is_a_part(platform, field):
     key, raw, _tokens = planted_fixture(platform)
-    lines = {'admin_down': 'shutdown', 'channel_group': 'channel-group 9',
+    lines = {'lacp_max_bundle': 'lacp max-bundle 1', 'lacp_fast_switchover': 'lacp fast-switchover',
+             'admin_down': 'shutdown', 'channel_group': 'channel-group 9',
              'channel_mode': 'channel-group 9', 'vrf_forwarding': 'vrf forwarding RED',
              'access_group_in': 'ip access-group OTHER in', 'access_group_out': 'ip access-group OTHER out',
              'traffic_filter_in': ('ipv6 traffic-filter' if platform == ib.IOS else 'ipv6 access-group') + ' OTHER in',

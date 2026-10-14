@@ -15,13 +15,14 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import Obli
 
 CELL = c.Cell()
 SUMMARY_READ = "lag.summary"
+BUNDLE_MEMBERS_READ = "lag.bundle_members"
 LACP_INTERNAL_READ = "lag.lacp_internal"
 LACP_NEIGHBOR_READ = "lag.lacp_neighbor"
 SYS_ID_READ = "lag.sys_id"
 COUNTERS_READ = "lag.counters"
 PLATFORM_INTERFACES_READ = "platform.interfaces"
 MODES = frozenset({"active", "passive", "on"})
-MODE_SOURCES_DISAGREE = "sources_disagree"
+MODE_SOURCES_DISAGREE = SOURCES_DISAGREE = "sources_disagree"
 STATE_BITS = ("activity", "timeout", "aggregation", "synchronization", "collecting", "distributing", "defaulted", "expired")
 MEMBER_STATES = frozenset({"bundled", "hot_standby", "suspended", "individual", "waiting", "down", "unsuitable", "inactive"})
 PARTNER_FIELDS = ("partner_system", "partner_port", "partner_oper_key", "partner_state", "partner_age")
@@ -87,6 +88,8 @@ FIELDS = (
             ("system_priority", number),
             ("system_mac", text),
             ("min_links", optional(number)),
+            ("lacp_max_bundle", optional(lambda value: type(value) is int and 1 <= value <= 8)),
+            ("lacp_fast_switchover", boolean),
             ("raw_mode", optional(text)),
             ("raw_member_state", optional(text)),
             ("raw_reason", optional(lambda value: isinstance(value, str))),
@@ -98,6 +101,7 @@ FIELDS = (
         for name in ("oper_up", "partner_fresh", "multiple_bundled", *(f"{role}_{bit}" for role in ("actor", "partner") for bit in STATE_BITS))
     ),
     c.FactField("partner_consistent", c.Role.STATE, optional(boolean), optional=True),
+    c.FactField("max_bundle_effective", c.Role.STATE, boolean, optional=True),
     *(c.FactField(name, c.Role.STATE, number, optional=True) for name in ("active_count", "standby_count", "active_members")),
     *(c.FactField(name, c.Role.STATE, optional(lambda value: isinstance(value, Mapping)), optional=True) for name in ("actor_state", "partner_state")),
     c.FactField("actor_age", c.Role.STATE, optional(lambda value: type(value) in (int, float) and value >= 0), optional=True),
@@ -112,6 +116,8 @@ ATTRIBUTES = tuple(
         ("bundle", c.Kind.SCALAR, key_domain),
         ("mode", c.Kind.SCALAR, lambda value: value in MODES),
         ("members", c.Kind.SET, names),
+        ("max_bundle", c.Kind.SCALAR, lambda value: type(value) is int and 1 <= value <= 8),
+        ("fast_switchover", c.Kind.SCALAR, boolean),
         ("system_priority", c.Kind.SCALAR, number),
         ("actor_port_priority", c.Kind.SCALAR, number),
         ("rate", c.Kind.SCALAR, lambda value: value in {"fast", "slow"}),
@@ -127,6 +133,8 @@ KINDS = (
     c.ClaimKind("lag.partner.in_sync", _PARTNER_READS, temporal=True),
     c.ClaimKind("lag.partner.consistent", _PARTNER_READS, temporal=True),
     c.ClaimKind("lag.bundle.members", (SUMMARY_READ,)),
+    c.ClaimKind("lag.bundle.max_bundle", (SUMMARY_READ, PLATFORM_INTERFACES_READ), temporal=True),
+    c.ClaimKind("lag.lacp.fast_switchover", (PLATFORM_INTERFACES_READ,)),
     c.ClaimKind("lag.lacp.system_priority", (SYS_ID_READ,)),
     c.ClaimKind("lag.lacp.port_priority", (LACP_INTERNAL_READ,)),
     c.ClaimKind("lag.lacp.rate", (LACP_INTERNAL_READ,)),
@@ -143,6 +151,8 @@ def rows_for(item):
         "lag.partner.in_sync": set(),
         "lag.partner.consistent": set(),
         "lag.bundle.members": {"members"},
+        "lag.bundle.max_bundle": {"max_bundle"},
+        "lag.lacp.fast_switchover": {"fast_switchover"},
         "lag.lacp.system_priority": {"system_priority"},
         "lag.lacp.port_priority": {"actor_port_priority"},
         "lag.lacp.rate": {"rate"},
@@ -164,7 +174,8 @@ def rows_for(item):
             c.Polarity.ASSERTED,
             "stable" if temporal else "point",
             c.evidence_ceiling(FIELDS, field),
-            f"lag / {field}",
+            (f"lag / {field} (lacp_max_bundle, active_count, standby_count)"
+             if field == "max_bundle_effective" else f"lag / {field}"),
             "CONVERGENCE_TIMEOUT" if temporal else "STATE_MISMATCH",
             detail or f"{item.peer} has a different {field}",
             missing_detail=f"{item.peer} is absent from the required LAG read",
@@ -190,6 +201,12 @@ def rows_for(item):
         return (row("partner_consistent", True, temporal=True, conditional="multiple_bundled"),)
     if kind == "lag.bundle.members":
         return (row("members", c.OrderedEquals(tuple(sorted(expected["members"])))),)
+    if kind == "lag.bundle.max_bundle":
+        return (row("lacp_max_bundle", expected["max_bundle"]),
+                row("max_bundle_effective", True, temporal=True,
+                    detail=f"{item.peer} active_count or standby_count differs from the configured max_bundle"))
+    if kind == "lag.lacp.fast_switchover":
+        return (row("lacp_fast_switchover", expected["fast_switchover"]),)
     field = next(iter(expected))
     return (row(field, expected[field]),)
 
@@ -209,6 +226,9 @@ def omega(intents):
         for attribute, suffix in (("system_priority", "system_priority"), ("actor_port_priority", "port_priority"), ("rate", "rate")):
             if intent.get(attribute) is not None:
                 claims.append((f"lag.lacp.{suffix}", {attribute: intent.get(attribute)}))
+        for attribute, kind in (("max_bundle", "lag.bundle.max_bundle"), ("fast_switchover", "lag.lacp.fast_switchover")):
+            if intent.get(attribute) is not None:
+                claims.append((kind, {attribute: intent.get(attribute)}))
         for kind, expected in claims:
             identifier = hashlib.sha256(repr((intent.device, intent.cell, kind, intent.peer)).encode()).hexdigest()[:16]
             item = Obligation(identifier, intent.device, kind, intent.peer, expected, cell=CELL, category="lag")
@@ -246,13 +266,15 @@ def _parts_for(key, unreadable):
                 continue
             if read_id == PLATFORM_INTERFACES_READ:
                 mapping = {"admin_down": {"admin_down"}, "channel_group": {"configured_bundle", "mode", "mode_source"}, "channel_mode": {"mode", "mode_source"}}
+                mapping.update({"lacp_max_bundle": {"lacp_max_bundle", "max_bundle_effective"},
+                                "lacp_fast_switchover": {"lacp_fast_switchover"}})
                 fields.update({target: part.reason for source in (part.fields or mapping) for target in mapping.get(source, ())})
             else:
                 fields.update({field: part.reason for field in (part.fields or {"*"})})
     return fields
 
 
-def _member(name, summary, internal, neighbor, config, values, unreadable):
+def _member(name, summary, internal, neighbor, config, values, unreadable, bundle_members_mode=None, bundle_member=None):
     """Join only fields that the source read actually supplied."""
     gap = _parts_for(name, unreadable)
     member = summary.get("members", {}).get(name, {})
@@ -295,11 +317,15 @@ def _member(name, summary, internal, neighbor, config, values, unreadable):
             sources.append((LACP_INTERNAL_READ, "active" if state["activity"] else "passive"))
         if config_mode is not None:
             sources.append((PLATFORM_INTERFACES_READ, config_mode))
+        if bundle_members_mode is not None:
+            sources.append((BUNDLE_MEMBERS_READ, bundle_members_mode))
         if sources:
             if any(mode != sources[0][1] for source, mode in sources):
                 gap.update({"mode": MODE_SOURCES_DISAGREE, "mode_source": MODE_SOURCES_DISAGREE})
             else:
                 data["mode_source"], data["mode"] = sources[0]
+    if bundle_member is not None and bundle_member["bundled"] != (member.get("member_state") == "bundled"):
+        gap.setdefault("member_state", SOURCES_DISAGREE)
     if LACP_NEIGHBOR_READ in values:
         data.update({field: peer.get(field) for field in PARTNER_FIELDS})
         partner = data.get("partner_state")
@@ -336,6 +362,16 @@ def _member(name, summary, internal, neighbor, config, values, unreadable):
 
 
 def decode(device, values, cell=CELL, *, unreadable):
+    bundle_reads = {}
+    for reference, value in getattr(values, "instances", {}).items():
+        instance = values.reads[reference]
+        if instance.read_id == BUNDLE_MEMBERS_READ:
+            bundle_reads[instance.parameters["bundle"]] = value
+    if hasattr(unreadable, "instances"):
+        grouped = {}
+        for reference, parts in unreadable.instances.items():
+            grouped.setdefault(unreadable.reads[reference].read_id, []).extend(parts)
+        unreadable = grouped
     summary = values.get(SUMMARY_READ, {})
     internal = values.get(LACP_INTERNAL_READ, {})
     neighbor = values.get(LACP_NEIGHBOR_READ, {})
@@ -345,7 +381,10 @@ def decode(device, values, cell=CELL, *, unreadable):
         matching = [record for printed, record in configs.items() if _same_interface(printed, name)]
         if len(matching) > 1:
             raise ValueError("interface configuration has duplicate canonical keys")
-        members[name] = _member(name, summary, internal, neighbor, matching[0] if matching else None, values, unreadable)
+        bundle = summary.get("members", {}).get(name, {}).get("bundle")
+        bundle_member = bundle_reads.get(bundle, {}).get("members", {}).get(name)
+        members[name] = _member(name, summary, internal, neighbor, matching[0] if matching else None, values, unreadable,
+                                bundle_member.get("lacp_mode") if bundle_member else None, bundle_member)
     records = []
     for name, (data, gap) in sorted(members.items()):
         records.append(c.FactRecord(c.SubjectKey(device, cell, name), FIELDS, data, frozenset(gap), gap))
@@ -378,7 +417,43 @@ def decode(device, values, cell=CELL, *, unreadable):
             set(fields).intersection({"*", "partner_fresh", "partner_system", "partner_oper_key"}) for _data, fields in listed
         ):
             gap.setdefault("partner_consistent", "field_unreadable")
+        matching = [record for printed, record in configs.items() if _same_interface(printed, name)]
+        if len(matching) > 1:
+            raise ValueError("interface configuration has duplicate canonical keys")
+        if matching:
+            config = matching[0]
+            data.update({field: config[field] for field in ("lacp_max_bundle", "lacp_fast_switchover")})
+            k = config["lacp_max_bundle"]
+            n = len(bundle_reads[name]["configured"]) if name in bundle_reads else len(bundle["members"])
+            data["max_bundle_effective"] = (
+                k is not None and data["active_count"] == min(k, n)
+                and data["standby_count"] == n - min(k, n))
+        else:
+            for field in ("lacp_max_bundle", "lacp_fast_switchover", "max_bundle_effective"):
+                gap.setdefault(field, "field_unreadable")
+        for source in ("lacp_max_bundle", "active_count", "standby_count", "*"):
+            if source in gap:
+                gap.setdefault("max_bundle_effective", gap[source])
+                break
         records.append(c.FactRecord(c.SubjectKey(device, cell, name), FIELDS, data, frozenset(gap), gap))
+    # A configuration-only bundle claim has no summary dependency.
+    platforms = sorted({read.platform for read in getattr(values, "reads", {}).values()}) or packs.supported_platforms()
+    for printed, config in configs.items():
+        if any(record.values.get("kind") == "bundle" and _same_interface(printed, record.subject.key) for record in records):
+            continue
+        names = []
+        for platform in platforms:
+            try:
+                names.append(interfaces.canonical(platform, printed))
+            except interfaces.InterfaceNameError:
+                continue
+        # The device prints its own canonical spelling; prefer it over another platform's.
+        name = printed if printed in names else next(iter(names), "")
+        if name.startswith(("Port-channel", "Port-Channel")):
+            data = {"key": name, "present": True, "kind": "bundle",
+                    **{field: config[field] for field in ("lacp_max_bundle", "lacp_fast_switchover")}}
+            gap = _parts_for(name, unreadable)
+            records.append(c.FactRecord(c.SubjectKey(device, cell, name), FIELDS, data, frozenset(gap), gap))
     if SYS_ID_READ in values:
         system = values[SYS_ID_READ]
         records.append(

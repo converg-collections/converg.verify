@@ -377,6 +377,25 @@ def test_bundle_members_with_none_active_and_an_empty_bucket_list():
     assert [record["bundled"] for record in parsed["members"].values()] == [False, False]
 
 
+def test_bundle_members_of_a_static_bundle_print_no_lacp_mode():
+    # lg4x round: `channel-group 5` on Gi3, summary `Po5(RU)` with blank protocol, `Gi3(P)`.
+    parsed = ios_lag.parse_bundle_members(read("ios_interfaces_po5_etherchannel_static.txt"))
+    assert parsed == {"configured": (GI3,), "members": {
+        GI3: {"raw_name": "GigabitEthernet3", "listed": "active", "bundled": True, "raw_lacp_mode": None}}}
+    states = summary("lag_registered/ios_static_1.txt")["members"]
+    assert parsed["members"][GI3]["bundled"] == (states[GI3]["member_state"] == "bundled")
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    # SYNTHETIC: a static first member followed by a member that prints an LACP Mode line.
+    ("  Port: GigabitEthernet3\n    LACP Mode: Active\n", "  Port: GigabitEthernet3\n"),
+])
+def test_synthetic_mixed_static_and_lacp_members_are_refused(old, new):
+    raw = read("ios_interfaces_po5_etherchannel.txt").replace(old, new, 1)
+    with pytest.raises(PackError, match="an LACP Mode line after a member that printed none"):
+        ios_lag.parse_bundle_members(raw)
+
+
 def test_the_active_list_agrees_with_the_summary_state_of_the_same_round():
     members = ios_lag.parse_bundle_members(read("ios_interfaces_po5_etherchannel.txt"))["members"]
     states = summary("ios_etherchannel_summary_bndl_susp.txt")["members"]

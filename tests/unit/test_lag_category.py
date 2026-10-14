@@ -49,6 +49,7 @@ def raw(name):
 def captures(platform, summary=None, internal=None, peer=None):
     ios = platform == IOS
     return {
+        **({f.BUNDLE_MEMBERS_READ: raw('ios_interfaces_po5_etherchannel.txt')} if ios else {}),
         f.SUMMARY_READ: raw(summary or ('ios_etherchannel_summary_bndl_susp.txt' if ios else 'eos_port_channel_detailed_rejoin.json')),
         f.LACP_INTERNAL_READ: raw(internal or ('ios_lacp_internal_detail.txt' if ios else 'eos_lacp_interface_detailed_rejoin.json')),
         f.LACP_NEIGHBOR_READ: raw(peer or ('ios_lacp_neighbor_detail.txt' if ios else 'eos_lacp_peer_detailed.json')),
@@ -75,8 +76,13 @@ def task(platform, resource, config, state='merged'):
 
 def plan_for(monkeypatch, platform, claims, preservation=False):
     monkeypatch.setattr(obligations, 'derive', lambda intents: claims)
-    plan = planning.build_plan([task(platform, 'lacp', {'system': {'priority': 4096}})],
-                               HOSTVARS, preservation_enabled=preservation)
+    captured = [task(platform, 'lacp', {'system': {'priority': 4096}})]
+    if platform == IOS:
+        peers = sorted({claim.peer for claim in claims if claim.kind in {'lag.member.mode', 'lag.member.bundled'}})
+        if peers:
+            captured = [task(platform, 'lag_interfaces', [{'name': 'Port-channel5', 'members': [
+                {'member': peer, 'mode': 'active'} for peer in peers]}])]
+    plan = planning.build_plan(captured, HOSTVARS, preservation_enabled=preservation)
     plan.run_id, plan.observation_started_at = 'lag-captures', 0
     plan.preservation['started_monotonic'] = 0
     assert not plan.problems, plan.problems
@@ -88,7 +94,10 @@ def publish(monkeypatch, tmp_path, plan, texts, status, case, *, later_texts=Non
     for offset, read in enumerate(plan.reads):
         declaration = bindings.read_for(read.platform, read.read_id, read.cell)
         pack = packs.for_platform(read.platform)
-        rounds = tuple(Acquisition(number, declaration.parse((later_texts if number and later_texts is not None else texts)[read.read_id]),
+        def text(number, read=read):
+            source = later_texts if number and later_texts is not None else texts
+            return source.get(read.command, source[read.read_id])
+        rounds = tuple(Acquisition(number, declaration.parse(text(number)),
                        timing(20 + number * 10 + offset * .2, 20.1 + number * 10 + offset * .2)) for number in range(3))
         observations.append(Observation(read.read, read.device, pack.name, pack.version, rounds).to_dict())
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
@@ -186,6 +195,9 @@ def test_static_capture(monkeypatch, tmp_path, platform, member):
     texts[f.LACP_INTERNAL_READ] = raw(f'lag_registered/{vendor}_static_2.txt')
     texts[f.PLATFORM_INTERFACES_READ] = raw('lag_registered/ios_static_0.txt') if platform == IOS else ''
     plan = plan_for(monkeypatch, platform, [item(platform, 'member.mode', member, {'mode': 'on'})])
+    if platform == IOS:
+        # Same lg4x round: the static bundle read lists Gi3 bundled and prints no LACP mode.
+        texts[f.BUNDLE_MEMBERS_READ] = raw('ios_interfaces_po5_etherchannel_static.txt')
     publish(monkeypatch, tmp_path, plan, texts, 'PASS', vendor + '-static')
 
 
@@ -255,7 +267,7 @@ def test_partial_member_withholding_has_no_assertion_or_row():
 def test_partial_leaf_withholding_has_no_assertion_or_row(leaf):
     resource = 'lag_interfaces' if leaf == 'link' else 'lacp_interfaces'
     config = ([{'name': 'Port-channel5', 'members': [{'member': 'Gi3', 'mode': 'active', 'link': 1}]}]
-              if leaf == 'link' else [{'name': 'Gi3', 'port_priority': 123, leaf: 1}])
+              if leaf == 'link' else [{'name': 'Gi3', 'port_priority': 123, leaf: True if leaf == 'fast_switchover' else 1}])
     captured = task(IOS, resource, config)
     adapter = adapters.for_action(captured['action'])
     direct = adapter.to_assertions('ios-01', captured['fields'], bindings.get('lag', IOS))
@@ -319,6 +331,8 @@ def test_lag_configuration_secrets_through_observe(monkeypatch, tmp_path, capsys
 
     member, planted, tokens = planted_fixture(platform)
     texts = captures(platform)
+    if platform == IOS:
+        planted += 'interface Port-channel5\n lacp max-bundle 1\n lacp fast-switchover\n unknown ' + tokens[-1] + '\n'
     texts[f.PLATFORM_INTERFACES_READ] = planted
     plan = plan_for(monkeypatch, platform, [item(platform, 'member.mode', member, {'mode': 'active'})])
     plan.sampling_policy = planning.SamplingPolicy(initial_delay=0)
@@ -344,6 +358,11 @@ def test_lag_configuration_secrets_through_observe(monkeypatch, tmp_path, capsys
     observed = observer.run()
     anchor_run(run)
     fragment = spool.read_anchored(run, observing.observation_document_name(plan.devices[0]))
+    if platform == IOS:
+        projected = next(observation for observation in fragment['observations']
+                         if observation['read'] == next(read.read for read in plan.reads if read.read_id == f.PLATFORM_INTERFACES_READ))
+        assert projected['rounds'][0]['value']['Port-channel5']['lacp_max_bundle'] == 1
+        assert projected['rounds'][0]['value']['Port-channel5']['lacp_fast_switchover'] is True
     for token in tokens:
         assert token not in json.dumps(fragment), 'planted secret escaped the LAG configuration read'
     result = deciding.reconcile(sealed, [fragment])

@@ -543,7 +543,7 @@ def lab_capture_rows():
 
 def test_every_lag_lab_fixture_matches_the_sha_256_its_notes_state():
     rows = lab_capture_rows()
-    assert len(rows) == 63
+    assert len(rows) == 64  # ios_interfaces_po5_etherchannel_static.txt added with the static bundle read
     assert len({name for name, _, _ in rows}) == len(rows)
     for name, _source, digest in rows:
         assert hashlib.sha256((FIXTURES / name).read_bytes()).hexdigest() == digest, name

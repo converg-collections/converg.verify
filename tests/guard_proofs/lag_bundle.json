@@ -1,0 +1,100 @@
+[
+  [
+    "lag-bundle-kind-read",
+    "plugins/plugin_utils/bindings/ios_lag.py",
+    "kind_reads={\"lag.member.mode\": (f.BUNDLE_MEMBERS_READ,),",
+    "kind_reads={\"lag.member.mode\": (),",
+    "tests/unit/test_lag_bundle.py::test_bundle_read_is_sealed_for_member_kinds"
+  ],
+  [
+    "lag-bundle-attribute-source",
+    "plugins/plugin_utils/bindings/ios_lag.py",
+    "sources={\"bundle\": \"attribute:bundle\"}",
+    "sources={\"bundle\": \"key\"}",
+    "tests/unit/test_lag_bundle.py::test_bundle_parameter_tampering_never_builds_command"
+  ],
+  [
+    "lag-max-bundle-projection",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "fields = {'lacp_max_bundle': int(match[1])}",
+    "fields = {'lacp_max_bundle': None}",
+    "tests/unit/test_lag_bundle.py::test_max_bundle_capture_rows[ios_etherchannel_summary_hot_standby.txt-PASS]"
+  ],
+  [
+    "lag-max-bundle-minimum",
+    "plugins/plugin_utils/categories/lag.py",
+    "data[\"active_count\"] == min(k, n)",
+    "data[\"active_count\"] == k",
+    "tests/unit/test_lag_bundle.py::test_max_bundle_above_member_count_uses_minimum"
+  ],
+  [
+    "lag-bundle-member-type",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "elif not bundle:\n                            reasons[path] = \"wrong_interface_type\"",
+    "elif False:\n                            reasons[path] = \"wrong_interface_type\"",
+    "tests/unit/test_lag_bundle.py::test_adapter_retains_controls_and_claims_only_ios_bundles"
+  ],
+  [
+    "lag-bundle-instance-join",
+    "plugins/plugin_utils/categories/lag.py",
+    "bundle_reads[instance.parameters[\"bundle\"]] = value",
+    "bundle_reads[\"Port-channel5\"] = value",
+    "tests/unit/test_lag_bundle.py::test_two_bundle_instances_join_by_sealed_parameter"
+  ],
+  [
+    "lag-bundle-mode-crosscheck",
+    "plugins/plugin_utils/categories/lag.py",
+    "sources.append((BUNDLE_MEMBERS_READ, bundle_members_mode))",
+    "sources.append((BUNDLE_MEMBERS_READ, sources[0][1]))",
+    "tests/unit/test_lag_bundle.py::test_bundle_mode_agreement[True]"
+  ],
+  [
+    "lag-bundle-state-crosscheck",
+    "plugins/plugin_utils/categories/lag.py",
+    "        gap.setdefault(\"member_state\", SOURCES_DISAGREE)",
+    "        pass",
+    "tests/unit/test_lag_bundle.py::test_bundle_state_disagreement_is_local"
+  ],
+  [
+    "lag-bundle-state-reason",
+    "plugins/plugin_utils/categories/lag.py",
+    "        gap.setdefault(\"member_state\", SOURCES_DISAGREE)",
+    "        gap.setdefault(\"member_state\", \"field_unreadable\")",
+    "tests/unit/test_lag_bundle.py::test_bundle_state_disagreement_is_local"
+  ],
+  [
+    "lag-bundle-static-then-lacp",
+    "plugins/plugin_utils/bindings/ios_lag.py",
+    "            if static:\n                raise PackError(",
+    "            if False:\n                raise PackError(",
+    "tests/unit/test_parse_ios_lag_captures.py::test_synthetic_mixed_static_and_lacp_members_are_refused"
+  ],
+  [
+    "lag-bundle-lacp-then-static",
+    "plugins/plugin_utils/bindings/ios_lag.py",
+    "if match is None and static is not False:",
+    "if match is None:",
+    "tests/unit/test_parse_ios_lag_captures.py::test_synthetic_bundle_member_breaks_are_refused"
+  ],
+  [
+    "lag-bundle-static-schema",
+    "plugins/plugin_utils/bindings/lag_fields.py",
+    "                or record[\"raw_lacp_mode\"] is None and \"lacp_mode\" in record",
+    "                or False",
+    "tests/unit/test_lag_bundle.py::test_bundle_read_schema_rejects_tampered_values[static_mode]"
+  ],
+  [
+    "lag-lacp-max-bundle-part-text",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "unread(('lacp_max_bundle',), 'unreadable lacp_max_bundle')",
+    "unread(('lacp_max_bundle',), text)",
+    "tests/unit/test_lag_bundle.py::test_projection_malformed_lacp_has_fixed_parts[lacp max-bundle bad]"
+  ],
+  [
+    "lag-lacp-fast-switchover-part-text",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "unread(('lacp_fast_switchover',), 'unreadable lacp_fast_switchover')",
+    "unread(('lacp_fast_switchover',), text)",
+    "tests/unit/test_lag_bundle.py::test_projection_malformed_lacp_has_fixed_parts[lacp fast-switchover bad]"
+  ]
+]

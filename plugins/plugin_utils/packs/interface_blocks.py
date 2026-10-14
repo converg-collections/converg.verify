@@ -21,12 +21,12 @@ _EOS_HEADER = re.compile(r"interface (?P<name>\S+)")
 _NAME = re.compile(r"[^\s{}\x00-\x1f\x7f]+")
 MODES = frozenset({"active", "passive", "on", "auto", "desirable"})
 SLOTS = ("access_group_in", "access_group_out", "traffic_filter_in", "traffic_filter_out")
-FIELDS = frozenset({"admin_down", "channel_group", "channel_mode", "vrf_forwarding", *SLOTS})
+FIELDS = frozenset({"admin_down", "channel_group", "channel_mode", "vrf_forwarding", "lacp_max_bundle", "lacp_fast_switchover", *SLOTS})
 
 
 def empty_record():
     return {"admin_down": False, "channel_group": None, "channel_mode": None,
-            "vrf_forwarding": None, **dict.fromkeys(SLOTS)}
+            "vrf_forwarding": None, "lacp_max_bundle": None, "lacp_fast_switchover": False, **dict.fromkeys(SLOTS)}
 
 
 def interface_key(value):
@@ -42,6 +42,11 @@ def validate_projection(value):
             raise ValueError("interface projection has invalid fields")
         if type(record['admin_down']) is not bool:  # pylint: disable=unidiomatic-typecheck
             raise ValueError("interface admin_down is not boolean")
+        maximum = record['lacp_max_bundle']
+        if maximum is not None and (type(maximum) is not int or not 1 <= maximum <= 8):  # pylint: disable=unidiomatic-typecheck
+            raise ValueError("interface lacp_max_bundle is not an integer from 1 to 8")
+        if type(record['lacp_fast_switchover']) is not bool:  # pylint: disable=unidiomatic-typecheck
+            raise ValueError("interface lacp_fast_switchover is not boolean")
         group = record['channel_group']
         if group is not None and (type(group) is not int or group <= 0):  # pylint: disable=unidiomatic-typecheck
             raise ValueError("interface channel_group is not a positive integer")
@@ -129,6 +134,19 @@ def _project(text, record, seen, platform, unread):
     elif re.match(r'(?:no )?shutdown\b', text):
         unread(('admin_down',), 'unreadable admin state')
         return
+    elif platform == IOS and re.match(r'(?:no )?lacp max-bundle\b', text):
+        if text == 'no lacp max-bundle':
+            fields = {'lacp_max_bundle': None}
+        elif match := re.fullmatch(r'lacp max-bundle ([1-8])', text):
+            fields = {'lacp_max_bundle': int(match[1])}
+        else:
+            unread(('lacp_max_bundle',), 'unreadable lacp_max_bundle')
+            return
+    elif platform == IOS and re.match(r'(?:no )?lacp fast-switchover\b', text):
+        if text not in ('lacp fast-switchover', 'no lacp fast-switchover'):
+            unread(('lacp_fast_switchover',), 'unreadable lacp_fast_switchover')
+            return
+        fields = {'lacp_fast_switchover': text == 'lacp fast-switchover'}
     elif re.match(r'channel-group\b', text):
         match = re.fullmatch(r'channel-group ([1-9][0-9]*)(?: mode (active|passive|on|auto|desirable))?', text)
         if match is None:
