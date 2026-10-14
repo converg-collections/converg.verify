@@ -1,0 +1,10 @@
+interface Loopback0
+interface GigabitEthernet1
+interface GigabitEthernet2
+interface GigabitEthernet3
+ ip access-group CV_IN in
+ ipv6 traffic-filter CV6_IN in
+interface GigabitEthernet4
+ ip access-group CV_NODEF in
+ ip access-group CV_IN out
+interface GigabitEthernet5

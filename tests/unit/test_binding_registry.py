@@ -7,10 +7,12 @@ import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings, categories, engine
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     eos_acl,
+    eos_acl_attachment,
     eos_bgp,
     eos_lag,
     eos_ospf,
     ios_acl,
+    ios_acl_attachment,
     ios_bgp,
     ios_lag,
     ios_ospf,
@@ -28,7 +30,7 @@ def test_binding_declarations_and_lookup_preserve_order():
     declared = (ios_bgp.BINDING, eos_bgp.BINDING)
     assert bindings.for_category(bgp.CATEGORY.name) == declared
     assert bindings.declared() == (*declared, ios_ospf.BINDING, eos_ospf.BINDING, ios_acl.BINDING, eos_acl.BINDING,
-                                   ios_lag.BINDING, eos_lag.BINDING, openshift_advertisement.BINDING)
+                                   ios_acl_attachment.BINDING, eos_acl_attachment.BINDING, ios_lag.BINDING, eos_lag.BINDING, openshift_advertisement.BINDING)
     assert bindings.for_category("unknown") == ()
     assert bindings.get("unknown", declared[0].platform) is None
     assert bindings.get(bgp.CATEGORY.name, "unknown") is None

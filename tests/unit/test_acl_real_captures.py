@@ -11,6 +11,9 @@ from pathlib import Path
 
 import pytest
 from acl_expectations import json_shape
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
+    acl_attachment_fields as attachment,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import acl_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_acl, ios_acl
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import interface_blocks
@@ -94,8 +97,8 @@ def test_every_certified_read_has_its_captures_here():
                  f.MAC_LIST: ios_acl.parse_mac_lists, f.CONFIG: ios_acl.parse_config,
                  "platform.interfaces": interface_blocks.parse_ios_blocks}
     eos_reads = {(f.LIST, "ipv4"): eos_acl.parse_ipv4_lists, (f.LIST, "ipv6"): eos_acl.parse_ipv6_lists,
-                 f.IPV4_SUMMARY: eos_acl.parse_ipv4_summary,
-                 f.IPV6_SUMMARY: eos_acl.parse_ipv6_summary,
+                 attachment.SUMMARY4: eos_acl.parse_ipv4_summary,
+                 attachment.SUMMARY6: eos_acl.parse_ipv6_summary,
                  "platform.interfaces": interface_blocks.parse_eos_blocks}
     assert set(ios_acl.CERTIFIED) == set(ios_reads)
     assert set(eos_acl.CERTIFIED) == set(eos_reads)

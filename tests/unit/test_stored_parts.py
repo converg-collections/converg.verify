@@ -257,7 +257,7 @@ def test_reason_declarations_pin_every_parser_read():
     for module in (ios_lag, eos_lag, ios_vrf, eos_vrf):
         assert all((module.PLATFORM.platform, read_id) in REASONS for read_id in module.PARSERS)
     assert set().union(*REASONS.values()) == {
-        'uncertified_name', 'unknown_word', 'unmodelled_kind', 'unplaceable_line', 'session_state', 'cell_not_readable'}
+        'uncertified_name', 'unknown_word', 'unmodelled_kind', 'unplaceable_line', 'session_state', 'cell_not_readable', 'slot_disagreement'}
 
 
 @pytest.mark.parametrize('case', ['ospf', 'vrf', 'lag', 'bgp'])

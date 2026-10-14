@@ -1064,3 +1064,50 @@ retain interface blocks only, with the extraction declared in the manifest.
 | --- | --- | --- | --- | --- |
 | `lag_registered/ios_static_1.txt` | `lg4x-ios_1.txt` | ios-01 | Static member with blank protocol column | `407ae62d86c645b0a62c95aa5ff982a5451460ea0e14200ced1c78d04d133b84` |
 | `lag_registered/eos_static_1.txt` | `lg4-eos_1.txt` | eos-01 | Static member with protocol static without lacpMode | `3af5a161c4853711825754b2fc6c1b1d4cbddf99abd1b2407f49e5c3904bb6c5` |
+
+## Interface attachment verification captures
+
+The A3 captures below are byte copies from ios-01, c8000v IOS XE 17.06.05,
+2026-10-07. The include command selects interface headers, IPv4 access-group lines
+and IPv6 traffic-filter lines. The parser retains only four typed slots.
+
+| Fixture | Source capture | Command and meaning |
+| --- | --- | --- |
+| `ios_acl_attachment_a3_before.txt` | A3 `ac1-before_0.txt` | `show running-config \| include ^interface\|ip access-group\|ipv6 traffic-filter`; no attachments |
+| `ios_acl_attachment_a3_after.txt` | A3 `ac1-after_0.txt` | Same command; Gi3 has CV_IN in and CV6_IN in; Gi4 has CV_NODEF in and CV_IN out |
+
+A3 `ac1-apply.txt` records the accepted CLI. CV_NODEF is an undefined list: IOS
+accepts the attachment and an undefined list passes all traffic. The bound claim
+checks the slot name, not whether the list exists or filters traffic. The A3
+`ac1-after_1.txt` and `ac1-after_2.txt` operational reads show Gi3 and Gi4
+administratively down with Internet protocol processing disabled;
+`ac1-after_3.txt` has no IPv6 interface output. These reads do not prove filtering.
+
+The following are byte copies from vEOS-lab 4.36.1F, 2026-09-28. Each source
+capture directory has a `timing.tsv` with the command and UTC bracket.
+
+| Fixture | Source capture | Command and meaning |
+| --- | --- | --- |
+| `eos_interfaces_section_veos_pe9s.txt` | P-E9s `rc-section-interface-anchored.txt` | `show running-config section ^interface`; Ethernet2 is a switchport with V4 and V6 in |
+| `eos_acl_ipv6_summary_veos_pe9s.json` | P-E9s `ipv6-acl-summary.json` | `show ipv6 access-lists summary \| json`; V6 is configured and active on Ethernet2 |
+| `eos_interfaces_section_veos_ne4.txt` | N-E4 `rc-section-interface-anchored.txt` | Interface projection; V4 direction flipped |
+| `eos_acl_ipv4_summary_veos_ne4.json` | N-E4 `ip-acl-summary.json` | `show ip access-lists summary \| json`; flipped direction |
+| `eos_acl_ipv6_summary_veos_ne4.json` | N-E4 `ipv6-acl-summary.json` | `show ipv6 access-lists summary \| json`; paired IPv6 summary |
+| `eos_interfaces_section_veos_ne5.txt` | N-E5 `rc-section-interface-anchored.txt` | Interface projection; V4 moved to Ethernet2 |
+| `eos_acl_ipv4_summary_veos_ne5.json` | N-E5 `ip-acl-summary.json` | `show ip access-lists summary \| json`; wrong interface |
+| `eos_acl_ipv6_summary_veos_ne5.json` | N-E5 `ipv6-acl-summary.json` | `show ipv6 access-lists summary \| json`; paired IPv6 summary |
+
+The existing P-E9s IPv4 summary and the newly paired IPv6 summary both list
+Ethernet2 in `activeIngressIntfs`. The measured switchport case therefore passes
+activation; it is not an inactive capture. P-E9u lists undefined attachments in
+interface configuration and omits them from summaries. Those occupied slots are
+inactive. MA gathered returns interface names only and misses the attachments
+visible in the device reads.
+
+A4 on cEOS 4.32.0F cannot certify attachment verification. Its saved
+`ac2-a-apply.txt` (Loopback103) records `% Invalid input`; `ac2-b-apply.txt` and
+`ac2-c-apply.txt` (Ethernet3, routed and switchport) record
+`% Unavailable command (not supported on this hardware platform)`. The paired
+`ac2-a_0.txt`, `ac2-b_0.txt`, `ac2-c_0.txt` summary reads have empty attachment
+lists. The parser captures above do not replace a successful capture on the
+deployed vEOS. EOS attachment verification remains uncertified until that capture.

@@ -2,6 +2,7 @@
 """Intent catalogue, keyed by category rather than Ansible action."""
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     acl,
+    acl_attachment,
     advertisement,
     bgp,
     lag,
@@ -9,7 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import PreservationSpec
 
-_MODULES = (bgp, ospf, acl, lag, advertisement)
+_MODULES = (bgp, ospf, acl, acl_attachment, lag, advertisement)
 
 
 def _build_registry(modules):

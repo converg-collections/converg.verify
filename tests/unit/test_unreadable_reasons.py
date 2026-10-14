@@ -12,7 +12,7 @@ from test_contract import declaration, fact, row
 def test_part_reasons_fit_closed_row_vocabulary():
     assert c.UNREADABLE_REASONS == frozenset({
         'field_unreadable', 'unmodelled_kind', 'unknown_word', 'unplaceable_line',
-        'uncertified_name', 'cell_not_readable', 'session_state', 'sources_disagree', 'selection_ambiguous'})
+        'uncertified_name', 'cell_not_readable', 'session_state', 'sources_disagree', 'selection_ambiguous', 'slot_disagreement'})
     assert set().union(*part_rules.REASONS.values()) <= c.UNREADABLE_REASONS
     for reason in c.UNREADABLE_REASONS:
         assert c.RowOutcome(c.RowStatus.UNKNOWN, reason).reason == reason

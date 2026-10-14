@@ -53,9 +53,9 @@ def validate_projection(value):
                 raise ValueError("interface projected name is invalid")
 
 
-def parse_ios_blocks(raw: str):
+def parse_ios_blocks(raw: str, *, where=PLATFORM_INTERFACES, allow_unplaced=False):
     """Parse the IOS `show running-config | section ^interface` capture grammar."""
-    return _blocks(raw, _IOS_HEADER, IOS)
+    return _blocks(raw, _IOS_HEADER, IOS, where=where, allow_unplaced=allow_unplaced)
 
 
 def parse_eos_blocks(raw: str):
@@ -67,9 +67,9 @@ def _indent(line):
     return len(line) - len(line.lstrip())
 
 
-def _blocks(raw, header_pattern, platform):
+def _blocks(raw, header_pattern, platform, *, where=PLATFORM_INTERFACES, allow_unplaced=False):
     if not isinstance(raw, str):
-        raise PackError(f"{platform} {PLATFORM_INTERFACES}: line 0, block 0: the output is not text")
+        raise PackError(f"{platform} {where}: line 0, block 0: the output is not text")
     blocks = {}
     parts = []
     current = None
@@ -78,7 +78,7 @@ def _blocks(raw, header_pattern, platform):
     block = 0
     for number, line in enumerate(raw.splitlines(), 1):
         def refuse(reason, number=number, block=block):
-            raise PackError(f"{platform} {PLATFORM_INTERFACES}: line {number}, block {block}: {reason}")
+            raise PackError(f"{platform} {where}: line {number}, block {block}: {reason}")
 
         if not line.strip():
             continue
@@ -98,6 +98,11 @@ def _blocks(raw, header_pattern, platform):
             base, seen = None, set()
             continue
         if current is None:
+            if allow_unplaced and block == 0:
+                parts.append(Unreadable('', None, 'unmodelled_kind',
+                                        f'line {number}, block 0: indented line before the first interface',
+                                        'a read that places the line under its configuration header'))
+                continue
             refuse('indented line outside any interface block')
         if base is None:
             base = _indent(text)

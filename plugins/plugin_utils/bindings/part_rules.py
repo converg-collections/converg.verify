@@ -20,6 +20,7 @@ SHARED_FIELDS = MappingProxyType({
 })
 
 REASONS = MappingProxyType({
+    (IOS, 'acl_attachment.slots'): frozenset({'unmodelled_kind', 'slot_disagreement'}),
     (IOS, 'platform.interfaces'): frozenset({'unmodelled_kind'}),
     (EOS, 'platform.interfaces'): frozenset({'unmodelled_kind'}),
     (IOS, 'bgp.summary'): frozenset(),
@@ -56,6 +57,6 @@ REASONS = MappingProxyType({
                                    'unplaceable_line', 'unknown_word', 'session_state'})
        for platform, reads in (
            (IOS, ('acl.list', 'acl.mac_list', 'acl.config')),
-           (EOS, ('acl.list', 'acl.ipv4_summary', 'acl.ipv6_summary')))
+           (EOS, ('acl.list', 'acl_attachment.summary4', 'acl_attachment.summary6')))
        for read in reads},
 })

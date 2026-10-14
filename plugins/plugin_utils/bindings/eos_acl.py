@@ -13,8 +13,8 @@ Certified by real captures, byte for byte (tests/unit/fixtures/CAPTURE-NOTES.md)
   cross-checked against it, so the device certifies the grammar and
   the name tables rule by rule. Addresses compare as `ip & mask` on both sides; the
   IPv4 mask is a 32-bit integer and the IPv6 mask a prefix length.
-- `show ip access-lists summary | json` (`acl.ipv4_summary`) and
-  `show ipv6 access-lists summary | json` (`acl.ipv6_summary`): each list's configured
+- `show ip access-lists summary | json` (`acl_attachment.summary4`) and
+  `show ipv6 access-lists summary | json` (`acl_attachment.summary6`): each list's configured
   and active ingress and egress binding points. `attachments` inverts them per binding
   point for the interim decode; `attachment_records` joins the three reads.
 - `attachments_from_blocks`: the EOS consumer of the shared `platform.interfaces` read.
@@ -42,15 +42,23 @@ from collections.abc import Mapping
 from ipaddress import IPv4Address, IPv6Address
 from typing import Any
 
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
+    acl_attachment_fields as attachment,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import acl_fields as f
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
+    acl_attachment_records as attachment_records_module,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import interface_blocks
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PLATFORM
 
 _V4_WHERE = f"{PLATFORM.pack_name} {f.LIST} ipv4"
 _V6_WHERE = f"{PLATFORM.pack_name} {f.LIST} ipv6"
-_V4_SUMMARY_WHERE = f"{PLATFORM.pack_name} {f.IPV4_SUMMARY}"
-_V6_SUMMARY_WHERE = f"{PLATFORM.pack_name} {f.IPV6_SUMMARY}"
+ATTACHMENT_CERTIFIED = False
+
+_V4_SUMMARY_WHERE = f"{PLATFORM.pack_name} {attachment.SUMMARY4}"
+_V6_SUMMARY_WHERE = f"{PLATFORM.pack_name} {attachment.SUMMARY6}"
 
 _TYPES = {"ipv4": "Ip4Acl", "ipv6": "Ip6Acl"}  # P-E9 (cEOS 4.32), P-E8 (vEOS 4.36)
 _CLOSES_RULE = {"ipv4": "a capture of this rule form (eos-01 or the vEOS probe)",
@@ -72,9 +80,9 @@ CERTIFIED = {
     (f.LIST, "ipv4"): "P-E9 on cEOS 4.32.0F; P-E1 to P-E7, P-E5b, P-E6r, P-E6n, P-E9, P-E9u, N-E1, "
                       "N-E2, N-E7, M2, M3, M4 on vEOS-lab 4.36.1F",
     (f.LIST, "ipv6"): "BASE, P-E6n, P-E6r, P-E8, P-E9u on vEOS-lab 4.36.1F",
-    f.IPV4_SUMMARY: "P-E9 on cEOS 4.32.0F; P-E3, P-E5, N-E2 (after removal), P-E9, P-E9u, "
-                    "P-E9s, MA on vEOS-lab 4.36.1F",
-    f.IPV6_SUMMARY: "P-E9, P-E9u, MA on vEOS-lab 4.36.1F",
+    attachment.SUMMARY4: ("P-E9 on cEOS 4.32.0F; P-E3, P-E5, N-E2 (after removal), P-E9, P-E9u, "
+                          "P-E9s, MA on vEOS-lab 4.36.1F"),
+    attachment.SUMMARY6: "P-E9, P-E9u, MA on vEOS-lab 4.36.1F",
     interface_blocks.PLATFORM_INTERFACES: "BASE, P-E9, P-E9u, MA and the Vxlan step on "
                                           "vEOS-lab 4.36.1F",
 }
@@ -508,60 +516,13 @@ def _summary(raw, afi, where) -> dict[str, dict]:
 
 
 def point_key(name: str, vrf: str | None) -> str:
-    """The attachment key: the interface name, or a service point with its VRF.
-
-    A service point (`control-plane`, `bgp`) is keyed with its VRF, so a list bound to
-    the control plane in two VRFs is two records. An interface is in one VRF.
-    """
-    if name in SERVICE_BINDINGS:
-        return name if vrf is None else f"{name} vrf {vrf}"
-    return name
+    """Keep the public EOS join API on the category's shared implementation."""
+    return attachment_records_module.point_key(name, vrf)
 
 
 def attachments(summary: Mapping[str, dict], where: str = _V4_SUMMARY_WHERE) -> dict[str, dict]:
-    """Invert a parsed summary per binding point: the interim decode before configuration reads.
-
-    Gives `{key: {kind, name, vrf?, in_acl?, out_acl?, in_active?, out_active?,
-    raw_warnings}}`. `kind` is `service` for a point in `SERVICE_BINDINGS` and
-    `interface` otherwise. A slot the summary fills is a value; a slot it does not fill
-    is an absent field, never None, because the summary cannot tell an empty slot from
-    an undefined bound list. `vrf` is present only when the
-    device prints it. Two lists in one slot, one interface in two VRFs, and an active
-    point with no configured slot refuse the read.
-    """
-    result: dict[str, dict] = {}
-
-    def slot(point, vrf) -> dict:
-        key = point_key(point, vrf)
-        record = result.setdefault(key, {
-            "kind": "service" if point in SERVICE_BINDINGS else "interface", "name": point,
-            "raw_warnings": ()})
-        if record.setdefault("vrf", vrf) != vrf:
-            raise PackError(f"{where}: {point} is bound in VRF {record['vrf']} and VRF {vrf}")
-        return record
-
-    for name, item in summary.items():
-        for direction in ("in", "out"):
-            configured = tuple(map(tuple, item[f"configured_{direction}"]))
-            active = tuple(map(tuple, item[f"active_{direction}"]))
-            for point, vrf in configured:
-                record = slot(point, vrf)
-                if f"{direction}_acl" in record:
-                    raise PackError(f"{where}: {point} has two {direction} lists, "
-                                    f"{record[f'{direction}_acl']} and {name}")
-                record[f"{direction}_acl"] = name
-                record[f"{direction}_active"] = (
-                    "active" if (point, vrf) in active else "inactive")
-                record["raw_warnings"] = tuple(dict.fromkeys(
-                    record["raw_warnings"] + tuple(item.get("raw_warnings", ()))))
-            for point, vrf in active:
-                if (point, vrf) not in configured:
-                    raise PackError(f"{where}: list {name} is active {direction} on {point} "
-                                    f"in VRF {vrf} without a configured binding")
-    for record in result.values():
-        if record["vrf"] is None:
-            del record["vrf"]
-    return result
+    """Invert the summary into binding-point records."""
+    return attachment_records_module.attachments(summary, where)
 
 
 # The three-read join, for decode once configuration reads exist ------------------------
@@ -577,51 +538,16 @@ def attachments_from_blocks(blocks: Mapping[str, dict]) -> dict[str, dict]:
 
 
 def attachment_records(summary: Mapping[str, dict], lists: Mapping[str, dict],
-                       slots: Mapping[str, dict], where: str = _V4_SUMMARY_WHERE
-                       ) -> dict[str, dict]:
-    """Join one family's three reads into attachment records.
-
-    `slots` (one family of `attachments_from_blocks`) gives `in_acl` and `out_acl` per
-    interface, complete, including undefined names. The summary gives `in_active` and
-    `out_active`: `active` or `inactive` when it lists the point, None when the slot is
-    empty or the bound list has no summary entry (an undefined list is never
-    programmed). The list read gives `in_defined` and `out_defined` for a filled slot.
-    Service points come from the summary alone. A name the summary lists as configured on
-    an interface that the block read does not show refuses the join: the two reads
-    disagree, and neither can be believed.
-    """
-    interim = attachments(summary, where)
-    result: dict[str, dict] = {}
-    for key, record in interim.items():
-        if record["kind"] == "service":
-            result[key] = dict(record)
-            continue
-        slot = slots.get(record["name"])
-        for direction in ("in", "out"):
-            name = record.get(f"{direction}_acl")
-            if name is not None and (slot is None or slot[f"{direction}_acl"] != name):
-                raise PackError(f"{where}: the summary binds {name} {direction} on "
-                                f"{record['name']}, and the interface block does not")
-    for interface, slot in slots.items():
-        record = dict(interim.get(interface, {"kind": "interface", "name": interface,
-                                              "raw_warnings": ()}))
-        for direction in ("in", "out"):
-            record[f"{direction}_acl"] = slot[f"{direction}_acl"]
-            record.setdefault(f"{direction}_active", None)
-        result[interface] = record
-    for record in result.values():
-        for direction in ("in", "out"):
-            name = record.get(f"{direction}_acl")
-            if name is not None:
-                record[f"{direction}_defined"] = name in lists
-    return result
+                       slots: Mapping[str, dict], where: str = _V4_SUMMARY_WHERE) -> dict[str, dict]:
+    """Join summary, defined lists and interface slots using the category helper."""
+    return attachment_records_module.attachment_records(summary, lists, slots, where)
 
 
 PARSERS = {
     (f.LIST, "ipv4"): parse_ipv4_lists,
     (f.LIST, "ipv6"): parse_ipv6_lists,
-    f.IPV4_SUMMARY: parse_ipv4_summary,
-    f.IPV6_SUMMARY: parse_ipv6_summary,
+    attachment.SUMMARY4: parse_ipv4_summary,
+    attachment.SUMMARY6: parse_ipv6_summary,
 }
 
 

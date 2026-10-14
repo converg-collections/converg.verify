@@ -28,7 +28,8 @@ concurrency:
 jobs:
   plan:
     name: plan
-    runs-on: ubuntu-latest
+    # Pinned so a change of the ubuntu-latest image cannot change results unnoticed.
+    runs-on: ubuntu-24.04
     outputs:
       run: ${{ steps.plan.outputs.run }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -46,7 +47,7 @@ jobs:
     name: ruff
     needs: plan
     if: needs.plan.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -59,7 +60,7 @@ jobs:
     name: core ${{ matrix.ansible-core }}, py ${{ matrix.python }}, ${{ matrix.collections }} collections
     needs: plan
     if: needs.plan.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -78,10 +79,26 @@ jobs:
           .venv-dev/bin/python -m pip install "ansible-core~=${{ matrix.ansible-core }}.0" pytest==9.1.1
           .venv-dev/bin/python -m pip install -r requirements-openshift.txt
       - name: Install vendor collections
+        # Galaxy sometimes answers with a transient gateway error. Try the
+        # install up to three times; a failed third attempt fails the step
+        # with the install's own exit code.
         run: |
-          .venv-dev/bin/ansible-galaxy collection install \
-            -r tests/requirements/collections-${{ matrix.collections }}.yml \
-            -p ~/.ansible/collections
+          for attempt in 1 2 3; do
+            status=0
+            .venv-dev/bin/ansible-galaxy collection install \
+              -r tests/requirements/collections-${{ matrix.collections }}.yml \
+              -p ~/.ansible/collections || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::ansible-galaxy collection install failed 3 times (exit $status)"
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 1 ]; then pause=10; else pause=30; fi
+            echo "ansible-galaxy collection install failed (exit $status), attempt $attempt of 3; retrying in ${pause}s"
+            sleep "$pause"
+          done
           .venv-dev/bin/ansible-galaxy collection list -p ~/.ansible/collections
       - name: Import vendor plugins
         run: .venv-dev/bin/python scripts/check_vendor_imports.py ~/.ansible/collections

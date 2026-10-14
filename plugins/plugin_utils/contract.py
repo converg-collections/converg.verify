@@ -273,7 +273,7 @@ class FactField:
 
 UNREADABLE_REASONS = frozenset({
     "field_unreadable", "unmodelled_kind", "unknown_word", "unplaceable_line",
-    "uncertified_name", "cell_not_readable", "session_state", "sources_disagree", "selection_ambiguous",
+    "uncertified_name", "cell_not_readable", "session_state", "sources_disagree", "selection_ambiguous", "slot_disagreement",
 })
 
 

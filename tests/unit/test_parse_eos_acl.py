@@ -11,6 +11,9 @@ from pathlib import Path
 
 import pytest
 from acl_expectations import json_shape, parts_message
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
+    acl_attachment_fields as attachment,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import acl_fields as f
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos_acl
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -483,7 +486,7 @@ def test_every_parser_is_listed_by_read_id():
     assert eos_acl.PARSERS == {
         (f.LIST, "ipv4"): eos_acl.parse_ipv4_lists,
         (f.LIST, "ipv6"): eos_acl.parse_ipv6_lists,
-        f.IPV4_SUMMARY: eos_acl.parse_ipv4_summary,
-        f.IPV6_SUMMARY: eos_acl.parse_ipv6_summary,
+        attachment.SUMMARY4: eos_acl.parse_ipv4_summary,
+        attachment.SUMMARY6: eos_acl.parse_ipv6_summary,
     }
     assert set(eos_acl.CERTIFIED) == {*eos_acl.PARSERS, "platform.interfaces"}

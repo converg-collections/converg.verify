@@ -1,0 +1,100 @@
+[
+  [
+    "attachment-certification-default",
+    "plugins/plugin_utils/bindings/eos_acl.py",
+    "ATTACHMENT_CERTIFIED = False",
+    "ATTACHMENT_CERTIFIED = True",
+    "tests/unit/test_acl_attachment.py::test_eos_uncertified_task_remains_unclaimed"
+  ],
+  [
+    "attachment-family-distinct",
+    "plugins/plugin_utils/bindings/acl_attachment_fields.py",
+    "slot = f\"{group['afi']}_{acl['direction']}\"",
+    "slot = f\"ipv4_{acl['direction']}\"",
+    "tests/unit/test_acl_attachment.py::test_ios_a3_gate[after-PASS]"
+  ],
+  [
+    "attachment-service-exclusion",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "if record['kind'] == 'service':",
+    "if False:",
+    "tests/unit/test_acl_attachment.py::test_eos_activation_samples_and_service_points"
+  ],
+  [
+    "attachment-no-raw-storage",
+    "plugins/plugin_utils/bindings/ios_acl_attachment.py",
+    "value = f.project_slots(getattr(parsed, 'value', parsed))",
+    "value = {**f.project_slots(getattr(parsed, 'value', parsed)), 'raw': raw}",
+    "tests/unit/test_acl_attachment_security.py::test_planted_attachment_secrets[False]"
+  ],
+  [
+    "attachment-active-temporal",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "c.ClaimKind(ACTIVE, (ib.PLATFORM_INTERFACES,), temporal=True)",
+    "c.ClaimKind(ACTIVE, (ib.PLATFORM_INTERFACES,), temporal=False)",
+    "tests/unit/test_acl_attachment.py::test_eos_inactive_waits_for_deadline[pe9u-slots0]"
+  ],
+  [
+    "attachment-slot-disagreement",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "reasons.setdefault(name, {}).update(dict.fromkeys(f.SLOTS, 'slot_disagreement'))",
+    "reasons.setdefault(name, {}).update({})",
+    "tests/unit/test_acl_attachment.py::test_slot_disagreement_is_local_to_interface"
+  ],
+  [
+    "attachment-interface-part-mapping",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "reasons[name].update(dict.fromkeys(affected, part.reason))",
+    "reasons[name].update({})",
+    "tests/unit/test_acl_attachment.py::test_shared_interface_slot_parts_do_not_pass"
+  ],
+  [
+    "attachment-named-disagreement",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "dict.fromkeys(f.SLOTS, 'slot_disagreement')",
+    "dict.fromkeys(f.SLOTS, 'field_unreadable')",
+    "tests/unit/test_acl_attachment_review.py::test_disagreement_reason_publishes_and_replays"
+  ],
+  [
+    "attachment-symmetric-existence",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "shared.keys() | slots.keys()",
+    "shared.keys()",
+    "tests/unit/test_acl_attachment_review.py::test_interface_existence_disagreement_is_symmetric[platform.interfaces]"
+  ],
+  [
+    "attachment-eos-slot-isolation",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "causes[slot] = causes[slot + '_active'] = 'slot_disagreement'",
+    "raise ValueError('slot disagreement')",
+    "tests/unit/test_acl_attachment_review.py::test_eos_bad_slot_is_local"
+  ],
+  [
+    "attachment-pass-caveat",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "return ('interface ACL attachment intent; list existence is not checked; '\n            'on IOS an undefined list passes all traffic')",
+    "return 'interface ACL attachment intent'",
+    "tests/unit/test_acl_attachment_review.py::test_undefined_list_caveat_on_pass_and_correct_missing_read"
+  ],
+  [
+    "attachment-error-read-label",
+    "plugins/plugin_utils/bindings/ios_acl_attachment.py",
+    "where=f.SLOTS_READ, allow_unplaced=True",
+    "where=ib.PLATFORM_INTERFACES, allow_unplaced=True",
+    "tests/unit/test_acl_attachment_review.py::test_slots_parse_errors_name_the_slots_read"
+  ],
+  [
+    "attachment-unplaced-leading-line",
+    "plugins/plugin_utils/bindings/ios_acl_attachment.py",
+    "allow_unplaced=True",
+    "allow_unplaced=False",
+    "tests/unit/test_acl_attachment_review.py::test_include_noise_and_unplaced_leading_line"
+  ],
+  [
+    "attachment-invalid-before-certification",
+    "plugins/plugin_utils/bindings/acl_attachment_fields.py",
+    "and not self.invalid_fields(fields) and fields.get('state') in self.states else None)",
+    "and fields.get('state') in self.states else None)",
+    "tests/unit/test_acl_attachment_review.py::test_invalid_eos_arguments_precede_certification"
+  ]
+]
