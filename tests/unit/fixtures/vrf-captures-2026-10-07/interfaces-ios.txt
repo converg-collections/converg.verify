@@ -1,0 +1,13 @@
+interface Loopback101
+ vrf forwarding CV_A
+ ip address 10.201.1.1 255.255.255.0
+interface Loopback102
+ vrf forwarding CV_B
+ ip address 10.201.2.1 255.255.255.0
+interface GigabitEthernet1
+ vrf forwarding clab-mgmt
+ ip address 10.0.0.15 255.255.255.0
+ negotiation auto
+ ipv6 address 2001:DB8::2/64
+ no mop enabled
+ no mop sysid

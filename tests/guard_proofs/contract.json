@@ -649,5 +649,12 @@
     "    c.ClaimKind(SESSION_ESTABLISHED, _SUMMARY, temporal=True, witness=\"age\"),",
     "    c.ClaimKind(SESSION_ESTABLISHED, _SUMMARY, temporal=True),",
     "tests/unit/test_claim_kinds.py::test_the_ios_admin_down_kind_is_sampled_points"
+  ],
+  [
+    "shared-read-owner-first-declaration",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "        if not any(binding.platform == platform and read_id.startswith(f\"{binding.category}.\")\n                   and any(candidate is read for candidate in binding.reads)\n                   for binding in registry.values()):",
+    "        if owners[(platform, read_id, cell)] != (read_id.split(\".\", 1)[0], platform):",
+    "tests/unit/test_read_authority.py::test_registry_allows_shared_commands_and_separate_platforms[True]"
   ]
 ]

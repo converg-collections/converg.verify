@@ -1,0 +1,126 @@
+[
+  {
+    "file": "post2-bg6-eos_0.txt",
+    "source": "lab-cert-2026-09-27/post2/bg6-eos_0.txt",
+    "sha256": "1f63870b5b7f9191362e40213e291f1d8d91509cb63847b22b94de58b794b228"
+  },
+  {
+    "file": "post2-bg6-ios_0.txt",
+    "source": "lab-cert-2026-09-27/post2/bg6-ios_0.txt",
+    "sha256": "1c998032c84a7e8fd78726400a41c00aa2b658d32753b013836f967baceb4c19"
+  },
+  {
+    "file": "post2-op4-eos_2.txt",
+    "source": "lab-cert-2026-09-27/post2/op4-eos_2.txt",
+    "sha256": "2b4cddc7ce908c791d17933be1ef71f171562fecdf6ee9828c678885d6540df9"
+  },
+  {
+    "file": "post2-op4-ios_2.txt",
+    "source": "lab-cert-2026-09-27/post2/op4-ios_2.txt",
+    "sha256": "fcdb53ec9a52a1cf8d161583212ad826b4eb977866daf744b85f669bd9dea6a3"
+  },
+  {
+    "file": "vr1-a_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr1-a_0.txt",
+    "sha256": "6990b037698dd7f9a01903ff1c30da8fe3f66d90861b03db6f07d774e29606ad"
+  },
+  {
+    "file": "vr1-after2_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr1-after2_0.txt",
+    "sha256": "b6cd34a77eeb321845e7cb4baa765183ee95763d9b07c5539a084998a97138bc"
+  },
+  {
+    "file": "vr1-after3_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr1-after3_0.txt",
+    "sha256": "28e2f045d96e09aaf9b905d7121c9345604743c1be93ae092e2b5f0a06458671"
+  },
+  {
+    "file": "vr1-after_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr1-after_0.txt",
+    "sha256": "b6cd34a77eeb321845e7cb4baa765183ee95763d9b07c5539a084998a97138bc"
+  },
+  {
+    "file": "vr1-b_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr1-b_0.txt",
+    "sha256": "71b65cec8250d08ec301f36df65139ceb4a6bbb171aee6171363dd92f21069ec"
+  },
+  {
+    "file": "vr1-c_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr1-c_0.txt",
+    "sha256": "62d5448ff397b50a8eb104762575e8bbea7ae9fe22a1d9db4ae79cbd537e6a3f"
+  },
+  {
+    "file": "vr1-d_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr1-d_0.txt",
+    "sha256": "a22e703bcfc2f361e95c6c02bd528db564d01148481425f00223858fb34277d0"
+  },
+  {
+    "file": "vr2-a_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr2-a_0.txt",
+    "sha256": "1b73a301d43deff08ea14035109b9745ff40fc0842bceef5fa8d9ac396fce349"
+  },
+  {
+    "file": "vr2-a_3.txt",
+    "source": "lab-cert-2026-09-27/post/vr2-a_3.txt",
+    "sha256": "98bcd1fac7e6e7ab7ffaa9c96ba361ff65a1a17f9bc84a13d5d3b144328d633a"
+  },
+  {
+    "file": "vr2-b1_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr2-b1_0.txt",
+    "sha256": "d7ea17008a4d07479fb0be77396134f4ed5b78e17a24848bc12e8d47364515b1"
+  },
+  {
+    "file": "vr2-b40_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr2-b40_0.txt",
+    "sha256": "d7ea17008a4d07479fb0be77396134f4ed5b78e17a24848bc12e8d47364515b1"
+  },
+  {
+    "file": "vr2-b40_3.txt",
+    "source": "lab-cert-2026-09-27/post/vr2-b40_3.txt",
+    "sha256": "b30ac3aea5115be41b4ec092f144bc0c805dcd374157643b4e426ae8c9019128"
+  },
+  {
+    "file": "vr3-a_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr3-a_0.txt",
+    "sha256": "033d9cf57e4b7dc6ef3f6328682cb360841f36dd396fb7a039b8e03d076a50a6"
+  },
+  {
+    "file": "vr3-a_2.txt",
+    "source": "lab-cert-2026-09-27/post/vr3-a_2.txt",
+    "sha256": "3f93c62fe9cdec91edfdd01fae029dd72033c2dd058c93143276708b9770b415"
+  },
+  {
+    "file": "vr3-b_0.txt",
+    "source": "lab-cert-2026-09-27/post/vr3-b_0.txt",
+    "sha256": "11c100c9cf4daac10dbc66bec15906d658f5d2bde99cc5783f41e80f527e6bc1"
+  },
+  {
+    "file": "vr3-b_2.txt",
+    "source": "lab-cert-2026-09-27/post/vr3-b_2.txt",
+    "sha256": "3f93c62fe9cdec91edfdd01fae029dd72033c2dd058c93143276708b9770b415"
+  },
+  {
+    "file": "interfaces-ios.txt",
+    "source": "tests/unit/fixtures/vrf-captures-2026-09-28/LI8-1__ios__008__ios_vrf_global-merged-both-rt-iread-06-show-running-config-vrf.txt",
+    "method": "interface headers and indented body lines, retaining original bytes",
+    "sha256": "e23dac79dca30460561083cb3dcd6a83f28aeb96229e8ab51f3077d153450265"
+  },
+  {
+    "file": "interfaces-eos.txt",
+    "source": "tests/unit/fixtures/vrf-captures-2026-09-28/LE2__eos__062__LE2-04-show-running-config-section-vrf.txt",
+    "method": "interface headers and indented body lines, retaining original bytes",
+    "sha256": "da30f11423944b1d473ddcefb8c37fdfcf6170461c890539e5ef366724fe6895"
+  },
+  {
+    "file": "default-interfaces-ios.txt",
+    "source": "lab-cert-2026-09-27/post/vr-end-ios.txt",
+    "method": "interface headers and indented body lines, retaining original bytes",
+    "sha256": "862dca2aa4d873ac1c1dccfb5c216c41f016a05df831eca4f49283d79f555a18"
+  },
+  {
+    "file": "default-interfaces-eos.txt",
+    "source": "lab-cert-2026-09-27/post/vr-end-eos.txt",
+    "method": "interface headers and indented body lines, retaining original bytes",
+    "sha256": "ce0c3e56a28f2e4f5b5572a1b92c2035ac945eab42433b5c6fd8b2316843b83c"
+  }
+]

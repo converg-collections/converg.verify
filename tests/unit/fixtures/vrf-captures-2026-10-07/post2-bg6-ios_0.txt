@@ -1,0 +1,6 @@
+BGP router identifier 10.100.255.1, local AS number 65001
+BGP table version is 1, main routing table version 1
+
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+10.255.95.2     4        65002       5       6        1    0    0 00:01:51        0
+

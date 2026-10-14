@@ -25,7 +25,7 @@ def test_registry_resolves_names_without_a_pack_category_alias(monkeypatch):
     monkeypatch.setitem(categories.REGISTRY, probe.name, probe)
     assert categories.get('probe') is probe
     assert categories.get('bgp') is bgp.CATEGORY
-    assert categories.names() == ('acl', 'acl_attachment', 'advertisement', 'bgp', 'lag', 'ospf', 'probe')
+    assert categories.names() == ('acl', 'acl_attachment', 'advertisement', 'bgp', 'lag', 'ospf', 'probe', 'vrf', 'vrf_af', 'vrf_interface')
     assert packs.for_pack('converg.verify.ios').platform == ios.PLATFORM.platform
     assert packs.for_pack('converg.verify.eos').platform == eos.PLATFORM.platform
     assert not hasattr(categories, 'for_pack')

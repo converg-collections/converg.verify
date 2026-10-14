@@ -1,0 +1,24 @@
+{
+    "vrfs": {
+        "CVAF": {
+            "vrf": "CVAF",
+            "routerId": "10.255.95.2",
+            "asn": "65002",
+            "peers": {
+                "10.255.95.1": {
+                    "version": 4,
+                    "msgReceived": 6,
+                    "msgSent": 5,
+                    "inMsgQueue": 0,
+                    "outMsgQueue": 0,
+                    "asn": "65001",
+                    "prefixAccepted": 0,
+                    "prefixReceived": 0,
+                    "upDownTime": 1791340784.084815,
+                    "underMaintenance": false,
+                    "peerState": "Established"
+                }
+            }
+        }
+    }
+}

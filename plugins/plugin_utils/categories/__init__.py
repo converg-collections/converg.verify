@@ -7,10 +7,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     bgp,
     lag,
     ospf,
+    vrf,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import PreservationSpec
 
-_MODULES = (bgp, ospf, acl, acl_attachment, lag, advertisement)
+_MODULES = (bgp, ospf, acl, acl_attachment, lag, advertisement, vrf, vrf.AF, vrf.INTERFACE)
 
 
 def _build_registry(modules):

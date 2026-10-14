@@ -440,3 +440,34 @@ KEY_DOMAINS = {
     f.CONNECTED_READ: f.prefix_key,
     f.CONNECTED6_READ: f.prefix_key,
 }
+
+
+from types import SimpleNamespace
+
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import vrf as category
+
+
+def parse_table_evidence(raw):
+    return f.table_evidence(parse_table(raw), ios=False)
+
+
+def parse_interface_evidence(raw):
+    return f.interface_evidence(parse_interfaces(raw))
+
+
+TABLE = c.Read(f.TABLE_READ, category.EMPTY, 'show vrf | json', parse_table_evidence, True, enumerates=True,
+               key_domain=category.CATEGORY.key_domain, schema=category.validate_table)
+MEMBERS_READ = c.Read(f.INTERFACES_READ, category.EMPTY, 'show ip interface | json', parse_interface_evidence, True,
+                      enumerates=True,
+                      key_domain=category.INTERFACE_CATEGORY.key_domain, schema=category.validate_interfaces)
+GLOBAL_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_global', category.CATEGORY)
+LEGACY_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf', category.CATEGORY)
+BINDING = c.Binding(
+    'vrf', PLATFORM.platform, (TABLE, MEMBERS_READ),
+    category.admissions(category.CATEGORY, ('present', 'rd'), f.TABLE_READ),
+    {a.action: a for a in (GLOBAL_ADAPTER, LEGACY_ADAPTER)})
+INTERFACE_BINDING = c.Binding(
+    'vrf_interface', PLATFORM.platform,
+    (MEMBERS_READ,), category.admissions(category.INTERFACE_CATEGORY, ('vrf',), 'platform.interfaces'), {},
+    kind_reads={kind.name: (f.INTERFACES_READ,) for kind in category.INTERFACE_CATEGORY.kinds})
+INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)

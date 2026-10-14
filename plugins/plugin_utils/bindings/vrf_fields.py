@@ -25,7 +25,7 @@ None of these forms is certified by a device capture yet; the RT form with the
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from ipaddress import (
     IPv4Address,
     IPv4Network,
@@ -265,20 +265,11 @@ def ipv4_unicast_import(import_config: object) -> dict | None:
 
 
 def ipv4_unicast_export(export: object) -> dict | None:
-    """Fold the two IOS module spellings of the ipv4 unicast export route-map.
+    """Legacy single-slot canonicalizer retained for its existing callers.
 
-    The export slot mirrors the import slot (`ipv4_unicast_import`): one export
-    route-map per address family, the attribute `export_ipv4_unicast` in the
-    device form `{"map", "limit_or_prefix"}` plus `allow_evpn` when expressed.
-    `ios_vrf_address_family` expresses it as `export.map` (the plain spelling,
-    `export map NAME`) or `export.ipv4.unicast` (`prefix`, `map`, `allow_evpn`;
-    `export ipv4 unicast PREFIX map NAME`). Whether 17.06 keeps the two spellings as
-    one device object is uncertified until the capture of both export spellings on
-    one family; until then the fold treats them as one slot, as the import slot is.
-
-    Returns None when the task expresses nothing for the slot, and only the keys it
-    expressed otherwise. The same name in both spellings is one value; two different
-    names are `ExportSlotConflict`, which the adapter turns into `AdapterFieldError`.
+    Operational evidence can contain distinct plain and family export maps.
+    VrfAdapter projects those independently and does not use this helper. This
+    helper's historical contract refuses different names in the two spellings.
     """
     if export is None:
         return None
@@ -413,26 +404,368 @@ def result(value: dict, parts: list[c.Unreadable]) -> dict | c.ParseResult:
 # the domain of the read that returned it.
 
 
-def vrf_key(name: object) -> bool:
-    """A VRF name as the device prints it: non-empty text with no white space."""
-    return (isinstance(name, str) and bool(name) and name.isprintable()
-            and not any(ch.isspace() for ch in name))
-
-
-def interface_key(name: object) -> bool:
-    """A canonical interface name or a well-formed printed one.
-
-    A record keyed by an interface whose type no table declares is keyed by the
-    name as printed; the shape rule is the one `interfaces.canonical` applies before
-    it looks up the type. A name that fails the shape rule is refused by the parser,
-    never keyed.
-    """
-    return interfaces.well_formed(name)
-
-
 def prefix_key(text: object) -> bool:
     """A prefix in canonical text, as the connected reads key their routes."""
     try:
         return prefix(text) == text
     except FieldFormError:
         return False
+
+
+def table_evidence(parsed, *, ios):
+    """Keep only the operational fields used by the three VRF categories."""
+    vrfs, families = {}, {}
+    for key, source in parsed['vrfs'].items():
+        record = {'key': key, 'present': True, 'rd': source['rd']}
+        if 'interfaces' in source:
+            record['members'] = sorted(source['interfaces'])
+        if ios:
+            record.update({name: source[name] for name in ('description', 'vpn_id', 'being_deleted', 'cli_format')})
+        else:
+            if 'state' in source:
+                record['state'] = source['state']
+            for afi in ('ipv4', 'ipv6'):
+                if 'routing_state' in source['protocols'][afi]:
+                    record[f'routing_{afi}'] = source['protocols'][afi]['routing_state']
+        vrfs[key] = record
+    for key, sources in parsed.get('address_families', {}).items():
+        families[key] = {}
+        for family, source in sources.items():
+            imp = source.get('import_' + family.replace(' ', '_'))
+            combined = source.get('export_' + family.replace(' ', '_'))
+            plain = source.get('export_plain', combined if source.get('export_form') == 'plain' else None)
+            glob = source.get('export_global', combined if source.get('export_form') == 'for_family' else None)
+            record = {'key': key, 'present': True, 'active': source['active'],
+                      'being_deleted': source['being_deleted'],
+                      'rt_export': sorted(source['rt_export']), 'rt_import': sorted(source['rt_import']),
+                      'import_map': imp['map'] if imp else None,
+                      'import_limit': imp['limit_or_prefix'] if imp else None,
+                      'export_map': plain['map'] if plain else None,
+                      'global_export_map': glob['map'] if glob else None,
+                      'export_limit': glob['limit_or_prefix'] if glob else None,
+                      'import_form': source['import_form'],
+                      'export_form': 'both' if plain and glob else source.get('export_form')}
+            families[key][family] = record
+    parts = []
+    for part in getattr(parsed, 'unreadable', ()):
+        if part.fields is None:
+            parts.append(part)
+            continue
+        mapped = set()
+        for field in part.fields:
+            if field == 'interfaces':
+                mapped.add('members')
+            elif field == 'state':
+                mapped.add('state')
+            elif field in ('protocols.ipv4.routing_state', 'protocols.ipv6.routing_state'):
+                mapped.add('routing_' + field.split('.')[1])
+            # The old combined export slot remains ambiguous, but its two
+            # separately captured slots above are fully read.
+        if mapped:
+            parts.append(c.Unreadable(part.key, frozenset(mapped), part.reason, part.text, part.closes))
+    return c.ParseResult({'vrfs': vrfs, 'address_families': families}, tuple(parts))
+
+
+def interface_evidence(parsed):
+    """Project line protocol and addresses; configuration membership is shared."""
+    records = {}
+    for key, source in parsed.items():
+        record = {'key': key, 'present': True}
+        address = source.get('ipv4', source.get('ipv4_address'))
+        record.update(ipv4=address, has_ipv4=address is not None)
+        if 'protocol' in source:
+            record['protocol'] = source['protocol']
+            record['raw_protocol'] = source.get('raw_protocol', source['protocol'])
+        records[key] = record
+    parts = []
+    for part in getattr(parsed, 'unreadable', ()):
+        fields = None if part.fields is None else part.fields & {'protocol', 'raw_protocol', 'ipv4', 'has_ipv4'}
+        if fields is None or fields:
+            parts.append(c.Unreadable(part.key, fields, part.reason, part.text, part.closes))
+    return c.ParseResult(records, tuple(parts))
+
+
+from typing import ClassVar
+
+from ansible_collections.converg.verify.plugins.plugin_utils import engine
+from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
+    UnclaimedReasons,
+    coverage_paths,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import vrf as category
+
+IOS, EOS = 'cisco.ios.ios', 'arista.eos.eos'
+AF_CELLS, CATEGORIES = category.AF_CELLS, category.CATEGORIES
+vrf_key = category.CATEGORY.key_domain
+interface_key = category.INTERFACE_CATEGORY.key_domain
+
+
+class VrfAdapter:
+    """Project only expressed operational claims; keep every written coverage leaf."""
+
+    state_reasons: ClassVar[dict] = {state: 'This state makes no device change.' for state in ('rendered', 'parsed', 'gathered')}
+    state_reasons.update({state: 'Removal and unnamed subjects need absence claims.'
+                          for state in ('deleted', 'overridden', 'purged', 'absent')})
+
+    def __init__(self, platform, module, category):
+        self.platform, self.module, self.category = platform, module, category
+        self.legacy = module == 'vrf'
+        vendor = 'ios' if platform == IOS else 'eos'
+        collection = 'cisco' if platform == IOS else 'arista'
+        self.action = f'{collection}.{vendor}.{vendor}_{module}'
+        self.states = frozenset({'present'} if self.legacy else {'merged', 'replaced'})
+        self.argspec_module = (f'ansible_collections.{collection}.{vendor}.plugins.module_utils.network.'
+                               f'{vendor}.argspec.{module}.{module}')
+        self.argspec_class = module.capitalize() + 'Args'
+        if self.legacy:
+            self.argspec_module = __name__
+            self.argspec_class = 'LegacyIosArgs' if platform == IOS else 'LegacyEosArgs'
+        self.state_reasons = dict(self.state_reasons)
+        if module == 'vrf_address_family':
+            self.state_reasons['replaced'] = ('Exact family route targets need vrf.config; the operational read includes inherited targets.')
+        if self.legacy and platform == IOS:
+            self.state_reasons['present'] = ('Listed interfaces have membership claims; removal of unlisted members needs absence claims.')
+        self.claimed_fields = self._claimed_fields()
+        # Names the missing read without retaining any argument value.
+        self.unclaimed_read = 'vrf.config'
+
+    def _claimed_fields(self):
+        if self.module == 'vrf_interfaces':
+            return ('state', 'config[].name', 'config[].vrf_name')
+        if self.module == 'vrf_address_family':
+            prefix = 'config[].address_families[]'
+            paths = ['state', 'config[].name', f'{prefix}.afi', f'{prefix}.safi']
+            paths += [f'{prefix}.route_target.{key}' for key in ('export', 'import_config', 'both')]
+            paths += [f'{prefix}.route_target.{key}[].rt_value' for key in ('exports', 'imports', 'both_options')]
+            paths += [f'{prefix}.{way}.map' for way in ('import_config', 'export')]
+            paths += [f'{prefix}.{way}.ipv4.{safi}.map' for way in ('import_config', 'export')
+                      for safi in ('unicast', 'multicast')]
+            paths += [f'{prefix}.export.ipv4.{safi}.prefix' for safi in ('unicast', 'multicast')]
+            paths += [f'{prefix}.import_config.ipv4.unicast.limit', f'{prefix}.import_config.ipv4.multicast.prefix']
+            return tuple(paths)
+        if self.legacy:
+            fields = ['name', 'rd', 'interfaces[]', 'associated_interfaces[]']
+            if self.platform == IOS:
+                fields.append('description')
+            prefix = 'vrfs[]' if self.platform == IOS else 'aggregate[]'
+            return ('state', *fields, *(f'{prefix}.{p}' for p in fields), f'{prefix}.state')
+        prefix = 'config.vrfs[]' if self.platform == IOS else 'config[]'
+        return tuple(['state', f'{prefix}.name', f'{prefix}.rd'] +
+                     ([f'{prefix}.description', f'{prefix}.vpn.id'] if self.platform == IOS else []))
+
+    def extract(self, args, written=None):
+        shape, leaves = coverage_paths(args, frozenset(), written)
+        output = {'state': args.get('state', 'present' if self.legacy else 'merged'),
+                  'shape': shape, 'leaf_paths': leaves, 'entries': [], 'invalid': [], 'gaps': {}}
+        if args.get('purge') is True:
+            output['state'] = 'absent'
+        config = args.get('config')
+        if self.legacy:
+            config = args.get('vrfs' if self.platform == IOS else 'aggregate')
+            config = [args] if config is None else config
+        elif self.module == 'vrf_global' and self.platform == IOS:
+            config = config.get('vrfs', []) if isinstance(config, Mapping) else []
+        if not isinstance(config, (list, tuple)):
+            output['invalid'].append('config')
+            return output
+        from ansible_collections.converg.verify.plugins.plugin_utils.bindings import vrf_fields
+        used_leaves = set()
+        for entry_index, entry in enumerate(config):
+            if not isinstance(entry, Mapping):
+                output['invalid'].append('vrfs' if self.legacy else 'config')
+                continue
+            raw_entry = entry
+            if self.legacy:
+                # The legacy modules inherit common options for aggregate entries.
+                entry = {key: (value if (bool(value) if self.platform == IOS else value is not None) else args.get(key))
+                         for key, value in {**args, **entry}.items()}
+            if self.legacy and entry.get('state', 'present') != 'present':
+                output['state'] = 'absent'
+            try:
+                name = entry.get('name')
+                if self.module == 'vrf_interfaces':
+                    name = interfaces.canonical(self.platform, name)
+                    target = entry.get('vrf_name')
+                    if target is None and output['state'] != 'replaced':
+                        for path in leaves:
+                            if path == f'config[{entry_index}].name':
+                                output['gaps'][path] = 'no_admission_for_leaf'
+                        continue
+                    target = 'default' if target is None else target
+                    if not vrf_key(target):
+                        raise ValueError('invalid VRF name')
+                    output['entries'].append({'category': 'vrf_interface', 'key': name, 'cell': {}, 'values': {'vrf': target}})
+                    continue
+                if not vrf_key(name):
+                    raise ValueError('invalid VRF name')
+                if self.module == 'vrf_address_family':
+                    self._families(output, entry, name, vrf_fields, entry_index)
+                    continue
+                values = {'present': True}
+                if self.module == 'vrf_global' and self.platform == IOS:
+                    values['cli_format'] = 'new'
+                for field in ('rd', 'description'):
+                    if entry.get(field) is not None and (field != 'description' or self.platform == IOS):
+                        values[field] = vrf_fields.route_distinguisher(entry[field]) if field == 'rd' else entry[field]
+                        if not isinstance(values[field], str):
+                            raise ValueError('invalid text')
+                if self.platform == IOS and isinstance(entry.get('vpn'), Mapping) and entry['vpn'].get('id') is not None:
+                    values['vpn_id'] = entry['vpn']['id']
+                if not (self.legacy and name == 'default'):
+                    output['entries'].append({'category': 'vrf', 'key': name, 'cell': {}, 'values': values})
+                if self.legacy:
+                    collection = 'vrfs' if self.platform == IOS else 'aggregate'
+                    prefix = f'{collection}[{entry_index}].' if args.get(collection) is not None else ''
+
+                    def source_paths(field, raw_entry=raw_entry, prefix=prefix):
+                        own = raw_entry.get(field)
+                        inherited = not own if self.platform == IOS else own is None
+                        root = ('' if inherited else prefix) + field
+                        return [path for path in leaves if path == root or path.startswith(root + '[')]
+
+                    if name != 'default':
+                        for field in ('name', *values):
+                            used_leaves.update(source_paths(field))
+                    for field in ('interfaces', 'associated_interfaces'):
+                        paths = source_paths(field)
+                        if field == 'associated_interfaces' and self.platform == IOS and (
+                                not args.get('associated_interfaces') or args.get('name') != name):
+                            output['gaps'].update({path: 'no_admission_for_leaf' for path in paths})
+                            continue
+                        used_leaves.update(paths)
+                        if field == 'interfaces' and self.platform == IOS:
+                            output['gaps'].update({path: 'no_reader_for_mode' for path in paths})
+                        for member in entry.get(field) or []:
+                            output['entries'].append({'category': 'vrf_interface',
+                                                     'key': interfaces.canonical(self.platform, member), 'cell': {}, 'values': {'vrf': name}})
+            except (ValueError, TypeError, AttributeError):
+                output['invalid'].append('config' if not self.legacy else 'name')
+        if self.legacy:
+            for path in leaves:
+                normalized = re.sub(r'\[\d+\]', '[]', path)
+                if normalized in self.claimed_fields and not path.endswith('state') and path not in used_leaves:
+                    output['gaps'].setdefault(path, 'no_admission_for_leaf')
+        return output
+
+    def _families(self, output, entry, name, vrf_fields, entry_index):
+        if not entry.get('address_families'):
+            output['gaps'][f'config[{entry_index}].name'] = 'no_admission_for_leaf'
+        for family_index, family in enumerate(entry.get('address_families') or []):
+            prefix = f'config[{entry_index}].address_families[{family_index}]'
+            afi, safi = family.get('afi'), family.get('safi', 'unicast')
+            cell = {'afi': afi, 'safi': safi}
+            if c.Cell.from_dict(cell) not in AF_CELLS:
+                raise ValueError('invalid address family')
+            values = {'active': True}
+            targets = family.get('route_target') or {}
+            for way, names in (('rt_export', ('export', 'exports', 'both', 'both_options')),
+                               ('rt_import', ('import_config', 'imports', 'both', 'both_options'))):
+                found = []
+                for key in names:
+                    raw = targets.get(key)
+                    if raw is None:
+                        continue
+                    for target_index, item in enumerate(raw if isinstance(raw, list) else [raw]):
+                        if isinstance(item, Mapping):
+                            if item.get('stitching') is True:
+                                # The operational table cannot distinguish stitching targets.
+                                for path in output['leaf_paths']:
+                                    if path.startswith(f'{prefix}.route_target.{key}[{target_index}].'):
+                                        output['gaps'][path] = 'no_reader_for_leaf'
+                                continue
+                            item = item.get('rt_value')
+                        found.append(vrf_fields.route_target(item))
+                if found:
+                    values[way] = sorted(set(found))
+            if output['state'] == 'replaced':
+                values.pop('rt_export', None)
+                values.pop('rt_import', None)
+                output['gaps'].update({path: 'no_reader_for_mode' for path in output['leaf_paths']
+                                       if path.startswith(f'{prefix}.route_target.')})
+            imp = family.get('import_config') or {}
+            nested = (imp.get(afi) or {}).get(safi) or {}
+            plain, named = imp.get('map'), nested.get('map')
+            if plain is not None and named is not None and plain != named:
+                raise ValueError('conflicting import slot')
+            if plain is not None or named is not None:
+                values['import_map'] = named if named is not None else plain
+                values['import_form'] = 'for_family' if named is not None else 'plain'
+            for leaf in ('limit', 'prefix'):
+                if nested.get(leaf) is not None:
+                    values['import_limit'] = nested[leaf]
+            exp = family.get('export') or {}
+            if exp.get('map') is not None:
+                values['export_map'] = exp['map']
+            nested = (exp.get(afi) or {}).get(safi) or {}
+            if nested.get('map') is not None:
+                values['global_export_map'] = nested['map']
+            if nested.get('prefix') is not None:
+                values['export_limit'] = nested['prefix']
+            for path in output['leaf_paths']:
+                for way in ('import_config', 'export'):
+                    root = f'{prefix}.{way}.'
+                    if path.startswith(root) and '.ipv4.' in path and not path.startswith(f'{root}{afi}.{safi}.'):
+                        output['gaps'][path] = 'no_reader_for_leaf'
+            output['entries'].append({'category': 'vrf_af', 'key': name, 'cell': cell, 'values': values})
+
+    def invalid_fields(self, fields):
+        return tuple(fields.get('invalid', ())) + tuple(fields.get('alias_conflicts', ()))
+
+    def supports(self, fields):
+        return fields.get('state') in self.states and not self.invalid_fields(fields)
+
+    def subject_keys(self, device, fields):
+        return tuple(c.SubjectKey(device, c.Cell.from_dict(e['cell']), e['key'])
+                     for e in fields.get('entries', ()))
+
+    def to_assertions(self, device, fields, binding):
+        from ansible_collections.converg.verify.plugins.plugin_utils import bindings
+        state = 'merged' if fields['state'] == 'present' else fields['state']
+        return [engine.assert_named(CATEGORIES[e['category']], bindings.get(e['category'], self.platform),
+                                    c.SubjectKey(device, c.Cell.from_dict(e['cell']), e['key']), e['values'], state)
+                for e in fields['entries']]
+
+    def unclaimed_reasons(self, fields):
+        gaps = {path: 'no_reader_for_leaf' for path in fields.get('leaf_paths', ())
+                if re.sub(r'\[\d+\]', '[]', path) not in self.claimed_fields and path not in ('state', 'purge', 'delay')}
+        gaps.update(fields.get('gaps', {}))
+        return UnclaimedReasons(None, gaps)
+
+
+class LegacyIosArgs:
+    """Public legacy argument shape for callback reconstruction without executing main."""
+    argument_spec: ClassVar[dict] = {
+        'vrfs': {'type': 'list', 'elements': 'raw'},
+        **{name: {'type': 'str'} for name in ('name', 'rd', 'description')},
+        **{name: {'type': 'list', 'elements': 'str'} for name in
+           ('interfaces', 'associated_interfaces', 'route_export', 'route_import', 'route_both',
+            'route_export_ipv4', 'route_import_ipv4', 'route_both_ipv4',
+            'route_export_ipv6', 'route_import_ipv6', 'route_both_ipv6')},
+        'address_family': {'type': 'list', 'elements': 'dict', 'options': {
+            'afi': {'type': 'str', 'choices': ['ipv4', 'ipv6']},
+            'mdt': {'type': 'dict', 'options': {
+                'overlay': {'type': 'dict', 'options': {'use_bgp': {'type': 'dict', 'options': {
+                    'enable': {'type': 'bool'}, 'spt_only': {'type': 'bool'}}}}},
+                'auto_discovery': {'type': 'dict', 'options': {'vxlan': {'type': 'dict', 'options': {
+                    'enable': {'type': 'bool'}, 'inter_as': {'type': 'bool'}}}}},
+                'default': {'type': 'dict', 'options': {'vxlan_mcast_group': {'type': 'str'}}},
+                'data': {'type': 'dict', 'options': {'vxlan_mcast_group': {'type': 'str'}, 'threshold': {'type': 'int'}}},
+            }},
+        }},
+        'delay': {'type': 'int', 'default': 10}, 'purge': {'type': 'bool', 'default': False},
+        'state': {'type': 'str', 'default': 'present', 'choices': ['present', 'absent']},
+    }
+
+
+LegacyIosArgs.argument_spec['vrfs']['options'] = {
+    key: value for key, value in LegacyIosArgs.argument_spec.items() if key != 'vrfs'}
+
+
+class LegacyEosArgs:
+    """EOS legacy argument shape, including aggregate entries."""
+    _entry: ClassVar[dict] = {
+        key: value for key, value in LegacyIosArgs.argument_spec.items()
+        if key in ('name', 'rd', 'interfaces', 'associated_interfaces', 'state', 'delay')}
+    argument_spec: ClassVar[dict] = {
+        **_entry, 'aggregate': {'type': 'list', 'elements': 'dict', 'options': _entry},
+        'purge': {'type': 'bool', 'default': False}}

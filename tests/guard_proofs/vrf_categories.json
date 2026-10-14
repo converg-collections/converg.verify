@@ -1,0 +1,163 @@
+[
+  [
+    "vrf-scalar-expectation",
+    "plugins/plugin_utils/categories/vrf.py",
+    "expectation = c.Equals(value)",
+    "expectation = c.Equals(None)",
+    "tests/unit/test_vrf_categories.py::test_global_prototypes[ios-CV_A-65001:101-PASS]"
+  ],
+  [
+    "vrf-interface-source-part",
+    "plugins/plugin_utils/categories/vrf.py",
+    "if part.key in ('', key) and (part.fields is None or 'vrf_forwarding' in part.fields):",
+    "if False:",
+    "tests/unit/test_vrf_categories.py::test_interface_parts_are_mapped[ios]"
+  ],
+  [
+    "vrf-target-replacement-is-exact",
+    "plugins/plugin_utils/categories/vrf.py",
+    "expectation = c.OrderedEquals(tuple(value)) if mode == 'exact' else c.OrderedSubsequence(tuple(value))",
+    "expectation = c.OrderedSubsequence(tuple(value))",
+    "tests/unit/test_vrf_review.py::test_exact_target_row_does_not_accept_extra_values"
+  ],
+  [
+    "vrf-table-field-types",
+    "plugins/plugin_utils/categories/vrf.py",
+    "if not specs[name].domain(child):",
+    "if False:",
+    "tests/unit/test_vrf_categories.py::test_table_schema_checks_types_and_fields"
+  ],
+  [
+    "vrf-af-active-from-device",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "'active': source['active'],",
+    "'active': True,",
+    "tests/unit/test_vrf_categories.py::test_af_active_cells[ipv6-unicast-FAIL]"
+  ],
+  [
+    "vrf-export-slots-distinct",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "'global_export_map': glob['map'] if glob else None,",
+    "'global_export_map': plain['map'] if plain else None,",
+    "tests/unit/test_vrf_categories.py::test_coexisting_export_maps_and_import_limit"
+  ],
+  [
+    "vrf-af-presence-no-health",
+    "plugins/plugin_utils/categories/vrf.py",
+    "c.FactField('present', c.Role.CONFIG, values={True}),",
+    "c.FactField('present', c.Role.CONFIG, boolean),",
+    "tests/unit/test_vrf_categories.py::test_vrf_and_af_presence_have_no_endpoint_health"
+  ],
+  [
+    "vrf-stitching-not-ordinary",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if item.get('stitching') is True:",
+    "if False:",
+    "tests/unit/test_vrf_coverage.py::test_stitching_is_not_claimed_as_an_ordinary_target"
+  ],
+  [
+    "vrf-no-change-state-refused",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "self.states = frozenset({'present'} if self.legacy else {'merged', 'replaced'})",
+    "self.states = frozenset({'present'} if self.legacy else {'merged', 'replaced', 'rendered'})",
+    "tests/unit/test_vrf_coverage.py::test_unadmitted_states_are_named[rendered-ios-vrf_global]"
+  ],
+  [
+    "vrf-shared-read-no-raw-ios",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "    return blocks\n",
+    "    return {name: {**record, \"raw\": raw} for name, record in blocks.items()}\n",
+    "tests/unit/test_vrf_categories.py::test_vrf_shared_read_never_stores_planted_secrets[False-ios]"
+  ],
+  [
+    "vrf-shared-read-no-raw-eos",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "    return blocks\n",
+    "    return {name: {**record, \"raw\": raw} for name, record in blocks.items()}\n",
+    "tests/unit/test_vrf_categories.py::test_vrf_shared_read_never_stores_planted_secrets[False-eos]"
+  ],
+  [
+    "vrf-shared-part-no-text",
+    "plugins/plugin_utils/packs/interface_blocks.py",
+    "'unmodelled_kind', description,",
+    "'unmodelled_kind', line,",
+    "tests/unit/test_vrf_categories.py::test_vrf_shared_read_never_stores_planted_secrets[True-ios]"
+  ],
+  [
+    "vrf-missing-target-gap-local",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if path == f'config[{entry_index}].name':",
+    "if path.endswith('.name'):",
+    "tests/unit/test_vrf_coverage.py::test_missing_target_gap_names_only_its_written_entry"
+  ],
+  [
+    "vrf-deleting-rows",
+    "plugins/plugin_utils/categories/vrf.py",
+    "c.FieldIn('being_deleted', frozenset({True}))",
+    "c.FieldIn('being_deleted', frozenset())",
+    "tests/unit/test_vrf_review.py::test_deleting_subject_never_passes[deleting-vrf_global]"
+  ],
+  [
+    "vrf-unprinted-family",
+    "plugins/plugin_utils/categories/vrf.py",
+    "if record is None:\n            # A listed VRF",
+    "if record is None:\n            continue\n            # A listed VRF",
+    "tests/unit/test_vrf_review.py::test_unprinted_family_is_unknown"
+  ],
+  [
+    "vrf-cli-format-assertion",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "values['cli_format'] = 'new'",
+    "values['cli_format'] = 'old'",
+    "tests/unit/test_vrf_review.py::test_definition_requires_printed_new_cli_format[Old CLI format, supports IPv4 only-REFUTED]"
+  ],
+  [
+    "vrf-no-family-coverage",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if not entry.get('address_families'):",
+    "if False:",
+    "tests/unit/test_vrf_review.py::test_no_families_is_unclaimed"
+  ],
+  [
+    "vrf-default-coverage",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "                    if name != 'default':",
+    "                    if True:",
+    "tests/unit/test_vrf_review.py::test_legacy_default_definition_is_unclaimed[eos]"
+  ],
+  [
+    "vrf-replaced-rt-reader",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "            if output['state'] == 'replaced':",
+    "            if False:",
+    "tests/unit/test_vrf_review.py::test_replaced_targets_need_configuration_reader[True]"
+  ],
+  [
+    "vrf-import-form",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "values['import_form'] = 'for_family' if named is not None else 'plain'",
+    "values['import_form'] = 'for_family'",
+    "tests/unit/test_vrf_review.py::test_plain_import_does_not_match_family_form"
+  ],
+  [
+    "vrf-legacy-intent-members",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "for e in fields.get('entries', ()))",
+    "for e in fields.get('entries', ()) if e['category'] == self.category.name)",
+    "tests/unit/test_vrf_review.py::test_legacy_members_are_inside_intent[eos]"
+  ],
+  [
+    "vrf-legacy-member-removal-gap",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if field == 'interfaces' and self.platform == IOS:",
+    "if False:",
+    "tests/unit/test_vrf_review.py::test_legacy_interfaces_purge_is_unclaimed"
+  ],
+  [
+    "vrf-associated-vendor-gate",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if field == 'associated_interfaces' and self.platform == IOS and (",
+    "if False and (",
+    "tests/unit/test_vrf_review.py::test_ios_associated_interfaces_respect_vendor_gate[None-False-0]"
+  ]
+]

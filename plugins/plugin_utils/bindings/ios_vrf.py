@@ -161,7 +161,8 @@ def _int(text: str) -> int:
 class _Detail:
     """One pass over `show vrf detail`, one line at a time."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, allow_missing_format=False) -> None:
+        self.allow_missing_format = allow_missing_format
         self.vrfs: dict[str, dict] = {}
         self.families: dict[str, dict[str, dict]] = {}
         self.members: dict[str, str] = {}
@@ -241,7 +242,7 @@ class _Detail:
         if self.vrf is None:
             return
         where = f"{_DETAIL_WHERE} VRF {self.vrf['name']}"
-        if self.vrf["cli_format"] is None:
+        if self.vrf["cli_format"] is None and not self.allow_missing_format:
             raise PackError(f"{where} has no CLI format line")
         if self.vrf["interfaces"] is None:
             raise PackError(f"{where} states no interfaces line")
@@ -379,13 +380,11 @@ class _Detail:
         return True
 
     def _export_slot(self, family: dict, key: str, exports: list) -> None:
-        """Fill the one export slot from the family's two export lines.
+        """Preserve the legacy combined slot and expose independently read slots.
 
-        Neither line names a route-map: the slot is None, form `none`. One names a
-        route-map: that value and its form. Both name one: the family holds two
-        export route-maps where one slot is modelled, so the slot is a part on the
-        VRF (`unmodelled_kind`) until the capture of both spellings says how 17.06
-        keeps them; every other field of the VRF and the family is read.
+        When both export lines name maps, the old combined field remains a part.
+        The operational category projection consumes export_plain and
+        export_global independently, as the device prints them.
         """
         field = export_field(*key.split())
         if not exports:
@@ -393,6 +392,8 @@ class _Detail:
         elif len(exports) == 1:
             family["export_form"], family[field] = exports[0][:2]
         else:
+            family["export_plain"] = next(value for form, value, _text in exports if form == "plain")
+            family["export_global"] = next(value for form, value, _text in exports if form == "for_family")
             del family[field], family["export_form"]
             self.parts.append(f.part(self.vrf["name"], (field,), f.UNMODELLED_KIND,
                                      exports[-1][2], _EXPORT_CLOSES))
@@ -546,7 +547,7 @@ def _once(record: dict, field: str, value: object, where: str, name: str) -> Non
     record[field] = value
 
 
-def parse_detail(raw: str) -> Mapping[str, dict] | c.ParseResult:
+def parse_detail(raw: str, *, allow_missing_format=False) -> Mapping[str, dict] | c.ParseResult:
     """Parse `show vrf detail` (no VRF name) into VRF, address family and member records.
 
     Returns `vrfs` keyed by VRF name, `address_families` keyed by VRF name then
@@ -588,7 +589,7 @@ def parse_detail(raw: str) -> Mapping[str, dict] | c.ParseResult:
       listed twice is still refused.
     - Membership is this read's; `membership` joins it with the IPv4 reads.
     """
-    state = _Detail()
+    state = _Detail(allow_missing_format=allow_missing_format)
     for text in _lines(raw, _DETAIL_WHERE):
         if text:
             state.line(text)
@@ -1328,3 +1329,50 @@ KEY_DOMAINS = {
     f.IP_INTERFACE_READ: f.interface_key,
     f.IP_INTERFACE6_READ: f.interface_key,
 }
+
+
+# Registered projections have typed schemas and keep the parser's public shape intact.
+from types import SimpleNamespace
+
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import vrf as category
+
+
+def parse_table_evidence(raw):
+    return f.table_evidence(parse_detail(raw, allow_missing_format=True), ios=True)
+
+
+def parse_interface_evidence(raw):
+    return f.interface_evidence(parse_ip_interface(raw))
+
+
+def parse_membership_evidence(raw):
+    return f.interface_evidence(parse_interfaces(raw))
+
+
+TABLE_READS = tuple(c.Read(f.TABLE_READ, cell, 'show vrf detail', parse_table_evidence, True, enumerates=True,
+                           key_domain=category.CATEGORY.key_domain, schema=category.validate_table)
+                    for cell in (category.EMPTY, *category.AF_CELLS))
+IP_READ = c.Read(f.IP_INTERFACE_READ, category.EMPTY, 'show ip interface', parse_interface_evidence, True, enumerates=True,
+                 key_domain=category.INTERFACE_CATEGORY.key_domain, schema=category.validate_interfaces)
+MEMBERS_READ = c.Read(f.INTERFACES_READ, category.EMPTY, 'show ip vrf interfaces', parse_membership_evidence, True,
+                      enumerates=True,
+                      key_domain=category.INTERFACE_CATEGORY.key_domain, schema=category.validate_interfaces)
+GLOBAL_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_global', category.CATEGORY)
+LEGACY_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf', category.CATEGORY)
+AF_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_address_family', category.AF_CATEGORY)
+INTERFACE_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_interfaces', category.INTERFACE_CATEGORY)
+BINDING = c.Binding(
+    'vrf', PLATFORM.platform, (*TABLE_READS, MEMBERS_READ, IP_READ),
+    category.admissions(category.CATEGORY, ('present', 'rd', 'description', 'vpn_id', 'cli_format'), f.TABLE_READ),
+    {a.action: a for a in (GLOBAL_ADAPTER, LEGACY_ADAPTER)})
+AF_BINDING = c.Binding(
+    'vrf_af', PLATFORM.platform, TABLE_READS[1:],
+    category.admissions(category.AF_CATEGORY, tuple(a.name for a in category.AF_ATTRIBUTES), f.TABLE_READ),
+    {AF_ADAPTER.action: AF_ADAPTER})
+AF = SimpleNamespace(__name__=__name__ + '.af', BINDING=AF_BINDING)
+INTERFACE_BINDING = c.Binding(
+    'vrf_interface', PLATFORM.platform,
+    (IP_READ,), category.admissions(category.INTERFACE_CATEGORY, ('vrf',), 'platform.interfaces'),
+    {INTERFACE_ADAPTER.action: INTERFACE_ADAPTER},
+    kind_reads={kind.name: (f.IP_INTERFACE_READ,) for kind in category.INTERFACE_CATEGORY.kinds})
+INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)
