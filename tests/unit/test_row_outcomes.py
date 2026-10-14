@@ -179,7 +179,8 @@ def test_row_reason_disjoint_from_availability():
     assert coverage.AVAILABILITY_REASONS == {
         'no_adapter_for_action', 'no_admission_for_leaf', 'unsupported_state', 'no_pack_for_platform',
         'no_reader_for_platform', 'host_unresolved', 'host_not_declared', 'arguments_withheld', 'no_subject_in_scope',
-        'no_reader_for_cell', 'no_reader_for_leaf', 'no_reader_for_mode', 'mode_required',
+        'no_reader_for_cell', 'no_certified_enumeration', 'no_reader_for_leaf', 'no_reader_for_mode',
+        'mode_required',
         'wrong_interface_type', 'no_reader_for_protocol', 'uncertified_read', 'unparsed_line_argument',
         'no_platform_default', 'written_leaf_and_alias_checks_skipped_non_mapping',
         'written_leaf_and_alias_checks_skipped_template'}

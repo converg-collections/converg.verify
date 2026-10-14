@@ -139,6 +139,7 @@ def _validate_intent(value: Any, index: int) -> None:
         from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
         from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
             STATE_SEMANTICS,
+            Kind,
             SubjectKey,
         )
 
@@ -161,9 +162,11 @@ def _validate_intent(value: Any, index: int) -> None:
             spec = category.attribute(assertion["attribute"])
             engine.admission(category, bindings.get(item["category"], item["platform"]),
                              spec.name, platform=item["platform"])
-            if (spec.name in seen or assertion["polarity"] not in {"asserted", "default"}
+            if (spec.name in seen or assertion["polarity"] not in {"asserted", "default", "absent"}
                     or not spec.domain(assertion["value"])):
                 raise ArtifactError("invalid admitted assertion")
+            if assertion["polarity"] == "absent" and spec.kind not in {Kind.PRESENCE, Kind.SEQUENCE}:
+                raise ArtifactError("absence is a presence or sequence claim")
             seen.add(spec.name)
         for source in _list(item["sources"], label + ".sources"):
             _integer(source, label + ".source", minimum=1)
@@ -282,9 +285,27 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
             raise ArtifactError(f"{label} read is not listed for its device")
     _subject_key(category, item["peer"], f"{label}.peer", allow_empty=True)
     _validate_expected(item["expected"], f"{label}.expected")
+    for row in item["rows"]:
+        if row.get("empty_detail") is not None:
+            _safe_message(row["empty_detail"], f"{label}.empty_detail")
+        if row.get("scope", {}).get("selection") is not None:
+            _validate_selection(row["scope"]["selection"], f"{label}.selection")
     required = item["required_samples"]
     if required is not None:
         _integer(required, f"{label}.required_samples", minimum=1)
+
+
+def _validate_selection(value: Any, label: str) -> None:
+    """Selection is structured sealed data; validate keys and leaves, never its JSON text."""
+    if isinstance(value, Mapping):
+        for key, child in value.items():
+            _safe_message(key, label)
+            _validate_selection(child, label)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            _validate_selection(child, label)
+    else:
+        _validate_expected_scalar(value, label)
 
 
 def _validate_observation(value: Any, index: int, reads: Mapping[tuple[str, str], Any]) -> str:

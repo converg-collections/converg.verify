@@ -20,6 +20,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     packs,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.adapting import UnclaimedReasons
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    STATE_SEMANTICS,
+    Polarity,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
 
 SUPPORTED_CONFIG = "supported_config"
@@ -285,6 +289,20 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
                     f"{cell or 'without dimensions'}.",
                     availability_reason="no_reader_for_cell",
                 )
+
+            semantics = STATE_SEMANTICS.get(state)
+            if semantics and Polarity.ABSENT in (semantics.named, semantics.unnamed_subjects):
+                names = {name for kind in adapter.category.kinds
+                         for name in kind.reads + binding.kind_reads.get(kind.name, ())}
+                for read in binding.reads:
+                    if read.read_id in names and read.matches(subject.cell) and not read.enumerates:
+                        cell = ", ".join(f"{name} {value}" for name, value in subject.cell.dimensions)
+                        return Classification(
+                            UNSUPPORTED,
+                            f"converg cannot prove absence on {platform} in cell {cell or 'without dimensions'}: "
+                            f"the read {read.read_id} does not enumerate the cell",
+                            availability_reason="no_certified_enumeration",
+                        )
 
     try:
         produced = adapter.to_assertions(task.host, fields, binding)

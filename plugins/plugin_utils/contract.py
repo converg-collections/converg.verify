@@ -89,12 +89,12 @@ class StateSemantics:
 
 # One resource-state table for every spelling and category. merged and replaced execute
 # for every attribute kind; each adapter still declares which of them it supports.
-# overridden and deleted need unnamed-subject and absence execution first.
+# Adapters opt in independently to deletion and unnamed-subject semantics.
 STATE_SEMANTICS = MappingProxyType({
     "merged": StateSemantics(Polarity.ASSERTED, admitted_kinds=frozenset(Kind)),
     "replaced": StateSemantics(Polarity.ASSERTED, Polarity.DEFAULT, admitted_kinds=frozenset(Kind)),
-    "overridden": StateSemantics(Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT, True),
-    "deleted": StateSemantics(Polarity.ABSENT),
+    "overridden": StateSemantics(Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT, True, frozenset(Kind)),
+    "deleted": StateSemantics(Polarity.ABSENT, admitted_kinds=frozenset(Kind)),
 })
 
 
@@ -552,16 +552,39 @@ class OrderedSubsequence(_Expectation):
 class FieldIn:
     field: str
     accepted: frozenset
+    negated: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "accepted", frozenset(self.accepted))
+        if type(self.negated) is not bool:  # pylint: disable=unidiomatic-typecheck
+            raise ValueError("negated must be a boolean")
 
     def to_dict(self):
-        return {"field": self.field, "accepted": _sorted_values(self.accepted)}
+        result = {"field": self.field, "accepted": _sorted_values(self.accepted)}
+        if self.negated:
+            result["negated"] = True
+        return result
 
     @classmethod
     def from_dict(cls, value):
-        return cls(value["field"], frozenset(_decode_value(v) for v in value["accepted"]))
+        return cls(value["field"], frozenset(_decode_value(v) for v in value["accepted"]),
+                   value.get("negated", False))
+
+
+@dataclass(frozen=True)
+class FieldContains:
+    field: str
+    member: Any
+
+    def __post_init__(self):
+        object.__setattr__(self, "member", _freeze(self.member))
+
+    def to_dict(self):
+        return {"field": self.field, "contains": _encode_value(self.member)}
+
+    @classmethod
+    def from_dict(cls, value):
+        return cls(value["field"], _decode_value(value["contains"]))
 
 
 @dataclass(frozen=True)
@@ -850,19 +873,33 @@ class Row:
 class Scope:
     device: str
     cell: Cell
-    where: tuple[FieldIn, ...] = ()
+    where: tuple[FieldIn | FieldContains, ...] = ()
+    category: str | None = None
+    selection: Mapping | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "where", tuple(self.where))
+        if not all(isinstance(condition, (FieldIn, FieldContains)) for condition in self.where):
+            raise ValueError("unknown scope condition")
+        if self.selection is not None:
+            if not isinstance(self.selection, Mapping) or not isinstance(self.category, str) or not self.category:
+                raise ValueError("scope selection needs a mapping and category")
+            object.__setattr__(self, "selection", _freeze(self.selection))
 
     def to_dict(self):
-        return {"device": self.device, "cell": self.cell.to_dict(),
-                "where": [condition.to_dict() for condition in self.where]}
+        result = {"device": self.device, "cell": self.cell.to_dict(),
+                  "where": [condition.to_dict() for condition in self.where]}
+        if self.category is not None:
+            result["category"] = self.category
+        if self.selection is not None:
+            result["selection"] = _selection_value(self.selection)
+        return result
 
     @classmethod
     def from_dict(cls, value):
         return cls(value["device"], Cell.from_dict(value["cell"]),
-                   tuple(FieldIn.from_dict(condition) for condition in value["where"]))
+                   tuple((FieldContains if "contains" in condition else FieldIn).from_dict(condition)
+                         for condition in value["where"]), value.get("category"), value.get("selection"))
 
 
 class Quantifier(StrEnum):
@@ -886,10 +923,23 @@ class SetRow:
     missing_detail: str | None = None
     missing_code: str = "STATE_MISMATCH"
 
+    empty_detail: str | None = None
+
     def __post_init__(self):
         object.__setattr__(self, "quantifier", Quantifier(self.quantifier))
-        if type(self.at_least) is not int or self.at_least < 1:  # pylint: disable=unidiomatic-typecheck
-            raise ValueError("a set row needs at least one member")
+        if type(self.at_least) is not int or self.at_least < 0:  # pylint: disable=unidiomatic-typecheck
+            raise ValueError("a set row needs at least one member or a zero minimum with detail")
+        if self.at_least == 0 and (not isinstance(self.empty_detail, str) or not self.empty_detail.strip()):
+            raise ValueError("a zero minimum needs empty_detail")
+        if self.empty_detail is not None:
+            from ansible_collections.converg.verify.plugins.plugin_utils.artifact import (
+                ArtifactError,
+                _safe_message,
+            )
+            try:
+                _safe_message(self.empty_detail, "empty_detail")
+            except ArtifactError as error:
+                raise ValueError(str(error)) from error
 
     def for_subject(self, subject):
         return Row(subject, self.field, self.expected, self.polarity, self.temporal,
@@ -900,6 +950,8 @@ class SetRow:
         result = {**self.__dict__, "row_kind": "set", "scope": self.scope.to_dict(),
                   "quantifier": self.quantifier.value, "polarity": self.polarity.value,
                   "expected": self.expected.to_dict()}
+        if self.empty_detail is None:
+            result.pop("empty_detail")
         if self.missing_code == self.failure_code:
             result.pop("missing_code")
         return result
@@ -943,6 +995,7 @@ class Category:
     preservation: PreservationSpec
     creatable: bool = False
     conflicts: Callable[[list[AssertionSet]], None] | None = None
+    select_scope: Callable | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "kinds", tuple(self.kinds))
@@ -1000,4 +1053,12 @@ def _freeze(value):
         return MappingProxyType({key: _freeze(child) for key, child in value.items()})
     if isinstance(value, (list, tuple)):
         return tuple(_freeze(child) for child in value)
+    return deepcopy(value)
+
+
+def _selection_value(value):
+    if isinstance(value, Mapping):
+        return {key: _selection_value(child) for key, child in value.items()}
+    if isinstance(value, tuple):
+        return [_selection_value(child) for child in value]
     return deepcopy(value)

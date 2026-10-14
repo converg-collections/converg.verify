@@ -224,6 +224,8 @@ def test_stored_intent_state_must_be_an_admitted_non_default_state():
     assert "state" not in stored
     artifact._validate_intent(stored, 0)
     artifact._validate_intent({**stored, "state": "replaced"}, 0)
-    for state in ("merged", "overridden", "deleted", "purged", 1):
+    for state in ("overridden", "deleted"):
+        artifact._validate_intent({**stored, "state": state}, 0)
+    for state in ("merged", "purged", 1):
         with pytest.raises(artifact.ArtifactError, match="admitted resource state"):
             artifact._validate_intent({**stored, "state": state}, 0)

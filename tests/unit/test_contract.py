@@ -50,17 +50,19 @@ def fact(**changes):
                         {"configured": True, "healthy": True, "age": 100, **changes})
 
 
-def test_state_table_admits_merged_and_replaced_only():
+def test_state_table_admits_deletion_and_override():
     assert c.STATE_SEMANTICS["replaced"].unnamed_attributes == c.Polarity.DEFAULT
     assert c.STATE_SEMANTICS["overridden"].unnamed_subjects == c.Polarity.ABSENT
     assert c.STATE_SEMANTICS["overridden"].needs_domain_witness
     assert c.STATE_SEMANTICS["deleted"].named == c.Polarity.ABSENT
-    for state in ("merged", "replaced"):
+    for state in ("merged", "replaced", "overridden"):
         assert c.STATE_SEMANTICS[state].admitted_kinds == frozenset(c.Kind)
         item = engine.assert_named(declaration(), probe_binding(), subject(),
                                    {"enabled": True, "members": frozenset({"a"})}, state)
         assert item.state == state
-    for state in ("overridden", "deleted", "unknown"):
+    deleted = engine.assert_named(declaration(), probe_binding(), subject(), {"present": True}, "deleted")
+    assert deleted.assertions[0].polarity is c.Polarity.ABSENT
+    for state in ("unknown",):
         with pytest.raises(ValueError, match="not admitted"):
             engine.assert_named(declaration(), probe_binding(), subject(), {"enabled": True}, state)
         with pytest.raises(ValueError, match="not admitted"):
@@ -113,7 +115,7 @@ def test_row_roles_subject_expectation_and_missing_evidence():
     assert engine.evaluate_row(row(), fact(configured=False)).status is c.RowStatus.REFUTED
     assert engine.evaluate_row(row(), None) == c.RowOutcome(c.RowStatus.REFUTED, "subject_missing")
     for change in ({"ceiling": "interval"}, {"subject": subject("two")},
-                   {"polarity": c.Polarity.ABSENT},
+                   {"polarity": c.Polarity.ABSENT}, {"polarity": "unknown"},
                    {"expected": "guess"}):
         with pytest.raises((ValueError, KeyError)):
             engine.evaluate_row(row(**change), fact())

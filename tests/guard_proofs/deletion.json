@@ -1,0 +1,114 @@
+[
+  [
+    "absent-needs-enumeration",
+    "plugins/plugin_utils/verdict.py",
+    "            if (absence and outcome.status is RowStatus.PROVEN",
+    "            if (False and outcome.status is RowStatus.PROVEN",
+    "tests/unit/test_deletion_core.py::test_lookup_read_absence_backstop"
+  ],
+  [
+    "absent-present-refutes",
+    "plugins/plugin_utils/engine.py",
+    "    if row.polarity is Polarity.ABSENT and row.field == \"present\":\n        return RowOutcome(RowStatus.REFUTED, \"value_differs\")",
+    "    if row.polarity is Polarity.ABSENT and row.field == \"present\":\n        return RowOutcome(RowStatus.PROVEN)",
+    "tests/unit/test_deletion_core.py::test_deleted_still_configured"
+  ],
+  [
+    "absent-item-present-refutes",
+    "plugins/plugin_utils/engine.py",
+    "return _comparison(not any(_item_matches(row.expected.value, item, False, fact)\n                                   for item in fact.values[row.field]))",
+    "return _comparison(True)",
+    "tests/unit/test_deletion_core.py::test_deleted_with_entries"
+  ],
+  [
+    "set-row-zero-needs-detail",
+    "plugins/plugin_utils/contract.py",
+    "if self.at_least == 0 and (not isinstance(self.empty_detail, str) or not self.empty_detail.strip()):",
+    "if False:",
+    "tests/unit/test_set_rows.py::test_zero_minimum_requires_safe_detail"
+  ],
+  [
+    "set-row-zero-incomplete-never-proves",
+    "plugins/plugin_utils/verdict.py",
+    "if not entry.family.enumerated:\n                fact = None",
+    "if not entry.family.enumerated and not (isinstance(row, SetRow) and row.at_least == 0):\n                fact = None",
+    "tests/unit/test_deletion_core.py::test_zero_incomplete_never_proves"
+  ],
+  [
+    "negated-condition-ignored",
+    "plugins/plugin_utils/engine.py",
+    "holds = any(values_equal(value, item) for item in condition.accepted) != condition.negated",
+    "holds = any(values_equal(value, item) for item in condition.accepted)",
+    "tests/unit/test_deletion_core.py::test_overridden"
+  ],
+  [
+    "contains-non-container-selects",
+    "plugins/plugin_utils/engine.py",
+    "holds = (isinstance(value, (list, tuple, set, frozenset))\n                             and any(values_equal(condition.member, item) for item in value))",
+    "holds = (not isinstance(value, (list, tuple, set, frozenset))\n                             or any(values_equal(condition.member, item) for item in value))",
+    "tests/unit/test_deletion_core.py::test_contains_membership"
+  ],
+  [
+    "select-scope-hook-skipped",
+    "plugins/plugin_utils/engine.py",
+    "    if scope.selection is not None:\n",
+    "    if False:\n",
+    "tests/unit/test_deletion_core.py::test_selection_hook"
+  ],
+  [
+    "compose-absent-last-writer",
+    "plugins/plugin_utils/engine.py",
+    "        if deleting:\n            values = {a.attribute: a for a in item.assertions",
+    "        if False:\n            values = {a.attribute: a for a in item.assertions",
+    "tests/unit/test_deletion_core.py::test_composition_last_writer"
+  ],
+  [
+    "classify-no-certified-enumeration",
+    "plugins/plugin_utils/classify.py",
+    "if semantics and Polarity.ABSENT in (semantics.named, semantics.unnamed_subjects):",
+    "if False:",
+    "tests/unit/test_deletion_core.py::test_classification_needs_enumeration"
+  ],
+  [
+    "zero-minimum-needs-enumeration",
+    "plugins/plugin_utils/verdict.py",
+    "absence = row.polarity is Polarity.ABSENT or (isinstance(row, SetRow) and row.at_least == 0)",
+    "absence = row.polarity is Polarity.ABSENT",
+    "tests/unit/test_deletion_core.py::test_zero_minimum_needs_an_enumerating_read"
+  ],
+  [
+    "compose-deletion-validates-all-attributes",
+    "plugins/plugin_utils/engine.py",
+    "        for assertion in item.assertions:\n            spec = category.attribute(assertion.attribute)\n            admission(",
+    "        for assertion in item.assertions:\n            if assertion.polarity is Polarity.ABSENT and category.attribute(assertion.attribute).kind is Kind.PRESENCE:\n                break\n            spec = category.attribute(assertion.attribute)\n            admission(",
+    "tests/unit/test_deletion_core.py::test_absence_contract_and_unreadable"
+  ],
+  [
+    "compose-recreates-after-deletion",
+    "plugins/plugin_utils/engine.py",
+    "        recreating = (previous is not None",
+    "        recreating = False and (previous is not None",
+    "tests/unit/test_deletion_core.py::test_merged_after_deleted_recreates_the_subject"
+  ],
+  [
+    "compose-absent-items-accumulate",
+    "plugins/plugin_utils/engine.py",
+    "                elif old is not None and old.polarity is Polarity.ABSENT:\n                    assertion = replace(",
+    "                elif False:\n                    assertion = replace(",
+    "tests/unit/test_deletion_core.py::test_composition_recreates_accumulates_and_keeps_semantics"
+  ],
+  [
+    "compose-keeps-override",
+    "plugins/plugin_utils/engine.py",
+    "elif \"overridden\" in (item.state, earlier):",
+    "elif item.state == \"overridden\":",
+    "tests/unit/test_deletion_core.py::test_merged_after_overridden_keeps_the_override"
+  ],
+  [
+    "compose-item-removal-keeps-state",
+    "plugins/plugin_utils/engine.py",
+    "        elif item.state == \"deleted\" and earlier is not None:",
+    "        elif False:",
+    "tests/unit/test_deletion_core.py::test_composition_recreates_accumulates_and_keeps_semantics"
+  ]
+]

@@ -35,7 +35,7 @@ def test_set_row_empty_never_proves():
     assert (outcome.status, outcome.reason) == (c.RowStatus.REFUTED, 'subject_missing')
 
 
-@pytest.mark.parametrize('minimum', [0, -1, True, 1.5])
+@pytest.mark.parametrize('minimum', [-1, True, 1.5])
 def test_set_row_requires_a_positive_integer_minimum(minimum):
     with pytest.raises(ValueError, match='at least one'):
         replace(set_row(), at_least=minimum)
@@ -120,3 +120,11 @@ def test_known_counterexample_beats_an_undetermined_member():
     outcome = engine.evaluate_set_row(set_row(), family)
     assert outcome.status is c.RowStatus.REFUTED
     assert 'other/Gi2' in outcome.detail
+
+
+def test_zero_minimum_requires_safe_detail():
+    with pytest.raises(ValueError, match='empty_detail'):
+        replace(set_row(), at_least=0)
+    row = replace(set_row(), at_least=0, empty_detail='no member exists')
+    assert c.row_from_dict(row.to_dict()) == row
+    assert engine.evaluate_set_row(row, c.FamilyFacts(())).detail == 'no member exists'

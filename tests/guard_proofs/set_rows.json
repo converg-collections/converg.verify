@@ -107,7 +107,7 @@
   [
     "set-row-minimum-positive",
     "plugins/plugin_utils/contract.py",
-    "if type(self.at_least) is not int or self.at_least < 1:",
+    "if type(self.at_least) is not int or self.at_least < 0:",
     "if False:",
     "tests/unit/test_set_rows.py::test_set_row_requires_a_positive_integer_minimum"
   ],

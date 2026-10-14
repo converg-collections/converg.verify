@@ -8,6 +8,7 @@ AVAILABILITY_REASONS = frozenset({
     "no_adapter_for_action", "no_admission_for_leaf", "unsupported_state", "no_pack_for_platform",
     "no_reader_for_platform",
     "no_reader_for_cell",
+    "no_certified_enumeration",
     "no_reader_for_leaf", "no_reader_for_mode", "mode_required", "wrong_interface_type",
     "no_reader_for_protocol", "uncertified_read", "unparsed_line_argument",
     "host_unresolved", "host_not_declared", "arguments_withheld", "no_subject_in_scope",

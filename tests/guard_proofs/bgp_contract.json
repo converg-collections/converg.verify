@@ -37,8 +37,8 @@
   [
     "assertion-absence",
     "plugins/plugin_utils/engine.py",
-    "elif assertion.polarity != Polarity.ASSERTED:",
-    "elif False:",
+    "            if spec.kind not in {Kind.PRESENCE, Kind.SEQUENCE}:\n                raise ValueError(\"absence is a presence or sequence claim\")",
+    "            if False:\n                raise ValueError(\"absence is a presence or sequence claim\")",
     "tests/unit/test_bgp_contract.py::test_absence_polarity_is_refused_even_when_every_other_assertion_is_complete"
   ],
   [

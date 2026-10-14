@@ -20,6 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     UNREADABLE_REASONS,
     Cell,
+    Polarity,
     Role,
     RowStatus,
     SetRow,
@@ -210,7 +211,9 @@ def scope_text(scope: dict) -> str:
             + ("; no reader for platform" if any(
                 item["reason"] == "no_reader_for_platform" for item in scope["unclaimed"]) else "")
             + ("; no reader for cell" if any(
-                item["reason"] == "no_reader_for_cell" for item in scope["unclaimed"]) else ""))
+                item["reason"] == "no_reader_for_cell" for item in scope["unclaimed"]) else "")
+            + ("; no certified enumeration" if any(
+                item["reason"] == "no_certified_enumeration" for item in scope["unclaimed"]) else ""))
 
 
 def unclaimed_leaf_text(records: list[dict]) -> str:
@@ -503,6 +506,12 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 fact, subject = entry.family.get(row.subject), row.subject
                 outcome = engine.evaluate_row(row, fact)
                 label = row.subject.key
+            # An empty population under a zero minimum is an absence claim too.
+            absence = row.polarity is Polarity.ABSENT or (isinstance(row, SetRow) and row.at_least == 0)
+            if (absence and outcome.status is RowStatus.PROVEN
+                    and not all(index.read_for(obligation, ref).enumerates for ref in obligation.reads
+                                if not index.reads[ref].read_id.startswith("platform."))):
+                raise ValueError("subject absence needs an enumerating read")
             if outcome.status is RowStatus.UNKNOWN:
                 reason = f"unreadable ({outcome.reason})" if outcome.reason in UNREADABLE_REASONS else outcome.reason
                 failures["EVIDENCE_UNAVAILABLE"] = (

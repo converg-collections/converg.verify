@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     AssertionSet,
     Conditional,
     Equals,
+    FieldContains,
     Kind,
     OneOf,
     OrderedEquals,
@@ -70,15 +71,41 @@ def compose(category, assertion_sets, bindings_by_platform):
             raise ValueError("different platforms for one subject")
         semantics = _admitted_state(category, item.state, [a.attribute for a in item.assertions])
         replacing = semantics.unnamed_attributes is Polarity.DEFAULT
-        values = {a.attribute: a for a in previous.assertions} if previous else {}
-        named = {a.attribute for a in item.assertions}
         for assertion in item.assertions:
             spec = category.attribute(assertion.attribute)
             admission(category, bindings_by_platform.get(item.platform), assertion.attribute,
                       platform=item.platform)
-            if assertion.polarity != Polarity.ASSERTED or not spec.domain(assertion.value):
+            if assertion.polarity not in {Polarity.ASSERTED, Polarity.ABSENT} or not spec.domain(assertion.value):
                 raise ValueError("unadmitted assertion polarity or value")
+            if assertion.polarity is Polarity.ABSENT and spec.kind not in {Kind.PRESENCE, Kind.SEQUENCE}:
+                raise ValueError("absence is a presence or sequence claim")
+        deleting = _absent_subject(category, item)
+        # A deleted subject holds nothing earlier; a later write recreates it from nothing.
+        recreating = (previous is not None and _absent_subject(category, previous)
+                      and any(a.polarity is Polarity.ASSERTED for a in item.assertions))
+        if deleting or recreating:
+            for key in [key for key in source_by_attribute if key[0] == item.subject]:
+                del source_by_attribute[key]
+        if deleting:
+            values = {a.attribute: a for a in item.assertions
+                      if category.attribute(a.attribute).kind is Kind.PRESENCE and a.polarity is Polarity.ABSENT}
+        else:
+            values = {a.attribute: a for a in previous.assertions} if previous and not recreating else {}
+        named = {a.attribute for a in item.assertions}
+        for assertion in () if deleting else item.assertions:
+            spec = category.attribute(assertion.attribute)
             old = values.get(assertion.attribute)
+            if spec.kind is Kind.SEQUENCE and assertion.polarity is Polarity.ABSENT:
+                if old is not None and old.polarity is Polarity.ASSERTED:
+                    assertion = replace(old, value=tuple(value for value in old.value
+                                        if not any(values_equal(value, removed) for removed in assertion.value)))
+                elif old is not None and old.polarity is Polarity.ABSENT:
+                    assertion = replace(assertion, value=tuple(old.value) + tuple(
+                        value for value in assertion.value if not any(values_equal(value, kept) for kept in old.value)))
+                values[assertion.attribute] = assertion
+                continue
+            if old is not None and old.polarity is Polarity.ABSENT:
+                old = None
             if old is not None and spec.reject_conflict and not values_equal(old.value, assertion.value):
                 first = source_by_attribute[item.subject, assertion.attribute]
                 raise CompositionConflict(
@@ -101,8 +128,18 @@ def compose(category, assertion_sets, bindings_by_platform):
             for name in set(values) - named:
                 del values[name]
                 source_by_attribute.pop((item.subject, name), None)
-        state = ("replaced" if replacing or (previous is not None and previous.state == "replaced")
-                 else item.state)
+        earlier = None if previous is None or recreating else previous.state
+        if deleting:
+            state = "deleted"
+        elif "overridden" in (item.state, earlier):
+            state = "overridden"
+        elif replacing or earlier == "replaced":
+            state = "replaced"
+        elif item.state == "deleted" and earlier is not None:
+            # Removing sequence items keeps the earlier writer's semantics; polarity carries the absence.
+            state = earlier
+        else:
+            state = item.state
         composed[item.subject] = replace(
             item, assertions=tuple(values.values()),
             sources=(previous.sources if previous else ()) + item.sources, state=state,
@@ -110,7 +147,14 @@ def compose(category, assertion_sets, bindings_by_platform):
     return [composed[key] for key in sorted(composed)]
 
 
+def _absent_subject(category, item):
+    return any(category.attribute(a.attribute).kind is Kind.PRESENCE and a.polarity is Polarity.ABSENT
+               for a in item.assertions)
+
+
 def fill_defaults(category, binding, item):
+    if _absent_subject(category, item):
+        return item
     if STATE_SEMANTICS[item.state].unnamed_attributes is not Polarity.DEFAULT:
         return item
     assertions = list(item.assertions)
@@ -131,6 +175,8 @@ def default_gaps(category, item):
     Naming the subject asserts its presence, so presence is never a gap. Each name
     becomes unclaimed coverage with reason no_platform_default, never silence.
     """
+    if _absent_subject(category, item):
+        return ()
     semantics = STATE_SEMANTICS.get(item.state)
     if semantics is None or semantics.unnamed_attributes is not Polarity.DEFAULT:
         return ()
@@ -163,8 +209,22 @@ def validate_admission(category, binding, admission):
 
 def scope_members(scope, family):
     """Place each record using its own readable fields; an unknown placement stays named."""
+    records = family.records
+    if scope.selection is not None:
+        from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
+        hook = get(scope.category).select_scope
+        if hook is None:
+            raise ValueError("scope selection needs a category selection hook")
+        records = hook(scope.selection, family)
+        if isinstance(records, RowOutcome):
+            if records.status is not RowStatus.UNKNOWN or records.reason != "scope_undetermined" or not records.detail:
+                raise ValueError("scope selection must return named membership uncertainty")
+            return records
+        records = tuple(records)
+        if any(not any(record is original for original in family.records) for record in records):
+            raise ValueError("scope selection returned a record outside its family")
     members = []
-    for fact in family.records:
+    for fact in records:
         if fact.subject.device != scope.device or fact.subject.cell != scope.cell:
             continue
         unknown, excluded = None, False
@@ -173,8 +233,15 @@ def scope_members(scope, family):
                 unknown = unknown or fact.reason_for(condition.field)
             elif condition.field not in fact.values:
                 unknown = unknown or "field_missing"
-            elif evaluate_expectation(OneOf(condition.accepted), fact.values[condition.field], fact).status is RowStatus.REFUTED:
-                excluded = True
+            else:
+                value = fact.values[condition.field]
+                if isinstance(condition, FieldContains):
+                    holds = (isinstance(value, (list, tuple, set, frozenset))
+                             and any(values_equal(condition.member, item) for item in value))
+                else:
+                    holds = any(values_equal(value, item) for item in condition.accepted) != condition.negated
+                if not holds:
+                    excluded = True
         if excluded:
             continue
         if unknown:
@@ -196,6 +263,8 @@ def evaluate_set_row(row, family):
         return members
     if len(members) < row.at_least:
         return RowOutcome(RowStatus.REFUTED, "subject_missing")
+    if not members and row.at_least == 0:
+        return RowOutcome(RowStatus.PROVEN, detail=row.empty_detail)
     outcomes = [evaluate_row(row.for_subject(fact.subject), fact) for fact in members]
     for status in (RowStatus.REFUTED, RowStatus.UNKNOWN):
         for fact, outcome in zip(members, outcomes):
@@ -207,12 +276,11 @@ def evaluate_set_row(row, family):
 
 def evaluate_row(row, fact):
     """Evaluate a sealed expectation within its subject and evidence ceiling."""
-    if (row.polarity is Polarity.ABSENT and row.field == "present" and fact is not None
-            and row.subject == fact.subject):
-        return RowOutcome(RowStatus.REFUTED, "value_differs")
-    if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT}:
-        raise ValueError("absence assertions are not executable")
+    if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT}:
+        raise ValueError("unadmitted row polarity")
     if fact is None:
+        if row.polarity is Polarity.ABSENT:
+            return RowOutcome(RowStatus.PROVEN, detail="absent from the enumerating read")
         return RowOutcome(RowStatus.REFUTED, "subject_missing")
     if row.subject != fact.subject:
         raise ValueError("fact belongs to a different subject or cell")
@@ -220,12 +288,19 @@ def evaluate_row(row, fact):
     levels = {"point": 0, "points": 1, "interval": 2}
     if row.ceiling not in levels or levels[row.ceiling] > levels[ceiling]:
         raise ValueError("row exceeds its field role evidence ceiling")
+    if row.polarity is Polarity.ABSENT and row.field == "present":
+        return RowOutcome(RowStatus.REFUTED, "value_differs")
     if row.field != "present" and (row.field in fact.unreadable or "*" in fact.unreadable):
         return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(row.field))
     if row.field not in fact.values:
         if not fact.field(row.field).optional:
             raise ValueError("required fact field is missing")
         return RowOutcome(RowStatus.UNKNOWN, "field_missing")
+    if row.polarity is Polarity.ABSENT:
+        if not isinstance(fact.values[row.field], (list, tuple)) or not isinstance(row.expected, Equals):
+            raise ValueError("absence is a presence or sequence claim")
+        return _comparison(not any(_item_matches(row.expected.value, item, False, fact)
+                                   for item in fact.values[row.field]))
     return evaluate_expectation(row.expected, fact.values[row.field], fact)
 
 
@@ -445,8 +520,11 @@ def validate_assertions(category, binding, item):
             if not any(rule.platform == item.platform and values_equal(rule.value, assertion.value)
                        for rule in spec.defaults):
                 raise ValueError("unlicensed default assertion")
-        elif assertion.polarity != Polarity.ASSERTED:
-            raise ValueError("absence assertions are not executable")
+        elif assertion.polarity is Polarity.ABSENT:
+            if spec.kind not in {Kind.PRESENCE, Kind.SEQUENCE}:
+                raise ValueError("absence is a presence or sequence claim")
+        elif assertion.polarity is not Polarity.ASSERTED:
+            raise ValueError("unadmitted assertion polarity")
 
 
 def _accepted(expected, fact):

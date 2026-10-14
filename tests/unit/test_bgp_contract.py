@@ -171,7 +171,7 @@ def test_absence_polarity_is_refused_even_when_every_other_assertion_is_complete
         for a in item.assertions))
     assert forged.remote_as == item.remote_as, "value must survive so only polarity differs"
     with pytest.raises(obligations.ObligationDerivationError,
-                       match="absence assertions are not executable"):
+                       match="absence is a presence or sequence claim"):
         obligations.derive([forged])
 
 

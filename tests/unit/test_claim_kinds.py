@@ -339,8 +339,8 @@ def test_the_catalogue_names_each_actions_states_and_refusal_reasons():
         assert line.startswith(f"bgp | {platform} | {action} | merged | ")
         assert ("replaced: Under replaced the whole router bgp block is replaced, so unnamed neighbors "
                 "are removed; proving their absence needs the configuration read.") in line
-        assert "deleted: not admitted by the contract yet" in line
-        assert "overridden: not admitted by the contract yet" in line
+        assert "deleted: no reason declared" in line
+        assert "overridden: no reason declared" in line
     assert adapters.supported_states() == {"merged", "replaced", "present", "patched"}
 
 
