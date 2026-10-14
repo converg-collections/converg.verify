@@ -81,8 +81,8 @@ def test_other_process_and_vrf_are_never_default_process_one(platform):
     assert selected['process']['areas'] == ['0.0.0.0']
     assert module.parse_process(captured, vrf='default', process='2') == {}
     assert module.parse_process(captured, vrf='CV_O', process='1') == {}
-    assert len(bindings.get('ospf', platform).reads) == 3
-    assert all(read.cell == ospf.CELL and not read.parameters for read in bindings.get('ospf', platform).reads)
+    assert len(bindings.get('ospf', platform).reads) == 6
+    assert all(read.cell == ospf.CELL and not read.parameters for read in bindings.get('ospf', platform).reads[:3])
     if platform == IOS:
         assert 'Connected to MPLS VPN Superbackbone, VRF CV_O' in captured
         assert 'It is an area border router' in captured

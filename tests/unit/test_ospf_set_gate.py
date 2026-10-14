@@ -173,7 +173,7 @@ def test_unreadable_scope_field_stays_in_scope(monkeypatch, field):
 @pytest.mark.parametrize('platform', [IOS, EOS])
 def test_both_required_reads_must_be_declared(monkeypatch, platform):
     binding = install(monkeypatch, platform)
-    monkeypatch.setitem(bindings.REGISTRY, ('ospf', platform), replace(binding, reads=binding.reads[1:]))
+    monkeypatch.setitem(bindings.REGISTRY, ('ospf', platform), replace(binding, reads=tuple(read for read in binding.reads if read.read_id != 'ospf.interface')))
     plan = plan_for(monkeypatch, platform, [FULL[platform][0]])
     assert plan.problems and all(code == 'INTEGRITY_FAILED' for code, _ in plan.problems)
     assert not plan.reads and not plan.obligations[0].reads

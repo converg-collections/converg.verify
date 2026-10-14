@@ -42,11 +42,57 @@
   "ios_ospf_process_vrf.txt": {
     "source": "post2/op4-ios_2.txt",
     "sha256": "fcdb53ec9a52a1cf8d161583212ad826b4eb977866daf744b85f669bd9dea6a3",
+    "command": "show ip ospf 2",
+    "device": "ios-01",
     "captured": "2026-10-07"
   },
   "eos_ospf_process_vrf.json": {
     "source": "post2/op4-eos_2.txt",
     "sha256": "2b4cddc7ce908c791d17933be1ef71f171562fecdf6ee9828c678885d6540df9",
+    "command": "show ip ospf vrf CV_O | json",
+    "device": "eos-01",
+    "captured": "2026-10-07"
+  },
+  "ios_ospf_neighbor_detail_process2.txt": {
+    "source": "post2/op4-ios_0.txt",
+    "sha256": "af4b9d9278d0c0f3b7b33ac79ec6d097f9fcadd6730b7d0f2dfcf556c88d2423",
+    "command": "show ip ospf 2 neighbor detail",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "ios_ospf_interface_process2.txt": {
+    "source": "post2/op4-ios_3.txt",
+    "sha256": "e769d6bada465f3b893d8f49683bd2a76f617d7536e1df65c7458674c60b8fe6",
+    "command": "show ip ospf 2 interface",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "ios_ospf_no_process.txt": {
+    "source": "post/pr5-ios_2.txt",
+    "sha256": "1c1f692e43611852a2a065c3513c1cf664b273b82565dbb539e703b465c20909",
+    "command": "show ip ospf 2 neighbor detail",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "ios_ospf_neighbor_detail_both.txt": {
+    "source": "post2/op4-ios_1.txt",
+    "sha256": "74879fa88a4ff4b326a3c98b8bc71e39ceb2cec9d7456022900f02c310705dcd",
+    "command": "show ip ospf neighbor detail",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "eos_ospf_neighbor_detail_vrf.json": {
+    "source": "post2/op4-eos_0.txt",
+    "sha256": "c52d37352b562126a666af6de9695f41629d30f41a0c6e997f90aec114836602",
+    "command": "show ip ospf neighbor detail vrf CV_O | json",
+    "device": "eos-01",
+    "captured": "2026-10-07"
+  },
+  "eos_ospf_neighbor_detail_vrf_all.json": {
+    "source": "post2/op4-eos_1.txt",
+    "sha256": "c9b85a7f87d46a18b0b64632ba5788a1421c29abbd687514506d1078453707bd",
+    "command": "show ip ospf neighbor detail vrf all | json",
+    "device": "eos-01",
     "captured": "2026-10-07"
   }
 }

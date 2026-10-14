@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """OSPF read parsers for EOS.
 
-Pure parsers and literal reads for the default OSPFv2 process.
+Pure parsers with literal and parameterised OSPFv2 reads.
 
 Certified shapes, all from cEOS 4.32.0F captures in tests/unit/fixtures:
 - `show ip ospf neighbor detail | json`: adjacencyState `full`, `2Ways`, `init`
@@ -58,6 +58,10 @@ def parse_neighbor_detail(raw: str, *, vrf: str = "default",
     domain is `ospf_fields.is_neighbor_key`.
     """
     instance = _instance(raw, vrf, process, _NEIGHBOR_WHERE)
+    return _neighbors(instance)
+
+
+def _neighbors(instance):
     entries = _field(instance, "ospfNeighborEntries", _NEIGHBOR_WHERE)
     if not isinstance(entries, list):
         raise PackError(f"{_NEIGHBOR_WHERE}: ospfNeighborEntries is not a list")
@@ -82,6 +86,10 @@ def parse_interface(raw: str, *, vrf: str = "default",
     domain is `ospf_fields.is_interface_key`.
     """
     instance = _instance(raw, vrf, process, _INTERFACE_WHERE)
+    return _interfaces(instance, process)
+
+
+def _interfaces(instance, process):
     interfaces = _field(instance, "interfaces", _INTERFACE_WHERE)
     if not isinstance(interfaces, dict):
         raise PackError(f"{_INTERFACE_WHERE}: interfaces is not an object")
@@ -247,6 +255,10 @@ def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> Pars
     if process not in instances:
         return f.result({}, ())
     instance = instances[process]
+    return _process(instance, vrf, process)
+
+
+def _process(instance, vrf, process):
     if not isinstance(instance, dict):
         raise PackError('OSPF process instance is not an object')
     if (instance.get('vrf') != vrf or not ospf.integer(instance.get('instanceId'))
@@ -272,6 +284,65 @@ def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> Pars
     return f.result({'process': {'router_id': router_id, 'areas': sorted(areas), 'max_lsa': max_lsa}}, ())
 
 
+def _vrf_instance(raw):
+    """Return the one VRF and the one instance of a per-VRF answer, or None when it has none."""
+    try:
+        payload = json.loads(raw, object_pairs_hook=_unique_object)
+    except (TypeError, ValueError) as error:
+        raise PackError('OSPF output is not valid JSON') from error
+    vrfs = payload.get('vrfs') if isinstance(payload, dict) else None
+    if vrfs == {}:
+        return None
+    if not isinstance(vrfs, dict) or len(vrfs) != 1:
+        raise PackError('the JSON must contain exactly one VRF section')
+    vrf, data = next(iter(vrfs.items()))
+    if not f.vrf_parameter(vrf) or not isinstance(data, dict):
+        raise PackError('OSPF VRF section is invalid')
+    instances = data.get('instList', {})
+    if instances == {}:
+        return None
+    if not isinstance(instances, dict) or len(instances) != 1:
+        raise PackError('the JSON must contain exactly one OSPF instance')
+    process, instance = next(iter(instances.items()))
+    if not f.process_parameter(process) or not isinstance(instance, dict):
+        raise PackError('OSPF instance is invalid')
+    return vrf, process, instance
+
+
+_MISSING_INSTANCE = ('the device returned no OSPF instance for that VRF: the VRF does not exist or has no OSPF process; '
+                     'EOS prints the same for both')
+
+
+def _missing_instance():
+    return c.ParseResult({}, (c.Unreadable('', None, 'cell_not_readable', _MISSING_INSTANCE, 'OSPF VRF selection'),))
+
+
+def parse_neighbor_detail_vrf(raw: str) -> ParseResult:
+    """Parse `show ip ospf neighbor detail vrf V | json` for its one OSPF instance."""
+    selected = _vrf_instance(raw)
+    if selected is None:
+        return _missing_instance()
+    return _neighbors(selected[2])
+
+
+def parse_interface_vrf(raw: str) -> ParseResult:
+    """Parse `show ip ospf interface vrf V | json`; records carry the instance id as `process`."""
+    selected = _vrf_instance(raw)
+    if selected is None:
+        return _missing_instance()
+    return _interfaces(selected[2], selected[1])
+
+
+def parse_process_vrf(raw: str) -> ParseResult:
+    """Parse `show ip ospf vrf V | json` and return the instance's VRF and process id."""
+    selected = _vrf_instance(raw)
+    if selected is None:
+        return f.result({}, ())
+    vrf, process, instance = selected
+    parsed = _process(instance, vrf, process)
+    return c.ParseResult({**parsed.value, 'vrf': vrf, 'process_id': process}, parsed.unreadable)
+
+
 from functools import partial
 
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import ospf
@@ -284,6 +355,18 @@ READS = (
            key_domain=f.ospf_key, schema=partial(f.schema, f.NEIGHBOR_READ)),
     c.Read(f.PROCESS_READ, ospf.CELL, 'show ip ospf | json', parse_process,
            True, key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
+    c.Read(f.INTERFACE_READ, f.TEMPLATE_CELL, 'show ip ospf interface vrf {vrf} | json', parse_interface_vrf,
+           False,
+           parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
+           key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
+    c.Read(f.NEIGHBOR_READ, f.TEMPLATE_CELL, 'show ip ospf neighbor detail vrf {vrf} | json', parse_neighbor_detail_vrf,
+           True, (), availability_reason='uncertified_clock_basis',
+           parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
+           key_domain=f.ospf_key, schema=partial(f.schema, f.NEIGHBOR_READ)),
+    c.Read(f.PROCESS_READ, f.TEMPLATE_CELL, 'show ip ospf vrf {vrf} | json', parse_process_vrf,
+           True,
+           parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
+           key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
 )
 ADAPTERS = {adapter.action: adapter for adapter in (
     f.OspfAdapter(PLATFORM.platform, 'ospfv2'),

@@ -219,7 +219,12 @@ def test_other_cells_are_named_unclaimed(protocol, process):
     adapter = adapter_for(IOS)
     task = CapturedTask(sequence=1, host='ios-01', action=adapter.action, fields=adapter.extract(args))
     result = classify.classify(task, planning.network_hosts(HOSTVARS))
-    assert result.availability_reason == 'no_reader_for_cell'
+    if protocol == 'ipv6':
+        assert result.availability_reason == 'no_reader_for_cell'
+    else:
+        plan = planning.build_plan([task.to_dict()], HOSTVARS, preservation_enabled=False)
+        assert not plan.problems and plan.obligations
+        assert 'show ip ospf 2 interface' in {read.command for read in plan.reads}
 
 
 def test_passive_marker_damage_stays_a_named_part():

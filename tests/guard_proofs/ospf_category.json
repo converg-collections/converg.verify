@@ -58,7 +58,7 @@
   [
     "ospf-ios-process-cell",
     "plugins/plugin_utils/bindings/ios_ospf.py",
-    "        if identity != (vrf, process):",
+    "        if process is not None and identity != (vrf, process):",
     "        if False:",
     "tests/unit/test_ospf_process.py::test_other_process_and_vrf_are_never_default_process_one"
   ],

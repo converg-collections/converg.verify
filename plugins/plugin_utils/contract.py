@@ -442,7 +442,7 @@ class Read:
                 if name not in names or spec or conversion:
                     raise ValueError("read command has an undeclared or formatted parameter")
                 fields.add(name)
-        if fields != names or not set(self.sources) <= names:
+        if not fields <= names or not set(self.sources) <= names:
             raise ValueError("read command parameters differ from declaration")
         dimensions = self.cell.to_dict()
         for name in names:

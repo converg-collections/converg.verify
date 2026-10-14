@@ -69,6 +69,8 @@ def area_set(value):
 
 SCHEMA_FIELDS = {
     PROCESS_READ: (
+        c.FactField('vrf', c.Role.CONFIG, _text, optional=True),
+        c.FactField('process_id', c.Role.CONFIG, _text, optional=True),
         c.FactField('router_id', c.Role.CONFIG, is_canonical_ipv4),
         c.FactField('areas', c.Role.CONFIG, area_set),
         c.FactField('max_lsa', c.Role.CONFIG, lambda value: integer(value) and value >= 0),
@@ -108,7 +110,14 @@ def schema(read_id, value):
     fields = SCHEMA_FIELDS[read_id]
     if not isinstance(value, Mapping):
         raise ValueError('OSPF read must be a mapping')  # noqa: TRY004
+    identity = {'vrf', 'process_id'} if read_id == PROCESS_READ else set()
+    if identity & set(value) and not identity <= set(value):
+        raise ValueError('incomplete OSPF process identity')
     for key, record in value.items():
+        if key in identity:
+            if not next(field for field in fields if field.name == key).domain(record):
+                raise ValueError('invalid OSPF process identity')
+            continue
         if not domain(key) or not isinstance(record, Mapping):
             raise ValueError('invalid OSPF record key or value')
         if not set(record) <= {field.name for field in fields}:
@@ -183,6 +192,8 @@ def rows(item):
 
 
 def decode(device, values, cell, *, unreadable):
+    if any(part.key == '' and part.fields is None for parts in unreadable.values() for part in parts):
+        return c.FamilyFacts(())
     interfaces, neighbors = values.get(INTERFACE_READ, {}), values.get(NEIGHBOR_READ, {})
     foreign = {name for name, record in interfaces.items()
                if record.get('process') is not None and record['process'] != cell.to_dict()['process']}
@@ -225,7 +236,13 @@ def decode(device, values, cell, *, unreadable):
                  **{name: value for name, value in interface.items() if name in names
                     and not (name in {'passive', 'cost', 'priority'} and value is None)}}
         records.append(c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(parts), parts))
-    for key, process in values.get(PROCESS_READ, {}).items():
+    processes = values.get(PROCESS_READ, {})
+    if ('vrf' in processes and (processes['vrf'] != cell.to_dict()['vrf']
+                                or processes['process_id'] != cell.to_dict()['process'])):
+        processes = {}
+    for key, process in processes.items():
+        if key in {'vrf', 'process_id'}:
+            continue
         parts = {field: part.reason for part in unreadable.get(PROCESS_READ, ()) if part.key == key
                  for field in (part.fields or names)}
         value = {'key': key, 'present': True, 'kind': 'process', **process}

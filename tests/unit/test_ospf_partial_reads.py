@@ -307,7 +307,8 @@ CAPTURES = [
     *((IOS, NEIGHBOR_READ, name) for name in (
         "ios_ospf_neighbor_detail_1d.txt", "ios_ospf_neighbor_detail_2way_drother.txt",
         "ios_ospf_neighbor_detail_4d.txt", "ios_ospf_neighbor_detail_absent.txt",
-        "ios_ospf_neighbor_detail_exstart.txt", "ios_ospf_neighbor_detail_full.txt")),
+        "ios_ospf_neighbor_detail_exstart.txt", "ios_ospf_neighbor_detail_full.txt",
+        "ios_ospf_neighbor_detail_both.txt")),
     *((IOS, INTERFACE_READ, name) for name in (
         "ios_ospf_interface_dr.txt", "ios_ospf_interface_loopback_drother.txt", "ios_ospf_interface_passive.txt")),
     *((EOS, NEIGHBOR_READ, name) for name in (
@@ -328,11 +329,34 @@ def test_every_real_capture_reads_whole_with_no_part(platform, read_id, name):
     assert all(DOMAINS[read_id](key) for key in parsed)
 
 
+# Captures of the per-process (IOS) and per-VRF (EOS) commands, read through the template reads.
+SCOPED_CAPTURES = [
+    (IOS, NEIGHBOR_READ, "ios_ospf_neighbor_detail_process2.txt"),
+    (IOS, INTERFACE_READ, "ios_ospf_interface_process2.txt"),
+    (EOS, NEIGHBOR_READ, "eos_ospf_neighbor_detail_vrf.json"),
+]
+# A missing process is a whole-cell part by design; an answer listing two VRFs is refused.
+# Both have dedicated tests in test_ospf_cells.py.
+REFUSED_CAPTURES = {"ios_ospf_no_process.txt", "eos_ospf_neighbor_detail_vrf_all.json"}
+
+
+@pytest.mark.parametrize(("platform", "read_id", "name"), SCOPED_CAPTURES)
+def test_every_scoped_capture_reads_whole_with_no_part(platform, read_id, name):
+    selected = c.Cell.from_dict({"vrf": "CV_O", "protocol": "ospfv2", "process": "2"})
+    declared = bindings.read_for(platform, read_id, selected)
+    assert declared.parameters
+    parsed = declared.parse(read(name))
+    assert isinstance(parsed, c.ParseResult) and parsed.unreadable == () and parsed
+    assert all(DOMAINS[read_id](key) for key in parsed)
+
+
 def test_every_ospf_detail_capture_is_in_the_whole_read_list():
     # Summary and supplemental text captures have no registered detail parser.
     # Their meanings are checked beside the corresponding JSON and interface reads.
-    assert {name for _, _, name in CAPTURES} == {
-        path.name for path in FIXTURES.glob("*_ospf_*") if "_process_" not in path.name} - {"ios_ospf_neighbor_full.txt", "ios_ospf_interface_passive_brief.txt", "eos_ospf_interface_passive.txt"}
+    assert {name for _, _, name in CAPTURES + SCOPED_CAPTURES} == {
+        path.name for path in FIXTURES.glob("*_ospf_*") if "_process_" not in path.name} - {
+        "ios_ospf_neighbor_full.txt", "ios_ospf_interface_passive_brief.txt", "eos_ospf_interface_passive.txt",
+        *REFUSED_CAPTURES}
 
 
 def test_a_field_left_unread_outside_every_part_is_refused_not_published():

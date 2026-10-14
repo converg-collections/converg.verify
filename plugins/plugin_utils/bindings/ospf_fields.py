@@ -25,6 +25,18 @@ STATES = ospf.STATES
 ROLES = ospf.ROLES
 NETWORK_TYPES = ospf.NETWORK_TYPES
 NO_ROUTER = "0.0.0.0"
+TEMPLATE_CELL = c.Cell.from_dict({'vrf': '{vrf}', 'protocol': 'ospfv2', 'process': '{process}'})
+
+
+def vrf_parameter(value):
+    """The BGP VRF token domain: one command token, never the `all` keyword."""
+    return isinstance(value, str) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != 'all'
+
+
+def process_parameter(value):
+    """An OSPF process id: decimal 1 to 65535 with no leading zero."""
+    return (isinstance(value, str) and value.isascii() and value.isdecimal()
+            and not value.startswith('0') and len(value) <= 5 and 1 <= int(value) <= 65535)
 
 
 # Reasons an OSPF part carries, from the partial-read vocabulary.

@@ -147,5 +147,12 @@
     "        if any(not isinstance(value, str) or READ_PARAMETER_TOKEN.fullmatch(value) is None\n               for value in parameters.values()):\n            raise ValueError(\"read parameter is outside its declared domain\")\n",
     "",
     "tests/unit/test_parameter_reads.py::test_parameter_floor_refuses_permissive_domain"
+  ],
+  [
+    "parameter-checked-not-sent",
+    "plugins/plugin_utils/contract.py",
+    "if not fields <= names or not set(self.sources) <= names:",
+    "if fields != names or not set(self.sources) <= names:",
+    "tests/unit/test_parameter_subset.py::test_unsent_cell_parameter_is_declared_and_checked"
   ]
 ]

@@ -1,0 +1,72 @@
+[
+  [
+    "ospf-vrf-single-section",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "if not isinstance(vrfs, dict) or len(vrfs) != 1:",
+    "if not isinstance(vrfs, dict):",
+    "tests/unit/test_ospf_cells.py::test_eos_two_vrfs_refused"
+  ],
+  [
+    "ospf-ios-missing-process",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "return isinstance(raw, str) and re.fullmatch(r'%OSPF: No router process [1-9][0-9]*', raw.strip()) is not None",
+    "return False",
+    "tests/unit/test_ospf_cells.py::test_no_process_is_whole_cell_unreadable"
+  ],
+  [
+    "ospf-scoped-process-identity",
+    "plugins/plugin_utils/categories/ospf.py",
+    "if ('vrf' in processes and (processes['vrf'] != cell.to_dict()['vrf']\n                                or processes['process_id'] != cell.to_dict()['process'])):",
+    "if False:",
+    "tests/unit/test_ospf_cells.py::test_process_identity_mismatch_is_absent"
+  ],
+  [
+    "ospf-process-parameter-domain",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "return (isinstance(value, str) and value.isascii() and value.isdecimal()\n            and not value.startswith('0') and len(value) <= 5 and 1 <= int(value) <= 65535)",
+    "return True",
+    "tests/unit/test_ospf_cells.py::test_tampered_cell_never_builds_command"
+  ],
+  [
+    "ospf-whole-cell-before-join",
+    "plugins/plugin_utils/categories/ospf.py",
+    "    if any(part.key == '' and part.fields is None for parts in unreadable.values() for part in parts):\n        return c.FamilyFacts(())\n",
+    "",
+    "tests/unit/test_ospf_cells.py::test_no_process_verdicts_are_named"
+  ],
+  [
+    "ospf-ios-interface-cell-part",
+    "plugins/plugin_utils/bindings/part_rules.py",
+    "    (IOS, 'ospf.interface'): frozenset({'cell_not_readable', 'unknown_word', 'unplaceable_line'}),",
+    "    (IOS, 'ospf.interface'): frozenset({'unknown_word', 'unplaceable_line'}),",
+    "tests/unit/test_ospf_cells.py::test_whole_cell_part_is_declared"
+  ],
+  [
+    "ospf-ios-neighbor-cell-part",
+    "plugins/plugin_utils/bindings/part_rules.py",
+    "    (IOS, 'ospf.neighbor'): frozenset({'cell_not_readable', 'unknown_word', 'unplaceable_line'}),",
+    "    (IOS, 'ospf.neighbor'): frozenset({'unknown_word', 'unplaceable_line'}),",
+    "tests/unit/test_ospf_cells.py::test_whole_cell_part_is_declared"
+  ],
+  [
+    "ospf-eos-interface-cell-part",
+    "plugins/plugin_utils/bindings/part_rules.py",
+    "    (EOS, 'ospf.interface'): frozenset({'cell_not_readable', 'unknown_word'}),",
+    "    (EOS, 'ospf.interface'): frozenset({'unknown_word'}),",
+    "tests/unit/test_ospf_cells.py::test_whole_cell_part_is_declared"
+  ],
+  [
+    "ospf-eos-neighbor-cell-part",
+    "plugins/plugin_utils/bindings/part_rules.py",
+    "    (EOS, 'ospf.neighbor'): frozenset({'cell_not_readable', 'unknown_word'}),",
+    "    (EOS, 'ospf.neighbor'): frozenset({'unknown_word'}),",
+    "tests/unit/test_ospf_cells.py::test_whole_cell_part_is_declared"
+  ],
+  [
+    "ospf-vrf-parameter-all",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != 'all'",
+    "c.READ_PARAMETER_TOKEN.fullmatch(value) is not None",
+    "tests/unit/test_ospf_cells.py::test_tampered_cell_never_builds_command"
+  ]
+]

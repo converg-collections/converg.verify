@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """OSPF read parsers for IOS-XE.
 
-Pure parsers and literal reads for the default OSPFv2 process.
+Pure parsers with literal and parameterised OSPFv2 reads.
 
 Certified shapes, all from IOS-XE 17.06.05 captures in tests/unit/fixtures:
 - `show ip ospf neighbor detail`: broadcast-segment neighbors in states FULL,
@@ -211,6 +211,29 @@ _NOT_IN_LOOPBACK = (
     _I_STATE_LINE, _I_COUNTS_LINE, _I_DR_LINE, _I_BDR_LINE, _I_HELLO_DUE_LINE,
     _I_TAIL_LINE, _I_ADJACENT_LINE,
 )
+
+
+def _no_process(raw):
+    return isinstance(raw, str) and re.fullmatch(r'%OSPF: No router process [1-9][0-9]*', raw.strip()) is not None
+
+
+def _missing_process():
+    return c.ParseResult({}, (c.Unreadable('', None, 'cell_not_readable', 'the device has no OSPF process with that id',
+                                           'OSPF process selection'),))
+
+
+def parse_neighbor_detail_process(raw: str) -> ParseResult:
+    """Parse `show ip ospf N neighbor detail`; a missing process is a whole-cell part."""
+    if _no_process(raw):
+        return _missing_process()
+    return parse_neighbor_detail(raw)
+
+
+def parse_interface_process(raw: str) -> ParseResult:
+    """Parse `show ip ospf N interface`; a missing process is a whole-cell part."""
+    if _no_process(raw):
+        return _missing_process()
+    return parse_interface(raw)
 
 
 def parse_neighbor_detail(raw: str) -> ParseResult:
@@ -640,6 +663,20 @@ def _passive(hello_due: re.Match | None) -> bool | None:
 
 def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> ParseResult:
     """Read an enumerated process, keeping other process and VRF blocks separate."""
+    return _parse_process(raw, vrf=vrf, process=process)
+
+
+def parse_process_any(raw: str) -> ParseResult:
+    """Parse the one block of `show ip ospf N` and return its printed VRF and process id.
+
+    The decoder compares that identity with the cell; a missing process is absence.
+    """
+    if _no_process(raw):
+        return f.result({}, ())
+    return _parse_process(raw, vrf=None, process=None)
+
+
+def _parse_process(raw, *, vrf, process):
     if not isinstance(raw, str):
         raise PackError('OSPF process output must be text')
     header = re.compile(r'Routing Process "ospf (?P<process>\d+)" with ID (?P<router_id>\S+)')
@@ -658,6 +695,8 @@ def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> Pars
             raise PackError('OSPF process has text before its header')
         else:
             current[1].append(text)
+    if process is None and len(blocks) > 1:
+        raise PackError('OSPF process output must contain exactly one process block')
     records, parts, seen = {}, [], set()
     for found, lines in blocks:
         vrf_lines = [line for line in lines if line.startswith('Connected to MPLS VPN Superbackbone')]
@@ -673,7 +712,7 @@ def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> Pars
         if identity in seen:
             raise PackError('OSPF process is listed twice')
         seen.add(identity)
-        if identity != (vrf, process):
+        if process is not None and identity != (vrf, process):
             continue
         record = f.Record('process')
         router_id = f.ipv4(found['router_id'], 'OSPF process', 'router id')
@@ -698,6 +737,8 @@ def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> Pars
         if 'areas' not in record.unread and len(areas) != int(count[1]):
             raise PackError('OSPF process area count disagrees with its area list')
         records['process'] = record.values({'router_id': router_id, 'areas': sorted(areas)}, 'OSPF process')
+        if process is None:
+            records.update(vrf=block_vrf, process_id=found['process'])
         parts.extend(record.parts)
     return f.result(records, parts)
 
@@ -714,6 +755,18 @@ READS = (
            key_domain=f.ospf_key, schema=partial(f.schema, f.NEIGHBOR_READ)),
     c.Read(f.PROCESS_READ, ospf.CELL, 'show ip ospf', parse_process,
            True, key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
+    c.Read(f.INTERFACE_READ, f.TEMPLATE_CELL, 'show ip ospf {process} interface', parse_interface_process,
+           True,
+           parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
+           key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
+    c.Read(f.NEIGHBOR_READ, f.TEMPLATE_CELL, 'show ip ospf {process} neighbor detail', parse_neighbor_detail_process,
+           True, ('uptime',), availability_reason='no_certified_age_witness',
+           parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
+           key_domain=f.ospf_key, schema=partial(f.schema, f.NEIGHBOR_READ)),
+    c.Read(f.PROCESS_READ, f.TEMPLATE_CELL, 'show ip ospf {process}', parse_process_any,
+           True,
+           parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
+           key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
 )
 ADAPTERS = {adapter.action: adapter for adapter in (
     f.OspfAdapter(PLATFORM.platform, 'ospfv2'),

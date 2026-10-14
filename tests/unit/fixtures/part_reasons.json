@@ -42,9 +42,11 @@
   ],
   "arista.eos.eos/lag.sys_id": [],
   "arista.eos.eos/ospf.interface": [
+    "cell_not_readable",
     "unknown_word"
   ],
   "arista.eos.eos/ospf.neighbor": [
+    "cell_not_readable",
     "unknown_word"
   ],
   "arista.eos.eos/ospf.process": [],
@@ -114,10 +116,12 @@
   ],
   "cisco.ios.ios/lag.sys_id": [],
   "cisco.ios.ios/ospf.interface": [
+    "cell_not_readable",
     "unknown_word",
     "unplaceable_line"
   ],
   "cisco.ios.ios/ospf.neighbor": [
+    "cell_not_readable",
     "unknown_word",
     "unplaceable_line"
   ],

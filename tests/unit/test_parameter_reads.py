@@ -256,3 +256,18 @@ def test_ospf_cell_supplies_both_vrf_and_process():
     subject = c.SubjectKey('device', c.Cell((('vrf', 'BLUE'), ('process', '42'))), 'process')
     parameters = read.arguments(subject)
     assert read.command_for(parameters, subject.cell) == 'show ip ospf 42 vrf BLUE'
+
+
+def test_cell_parameter_is_checked_when_command_does_not_send_it():
+    read = c.Read('probe.read', c.Cell.from_dict({'vrf': '{vrf}', 'process': '{process}'}),
+                  'show ip ospf {process}', lambda raw: {}, True,
+                  parameters=('vrf', 'process'),
+                  domains={'vrf': eos_bgp.vrf_parameter, 'process': lambda value: value in {'1', '2'}})
+    selected = c.Cell.from_dict({'vrf': 'CV_O', 'process': '2'})
+    subject = c.SubjectKey('router', selected, 'process')
+    assert read.arguments(subject) == {'vrf': 'CV_O', 'process': '2'}
+    assert read.command_for(read.arguments(subject), selected) == 'show ip ospf 2'
+    with pytest.raises(ValueError, match='differs from sealed cell'):
+        read.command_for({'vrf': 'OTHER', 'process': '2'}, selected)
+    with pytest.raises(ValueError, match='outside its declared domain'):
+        read.command_for({'vrf': 'CV_O;reload', 'process': '2'}, selected)

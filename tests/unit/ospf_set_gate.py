@@ -75,7 +75,7 @@ def reconcile(monkeypatch, platform, interfaces, interface_raw, neighbor_raws, *
     plan = plan_for(monkeypatch, platform, interfaces, interval=interval, required=required, preservation=preservation)
     assert not plan.problems, plan.problems
     assert [read.read_id for read in plan.reads] == [f.INTERFACE_READ, f.NEIGHBOR_READ]
-    declared = {read.read_id: read for read in binding.reads}
+    declared = {read.read_id: binding.read(read.read_id, read.cell) for read in plan.reads}
     acquisitions = {read.read: [] for read in plan.reads}
     error = None
     origin = datetime.fromisoformat(TIMING[captured_names[0]]['start']) if captured_names else None
