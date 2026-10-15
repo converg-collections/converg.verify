@@ -14,7 +14,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.k8s_intake import WITHHELD
 from test_capture import callback as capture_callback
 from test_capture import make_result
-from test_cluster_advertisement import SECRET, bodies, execute, plan_for
+from test_cluster_advertisement import SECRET, absent_task, bodies, execute, plan_for
 from test_cluster_reader import TOKEN
 from test_cluster_reader import kubeconfig as reader_config
 
@@ -72,8 +72,8 @@ def test_recorded_intake_classes(callback, filename):
         if result.klass == 'supported_config':
             assert any(obj.get('admitted') for obj in record['fields']['objects']), label
         if label == 'T04':
-            assert result.availability_reason == 'unsupported_state'
-            assert 'Absence is verified in a later release step.' in result.reason
+            # Deleted by name only: the API returns a Status with no spec, so nothing scopes a withdrawal.
+            assert result.availability_reason == 'arguments_withheld'
         if label == 'T07':
             assert result.availability_reason == 'arguments_withheld'
         if label == 'M10':
@@ -263,3 +263,111 @@ def test_partial_inline_definition_keeps_unspecified_stored_fields(callback, kub
     assert not plan.problems and len(plan.intents) == 1
     result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=plan)
     assert result.status == 'PASS', result.summary
+
+
+def absent_fields(record):
+    adapter = adapters.for_action(record['action'])
+    return adapter, adapter.extract(record['payload']['invocation']['module_args'], record['payload'])
+
+
+def test_absent_intake_keeps_identity_uid_and_selectors():
+    _, fields = absent_fields(absent_task())
+    assert not fields['invalid'] and not fields.get('spec_unknown')
+    [obj] = fields['objects']
+    assert obj['identity']['name'] == 'default' and obj['record_kind'] == 'routeadvertisements'
+    assert obj['uid'] == '311a2bd4-9caf-40d8-b8d5-43133bdc585c'
+    assert obj['configuration'] == {
+        'advertisements': ['PodNetwork'], 'network_selectors': [{'networkSelectionType': 'DefaultNetwork'}],
+        'frr_configuration_selector': {'matchLabels': {}, 'matchExpressions': []},
+        'node_selector': {'matchLabels': {}, 'matchExpressions': []}}
+
+
+def test_absent_maps_to_the_deleted_engine_state():
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings.openshift_advertisement import (
+        BINDING,
+    )
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import advertisement
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+        STATE_SEMANTICS,
+        Polarity,
+    )
+
+    adapter, fields = absent_fields(absent_task())
+    assert 'absent' not in STATE_SEMANTICS and 'absent' in adapter.state_reasons
+    [intent] = adapter.withdrawal('sno', fields, BINDING)
+    assert intent.state == 'deleted'
+    polarity = {item.attribute: item.polarity for item in intent.assertions}
+    assert polarity.pop('present') is Polarity.ABSENT and set(polarity.values()) == {Polarity.ASSERTED}
+    [item] = advertisement.omega([intent])
+    assert item.kind == 'advertisement.withdrawn' and item.peer == 'default'
+    selection = advertisement.configuration_value(item.expected['selection'])
+    assert selection == {'advertisements': ['PodNetwork'], 'network_selectors': [{'networkSelectionType': 'DefaultNetwork'}],
+                         'frr_configuration_selector': {'matchLabels': {}, 'matchExpressions': []},
+                         'node_selector': {'matchLabels': {}, 'matchExpressions': []}, 'target_vrf': 'default'}
+    assert '-'.join(item.expected['uid']) == '311a2bd4-9caf-40d8-b8d5-43133bdc585c'
+
+
+def test_absent_stays_refused_until_composition_keeps_the_selectors(callback):
+    send(callback, absent_task())
+    [record] = spool.read_tasks(spool.current_run())
+    result = classify.classify(planning.captured_task(record), HOSTS)
+    assert result.klass == 'unsupported' and result.availability_reason == 'unsupported_state'
+    assert "converg cannot yet carry the deleted object's selectors into the sealed withdrawal claim." in result.reason
+
+
+@pytest.mark.parametrize('form', ['name_only', 'missing_selector', 'no_spec'])
+def test_absent_without_projectable_selectors_is_withheld(callback, form):
+    record = absent_task()
+    if form == 'name_only':
+        record = deepcopy(next(item for item in json.loads((FIXTURES / 'intake-01-k8s-definition.json').read_text())
+                               if item['task_name'].startswith('T04 ')))
+    for args in (record['args'], record['payload']['invocation']['module_args']):
+        for name in ('definition', 'resource_definition'):
+            if name in args and form == 'missing_selector':
+                del args[name]['spec']['nodeSelector']
+            elif name in args and form == 'no_spec':
+                del args[name]['spec']
+    adapter, fields = absent_fields(record)
+    assert fields['spec_unknown'] and not fields['objects']
+    assert adapter.unclaimed_reasons(fields).task_reason == 'arguments_withheld'
+    send(callback, record)
+    [captured] = spool.read_tasks(spool.current_run())
+    result = classify.classify(planning.captured_task(captured), HOSTS)
+    assert result.klass == 'unsupported' and result.availability_reason == 'arguments_withheld'
+
+
+def test_absent_frrconfiguration_is_a_named_gap():
+    record = absent_task()
+    provider = next(obj for obj in bodies()['frrconfigurations']['items'] if obj['metadata']['name'] == 'provider-eos')
+    for args in (record['args'], record['payload']['invocation']['module_args']):
+        for name in ('definition', 'resource_definition'):
+            if name in args:
+                args[name] = deepcopy(provider)
+    adapter, fields = absent_fields(record)
+    assert not fields['objects'] and 'resource_definition' in fields['gaps']
+    assert adapter.unclaimed_reasons(fields).leaf_reasons['resource_definition'] == 'no_admission_for_leaf'
+
+
+@pytest.mark.parametrize('problem', ['other_uid', 'invalid_uid'])
+def test_absent_status_identity_must_be_unambiguous(problem):
+    record = absent_task()
+    status = record['payload']['result']
+    if problem == 'other_uid':
+        record['payload']['result'] = {'results': [{'result': status}, {'result': {**status, 'details': {
+            **status['details'], 'uid': '00000000-0000-0000-0000-000000000009'}}}]}
+    else:
+        status['details']['uid'] = SECRET
+    _, fields = absent_fields(record)
+    assert fields['invalid'] == ['resource_definition'] and not fields['objects']
+    assert SECRET not in json.dumps(fields)
+
+
+def test_k8s_state_reasons_name_every_refused_state():
+    from ansible_collections.converg.verify.plugins.plugin_utils import catalogue
+
+    lines = catalogue.render('advertisement').splitlines()
+    actions = [line for line in lines if ' | kubernetes.core.' in line or ' | community.okd.' in line
+               or ' | redhat.openshift.' in line]
+    assert len(actions) == 4 and not any('no reason declared' in line for line in actions)
+    assert any('merged: this module spells both as present' in line for line in actions)
+    assert any('deleted: this module cannot delete an object' in line for line in actions)

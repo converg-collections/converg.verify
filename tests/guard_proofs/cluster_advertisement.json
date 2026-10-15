@@ -170,8 +170,8 @@
   [
     "cluster-generated-reference",
     "plugins/plugin_utils/categories/advertisement.py",
-    "and tuple(g[\"reference\"]) == (selected[0], config_name, node_name)",
-    "and True",
+    "if tuple(g[\"reference\"]) == (owner, config_name, node_name)",
+    "if True",
     "tests/unit/test_cluster_advertisement.py::test_generated_reference_must_name_the_selected_object"
   ],
   [
@@ -257,5 +257,117 @@
     "range(0, len(value), 16)",
     "range(0, min(len(value), 32), 16)",
     "tests/unit/test_cluster_advertisement.py::test_long_selector_suffix_difference_is_not_lost"
+  ],
+  [
+    "advertisement-owner-conflation",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "if all(owner in part[\"owned\"] for part in parts if owner in part[\"selected\"])",
+    "if all(owners[0] in part[\"owned\"] for part in parts if owner in part[\"selected\"])",
+    "tests/unit/test_cluster_advertisement.py::test_owner_without_its_generated_object_fails_alone[second-FAIL]"
+  ],
+  [
+    "advertisement-owner-realized",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "realized = [owner for owner in generated if all(part[\"realized\"] for part in parts if owner in part[\"selected\"])]",
+    "realized = list(generated)",
+    "tests/unit/test_cluster_advertisement.py::test_realization_requires_each_component[network]"
+  ],
+  [
+    "advertisement-owner-scope",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "where = (c.FieldIn(\"record_kind\", {\"advertisement\"}), c.FieldContains(\"selecting_owners\", item.peer))",
+    "where = (c.FieldIn(\"record_kind\", {\"advertisement\"}),)",
+    "tests/unit/test_cluster_advertisement.py::test_unselected_triple_is_outside_the_owner_scope"
+  ],
+  [
+    "advertisement-disagreement-unreadable",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        if len(found) == 1:\n            values[name] = found.pop()\n        else:\n            disagree.add(name)",
+    "        values[name] = all(found)",
+    "tests/unit/test_cluster_advertisement.py::test_disagreeing_configurations_name_their_fields"
+  ],
+  [
+    "advertisement-population-selected",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "population=(c.FieldIn(\"record_kind\", {\"advertisement\"}), c.FieldIn(\"selected\", {True})),",
+    "population=(c.FieldIn(\"record_kind\", {\"advertisement\"}),),",
+    "tests/unit/test_cluster_advertisement.py::test_preservation_population_is_the_selected_triples"
+  ],
+  [
+    "withdrawn-selection-hook-skipped",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    return tuple(chosen)\n",
+    "    return tuple(family.records)\n",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_rows_cover_only_what_the_deleted_object_selected"
+  ],
+  [
+    "withdrawn-remaining-owner-not-excluded",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "if _withdrawn_selects(spec, fact) and not fact.values[\"selecting_owners\"]:",
+    "if _withdrawn_selects(spec, fact):",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_while_another_owner_selects_everything_passes_empty"
+  ],
+  [
+    "withdrawn-empty-needs-complete",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        if missing is not None:\n            return _undetermined(fact, missing)",
+    "        if missing is not None:\n            continue",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_selection_unreadable_placement_is_undetermined[node_labels]"
+  ],
+  [
+    "withdrawn-whole-record-undetermined",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "            return _undetermined(fact, \"record_kind\")",
+    "            continue",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_selection_unreadable_placement_is_undetermined[*]"
+  ],
+  [
+    "withdrawn-generated-names-deleted-owner",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "if tuple(g[\"reference\"][1:]) == (config_name, node_name)",
+    "if tuple(g[\"reference\"][1:]) == (config_name, node_name) and g[\"reference\"][0] in selected",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_generated_object_naming_the_deleted_owner_fails"
+  ],
+  [
+    "withdrawn-object-absence-row",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "            c.Equals(False),\n            c.Polarity.ABSENT,",
+    "            c.Equals(True),\n            c.Polarity.ASSERTED,",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_object_still_present_is_refuted"
+  ],
+  [
+    "withdrawn-uid-row",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "if \"uid\" in item.expected:",
+    "if False:",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_name_reused_by_another_object_is_integrity_failure"
+  ],
+  [
+    "withdrawn-generated-is-a-fault",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "(\"generated\", \"STATE_MISMATCH\")",
+    "(\"generated\", \"CONVERGENCE_TIMEOUT\")",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_generated_object_naming_the_deleted_owner_fails"
+  ],
+  [
+    "withdrawn-realized-settles",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "(\"realized\", \"CONVERGENCE_TIMEOUT\")",
+    "(\"realized\", \"STATE_MISMATCH\")",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_lagging_node_state_times_out"
+  ],
+  [
+    "withdrawn-disagreement-unknown",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        if len(found) == 1:\n            values[name] = found.pop()\n        else:\n            disagree.add(name)",
+    "        values[name] = all(found)",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawn_disagreeing_configurations_stay_unknown"
+  ],
+  [
+    "withdrawn-selection-round-trip",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    if not c.values_equal(configuration_entries(root), _plain(entries)):",
+    "    if False:",
+    "tests/unit/test_cluster_advertisement.py::test_configuration_value_refuses_entries_it_would_not_produce"
   ]
 ]

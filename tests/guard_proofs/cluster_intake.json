@@ -9,9 +9,9 @@
   [
     "cluster-intake-absence",
     "plugins/plugin_utils/bindings/k8s_intake.py",
-    "state_reasons = MappingProxyType({\"absent\": \"Absence is verified in a later release step.\"})",
-    "state_reasons = MappingProxyType({})",
-    "tests/unit/test_cluster_intake.py::test_recorded_intake_classes[intake-01-k8s-definition.json]"
+    "    \"absent\": \"converg cannot yet carry the deleted object's selectors into the sealed withdrawal claim.\",\n",
+    "",
+    "tests/unit/test_cluster_intake.py::test_absent_stays_refused_until_composition_keeps_the_selectors"
   ],
   [
     "cluster-intake-result",
@@ -110,5 +110,47 @@
     "fields[\"gaps\"].extend(gaps(definition, root))",
     "pass",
     "tests/unit/test_cluster_intake.py::test_secret_bundle_inline_credentials_and_definition_alias"
+  ],
+  [
+    "absent-intake-keeps-spec",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "projected = p.ra_spec(spec)",
+    "projected = p.ra_spec({})",
+    "tests/unit/test_cluster_intake.py::test_absent_maps_to_the_deleted_engine_state"
+  ],
+  [
+    "absent-spec-unknown-withheld",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "task = \"arguments_withheld\" if fields.get(\"spec_unknown\") else None",
+    "task = None",
+    "tests/unit/test_cluster_intake.py::test_absent_without_projectable_selectors_is_withheld[name_only]"
+  ],
+  [
+    "absent-selector-keys-required",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "if not set(SELECTION) <= set(spec):",
+    "if not spec:",
+    "tests/unit/test_cluster_intake.py::test_absent_without_projectable_selectors_is_withheld[missing_selector]"
+  ],
+  [
+    "absent-status-uid-unambiguous",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "if len(found) > 1 or any(",
+    "if False and any(",
+    "tests/unit/test_cluster_intake.py::test_absent_status_identity_must_be_unambiguous[other_uid]"
+  ],
+  [
+    "absent-status-uid-kept",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "        found.add(details.get(\"uid\"))",
+    "        pass",
+    "tests/unit/test_cluster_intake.py::test_absent_intake_keeps_identity_uid_and_selectors"
+  ],
+  [
+    "k8s-state-reasons-named",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "    \"overridden\": \"the module has no override state\",\n    \"absent\"",
+    "    \"absent\"",
+    "tests/unit/test_cluster_intake.py::test_k8s_state_reasons_name_every_refused_state"
   ]
 ]

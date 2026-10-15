@@ -1130,3 +1130,27 @@ Port-channel5 block from
 Only command framing outside the interface block is removed. These are composed
 section fixtures, not captures of one simultaneous read. The first has both LACP
 lines; the second has only `lacp max-bundle 1`.
+
+## OpenShift RouteAdvertisements delete, lifecycle a, 2026-10-05
+
+`tests/unit/fixtures/cluster/lifecycle-a-*.json` are three API-body snapshots of the single-node
+OpenShift lab cluster (`sno`) after `oc delete routeadvertisements default` at
+2026-10-05T21:29:50.938Z (capture `lifecycle-a-ra-delete-recreate`, kept with the lab records).
+Every object is copied from the recorded watch streams of that capture (`watch-ra.json`,
+`watch-frrconfiguration.json`, `watch-frrnodestate.json`, `watch-bgpsessionstate.json`) without
+`metadata.managedFields`, as in the committed baseline. Each snapshot is the cluster between two
+recorded watch events:
+
+| Fixture | Between | RouteAdvertisements | FRRConfigurations | FRRNodeState `sno` |
+|---|---|---|---|---|
+| `lifecycle-a-generated-remaining` | RouteAdvertisements DELETED (resourceVersion 206037) and generated object DELETED (206038) | none | `provider-eos`, `ovnk-generated-fb78v` | 189817, carries `network 10.128.0.0/23` |
+| `lifecycle-a-nodestate-lagging` | 206038 and FRRNodeState MODIFIED (206065) | none | `provider-eos` | 189817, carries the network |
+| `lifecycle-a-after-delete` | 206065 and the recreate (206121) | none | `provider-eos` | 206065, without the network |
+
+The BGPSessionState `sno-6sctt` (189846) did not change during the capture. The nodes and the two
+cluster identity bodies are the baseline fixture's, which is the same cluster before the delete
+(its objects carry the uid and resourceVersion of the watch ADDED events). The list envelopes
+(`v1` `List`, empty list `resourceVersion`) follow the committed fixtures; they are not recorded
+bodies. `tests/unit/test_cluster_advertisement.py` builds the absent task from the recorded
+`T03` delete in `cluster/intake-01-k8s-definition.json` with its check-mode flag cleared, because
+a non-check-mode delete with an inline definition (K-abs) is not captured yet.

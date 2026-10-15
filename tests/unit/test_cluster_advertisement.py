@@ -49,8 +49,14 @@ def bodies(name='baseline'):
     return json.loads((FIXTURES / (name + '.json')).read_text())
 
 
-def plan_for(data):
-    ra = data['routeadvertisements']['items'][0]
+def decoded_values(data):
+    """The projected read values the decoder receives for one round of recorded bodies."""
+    return {'advertisement.' + kind: projection.parse(json.dumps({'body': data[kind], 'date': None}), kind)
+            for kind in category.READ_NAMES}
+
+
+def plan_for(data, name=None):
+    ra = next(item for item in data['routeadvertisements']['items'] if name in (None, item['metadata']['name']))
     parsed = projection.ra(ra)
     spec = parsed['spec']
     values = {'present': True, 'uid': parsed['uid'], 'generation': parsed['generation'],
@@ -59,17 +65,22 @@ def plan_for(data):
               'node_selector': spec['nodeSelector']}
     subject = category.c.SubjectKey('sno', category.CELL, ra['metadata']['name'])
     intent = engine.assert_named(category.CATEGORY, binding.BINDING, subject, values, state='replaced')
+    return sealed_plan([intent])
+
+
+def sealed_plan(intents):
     reads = [ReadInstance.create('sno', 'openshift', read.read_id, read.cell, {}, read.command)
              for read in (openshift.IDENTITY, *binding.READS)]
     obligations = [replace(item, reads=tuple(r.read for r in reads), required_samples=3)
-                   for item in category.omega([intent])]
+                   for item in category.omega(intents)]
     return planning.Plan(devices=['sno'], packs={'sno': 'openshift'}, reads=reads, obligations=obligations,
-        intents=[intent], sampling_policy=planning.SamplingPolicy(initial_delay=0, interval=0, deadline=0.2,
+        intents=list(intents), sampling_policy=planning.SamplingPolicy(initial_delay=0, interval=0, deadline=0.2,
             acquisition_budget=0.2, overall_horizon=1, read_timeout=0.1),
         preservation={'enabled': False, 'started_monotonic': None, 'excluded': {}})
 
 
-def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None, change=None):
+def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None, change=None, tamper=None,
+            outcome=None):
     plan = plan or plan_for(data)
     paths = dict(zip(binding.PATHS, category.READ_NAMES))
     calls = []
@@ -125,6 +136,8 @@ def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None,
         published = action(decide_action, monkeypatch).run()
         anchor_run(run)
         error = None
+        if tamper is not None:
+            tamper(run)
         try:
             enforced = action(enforce_action, monkeypatch).run()
         except AnsibleError as exc:
@@ -134,7 +147,10 @@ def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None,
         for root in (run.path, tmp_path / 'artifacts'):
             surfaces.extend(path.read_text() for path in root.rglob('*') if path.is_file())
         assert all(SECRET not in surface and TOKEN not in surface for surface in surfaces)
-        assert (enforced is not None) == (result.status == 'PASS'), error
+        if outcome is not None:
+            outcome['error'] = error
+        if tamper is None:
+            assert (enforced is not None) == (result.status == 'PASS'), error
         return result, calls, fragment, sealed
     finally:
         spool.close_run()
@@ -242,16 +258,98 @@ def test_stale_accepted_generation_never_proves(monkeypatch, tmp_path, kubeconfi
     assert result.status == 'FAIL' and 'CONVERGENCE_TIMEOUT' in result.codes
 
 
-def test_overlapping_selectors_are_named_unknown(monkeypatch, tmp_path, kubeconfig):
+def overlapping(generated_for_second):
+    """The baseline with a second RouteAdvertisements selecting the same triple."""
     data = bodies()
     other = deepcopy(data['routeadvertisements']['items'][0])
     other['metadata']['name'] = 'second'
     other['metadata']['uid'] = '00000000-0000-0000-0000-000000000003'
     data['routeadvertisements']['items'].append(other)
-    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data)
-    assert result.status == 'FAIL' and 'EVIDENCE_UNAVAILABLE' in result.codes
-    assert 'scope_undetermined' in str(result)
-    assert 'selection_ambiguous' in result.summary
+    if generated_for_second:
+        original = next(obj for obj in data['frrconfigurations']['items'] if projection.LABEL in obj['metadata'].get('labels', {}))
+        copy = deepcopy(original)
+        copy['metadata'].update(name='ovnk-generated-second', uid='00000000-0000-0000-0000-000000000004')
+        copy['metadata']['labels'][projection.LABEL] = 'second'
+        copy['metadata']['annotations'][projection.LABEL] = 'second/provider-eos/sno'
+        data['frrconfigurations']['items'].append(copy)
+    return data
+
+
+def test_overlapping_selectors_judge_the_named_owner(monkeypatch, tmp_path, kubeconfig):
+    """Another owner of the same triple without its own generated object does not change this one."""
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, overlapping(False))
+    assert result.status == 'PASS', result.summary
+
+
+@pytest.mark.parametrize('name', ['default', 'second'])
+def test_two_owners_of_one_triple_both_pass(monkeypatch, tmp_path, kubeconfig, name):
+    data = overlapping(True)
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=plan_for(data, name))
+    assert result.status == 'PASS', result.summary
+
+
+@pytest.mark.parametrize('name,expected', [('default', 'PASS'), ('second', 'FAIL')])
+def test_owner_without_its_generated_object_fails_alone(monkeypatch, tmp_path, kubeconfig, name, expected):
+    data = overlapping(False)
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=plan_for(data, name))
+    assert result.status == expected, result.summary
+    if expected == 'FAIL':
+        assert result.codes == ['CONVERGENCE_TIMEOUT'], result.summary
+        detail = result.findings[0].detail
+        assert 'the selected prefix and neighbor are not' in detail and '10.128.0.0/23 from' in detail, detail
+
+
+def test_unselected_triple_is_outside_the_owner_scope(monkeypatch, tmp_path, kubeconfig):
+    """The triple exists but this object selects it through no configuration: nothing is in scope."""
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('case-c1-ra-selects-no-frrconfiguration'))
+    assert result.status == 'FAIL' and result.codes == ['CONVERGENCE_TIMEOUT'], result.summary
+    detail = ' '.join(finding.detail for finding in result.findings)
+    assert 'RouteAdvertisements selects no node, neighbor and prefix' in detail, detail
+    assert 'value_differs' not in detail, detail
+
+
+def test_owner_lists_on_the_triple():
+    family = category.decode('sno', decoded_values(overlapping(True)), category.CELL, unreadable={})
+    triple = next(fact for fact in family.records if fact.values['record_kind'] == 'advertisement')
+    for field in ('selecting_owners', 'generated_owners', 'realized_owners'):
+        assert list(triple.values[field]) == ['default', 'second']
+    assert triple.values['selected'] is True and triple.values['generated'] is True
+    family = category.decode('sno', decoded_values(overlapping(False)), category.CELL, unreadable={})
+    triple = next(fact for fact in family.records if fact.values['record_kind'] == 'advertisement')
+    assert list(triple.values['selecting_owners']) == ['default', 'second']
+    assert list(triple.values['generated_owners']) == ['default'] == list(triple.values['realized_owners'])
+
+
+def test_disagreeing_configurations_name_their_fields():
+    """Two user configurations produce one triple; what they disagree on is unreadable, not conjoined."""
+    data = bodies()
+    provider = next(obj for obj in data['frrconfigurations']['items'] if obj['metadata']['name'] == 'provider-eos')
+    other = deepcopy(provider)
+    other['metadata'].update(name='provider-other', uid='00000000-0000-0000-0000-000000000005')
+    other['spec']['bgp']['routers'][0]['neighbors'][0]['asn'] = 64599
+    data['frrconfigurations']['items'].append(other)
+    family = category.decode('sno', decoded_values(data), category.CELL, unreadable={})
+    triple = next(fact for fact in family.records if fact.values['record_kind'] == 'advertisement')
+    assert triple.unreadable == {'generated', 'realized', 'remote_as'}
+    assert all(triple.reason_for(name) == 'sources_disagree' for name in triple.unreadable)
+    assert list(triple.values['selecting_owners']) == ['default']
+    assert list(triple.values['generated_owners']) == []
+
+
+def test_preservation_population_is_the_selected_triples():
+    from ansible_collections.converg.verify.plugins.plugin_utils import preservation
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import RowStatus
+
+    spec = category.CATEGORY.preservation
+    family = category.decode('sno', decoded_values(bodies()), category.CELL, unreadable={})
+    status = {fact.values['record_kind']: preservation._population_status(spec, fact) for fact in family.records}
+    assert status == {'advertisement': RowStatus.PROVEN, 'routeadvertisements': RowStatus.REFUTED,
+                      'frrconfiguration': RowStatus.REFUTED}
+    data = bodies('case-c1-ra-selects-no-frrconfiguration')
+    family = category.decode('sno', decoded_values(data), category.CELL, unreadable={})
+    unselected = [fact for fact in family.records if fact.values['record_kind'] == 'advertisement']
+    assert unselected and all(preservation._population_status(spec, fact) is RowStatus.REFUTED for fact in unselected)
+    assert 'selected' in preservation.evidence_fields(category.CATEGORY)
 
 
 def test_generated_reference_must_name_the_selected_object(monkeypatch, tmp_path, kubeconfig):
@@ -356,3 +454,210 @@ def test_long_selector_suffix_difference_is_not_lost(monkeypatch, tmp_path, kube
     data['routeadvertisements']['items'][0]['spec']['frrConfigurationSelector']['matchLabels']['role'] = 'a' * 39 + 'b'
     result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=plan)
     assert result.status == 'FAIL' and 'STATE_MISMATCH' in result.codes
+
+
+def absent_task():
+    """K-abs is not captured. Synthetic: the recorded T03 delete run for real.
+
+    T03 is a recorded `state: absent` task with an inline definition, run in check mode, whose
+    result is the v1 Status the API returns for a delete. Only its check-mode flag is cleared.
+    """
+    records = json.loads((FIXTURES / 'intake-01-k8s-definition.json').read_text())
+    record = deepcopy(next(item for item in records if item['task_name'].startswith('T03 ')))
+    record['task_check_mode'] = False
+    record['task_name'] = 'K-abs synthetic RouteAdvertisements absent'
+    return record
+
+
+def withdrawal_plan(record=None):
+    """The withdrawal the absent intake path seals for the recorded RouteAdvertisements 'default'."""
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+
+    record = record or absent_task()
+    adapter = adapters.for_action(record['action'])
+    fields = adapter.extract(record['payload']['invocation']['module_args'], record['payload'])
+    return sealed_plan(adapter.withdrawal('sno', fields, binding.BINDING))
+
+
+def remaining_second():
+    """The baseline cluster after deleting 'default' while 'second', with the same selectors, remains."""
+    data = bodies()
+    remaining = data['routeadvertisements']['items'][0]
+    remaining['metadata'].update(name='second', uid='00000000-0000-0000-0000-000000000003')
+    generated = next(obj for obj in data['frrconfigurations']['items'] if projection.LABEL in obj['metadata'].get('labels', {}))
+    generated['metadata']['labels'][projection.LABEL] = 'second'
+    generated['metadata']['annotations'][projection.LABEL] = 'second/provider-eos/sno'
+    return data
+
+
+def withdrawn_details(result):
+    return ' '.join(finding.detail for finding in result.findings)
+
+
+def test_withdrawn_after_delete_passes(monkeypatch, tmp_path, kubeconfig):
+    plan = withdrawal_plan()
+    assert [item.kind for item in plan.obligations] == ['advertisement.withdrawn']
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('lifecycle-a-after-delete'), plan=plan)
+    assert result.status == 'PASS', result.summary
+    details = withdrawn_details(result)
+    assert 'absent from the enumerating read' in details
+    assert 'no RouteAdvertisements of this name exists' in details
+    assert '10.128.0.0/23 from 192.168.126.10 to 192.168.126.2: holds' in details
+
+
+def test_withdrawn_lagging_node_state_times_out(monkeypatch, tmp_path, kubeconfig):
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('lifecycle-a-nodestate-lagging'),
+                              plan=withdrawal_plan())
+    assert result.status == 'FAIL' and result.codes == ['CONVERGENCE_TIMEOUT'], result.summary
+    assert 'only the deleted object selected is still realized' in result.summary
+
+
+def test_withdrawn_lag_then_three_fresh_rounds_pass(monkeypatch, tmp_path, kubeconfig):
+    lagging = bodies('lifecycle-a-nodestate-lagging')
+
+    def change(path, body, round_number):
+        if round_number == 0 and path == binding.PATHS[2]:
+            body['items'] = deepcopy(lagging['frrnodestates']['items'])
+
+    result, calls, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('lifecycle-a-after-delete'),
+                                  plan=withdrawal_plan(), change=change)
+    assert result.status == 'PASS', result.summary
+    assert sum(path == '/api/v1/namespaces/kube-system' for path, _, _ in calls) >= 4
+
+
+def test_withdrawn_generated_object_naming_the_deleted_owner_fails(monkeypatch, tmp_path, kubeconfig):
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('lifecycle-a-generated-remaining'),
+                              plan=withdrawal_plan())
+    assert result.status == 'FAIL' and 'STATE_MISMATCH' in result.codes, result.summary
+    assert 'only the deleted object selected is still generated' in result.summary
+
+
+def test_withdrawn_while_another_owner_selects_everything_passes_empty(monkeypatch, tmp_path, kubeconfig):
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, remaining_second(), plan=withdrawal_plan())
+    assert result.status == 'PASS', result.summary
+    assert 'every combination the deleted object selected is still selected by another RouteAdvertisements' in (
+        withdrawn_details(result))
+
+
+def test_withdrawn_object_still_present_is_refuted(monkeypatch, tmp_path, kubeconfig):
+    data = bodies()
+    data['routeadvertisements']['items'][0]['metadata']['uid'] = '311a2bd4-9caf-40d8-b8d5-43133bdc585c'
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=withdrawal_plan())
+    assert result.status == 'FAIL' and 'STATE_MISMATCH' in result.codes, result.summary
+    assert 'INTEGRITY_FAILED' not in result.codes
+    assert 'RouteAdvertisements default is still configured; observed present: true' in result.summary
+
+
+def test_withdrawn_name_reused_by_another_object_is_integrity_failure(monkeypatch, tmp_path, kubeconfig):
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies(), plan=withdrawal_plan())
+    assert result.status == 'FAIL' and 'INTEGRITY_FAILED' in result.codes, result.summary
+    assert 'not the object the task deleted' in result.summary
+
+
+def test_withdrawn_selection_edit_is_integrity_failure(monkeypatch, tmp_path, kubeconfig):
+    outcome = {}
+
+    def tamper(run):
+        stored = spool.read_document(run, 'plan')
+        rows = stored['obligations'][0]['rows']
+        row = next(row for row in rows if row.get('scope', {}).get('selection'))
+        entry = next(entry for entry in row['scope']['selection']['entries'] if entry['kind'] == 'scalar')
+        entry['value'] = 'other'
+        (run.path / 'plan.json').write_text(json.dumps(stored))
+
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('lifecycle-a-after-delete'),
+                              plan=withdrawal_plan(), tamper=tamper, outcome=outcome)
+    assert result.status == 'PASS', result.summary
+    assert 'INTEGRITY_FAILED' in outcome['error']
+
+
+def test_withdrawn_truncated_list_never_proves(monkeypatch, tmp_path, kubeconfig):
+    data = bodies('lifecycle-a-after-delete')
+    data['nodes'].setdefault('metadata', {})['continue'] = SECRET
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=withdrawal_plan())
+    assert result.status == 'FAIL' and 'OBSERVATION_FAILED' in result.codes
+
+
+def test_withdrawn_disagreeing_configurations_stay_unknown(monkeypatch, tmp_path, kubeconfig):
+    data = bodies('lifecycle-a-nodestate-lagging')
+    provider = data['frrconfigurations']['items'][0]
+    other = deepcopy(provider)
+    other['metadata'].update(name='provider-other', uid='00000000-0000-0000-0000-000000000005')
+    other['spec']['bgp']['routers'][0]['neighbors'][0]['asn'] = 64599
+    data['frrconfigurations']['items'].append(other)
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=withdrawal_plan())
+    assert result.status == 'FAIL' and result.codes == ['EVIDENCE_UNAVAILABLE'], result.summary
+    assert 'sources_disagree' in result.summary
+
+
+def withdrawn_scope(record=None):
+    plan = withdrawal_plan(record)
+    return next(row.scope for row in plan.obligations[0].rows if getattr(row, 'scope', None) and row.scope.selection)
+
+
+@pytest.mark.parametrize('change,selected', [
+    (None, True),
+    (lambda spec: spec.update(nodeSelector={'matchLabels': {'role': 'edge'}}), False),
+    (lambda spec: spec.update(frrConfigurationSelector={'matchLabels': {'role': 'edge'}}), False),
+    (lambda spec: spec.update(advertisements=['EgressIP']), False),
+    (lambda spec: spec.update(networkSelectors=[]), False),
+    (lambda spec: spec.update(nodeSelector={'matchExpressions': [
+        {'key': 'node-role.kubernetes.io/worker', 'operator': 'Exists'}]}), True),
+])
+def test_withdrawn_selection_follows_the_sealed_selectors(change, selected):
+    record = absent_task()
+    if change is not None:
+        for args in (record['args'], record['payload']['invocation']['module_args']):
+            for name in ('definition', 'resource_definition'):
+                if name in args:
+                    change(args[name]['spec'])
+    scope = withdrawn_scope(record)
+    family = category.decode('sno', decoded_values(bodies('lifecycle-a-after-delete')), category.CELL, unreadable={})
+    chosen = category.select_scope(scope.selection, family)
+    assert [fact.subject.key for fact in chosen] == (['10.128.0.0/23 from 192.168.126.10 to 192.168.126.2'] if selected else [])
+
+
+def test_withdrawn_selection_excludes_triples_another_owner_selects():
+    scope = withdrawn_scope()
+    family = category.decode('sno', decoded_values(remaining_second()), category.CELL, unreadable={})
+    assert category.select_scope(scope.selection, family) == ()
+
+
+@pytest.mark.parametrize('field', ['node_labels', 'config_labels', 'network_selection_type', 'selecting_owners', '*'])
+def test_withdrawn_selection_unreadable_placement_is_undetermined(field):
+    from ansible_collections.converg.verify.plugins.plugin_utils import engine
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import RowStatus
+
+    scope = withdrawn_scope()
+    family = category.decode('sno', decoded_values(bodies('lifecycle-a-after-delete')), category.CELL, unreadable={})
+    records = tuple(replace(fact, unreadable=frozenset({field}), unreadable_reasons={field: 'unknown_word'})
+                    if fact.values['record_kind'] == 'advertisement' else fact for fact in family.records)
+    family = replace(family, records=records)
+    outcome = category.select_scope(scope.selection, family)
+    assert outcome.status is RowStatus.UNKNOWN and outcome.reason == 'scope_undetermined'
+    assert 'unknown_word' in outcome.detail
+    row = next(row for row in withdrawal_plan().obligations[0].rows if getattr(row, 'scope', None) and row.scope.selection)
+    assert engine.evaluate_set_row(row, family).status is not RowStatus.PROVEN
+
+
+def test_withdrawn_rows_cover_only_what_the_deleted_object_selected(monkeypatch, tmp_path, kubeconfig):
+    """A stale generated object for a node the deleted object never selected is outside this claim."""
+    record = absent_task()
+    for args in (record['args'], record['payload']['invocation']['module_args']):
+        for name in ('definition', 'resource_definition'):
+            if name in args:
+                args[name]['spec']['nodeSelector'] = {'matchLabels': {'role': 'edge'}}
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('lifecycle-a-generated-remaining'),
+                              plan=withdrawal_plan(record))
+    assert result.status == 'PASS', result.summary
+    assert 'every combination the deleted object selected is still selected' in withdrawn_details(result)
+
+
+def test_configuration_value_refuses_entries_it_would_not_produce():
+    value = {'node_selector': {'matchLabels': {'a' * 40: 'b'}, 'matchExpressions': []}, 'target_vrf': 'default'}
+    entries = category.configuration_entries(value)
+    assert category.configuration_value(entries) == value
+    damaged = deepcopy(entries)
+    damaged[0]['keys'].append('extra')
+    with pytest.raises(ValueError):
+        category.configuration_value(damaged)

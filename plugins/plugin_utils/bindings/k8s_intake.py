@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from types import MappingProxyType
 
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.adapting import UnclaimedReasons
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import advertisement as a
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Assertion, Polarity
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import cluster_projection as p
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.openshift import PLATFORM, UUID
 
@@ -16,6 +18,22 @@ WITHHELD = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"
 KINDS = {
     ("k8s.ovn.org/v1", "RouteAdvertisements"): "routeadvertisements",
     ("frrk8s.metallb.io/v1beta1", "FRRConfiguration"): "frrconfiguration",
+}
+# The four selector fields the RouteAdvertisements schema requires; a withdrawal is scoped by them.
+SELECTION = ("advertisements", "networkSelectors", "frrConfigurationSelector", "nodeSelector")
+# Refused resource-module states, said in this module's own words.
+STATE_REASONS = {
+    "merged": "this module spells both as present",
+    "replaced": "this module spells both as present",
+    "deleted": "this module spells it absent",
+    "overridden": "the module has no override state",
+    "absent": "converg cannot yet carry the deleted object's selectors into the sealed withdrawal claim.",
+}
+PATCH_REASONS = {
+    "merged": "this module applies a JSON patch, verified as patched",
+    "replaced": "this module applies a JSON patch, verified as patched",
+    "deleted": "this module cannot delete an object",
+    "overridden": "the module has no override state",
 }
 
 
@@ -53,6 +71,25 @@ def inline_objects(definitions, returned, args):
         source.append({**definition, "metadata": combined_metadata,
                        "spec": {**(stored.get("spec") or {}), **(definition.get("spec") or {})}})
     return source
+
+
+def deleted_uid(name, statuses, stored):
+    """The uid the API reported for the deleted RouteAdvertisements, or None when it reported none.
+
+    A delete returns a v1 Status whose details name the object; a returned object carries its own.
+    """
+    found = set()
+    for status in statuses:
+        details = status.get("details") or {}
+        if (details.get("name"), details.get("group"), details.get("kind")) == (name, "k8s.ovn.org", "routeadvertisements"):
+            found.add(details.get("uid"))
+    for obj in stored:
+        metadata = obj.get("metadata") or {}
+        if KINDS.get((obj.get("apiVersion"), obj.get("kind"))) == "routeadvertisements" and metadata.get("name") == name:
+            found.add(metadata.get("uid"))
+    if len(found) > 1 or any(not isinstance(uid, str) or not UUID.fullmatch(uid) for uid in found):
+        raise ValueError("cluster_result_identity_invalid: deleted object identity is missing or ambiguous")
+    return found.pop() if found else None
 
 
 def gaps(obj, prefix):
@@ -119,7 +156,6 @@ class Adapter:
     platform = PLATFORM.platform
     category = a.CATEGORY
     states = frozenset({"present", "patched"})
-    state_reasons = MappingProxyType({"absent": "Absence is verified in a later release step."})
     argspec_module = "ansible_collections.converg.verify.plugins.plugin_utils.bindings.k8s_spec"
     accepts_result = True
 
@@ -127,6 +163,7 @@ class Adapter:
         self.action = action
         self.patch = patch
         self.argspec_class = "PatchSpec" if patch else "K8sSpec"
+        self.state_reasons = MappingProxyType(PATCH_REASONS if patch else STATE_REASONS)
 
     @property
     def claimed_fields(self):
@@ -157,7 +194,8 @@ class Adapter:
         returned = objects((result or {}).get("result")) or objects((result or {}).get("results"))
         source = returned or definitions
         if state == "absent":
-            return fields
+            self._deleted(fields, definitions, returned)
+            return self._leaves(fields, args)
         try:
             if definitions and not self.patch and not args.get("src"):
                 for index, definition in enumerate(definitions):
@@ -222,6 +260,66 @@ class Adapter:
         except Exception:  # noqa: BLE001
             fields["objects"] = []
             fields["invalid"] = ["resource_definition"]
+        return self._leaves(fields, args)
+
+    def _deleted(self, fields, definitions, returned):
+        """Keep what a delete removed: identity, the uid the API returned, and the projected selectors.
+
+        kubernetes.core answers a delete with a v1 Status, so the selectors come from the task's
+        definition (inline or rendered from a template) or from a returned object. Without all four
+        the withdrawal cannot be scoped and the task is unclaimed as withheld.
+        """
+        statuses = [obj for obj in returned if (obj.get("apiVersion"), obj.get("kind")) == ("v1", "Status")]
+        stored = [obj for obj in returned if (obj.get("apiVersion"), obj.get("kind")) != ("v1", "Status")]
+        source = definitions or stored
+        try:
+            if not source:
+                fields["spec_unknown"] = True
+                fields["invalid"].append("resource_definition")
+            for index, obj in enumerate(source):
+                root = f"resource_definition[{index}]" if len(source) > 1 else "resource_definition"
+                kind = KINDS.get((obj.get("apiVersion"), obj.get("kind")))
+                metadata = obj.get("metadata") or {}
+                fields["leaf_paths"].append("resource_definition")
+                if kind != "routeadvertisements":
+                    # Only a RouteAdvertisements withdrawal is a designed claim.
+                    fields["gaps"].append(root)
+                    continue
+                spec = obj.get("spec") or {}
+                if not set(SELECTION) <= set(spec):
+                    fields["spec_unknown"] = True
+                    fields["invalid"].append(root + ".spec")
+                    continue
+                fields["gaps"] += gaps(obj, root)
+                # A target VRF changes every member's cell, as for a present object.
+                if spec.get("targetVRF"):
+                    continue
+                projected = p.ra_spec(spec)
+                name = p.name(metadata["name"])
+                fields["objects"].append(
+                    {
+                        "identity": {
+                            "apiVersion": obj.get("apiVersion"),
+                            "kind": obj.get("kind"),
+                            "name": name,
+                            "namespace": p.name(metadata["namespace"]) if metadata.get("namespace") else None,
+                        },
+                        "admitted": True,
+                        "record_kind": kind,
+                        "uid": deleted_uid(name, statuses, stored),
+                        "configuration": {
+                            "advertisements": projected["advertisements"],
+                            "network_selectors": projected["networkSelectors"],
+                            "frr_configuration_selector": projected["frrConfigurationSelector"],
+                            "node_selector": projected["nodeSelector"],
+                        },
+                    }
+                )
+        except Exception:  # noqa: BLE001
+            fields["objects"] = []
+            fields["invalid"] = ["resource_definition"]
+
+    def _leaves(self, fields, args):
         fields["leaf_paths"] = sorted(
             set(fields["leaf_paths"] + fields["gaps"] + [k for k in self.claimed_fields if args.get(k) is not None])
         )
@@ -240,7 +338,8 @@ class Adapter:
         return fields.get("state") in self.states and not self.invalid_fields(fields)
 
     def unclaimed_reasons(self, fields):
-        return UnclaimedReasons(None, {path: "no_admission_for_leaf" for path in fields.get("gaps", ())})
+        task = "arguments_withheld" if fields.get("spec_unknown") else None
+        return UnclaimedReasons(task, {path: "no_admission_for_leaf" for path in fields.get("gaps", ())})
 
     def subject_keys(self, device, fields):
         return tuple(
@@ -271,6 +370,29 @@ class Adapter:
                 del values["advertisements"]
             # A stored object is a complete snapshot; later results replace its earlier snapshot.
             result.append(engine.assert_named(a.CATEGORY, binding, subject, values, state="replaced"))
+        return result
+
+    def withdrawal(self, device, fields, binding):
+        """An absent task's intent: presence absent, with the deleted object's uid and selectors.
+
+        The uid and selectors are asserted context that omega seals into the withdrawal scope.
+        Composition keeps only a deleted subject's absent presence, so absent stays refused until
+        it keeps this context too.
+        """
+        result = []
+        admitted = [obj for obj in fields.get("objects", ()) if obj.get("admitted")]
+        for subject, obj in zip(self.subject_keys(device, fields), admitted):
+            item = engine.assert_named(a.CATEGORY, binding, subject, {"present": True}, state="deleted")
+            context = {"record_kind": obj["record_kind"], **obj["configuration"]}
+            context["advertisements"] = frozenset(context["advertisements"])
+            if obj["uid"] is not None:
+                context["uid"] = obj["uid"]
+            for name, value in context.items():
+                engine.admission(a.CATEGORY, binding, name)
+                if not a.CATEGORY.attribute(name).domain(value):
+                    raise ValueError(f"invalid attribute {name}")
+            context = tuple(Assertion(name, value, Polarity.ASSERTED) for name, value in context.items())
+            result.append(replace(item, assertions=item.assertions + context))
         return result
 
 

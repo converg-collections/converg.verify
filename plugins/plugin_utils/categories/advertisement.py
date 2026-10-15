@@ -19,6 +19,7 @@ READ_NAMES = ("routeadvertisements", "frrconfigurations", "frrnodestates", "bgps
 READS = tuple("advertisement." + name for name in READ_NAMES)
 REALIZED = "advertisement.realized"
 CONFIGURED = "advertisement.configured"
+WITHDRAWN = "advertisement.withdrawn"
 
 
 def key_domain(value):
@@ -66,6 +67,16 @@ def _sequence(value):
     return isinstance(value, (tuple, list))
 
 
+def _labels(value):
+    return isinstance(value, Mapping) and all(isinstance(k, str) and isinstance(v, str) for k, v in value.items())
+
+
+def _owners(value):
+    """Sorted, distinct RouteAdvertisements names."""
+    return (isinstance(value, (tuple, list)) and list(value) == sorted(set(value))
+            and all(isinstance(name, str) and p.NAME.fullmatch(name) for name in value))
+
+
 ATTRIBUTES = (
     c.Attribute("present", c.Kind.PRESENCE, lambda v: type(v) is bool, "boolean"),
     c.Attribute("uid", c.Kind.SCALAR, uid_domain, "object UID"),
@@ -98,7 +109,7 @@ FIELDS = (
     c.FactField("record_kind", c.Role.CONFIG, values={"routeadvertisements", "frrconfiguration", "advertisement"}),
     *(
         c.FactField(name, c.Role.CONFIG, optional=True, domain=lambda v: isinstance(v, str))
-        for name in ("routeadvertisement", "node", "prefix", "speaker", "receiver")
+        for name in ("node", "prefix", "speaker", "receiver")
     ),
     c.FactField("uid", c.Role.CONFIG, uid_domain, optional=True),
     *(
@@ -113,6 +124,17 @@ FIELDS = (
         optional=True,
         values={"Established", "Idle", "Active", "Connect", "OpenSent", "OpenConfirm", "Unknown"},
     ),
+    # Overlapping RouteAdvertisements: each owner is judged on its own generated object.
+    # generated and realized above stay the physical state of the triple.
+    c.FactField("selecting_owners", c.Role.CONFIG, _owners, optional=True),
+    c.FactField("selected", c.Role.CONFIG, optional=True, values={True, False}),
+    c.FactField("generated_owners", c.Role.STATE, _owners, optional=True),
+    c.FactField("realized_owners", c.Role.STATE, _owners, optional=True),
+    # What a sealed withdrawal selection is evaluated against: the node's labels, the labels of each
+    # user configuration that produces the triple, and the network the triple belongs to.
+    c.FactField("node_labels", c.Role.CONFIG, _labels, optional=True),
+    c.FactField("config_labels", c.Role.CONFIG, lambda v: _sequence(v) and all(_labels(item) for item in v), optional=True),
+    c.FactField("network_selection_type", c.Role.CONFIG, optional=True, values={"DefaultNetwork"}),
 )
 
 
@@ -142,6 +164,39 @@ def configuration_entries(value, path=()):
     if isinstance(value, str) and isinstance(stored, list):
         return [{"path": stored_path, "kind": "text", "parts": stored}]
     return [{"path": stored_path, "kind": "scalar", "value": value}]
+
+
+def _text(part):
+    return "".join(part) if isinstance(part, (tuple, list)) else part
+
+
+def configuration_value(entries):
+    """Rebuild the value that configuration_entries flattened; refuse anything it would not produce."""
+    root, containers = None, {}
+    for entry in entries:
+        path = tuple(_text(part) for part in entry["path"])
+        kind = entry["kind"]
+        if kind == "map":
+            value = {}
+        elif kind == "sequence":
+            value = [None] * entry["length"]
+        elif kind == "text":
+            value = "".join(entry["parts"])
+        elif kind == "scalar":
+            value = entry["value"]
+        else:
+            raise ValueError("unknown configuration entry")
+        if path:
+            containers[path[:-1]][path[-1]] = value
+        elif not containers and root is None:
+            root = value
+        else:
+            raise ValueError("duplicate configuration root")
+        if kind in {"map", "sequence"}:
+            containers[path] = value
+    if not c.values_equal(configuration_entries(root), _plain(entries)):
+        raise ValueError("configuration entries do not describe one value")
+    return root
 
 
 def _configuration(ra):
@@ -219,7 +274,8 @@ def decode(device, values, cell, *, unreadable):
                             "key": key,
                             "present": True,
                             "record_kind": "advertisement",
-                            "routeadvertisement": selected[0] if len(selected) == 1 else "",
+                            "node_labels": node["labels"],
+                            "network_selection_type": "DefaultNetwork",
                             "node": node_name,
                             "prefix": prefix,
                             "speaker": node["address"],
@@ -227,15 +283,13 @@ def decode(device, values, cell, *, unreadable):
                             "local_as": router["asn"],
                             "remote_as": neighbor["asn"],
                         }
-                        matching = [
+                        # Every generated object for this configuration and node that carries the
+                        # prefix and neighbor, whichever object it names (a deleted one included).
+                        carrying = [
                             g
                             for g in generated.values()
-                            if len(selected) == 1
-                            and tuple(g["reference"]) == (selected[0], config_name, node_name)
-                            and g["labels"].get(p.LABEL) == selected[0]
-                        ]
-                        expected["generated"] = any(
-                            any(
+                            if tuple(g["reference"][1:]) == (config_name, node_name)
+                            and any(
                                 r["asn"] == router["asn"]
                                 and r["vrf"] == router["vrf"]
                                 and prefix in r["prefixes"]
@@ -245,10 +299,16 @@ def decode(device, values, cell, *, unreadable):
                                 )
                                 for r in g["routers"]
                             )
-                            for g in matching
-                        )
+                        ]
+                        owned = {
+                            owner
+                            for owner in selected
+                            for g in carrying
+                            if tuple(g["reference"]) == (owner, config_name, node_name)
+                            and g["labels"].get(p.LABEL) == owner
+                        }
                         state = states.get(node_name)
-                        expected["realized"] = bool(
+                        realized = bool(
                             state
                             and state["conversion_ok"]
                             and state["reload_ok"]
@@ -262,23 +322,100 @@ def decode(device, values, cell, *, unreadable):
                         )
                         session = next((s for s in sessions.values() if s["node"] == node_name and s["peer"] == neighbor["address"]), None)
                         expected["session_state"] = session["state"] if session else "Unknown"
-                        uncertain = len(selected) > 1
-                        if key in members:
-                            previous, was_uncertain = members[key]
-                            uncertain |= was_uncertain or previous["routeadvertisement"] != expected["routeadvertisement"]
-                            expected["generated"] &= previous["generated"]
-                            expected["realized"] &= previous["realized"]
-                        members[key] = (expected, uncertain)
-    for key, (value, uncertain) in members.items():
-        records.append(
-            c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value,
-                         frozenset({"routeadvertisement"}) if uncertain else frozenset(),
-                         {"routeadvertisement": "selection_ambiguous"} if uncertain else {})
-        )
+                        members.setdefault(key, []).append({"values": expected, "selected": selected, "owned": owned,
+                                                            "generated": bool(carrying), "realized": realized,
+                                                            "config": config_name, "labels": config["labels"]})
+    records.extend(_triple(device, cell, parts) for parts in members.values())
     return c.FamilyFacts(tuple(records))
 
 
+def _triple(device, cell, parts):
+    """One record per triple. Several user configurations can produce the same triple.
+
+    An owner holds generated (or realized) only when it does for every configuration through
+    which it selects the triple. A physical value the configurations disagree on is unreadable.
+    """
+    values = dict(parts[0]["values"])
+    disagree = {name for name in ("local_as", "remote_as") if any(part["values"][name] != values[name] for part in parts)}
+    for name in ("generated", "realized"):
+        found = {part[name] for part in parts}
+        if len(found) == 1:
+            values[name] = found.pop()
+        else:
+            disagree.add(name)
+    owners = sorted({owner for part in parts for owner in part["selected"]})
+    generated = [owner for owner in owners if all(owner in part["owned"] for part in parts if owner in part["selected"])]
+    realized = [owner for owner in generated if all(part["realized"] for part in parts if owner in part["selected"])]
+    values.update(selecting_owners=owners, selected=bool(owners), generated_owners=generated, realized_owners=realized,
+                  config_labels=[part["labels"] for part in sorted(parts, key=lambda part: part["config"])])
+    for name in disagree:
+        values.pop(name, None)
+    return c.FactRecord(c.SubjectKey(device, cell, values["key"]), FIELDS, values, frozenset(disagree),
+                        {name: "sources_disagree" for name in disagree})
+
+
+def _withdrawn_rows(item):
+    """The object is gone, and nothing is generated or running for what only it selected."""
+    rows = [
+        c.Row(
+            item.subject,
+            "present",
+            c.Equals(False),
+            c.Polarity.ABSENT,
+            "point",
+            "point",
+            "RouteAdvertisements absent from the cluster list",
+            detail=f"RouteAdvertisements {item.peer} is still configured",
+        )
+    ]
+    if "uid" in item.expected:
+        deleted = "-".join(item.expected["uid"])
+        if not uid_domain(deleted):
+            raise ValueError("invalid sealed object UID")
+        rows.append(
+            c.SetRow(
+                c.Scope(item.device, item.cell, (c.FieldIn("record_kind", {"routeadvertisements"}), c.FieldIn("key", {item.peer}))),
+                c.Quantifier.EACH,
+                "uid",
+                c.Equals(deleted),
+                c.Polarity.ASSERTED,
+                "point",
+                "point",
+                "RouteAdvertisements object UID",
+                at_least=0,
+                failure_code="INTEGRITY_FAILED",
+                detail="the observed RouteAdvertisements is not the object the task deleted",
+                empty_detail="no RouteAdvertisements of this name exists",
+            )
+        )
+    scope = c.Scope(item.device, item.cell, (c.FieldIn("record_kind", {"advertisement"}),), category="advertisement",
+                    selection={"entries": _plain(item.expected["selection"])})
+    # A generated object that still names a deleted owner is a controller fault; the node state
+    # takes seconds to follow.
+    for field, code in (("generated", "STATE_MISMATCH"), ("realized", "CONVERGENCE_TIMEOUT")):
+        rows.append(
+            c.SetRow(
+                scope,
+                c.Quantifier.EACH,
+                field,
+                c.Equals(False),
+                c.Polarity.ASSERTED,
+                "stable",
+                "points",
+                "per-node prefix and neighbor",
+                at_least=0,
+                failure_code=code,
+                detail="a node, neighbor and prefix only the deleted object selected is still " + field,
+                missing_code=code,
+                empty_detail="every combination the deleted object selected is still selected by another RouteAdvertisements",
+            )
+        )
+    return tuple(rows)
+
+
 def rows_for(item):
+    if item.kind == WITHDRAWN:
+        return _withdrawn_rows(item)
     uid = "-".join(item.expected["uid"])
     if not uid_domain(uid):
         raise ValueError("invalid sealed object UID")
@@ -336,14 +473,15 @@ def rows_for(item):
             ),
         )
     )
-    where = (c.FieldIn("record_kind", {"advertisement"}), c.FieldIn("routeadvertisement", {item.peer}))
+    # Every triple this object selects, overlapping owners included; each owner is judged on its own lists.
+    where = (c.FieldIn("record_kind", {"advertisement"}), c.FieldContains("selecting_owners", item.peer))
     for field in ("generated", "realized"):
         rows.append(
             c.SetRow(
                 c.Scope(item.device, item.cell, where),
                 c.Quantifier.EACH,
-                field,
-                c.Equals(True),
+                field + "_owners",
+                c.OrderedSubsequence((item.peer,)),
                 c.Polarity.ASSERTED,
                 "stable",
                 "points",
@@ -357,8 +495,30 @@ def rows_for(item):
     return tuple(rows)
 
 
+def _withdrawal(intent):
+    """The sealed expectation of a deleted RouteAdvertisements: its selectors, and its uid when known."""
+    names = ("advertisements", "network_selectors", "frr_configuration_selector", "node_selector")
+    if intent.get("record_kind") != "routeadvertisements" or any(intent.get(name) is None for name in names):
+        raise ValueError("a withdrawn RouteAdvertisements needs the deleted object's selectors")
+    selection = {name: _plain(intent.get(name)) for name in names}
+    selection["advertisements"] = sorted(selection["advertisements"])
+    # The intake keeps no object with a target VRF, so the deleted object selected the default VRF.
+    selection["target_vrf"] = "default"
+    expected = {"selection": configuration_entries(selection)}
+    if intent.get("uid") is not None:
+        expected["uid"] = intent.get("uid").split("-")
+    return expected
+
+
 def omega(intents):
     for intent in intents:
+        if any(a.attribute == "present" and a.polarity is c.Polarity.ABSENT for a in intent.assertions):
+            expected = _withdrawal(intent)
+            identity = hashlib.sha256(repr((intent.subject, WITHDRAWN)).encode()).hexdigest()[:16]
+            item = Obligation(identity, intent.device, WITHDRAWN, intent.peer, expected, cell=intent.cell,
+                              category="advertisement")
+            yield replace(item, rows=rows_for(item))
+            continue
         kind = REALIZED if intent.get("record_kind") == "routeadvertisements" else CONFIGURED
         names = (
             ("advertisements", "network_selectors", "frr_configuration_selector", "node_selector")
@@ -374,12 +534,52 @@ def omega(intents):
         yield replace(item, rows=rows_for(item))
 
 
+SELECTION_FIELDS = ("node_labels", "config_labels", "network_selection_type", "selecting_owners")
+
+
+def _withdrawn_selects(spec, fact):
+    """The decoder's own selection rule, applied to the deleted object's sealed selectors."""
+    values = fact.values
+    return (spec["target_vrf"] == dict(fact.subject.cell.dimensions).get("vrf")
+            and "PodNetwork" in spec["advertisements"]
+            and any(s["networkSelectionType"] == values["network_selection_type"] for s in spec["network_selectors"])
+            and selects(spec["node_selector"], values["node_labels"])
+            and any(selects(spec["frr_configuration_selector"], labels) for labels in values["config_labels"]))
+
+
+def _undetermined(fact, name):
+    reason = fact.reason_for(name) if name in fact.unreadable or "*" in fact.unreadable else "field_missing"
+    return c.RowOutcome(c.RowStatus.UNKNOWN, "scope_undetermined",
+                        f"{fact.subject.key}: the deleted object's selection cannot be placed ({reason})")
+
+
+def select_scope(selection, family):
+    """The triples the deleted object selected that no remaining RouteAdvertisements selects.
+
+    Reads only the records of the family it is given. A record whose placement fields are not
+    readable makes the selection undetermined; it is never silently left out.
+    """
+    spec = configuration_value(selection["entries"])
+    chosen = []
+    for fact in family.records:
+        if "*" in fact.unreadable or "record_kind" in fact.unreadable or "record_kind" not in fact.values:
+            return _undetermined(fact, "record_kind")
+        if fact.values["record_kind"] != "advertisement":
+            continue
+        missing = next((name for name in SELECTION_FIELDS if name in fact.unreadable or name not in fact.values), None)
+        if missing is not None:
+            return _undetermined(fact, missing)
+        if _withdrawn_selects(spec, fact) and not fact.values["selecting_owners"]:
+            chosen.append(fact)
+    return tuple(chosen)
+
+
 CATEGORY = c.Category(
     "advertisement",
     ("vrf", "afi", "safi"),
     ATTRIBUTES,
     FIELDS,
-    (c.ClaimKind(REALIZED, READS, True), c.ClaimKind(CONFIGURED, READS)),
+    (c.ClaimKind(REALIZED, READS, True), c.ClaimKind(CONFIGURED, READS), c.ClaimKind(WITHDRAWN, READS, True)),
     omega,
     rows_for,
     decode,
@@ -389,6 +589,8 @@ CATEGORY = c.Category(
         c.Health("realized", c.Equals(True)),
         None,
         lambda cell, count=None: "advertisements healthy at read; health across the change is not claimed",
+        population=(c.FieldIn("record_kind", {"advertisement"}), c.FieldIn("selected", {True})),
     ),
     creatable=True,
+    select_scope=select_scope,
 )

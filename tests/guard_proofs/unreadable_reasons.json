@@ -37,9 +37,9 @@
   [
     "advertisement-ambiguous-reason",
     "plugins/plugin_utils/categories/advertisement.py",
-    "{\"routeadvertisement\": \"selection_ambiguous\"} if uncertain else {}",
+    "{name: \"sources_disagree\" for name in disagree}",
     "{}",
-    "tests/unit/test_cluster_advertisement.py::test_overlapping_selectors_are_named_unknown"
+    "tests/unit/test_cluster_advertisement.py::test_disagreeing_configurations_name_their_fields"
   ],
   [
     "preservation-replay-reason-lookup",
