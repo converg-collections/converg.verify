@@ -175,14 +175,21 @@ def describe(cell):
 
 
 def describe_preservation(cell, count=None):
-    return f"{cell.to_dict()['afi']} access lists have no state; entries are configuration"
+    # Compared only with a baseline. Entries compare with their sequence numbers, so a
+    # resequenced list is a change. System lists are outside the population, and a list
+    # created during the window has no baseline value, so neither is compared; the text names
+    # both exclusions. The bounded summary drops whole clauses when the line is too long.
+    return (f"{cell.to_dict()['afi']} access lists have no state; unnamed user lists must keep entries and sequence numbers"
+            "; system lists are not compared"
+            "; lists created during the change are not compared")
 
 
 CATEGORY = c.Category(
     name="acl", cells=("afi",), attributes=ATTRIBUTES, fields=FIELDS,
     kinds=tuple(c.ClaimKind(kind, (LIST,)) for kind in (PRESENT, ORDERED, EXACT)),
     omega=omega, rows=rows_for, decode=decode, describe=describe, key_domain=key_domain,
-    preservation=c.PreservationSpec(c.Health("present", c.Equals(True)), None, describe_preservation),
+    preservation=c.PreservationSpec(c.Health("present", c.Equals(True)), None, describe_preservation,
+                                    population=(c.FieldIn("system", {False}),), kept=("entries",)),
     creatable=True,
 )
 

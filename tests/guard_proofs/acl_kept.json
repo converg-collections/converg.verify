@@ -1,0 +1,51 @@
+[
+  [
+    "acl-kept-entries-dropped",
+    "plugins/plugin_utils/categories/acl.py",
+    "population=(c.FieldIn(\"system\", {False}),), kept=(\"entries\",)),",
+    "population=(c.FieldIn(\"system\", {False}),), kept=()),",
+    "tests/unit/test_acl_kept.py::test_eos_unnamed_list_keeps_its_entries[pe3-REFUTED]"
+  ],
+  [
+    "acl-system-lists-in-population",
+    "plugins/plugin_utils/categories/acl.py",
+    "population=(c.FieldIn(\"system\", {False}),), kept=(\"entries\",)),",
+    "kept=(\"entries\",)),",
+    "tests/unit/test_acl_kept.py::test_ios_unnamed_edit_and_implicit_lists[m1-CONVERG_ACL_V4]"
+  ],
+  [
+    "acl-kept-named-list",
+    "plugins/plugin_utils/engine.py",
+    "return [fact for fact in facts if fact.subject not in set(named_subjects)]",
+    "return list(facts)",
+    "tests/unit/test_acl_kept.py::test_named_list_is_decided_by_its_obligation"
+  ],
+  [
+    "attachment-kept-slots-dropped",
+    "plugins/plugin_utils/categories/acl_attachment.py",
+    "describe_preservation, kept=SLOTS),",
+    "describe_preservation, kept=()),",
+    "tests/unit/test_acl_kept.py::test_unnamed_interface_keeps_its_slots[named0-FAIL]"
+  ],
+  [
+    "acl-state-reasons-declared",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "        \"deleted\": \"List and entry removal need absence claims; they land with the ACL absence pass.\",\n",
+    "",
+    "tests/unit/test_acl_kept.py::test_catalogue_names_why_acl_removal_states_are_refused[cisco.ios.ios]"
+  ],
+  [
+    "acl-scope-names-system-exclusion",
+    "plugins/plugin_utils/categories/acl.py",
+    "            \"; system lists are not compared\"\n",
+    "",
+    "tests/unit/test_acl_kept.py::test_scope_names_the_lists_left_out_of_the_comparison"
+  ],
+  [
+    "acl-scope-names-created-exclusion",
+    "plugins/plugin_utils/categories/acl.py",
+    "            \"; lists created during the change are not compared\")",
+    "            )",
+    "tests/unit/test_acl_kept.py::test_scope_names_the_lists_left_out_of_the_comparison"
+  ]
+]

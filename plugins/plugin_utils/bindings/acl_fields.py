@@ -1664,7 +1664,10 @@ class AclsAdapter:
         self.argspec_module = f"ansible_collections.{'cisco' if vendor == 'ios' else 'arista'}.{vendor}.plugins.module_utils.network.{vendor}.argspec.acls.acls"
         self.argspec_class = "AclsArgs"
 
-    state_reasons = MappingProxyType({})
+    state_reasons = MappingProxyType({
+        "deleted": "List and entry removal need absence claims; they land with the ACL absence pass.",
+        "overridden": "Override removes every unnamed list; proving that needs absence claims.",
+    })
 
     @property
     def claimed_fields(self):

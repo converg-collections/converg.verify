@@ -152,7 +152,8 @@ def describe(cell):
 
 
 def describe_preservation(cell, count=None):
-    return 'interface attachment presence only; configured slots and recorded activation do not establish health'
+    return ('interface attachment presence only; configured slots and recorded activation do not establish health; '
+            'unnamed interfaces must keep their slots')
 
 
 CATEGORY = c.Category(
@@ -161,5 +162,5 @@ CATEGORY = c.Category(
            c.ClaimKind(EMPTY, (ib.PLATFORM_INTERFACES,)),
            c.ClaimKind(ACTIVE, (ib.PLATFORM_INTERFACES,), temporal=True)),
     omega=omega, rows=rows_for, decode=decode, describe=describe, key_domain=key_domain,
-    preservation=c.PreservationSpec(c.Health('present', c.Equals(True)), None, describe_preservation),
+    preservation=c.PreservationSpec(c.Health('present', c.Equals(True)), None, describe_preservation, kept=SLOTS),
 )

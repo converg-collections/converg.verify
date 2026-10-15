@@ -917,6 +917,11 @@ Lab window 02:04 to 02:21 UTC. Configuration transcripts and every device reply 
 | `ios_acl_ipv4_m1a.txt` | `domain-captures-2026-09-28/acl-ios/captures/M1a__ios__003__M1a-ios_acls-merged-unsequenced-run1-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:10:10 to 02:10:10 |
 | `ios_acl_ipv4_m1b.txt` | `domain-captures-2026-09-28/acl-ios/captures/M1b__ios__003__M1b-ios_acls-merged-unsequenced-run2-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:10:31 to 02:10:32 |
 | `ios_acl_ipv4_m5.txt` | `domain-captures-2026-09-28/acl-ios/captures/M5__ios__003__M5-ios_acls-replaced-V4-no-sequences-01-show-ip-access-lists.txt` | `show ip access-lists` | 02:19:50 to 02:19:51 |
+| `ios_acl_config_ni1.txt` | `domain-captures-2026-09-28/acl-ios/captures/NI1__ios__007__NI1-05-show-running-config-section-access-list.txt` | `show running-config \| section access-list` | 02:08:45 to 02:08:46 |
+| `ios_acl_config_ni2.txt` | `domain-captures-2026-09-28/acl-ios/captures/NI2__ios__007__NI2-05-show-running-config-section-access-list.txt` | `show running-config \| section access-list` | 02:08:55 to 02:08:56 |
+| `ios_acl_config_m1a.txt` | `domain-captures-2026-09-28/acl-ios/captures/M1a__ios__007__M1a-ios_acls-merged-unsequenced-run1-05-show-running-config-section-access-list.txt` | `show running-config \| section access-list` | 02:10:11 to 02:10:12 |
+| `ios_acl_config_m1b.txt` | `domain-captures-2026-09-28/acl-ios/captures/M1b__ios__007__M1b-ios_acls-merged-unsequenced-run2-05-show-running-config-section-access-list.txt` | `show running-config \| section access-list` | 02:10:33 to 02:10:33 |
+| `ios_acl_config_m5.txt` | `domain-captures-2026-09-28/acl-ios/captures/M5__ios__007__M5-ios_acls-replaced-V4-no-sequences-05-show-running-config-section-access-list.txt` | `show running-config \| section access-list` | 02:19:52 to 02:19:52 |
 | `ios_interfaces_section_m6a.txt` | `domain-captures-2026-09-28/acl-ios/captures/M6a__ios__012__M6a-ios_acl_interfaces-merged-lo101-10-show-running-config-section-interface.txt` | `show running-config \| section ^interface` | 02:20:10 to 02:20:11 |
 | `ios_interfaces_section_m6b.txt` | `domain-captures-2026-09-28/acl-ios/captures/M6b__ios__012__M6b-ios_acl_interfaces-replaced-lo101-10-show-running-config-section-interface.txt` | `show running-config \| section ^interface` | 02:20:28 to 02:20:29 |
 
