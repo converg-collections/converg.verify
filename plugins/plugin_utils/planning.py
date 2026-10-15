@@ -307,6 +307,7 @@ def _build_plan(
         return plan
 
     reads: dict[str, ReadInstance] = {}
+    dependencies: set[tuple[str, str]] = set()
     for index, obligation in enumerate(plan.obligations):
         category = categories.get(obligation.category)
         obligation = replace(obligation, required_samples=(
@@ -331,6 +332,18 @@ def _build_plan(
                                       (f"no declared read {read_id} for {obligation.device} on {platform} "
                                        f"in cell {obligation.cell.dimensions!r} needed by claim kind {kind.name}")))
                 missing = True
+                continue
+            if declared.derived:
+                templates = _derived_templates(plan.obligations, obligation, platform, declared)
+                if not templates:
+                    plan.problems.append(("INTEGRITY_FAILED", (
+                        f"derived read {read_id} for {obligation.device} has no source facts in the plan: "
+                        f"no other device has {obligation.category} obligations in cell "
+                        f"{obligation.cell.dimensions!r}")))
+                    missing = True
+                    continue
+                instances.extend(templates)
+                dependencies.update((obligation.device, item.derivation["source"]["device"]) for item in templates)
                 continue
             try:
                 source_intent = next((item for item in plan.intents
@@ -367,9 +380,44 @@ def _build_plan(
         reads.update((instance.read, instance) for instance in instances)
         plan.obligations[index] = replace(obligation, reads=tuple(instance.read for instance in instances))
     plan.reads = sorted(reads.values(), key=lambda item: item.device)
-    plan.devices = sorted({item.device for item in plan.reads})
+    try:
+        plan.devices = dependency_order({item.device for item in plan.reads}, dependencies)
+    except ValueError as error:
+        plan.problems.append(("INTEGRITY_FAILED", str(error)))
+        plan.devices = sorted({item.device for item in plan.reads})
     plan.packs = {device: hosts[device] for device in plan.devices}
     return plan
+
+
+def _derived_templates(obligations, obligation, platform, declared) -> list[ReadInstance]:
+    """One sealed template per other device whose facts in the obligation's category and cell exist.
+
+    The template's parameters are resolved at observe from that device's anchored facts.
+    """
+    sources = sorted({item.device for item in obligations if item.device != obligation.device
+                      and item.category == obligation.category and item.cell == obligation.cell})
+    return [ReadInstance.create(obligation.device, platform, declared.read_id, obligation.cell, {}, declared.command,
+                                derivation={"source": {"device": source, "category": obligation.category,
+                                                       "cell": obligation.cell.to_dict()},
+                                            "map": dict(declared.derived)})
+            for source in sources]
+
+
+def dependency_order(devices, dependencies) -> list[str]:
+    """Order devices so each comes after every device its derived reads read from.
+
+    Without dependencies this is the sorted order. A cycle cannot be observed in any order.
+    """
+    remaining = {device: {source for dependent, source in dependencies
+                          if dependent == device and source in devices} for device in devices}
+    ordered: list[str] = []
+    while remaining:
+        ready = sorted(device for device, sources in remaining.items() if sources <= set(ordered))
+        if not ready:
+            raise ValueError("derived reads form a cycle between devices " + ", ".join(sorted(remaining)))
+        ordered.append(ready[0])
+        del remaining[ready[0]]
+    return ordered
 
 
 def build_plan(task_records, hostvars, *, baseline=None, **kwargs) -> Plan:

@@ -7,10 +7,12 @@ from dataclasses import replace
 
 from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_DRIFT_BOUND_PPM
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
+    PLAIN_EXPECTATIONS,
     STATE_SEMANTICS,
     Assertion,
     AssertionSet,
     Conditional,
+    Derived,
     Equals,
     FieldContains,
     Kind,
@@ -24,6 +26,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     RowStatus,
     SetRow,
     evidence_ceiling,
+    joint,
     values_equal,
 )
 
@@ -251,13 +254,13 @@ def scope_members(scope, family):
     return tuple(members)
 
 
-def evaluate_set_row(row, family):
+def evaluate_set_row(row, family, index=None, *, category=None):
     members = scope_members(row.scope, family)
     if isinstance(members, RowOutcome):
         for fact in family.records:
             placed = scope_members(row.scope, replace(family, records=(fact,), context=None))
             if isinstance(placed, tuple) and placed:
-                outcome = evaluate_row(row.for_subject(fact.subject), fact)
+                outcome = evaluate_row(row.for_subject(fact.subject), fact, index, category=category)
                 if outcome.status is RowStatus.REFUTED:
                     return replace(outcome, detail=f"{fact.subject.key}: {outcome.detail or outcome.reason}")
         return members
@@ -265,7 +268,7 @@ def evaluate_set_row(row, family):
         return RowOutcome(RowStatus.REFUTED, "subject_missing")
     if not members and row.at_least == 0:
         return RowOutcome(RowStatus.PROVEN, detail=row.empty_detail)
-    outcomes = [evaluate_row(row.for_subject(fact.subject), fact) for fact in members]
+    outcomes = [evaluate_row(row.for_subject(fact.subject), fact, index, category=category) for fact in members]
     for status in (RowStatus.REFUTED, RowStatus.UNKNOWN):
         for fact, outcome in zip(members, outcomes):
             if outcome.status is status:
@@ -274,8 +277,14 @@ def evaluate_set_row(row, family):
         f"{fact.subject.key}: {outcome.detail or 'holds'}" for fact, outcome in zip(members, outcomes)))
 
 
-def evaluate_row(row, fact):
-    """Evaluate a sealed expectation within its subject and evidence ceiling."""
+def evaluate_row(row, fact, index=None, *, category=None):
+    """Evaluate a sealed expectation within its subject and evidence ceiling.
+
+    A row that reads another family (evidence or a derived expectation) needs the fact
+    index; every other row never touches it.
+    """
+    if joint(row):
+        return _evaluate_joint(row, fact, index, category)
     if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT}:
         raise ValueError("unadmitted row polarity")
     if fact is None:
@@ -302,6 +311,150 @@ def evaluate_row(row, fact):
         return _comparison(not any(_item_matches(row.expected.value, item, False, fact)
                                    for item in fact.values[row.field]))
     return evaluate_expectation(row.expected, fact.values[row.field], fact)
+
+
+_LEVELS = {"point": 0, "points": 1, "interval": 2}
+
+
+def reference_records(ref, subject, index):
+    """The referenced family, and the records a reference names for one evaluated subject.
+
+    Returns ``(outcome, family, records)``: an UNKNOWN outcome when the family is absent,
+    errored or not enumerated; otherwise ``records`` is the one named record (or empty
+    when it is missing), or every record of the cell for ``"*"``.
+    """
+    family = index.family(ref.device, ref.category, ref.cell)
+    if family is None or not family.enumerated:
+        return (RowOutcome(RowStatus.UNKNOWN, "reference_unavailable",
+                           f"no complete {ref.category} facts on {ref.device}"), None, ())
+    if ref.key == "*":
+        return None, family, tuple(fact for fact in family.records
+                                   if fact.subject.device == ref.device and fact.subject.cell == ref.cell)
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
+
+    found = family.get(SubjectKey(ref.device, ref.cell, subject.key if ref.key is None else ref.key))
+    return None, family, (() if found is None else (found,))
+
+
+def _field_value(fact, name):
+    """One readable field of one record, or the UNKNOWN that stops the comparison."""
+    if name != "present" and (name in fact.unreadable or "*" in fact.unreadable):
+        return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(name))
+    if name not in fact.values:
+        if not fact.field(name).optional:
+            raise ValueError("required fact field is missing")
+        return RowOutcome(RowStatus.UNKNOWN, "field_missing")
+    return fact.values[name]
+
+
+def _reference_value(ref, subject, index):
+    """Resolve one reference to ``(outcome, value, record)``; a missing record is ``subject_missing``."""
+    outcome, _family, records = reference_records(ref, subject, index)
+    if outcome is not None:
+        return outcome, None, None
+    if ref.key == "*":
+        values = []
+        for fact in records:
+            value = _field_value(fact, ref.field)
+            if isinstance(value, RowOutcome):
+                return value, None, None
+            values.append(value)
+        return None, tuple(sorted(values, key=lambda value: (type(value).__name__, repr(value)))), None
+    if not records:
+        return RowOutcome(RowStatus.REFUTED, "subject_missing",
+                          f"no {ref.category} record {subject.key if ref.key is None else ref.key} "
+                          f"on {ref.device}"), None, None
+    value = _field_value(records[0], ref.field)
+    if isinstance(value, RowOutcome):
+        return value, None, records[0]
+    return None, value, records[0]
+
+
+def derive_expectation(expected, subject, index, category):
+    """Call the category function on the referenced values; it must return a plain expectation."""
+    function = None if category is None else category.functions.get(expected.function)
+    if function is None:
+        raise ValueError(f"derived expectation names no declared function {expected.function!r}")
+    values = []
+    for ref in expected.inputs:
+        outcome, value, _record = _reference_value(ref, subject, index)
+        if outcome is not None:
+            return outcome
+        values.append(value)
+    result = function(*values)
+    if not isinstance(result, PLAIN_EXPECTATIONS):
+        # A ValueError on purpose: the verdict reports it as INTEGRITY_FAILED.
+        raise ValueError(f"derived function {expected.function!r} did not return a plain expectation")  # noqa: TRY004
+    return result
+
+
+def _evaluate_joint(row, fact, index, category):
+    """A row whose value or expectation comes from another family; never above points."""
+    if index is None:
+        raise ValueError("a row that reads another family needs the fact index")
+    if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT}:
+        raise ValueError("unadmitted row polarity")
+    if row.ceiling not in _LEVELS or row.ceiling == "interval":
+        raise ValueError("a row that reads another family cannot license an interval")
+    if fact is None:
+        if row.polarity is Polarity.ABSENT:
+            return RowOutcome(RowStatus.PROVEN, detail="absent from the enumerating read")
+        return RowOutcome(RowStatus.REFUTED, "subject_missing")
+    if row.subject != fact.subject:
+        raise ValueError("fact belongs to a different subject or cell")
+    expected = row.expected
+    if isinstance(expected, Derived):
+        expected = derive_expectation(expected, row.subject, index, category)
+        if isinstance(expected, RowOutcome):
+            return expected
+    if row.evidence is None:
+        ceiling = evidence_ceiling(fact.fields, row.field, witness=row.witness)
+        carrier, name = fact, row.field
+    else:
+        from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
+
+        ref = row.evidence
+        ceiling = evidence_ceiling(get(ref.category).fields, ref.field, witness=row.witness)
+        if _LEVELS[row.ceiling] > _LEVELS[ceiling]:
+            raise ValueError("row exceeds its field role evidence ceiling")
+        outcome, value, carrier = _reference_value(ref, row.subject, index)
+        if outcome is not None and outcome.reason == "subject_missing" and row.polarity is Polarity.ABSENT:
+            return RowOutcome(RowStatus.PROVEN, detail=f"absent from the {ref.category} read on {ref.device}")
+        if outcome is not None:
+            return outcome
+        if carrier is None:
+            # Every record of the referenced cell, as one sorted sequence.
+            return _joint_compare(row, expected, value, None)
+        name = ref.field
+    if _LEVELS[row.ceiling] > _LEVELS[ceiling]:
+        raise ValueError("row exceeds its field role evidence ceiling")
+    if row.polarity is Polarity.ABSENT and name == "present":
+        return RowOutcome(RowStatus.REFUTED, "value_differs")
+    value = _field_value(carrier, name)
+    if isinstance(value, RowOutcome):
+        return value
+    return _joint_compare(row, expected, value, carrier)
+
+
+def _joint_compare(row, expected, value, carrier):
+    if row.polarity is Polarity.ABSENT:
+        if not isinstance(value, (list, tuple)) or not isinstance(expected, Equals):
+            raise ValueError("absence is a presence or sequence claim")
+        return _comparison(not any(_item_matches(expected.value, item, False, carrier) for item in value))
+    return evaluate_expectation(expected, value, carrier)
+
+
+def absence_references(row, fact, index):
+    """The references whose missing record or whole population an absence outcome rests on."""
+    if not joint(row) or fact is None:
+        return ()
+    found = []
+    for ref in ((row.evidence,) if row.evidence is not None else ()) + (
+            row.expected.inputs if isinstance(row.expected, Derived) else ()):
+        outcome, _family, records = reference_records(ref, row.subject, index)
+        if outcome is None and (ref.key == "*" or not records):
+            found.append(ref)
+    return tuple(found)
 
 
 def _comparison(holds):
@@ -414,6 +567,8 @@ def _expectation_text(expected):
     if isinstance(expected, OrderedSubsequence):
         partial = " (partial)" if expected.partial else ""
         return f"ordered subsequence{partial} {expected.items!r}"
+    if isinstance(expected, Derived):
+        return f"derived {expected.function}"
     return "conditional alternative"
 
 
@@ -641,8 +796,8 @@ def _record_chain(row, obligation, index, policy, *, details=False, require_heal
             first, last = before.get(member.subject), after.get(member.subject)
             status, _failures = _pair(member, first, last, obligation, index, policy, number)
             if (status != "still" or require_health and (
-                    evaluate_row(member, first).status is not RowStatus.PROVEN
-                    or evaluate_row(member, last).status is not RowStatus.PROVEN)):
+                    evaluate_row(member, first, index).status is not RowStatus.PROVEN
+                    or evaluate_row(member, last, index).status is not RowStatus.PROVEN)):
                 linked = False
                 break
         if not linked:
@@ -668,8 +823,8 @@ def _record_chain(row, obligation, index, policy, *, details=False, require_heal
                     if status == "refuted":
                         refuted.update(failures)
                     if (status != "still" or require_health and (
-                            evaluate_row(member, first_fact).status is not RowStatus.PROVEN
-                            or evaluate_row(member, last_fact).status is not RowStatus.PROVEN)):
+                            evaluate_row(member, first_fact, index).status is not RowStatus.PROVEN
+                            or evaluate_row(member, last_fact, index).status is not RowStatus.PROVEN)):
                         all_linked = False
             prior = following
         if all_linked:

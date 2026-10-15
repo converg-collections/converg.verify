@@ -274,6 +274,7 @@ class FactField:
 UNREADABLE_REASONS = frozenset({
     "field_unreadable", "unmodelled_kind", "unknown_word", "unplaceable_line",
     "uncertified_name", "cell_not_readable", "session_state", "sources_disagree", "selection_ambiguous", "slot_disagreement",
+    "reference_unavailable",
 })
 
 
@@ -378,8 +379,15 @@ class Read:
     part_text_limit: int = 200
     parameters: tuple[str, ...] = ()
     domains: Mapping[str, Callable[[str], bool]] = field(default_factory=dict)
-    # Sources name a cell dimension, "key", or "attribute:<name>" from composed intent.
+    # Sources name a cell dimension, "key", "attribute:<name>" from composed intent, or
+    # "derived:<field>" from another device's observed facts (resolved at observe).
     sources: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def derived(self) -> Mapping[str, str]:
+        """Each parameter resolved from an observed fact field, by the field it reads."""
+        return MappingProxyType({name: self.sources[name].partition(":")[2] for name in self.parameters
+                                 if self.sources.get(name, name).startswith("derived:")})
 
     def matches(self, cell):
         requested = cell.to_dict()
@@ -397,6 +405,8 @@ class Read:
     def arguments(self, subject, intent=None):
         values = subject.cell.to_dict()
         parameters = {}
+        if self.derived:
+            raise ValueError("derived read parameters are resolved from observed facts, not sealed intent")
         for name in self.parameters:
             source = self.sources.get(name, name)
             if source == "key":
@@ -424,7 +434,8 @@ class Read:
         for name in self.parameters:
             value = parameters[name]
             source = self.sources.get(name, name)
-            if source != "key" and not source.startswith("attribute:") and cell.to_dict().get(source) != value:
+            if (source != "key" and not source.startswith(("attribute:", "derived:"))
+                    and cell.to_dict().get(source) != value):
                 raise ValueError("read parameter differs from sealed cell")
 
     def command_for(self, parameters, cell):
@@ -451,10 +462,15 @@ class Read:
         dimensions = self.cell.to_dict()
         for name in names:
             source = self.sources.get(name, name)
-            if not isinstance(source, str) or (source.startswith("attribute:") and not source.partition(":")[2].isidentifier()):
+            if not isinstance(source, str) or (source.startswith(("attribute:", "derived:"))
+                                               and not source.partition(":")[2].isidentifier()):
                 raise ValueError("read parameter has an invalid intent source")
-            if source != "key" and not source.startswith("attribute:") and source not in dimensions:
+            if source != "key" and not source.startswith(("attribute:", "derived:")) and source not in dimensions:
                 raise ValueError("read parameter has no sealed intent source")
+        derived = {name for name in names if self.sources.get(name, name).startswith("derived:")}
+        if derived and any(self.sources.get(name, name) == "key" or self.sources.get(name, name).startswith("attribute:")
+                           for name in names - derived):
+            raise ValueError("a derived read takes its other parameters from its cell")
         for dimension, value in dimensions.items():
             if "{" in value or "}" in value:
                 name = value[1:-1]
@@ -604,7 +620,64 @@ class Conditional(_Expectation):
             for condition, expected in self.alternatives]}
 
 
-Expectation = Equals | OneOf | OrderedEquals | OrderedSubsequence | Conditional
+@dataclass(frozen=True)
+class Ref:
+    """One field of another family's records, named by device, category and cell.
+
+    ``key=None`` reads the record with the evaluated subject's own key; a literal key reads
+    one record; ``"*"`` reads every record's field as a sorted sequence.
+    """
+    device: str
+    category: str
+    cell: Cell
+    key: str | None
+    field: str
+
+    def __post_init__(self):
+        if isinstance(self.cell, Mapping):
+            object.__setattr__(self, "cell", Cell.from_dict(self.cell))
+        if (not all(isinstance(value, str) and value for value in (self.device, self.category, self.field))
+                or not isinstance(self.cell, Cell)
+                or not (self.key is None or (isinstance(self.key, str) and self.key))):
+            raise ValueError("a reference needs a device, category, cell, key and field")
+
+    def to_dict(self):
+        return {"device": self.device, "category": self.category, "cell": self.cell.to_dict(),
+                "key": self.key, "field": self.field}
+
+    @classmethod
+    def from_dict(cls, value):
+        if not isinstance(value, Mapping) or set(value) != {"device", "category", "cell", "key", "field"}:
+            raise ValueError("malformed reference")
+        return cls(value["device"], value["category"], Cell.from_dict(value["cell"]), value["key"],
+                   value["field"])
+
+
+@dataclass(frozen=True)
+class Derived(_Expectation):
+    """An expectation computed at decide by the category function from referenced values."""
+    function: str
+    inputs: tuple[Ref, ...]
+
+    def __post_init__(self):
+        inputs = tuple(Ref.from_dict(item) if isinstance(item, Mapping) else item for item in self.inputs)
+        if (not isinstance(self.function, str) or not self.function or not inputs
+                or not all(isinstance(item, Ref) for item in inputs)):
+            raise ValueError("a derived expectation needs a function name and references")
+        object.__setattr__(self, "inputs", inputs)
+
+    def to_dict(self):
+        return {"kind": "derived", "function": self.function,
+                "inputs": [item.to_dict() for item in self.inputs]}
+
+
+Expectation = Equals | OneOf | OrderedEquals | OrderedSubsequence | Conditional | Derived
+PLAIN_EXPECTATIONS = (Equals, OneOf, OrderedEquals, OrderedSubsequence, Conditional)
+
+
+def joint(row) -> bool:
+    """Whether a row reads another family: through evidence or a derived expectation."""
+    return getattr(row, "evidence", None) is not None or isinstance(row.expected, Derived)
 
 
 class RowStatus(StrEnum):
@@ -641,6 +714,8 @@ def expectation_from_dict(value):
         return Conditional(tuple((FieldIn.from_dict(condition) if condition is not None else None,
                                   expectation_from_dict(expected))
                                  for condition, expected in value["alternatives"]))
+    if kind == "derived" and set(value) == {"kind", "function", "inputs"} and isinstance(value["inputs"], list):
+        return Derived(value["function"], tuple(Ref.from_dict(item) for item in value["inputs"]))
     if kind == "equals" and set(value) == {"kind", "value"}:
         return Equals(_decode_value(value["value"]))
     if kind == "one_of" and set(value) == {"kind", "values"}:
@@ -819,7 +894,12 @@ class ClaimKind:
         """Refuse temporal rows whose interval licence disagrees with the declared witness.
 
         A point kind is licensed once at the read whatever its rows say, so it is not checked.
+        A joint row is a bound, not a proof: it never licenses an interval.
         """
+        for row in rows:
+            if joint(row) and row.ceiling == "interval":
+                raise ValueError(f"claim kind {self.name!r} row {row.field} reads another family "
+                                 "and cannot license an interval")
         if not self.temporal:
             return
         for row in rows:
@@ -856,6 +936,12 @@ class Row:
     witness: str | None = None
     missing_detail: str | None = None
     missing_code: str = "STATE_MISMATCH"
+    # The family the actual value is read from, when it is not the subject's own record.
+    evidence: Ref | None = None
+
+    def __post_init__(self):
+        if self.evidence is not None and not isinstance(self.evidence, Ref):
+            raise ValueError("row evidence must be a reference")
 
     def to_dict(self):
         result = {**self.__dict__, "subject": self.subject.to_dict(), "polarity": self.polarity.value,
@@ -863,6 +949,11 @@ class Row:
         # An omitted wire code inherits failure_code, as rows did before absence was separate.
         if self.missing_code == self.failure_code:
             result.pop("missing_code")
+        # Emitted only when set, so rows sealed without it keep their bytes.
+        if self.evidence is None:
+            result.pop("evidence")
+        else:
+            result["evidence"] = self.evidence.to_dict()
         return result
 
     @classmethod
@@ -870,7 +961,8 @@ class Row:
         return cls(**{**value, "subject": SubjectKey.from_dict(value["subject"]),
                       "polarity": Polarity(value["polarity"]),
                       "expected": expectation_from_dict(value["expected"]),
-                      "missing_code": value.get("missing_code", value.get("failure_code", "STATE_MISMATCH"))})
+                      "missing_code": value.get("missing_code", value.get("failure_code", "STATE_MISMATCH")),
+                      **({"evidence": Ref.from_dict(value["evidence"])} if "evidence" in value else {})})
 
 
 @dataclass(frozen=True)
@@ -928,9 +1020,12 @@ class SetRow:
     missing_code: str = "STATE_MISMATCH"
 
     empty_detail: str | None = None
+    evidence: Ref | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "quantifier", Quantifier(self.quantifier))
+        if self.evidence is not None and not isinstance(self.evidence, Ref):
+            raise ValueError("row evidence must be a reference")
         if type(self.at_least) is not int or self.at_least < 0:  # pylint: disable=unidiomatic-typecheck
             raise ValueError("a set row needs at least one member or a zero minimum with detail")
         if self.at_least == 0 and (not isinstance(self.empty_detail, str) or not self.empty_detail.strip()):
@@ -948,7 +1043,7 @@ class SetRow:
     def for_subject(self, subject):
         return Row(subject, self.field, self.expected, self.polarity, self.temporal,
                    self.ceiling, self.human_read, self.failure_code, self.detail,
-                   self.witness, self.missing_detail, self.missing_code)
+                   self.witness, self.missing_detail, self.missing_code, self.evidence)
 
     def to_dict(self):
         result = {**self.__dict__, "row_kind": "set", "scope": self.scope.to_dict(),
@@ -958,6 +1053,10 @@ class SetRow:
             result.pop("empty_detail")
         if self.missing_code == self.failure_code:
             result.pop("missing_code")
+        if self.evidence is None:
+            result.pop("evidence")
+        else:
+            result["evidence"] = self.evidence.to_dict()
         return result
 
     @classmethod
@@ -968,7 +1067,8 @@ class SetRow:
         return cls(**{**payload, "scope": Scope.from_dict(payload["scope"]),
                       "polarity": Polarity(payload["polarity"]),
                       "expected": expectation_from_dict(payload["expected"]),
-                      "missing_code": payload.get("missing_code", payload.get("failure_code", "STATE_MISMATCH"))})
+                      "missing_code": payload.get("missing_code", payload.get("failure_code", "STATE_MISMATCH")),
+                      **({"evidence": Ref.from_dict(payload["evidence"])} if "evidence" in payload else {})})
 
 
 def row_from_dict(value):
@@ -1000,9 +1100,15 @@ class Category:
     creatable: bool = False
     conflicts: Callable[[list[AssertionSet]], None] | None = None
     select_scope: Callable | None = None
+    # Named functions a Derived expectation calls at decide; each returns a plain expectation.
+    functions: Mapping[str, Callable] = field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self):
         object.__setattr__(self, "kinds", tuple(self.kinds))
+        if not isinstance(self.functions, Mapping) or not all(
+                isinstance(name, str) and name and callable(function) for name, function in self.functions.items()):
+            raise ValueError(f"category {self.name!r} functions must map names to callables")
+        object.__setattr__(self, "functions", MappingProxyType(dict(self.functions)))
         if isinstance(self.preservation, PreservationSpec) and any(
                 not any(field.name == name and field.role is Role.CONFIG for field in self.fields)
                 for name in self.preservation.kept):

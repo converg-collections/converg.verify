@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import sanitize_message
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
@@ -88,6 +89,98 @@ def observation_document_name(device: str) -> str:
     return f"observations_{digest}"
 
 
+def not_observed(template: ReadInstance) -> str:
+    return f"parameters not yet observed on {template.derivation['source']['device']}"
+
+
+def resolve_derived(plan_reads, obligations, templates, sources) -> dict[str, tuple[ReadInstance, ...] | str]:
+    """Resolve each derived template from its source device's last complete round.
+
+    ``sources(device)`` returns that device's concrete reads and observations, or None when
+    no fragment exists. Each template becomes one concrete instance per distinct value
+    tuple, validated as any sealed request; any failure fails the template with a reason.
+    """
+    resolved: dict[str, tuple[ReadInstance, ...] | str] = {}
+    for template in templates:
+        source = template.derivation["source"]
+        loaded = sources(source["device"])
+        if loaded is None:
+            resolved[template.read] = not_observed(template)
+            continue
+        extra, observations = loaded
+        try:
+            index = FactIndex([*plan_reads, *extra], observations, obligations)
+            family = index.family(source["device"], source["category"], Cell.from_dict(source["cell"]))
+            if family is None or not family.enumerated:
+                resolved[template.read] = (f"{not_observed(template)}: no complete {source['category']} facts")
+                continue
+            resolved[template.read] = _instances(template, family)
+        except (TypeError, ValueError, KeyError) as error:
+            resolved[template.read] = sanitize_message(
+                f"derived read parameters from {source['device']} could not be resolved: {error}")
+    return resolved
+
+
+def _instances(template, family) -> tuple[ReadInstance, ...]:
+    source = template.derivation["source"]
+    cell = Cell.from_dict(source["cell"])
+    declared = bindings.read_for(template.platform, template.read_id, template.cell)
+    fixed = {name: template.cell.to_dict()[declared.sources.get(name, name)]
+             for name in declared.parameters if name not in template.derivation["map"]}
+    tuples = set()
+    for fact in family.records:
+        if fact.subject.device != source["device"] or fact.subject.cell != cell:
+            continue
+        values = []
+        for parameter, name in sorted(template.derivation["map"].items()):
+            if name in fact.unreadable or "*" in fact.unreadable or not isinstance(fact.values.get(name), str):
+                raise ValueError(f"{fact.subject.key} has no readable {name} for parameter {parameter}")
+            values.append((parameter, fact.values[name]))
+        tuples.add(tuple(values))
+    instances = []
+    for values in sorted(tuples):
+        parameters = {**fixed, **dict(values)}
+        # The same floor as any sealed request: every value is one command token in its domain.
+        command = declared.command_for(parameters, template.cell)
+        instances.append(ReadInstance.create(template.device, template.platform, template.read_id, template.cell,
+                                             parameters, command, templates=(template.read,)))
+    return tuple(instances)
+
+
+def concrete_reads(resolved) -> list[ReadInstance]:
+    """Every concrete instance once, naming every template it serves."""
+    found: dict[str, ReadInstance] = {}
+    for result in resolved.values():
+        for item in () if isinstance(result, str) else result:
+            known = found.get(item.read)
+            templates = tuple(sorted(set(item.templates) | set(known.templates if known else ())))
+            found[item.read] = ReadInstance.create(item.device, item.platform, item.read_id, item.cell,
+                                                   item.parameters, item.command, templates=templates)
+    return list(found.values())
+
+
+def ordered_reads(reads, resolved) -> list[ReadInstance]:
+    """The device's reads in sealed order, each template followed by its concrete instances."""
+    concretes = {item.read: item for item in concrete_reads(resolved)}
+    result, seen = [], set()
+    for read in reads:
+        result.append(read)
+        if read.derivation is None or isinstance(resolved.get(read.read), str):
+            continue
+        for item in resolved.get(read.read, ()):
+            if item.read not in seen:
+                seen.add(item.read)
+                result.append(concretes[item.read])
+    return result
+
+
+def template_observation(template, pack, resolved) -> Observation:
+    """A template has no rounds; its record says whether its parameters were resolved."""
+    result = resolved.get(template.read, not_observed(template))
+    return Observation(template.read, template.device, pack.name, pack.version, (),
+                       result if isinstance(result, str) else None)
+
+
 def observe_device(
     device: str,
     pack: Any,
@@ -100,6 +193,7 @@ def observe_device(
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], float] = time.monotonic,
     utcnow: Callable[[], str] = utc_now,
+    derived: Mapping[str, Any] | None = None,
 ) -> tuple[list[Observation], int]:
     """Read complete device rounds and emit one record per sealed read.
 
@@ -121,16 +215,24 @@ def observe_device(
     had_budget = first_read < horizon and budget_ends <= horizon
     cause = DEADLINE_EXPIRED if had_budget else HORIZON_EXPIRED
     obligations = [Obligation(**dict(item)) for item in plan_obligations]
-    temporal = [item for item in obligations if item.required_samples is not None]
-    requests = [ReadInstance(**dict(item)) if isinstance(item, Mapping) else item for item in reads]
+    sealed = [ReadInstance(**dict(item)) if isinstance(item, Mapping) else item for item in reads]
+    resolved = dict(derived or {})
+    templates = [read for read in sealed if read.derivation is not None]
+    failed = {read.read for read in templates if not isinstance(resolved.get(read.read), tuple)}
+    # An obligation whose derived parameters failed cannot settle by sampling.
+    temporal = [item for item in obligations if item.required_samples is not None
+                and not failed.intersection(item.reads)]
+    every = ordered_reads(sealed, resolved)
+    requests = [read for read in every if read.derivation is None]
     rounds: dict[str, list[Acquisition]] = {read.read: [] for read in requests}
     error = None
     count = 0
-    index = FactIndex(requests, [], obligations)
+    index = FactIndex(every, [], obligations)
 
     def records():
-        return [Observation(reference, device, pack.name, pack.version, tuple(history), error)
-                for reference, history in rounds.items()]
+        return [*(template_observation(read, pack, resolved) for read in templates),
+                *(Observation(reference, device, pack.name, pack.version, tuple(history), error)
+                  for reference, history in rounds.items())]
 
     while True:
         if now() >= expires:

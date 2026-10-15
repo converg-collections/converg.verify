@@ -608,7 +608,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
         for reference, obs in index.observations.items():
             if obs.device != device:
                 continue
-            matching = [item for item in obligations if obs.read in item.reads
+            matching = [item for item in obligations if index.covers(item, obs.read)
                         and item.device == device and isinstance(item.cell, Cell)]
             if not matching:
                 report["findings"].append(_finding(
@@ -624,7 +624,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
             ))
         for key in sorted(groups):
             obligation = groups[key]
-            reference = next((read for read in obligation.reads
+            reference = next((read for read in index.expanded(obligation)
                               if read in index.observations
                               and index.observations[read].device == device), None)
             if reference is None:
@@ -636,7 +636,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                 continue
             try:
                 witness = get(obligation.category).preservation.witness
-                reference = next((ref for ref in obligation.reads if ref in index.observations
+                reference = next((ref for ref in index.expanded(obligation) if ref in index.observations
                                   and witness in index.read_for(obligation, ref).witnesses), reference)
                 index.read_for(obligation, reference)
             except ValueError:
@@ -685,6 +685,8 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                                     members = engine.scope_members(row.scope, before.family)
                                     if not isinstance(members, RowOutcome):
                                         named.update(fact.subject for fact in members)
+                    named.update(_referenced_subjects(obligations, device, obligation.category,
+                                                      obligation.cell, index))
                 peers = sorted(fact.subject.key for fact in
                                engine.preservation_population(
                                    (fact for fact in entry.family.records
@@ -717,6 +719,40 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
     for item in report["findings"]:
         report["counts"][item["status"].lower()] = report["counts"].get(item["status"].lower(), 0) + 1
     return report
+
+
+def _referenced_subjects(obligations, device, category, cell, index):
+    """Records a joint row's evidence reads in this family are its named subjects, at both ends.
+
+    A sealed set row names its own members; a row whose value is read from another family
+    names the records it read there, so those records are judged by the intent claim and
+    not again as survivors.
+    """
+    named = set()
+    for item in obligations:
+        for row in item.rows:
+            ref = getattr(row, "evidence", None)
+            if ref is None or ref.key == "*" or (ref.device, ref.category, ref.cell) != (device, category, cell):
+                continue
+            history = index.history(item)
+            before = index.baseline(item)
+            ends = ((history[-1].family if history else None, index.family(device, category, cell)),
+                    (before.family if before is not None else None, index.baseline_family(device, category, cell)))
+            for own, referenced in ends:
+                if own is None or referenced is None:
+                    continue
+                if isinstance(row, SetRow):
+                    members = engine.scope_members(row.scope, own)
+                    if isinstance(members, RowOutcome):
+                        continue
+                    keys = [fact.subject.key for fact in members]
+                else:
+                    keys = [row.subject.key]
+                for key in keys:
+                    subject = SubjectKey(device, cell, key if ref.key is None else ref.key)
+                    if referenced.get(subject) is not None:
+                        named.add(subject)
+    return named
 
 
 @dataclass(frozen=True)

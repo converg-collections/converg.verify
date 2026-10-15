@@ -25,6 +25,10 @@
         preservation: "{{ converg_preservation }}"
       register: converg_plan
 
+    # The loop follows the sealed device order. A device whose reads take their
+    # parameters from another device's observed facts comes after that device, so
+    # its source fragment is anchored before it is read. Do not reorder or
+    # parallelize this loop: a dependent device read first fails its derived reads.
     - name: Observe each affected device over its own connection
       converg.verify.observe:
       loop: "{{ converg_plan.converg_devices }}"

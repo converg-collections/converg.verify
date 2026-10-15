@@ -51,15 +51,15 @@
   [
     "row-polarity",
     "plugins/plugin_utils/engine.py",
-    "if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT}:",
-    "if False:",
+    "if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT}:\n        raise ValueError(\"unadmitted row polarity\")\n    if fact is None:",
+    "if False:\n        raise ValueError(\"unadmitted row polarity\")\n    if fact is None:",
     "tests/unit/test_contract.py::test_row_roles_subject_expectation_and_missing_evidence"
   ],
   [
     "row-subject",
     "plugins/plugin_utils/engine.py",
-    "if row.subject != fact.subject:",
-    "if False:",
+    "if row.subject != fact.subject:\n        raise ValueError(\"fact belongs to a different subject or cell\")\n    ceiling =",
+    "if False:\n        raise ValueError(\"fact belongs to a different subject or cell\")\n    ceiling =",
     "tests/unit/test_contract.py::test_row_roles_subject_expectation_and_missing_evidence"
   ],
   [
@@ -401,7 +401,7 @@
   [
     "unreadable-key-carried",
     "plugins/plugin_utils/facts.py",
-    "family = self._attach(family, category, device, cell, parts_by_read, owned)",
+    "family = self._attach(family, category, owner, cell, parts_by_device[owner], owned)",
     "family = family",
     "tests/unit/test_partial_reads.py::test_unreadable_key_carried_and_presence_proven"
   ],

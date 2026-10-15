@@ -32,7 +32,7 @@
   [
     "parameter-source-required",
     "plugins/plugin_utils/contract.py",
-    "if source != \"key\" and not source.startswith(\"attribute:\") and source not in dimensions:",
+    "if source != \"key\" and not source.startswith((\"attribute:\", \"derived:\")) and source not in dimensions:",
     "if False:",
     "tests/unit/test_parameter_reads.py::test_parameter_declarations_are_complete[missing_source]"
   ],
@@ -46,7 +46,7 @@
   [
     "parameter-binds-cell",
     "plugins/plugin_utils/contract.py",
-    "if source != \"key\" and not source.startswith(\"attribute:\") and cell.to_dict().get(source) != value:",
+    "if (source != \"key\" and not source.startswith((\"attribute:\", \"derived:\"))\n                    and cell.to_dict().get(source) != value):",
     "if False:",
     "tests/unit/test_parameter_reads.py::test_parameter_tampering_never_calls_device[cell]"
   ],

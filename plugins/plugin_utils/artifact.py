@@ -233,7 +233,8 @@ def _validate_expected(value: Any, label: str) -> None:
 
 def _validate_read(value: Any, index: int) -> tuple[str, str]:
     label = f"body.reads[{index}]"
-    item = _mapping(value, label, _READ_FIELDS)
+    extra = (set(value) & {"derivation", "templates"}) if isinstance(value, Mapping) else set()
+    item = _mapping(value, label, _READ_FIELDS | extra)
     identity = _safe_text(item["read"], f"{label}.read", pattern=_OBLIGATION_ID)
     device = _safe_text(item["device"], f"{label}.device")
     if item["platform"] not in packs.names():
@@ -249,12 +250,31 @@ def _validate_read(value: Any, index: int) -> tuple[str, str]:
         _safe_text(key, f"{label}.parameters key")
         _safe_message(parameter, f"{label}.parameters value")
     declared = bindings.declared_read(item["platform"], item["read_id"], Cell.from_dict(cell))
+    for template in _list(item.get("templates", []), f"{label}.templates"):
+        _safe_text(template, f"{label}.templates id", pattern=_OBLIGATION_ID)
+    if "derivation" in item:
+        _validate_derivation(item, declared, label)
+        return device, identity
     try:
         if declared is None or item["command"] != declared.command_for(parameters, Cell.from_dict(cell)):
             raise ArtifactError(f"{label}.command differs from its declaration")
     except (TypeError, ValueError) as error:
         raise ArtifactError(f"{label}.parameters differ from their declaration: {error}") from error
     return device, identity
+
+
+def _validate_derivation(item: Mapping[str, Any], declared: Any, label: str) -> None:
+    """A template carries its declared command and no parameters; its source names declared cells."""
+    derivation = _mapping(item["derivation"], f"{label}.derivation", frozenset({"source", "map"}))
+    source = _mapping(derivation["source"], f"{label}.derivation.source", frozenset({"device", "category", "cell"}))
+    _safe_text(source["device"], f"{label}.derivation.device")
+    if source["category"] not in categories.REGISTRY:
+        raise ArtifactError(f"{label}.derivation.category is not a registered category")
+    if not isinstance(source["cell"], Mapping) or not bindings.readable_cell(Cell.from_dict(source["cell"])):
+        raise ArtifactError(f"{label}.derivation.cell is not readable")
+    if (declared is None or item["parameters"] or item["command"] != declared.command
+            or derivation["map"] != dict(declared.derived)):
+        raise ArtifactError(f"{label} template differs from its declaration")
 
 
 def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) -> None:
@@ -288,11 +308,28 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
     for row in item["rows"]:
         if row.get("empty_detail") is not None:
             _safe_message(row["empty_detail"], f"{label}.empty_detail")
+        expected = row.get("expected", {})
+        for ref in ([row["evidence"]] if "evidence" in row else []) + (
+                expected.get("inputs", []) if expected.get("kind") == "derived" else []):
+            _validate_reference(ref, f"{label}.reference")
         if row.get("scope", {}).get("selection") is not None:
             _validate_selection(row["scope"]["selection"], f"{label}.selection")
     required = item["required_samples"]
     if required is not None:
         _integer(required, f"{label}.required_samples", minimum=1)
+
+
+def _validate_reference(value: Any, label: str) -> None:
+    """A sealed reference names a registered category, a readable cell and safe identifiers."""
+    ref = _mapping(value, label, frozenset({"device", "category", "cell", "key", "field"}))
+    _safe_text(ref["device"], f"{label}.device")
+    _safe_text(ref["field"], f"{label}.field")
+    if ref["category"] not in categories.REGISTRY:
+        raise ArtifactError(f"{label}.category is not a registered category")
+    if ref["key"] is not None:
+        _safe_message(ref["key"], f"{label}.key")
+    if not isinstance(ref["cell"], Mapping) or not bindings.readable_cell(Cell.from_dict(ref["cell"])):
+        raise ArtifactError(f"{label}.cell is not readable")
 
 
 def _validate_selection(value: Any, label: str) -> None:

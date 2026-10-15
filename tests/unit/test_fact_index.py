@@ -399,9 +399,12 @@ def test_foreign_device_read_cannot_prove_a_local_obligation():
     item = replace(plan.obligations[0], reads=(foreign.read,))
     observed = record(value(seconds=100), device="ios-02")
     index = FactIndex([foreign], [observed], [item])
-    assert index.history(item) == ()
+    # A group may read from several devices, but no decoded record may claim a device none of
+    # its reads came from: the foreign read never becomes local evidence.
+    assert index.history(item) and all(entry.family is None for entry in index.history(item))
     result = verdict.decide([item], index, [], policy=plan.sampling_policy)
-    assert result.codes == ["OBSERVATION_FAILED"]
+    assert result.status == "FAIL"
+    assert result.codes == ["INTEGRITY_FAILED"]
 
 
 def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch, synthetic_negative_witness):

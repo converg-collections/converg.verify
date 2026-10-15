@@ -26,6 +26,39 @@ def _read(socket_path: str, command: str, timeout: float) -> str:
     return to_text(output, errors="surrogate_or_strict") if output is not None else ""
 
 
+def _resolve_derived(run, plan, device):
+    """Resolve this device's derived templates from the anchored fragments of their source devices.
+
+    The source devices come earlier in the sealed device order, so their fragments are
+    anchored before this device is observed. An absent fragment fails the template.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils import observing, spool
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+        Obligation,
+        Observation,
+        ReadInstance,
+    )
+
+    if not any(item.get("device") == device and item.get("derivation") is not None for item in plan["reads"]):
+        return {}
+    reads = [ReadInstance.from_dict(item) for item in plan["reads"]]
+    templates = [read for read in reads if read.device == device and read.derivation is not None]
+
+    def sources(source):
+        try:
+            document = spool.read_anchored(run, observing.observation_document_name(source))
+        except spool.SpoolError:
+            return None
+        if (not isinstance(document, dict) or document.get("device") != source
+                or document.get("plan_digest") != plan.get("digest")):
+            return None
+        concrete = [ReadInstance.from_dict(item) for item in document.get("reads", [])]
+        return concrete, [Observation(**item) for item in document.get("observations", [])]
+
+    obligations = [Obligation(**dict(item)) for item in plan.get("obligations", [])]
+    return observing.resolve_derived(reads, obligations, templates, sources)
+
+
 class ActionModule(ActionBase):
     TRANSFERS_FILES = False
     _supports_check_mode = True
@@ -88,6 +121,10 @@ class ActionModule(ActionBase):
             raise AnsibleError("the sealed observation plan has no obligations list")
         mine = [item for item in obligations if item.get("device") == device]
         reads = [item for item in plan["reads"] if item["device"] == device]
+        try:
+            derived = _resolve_derived(run, plan, device)
+        except (TypeError, ValueError, KeyError) as error:
+            raise AnsibleError(f"converg could not resolve derived reads for {device}: {error}") from error
 
         if pack.declaration.transport == "cliconf":
             socket_path = getattr(self._connection, "socket_path", None)
@@ -115,7 +152,9 @@ class ActionModule(ActionBase):
             reads=reads,
             policy=policy,
             started_at=started_at,
+            derived=derived,
         )
+        concrete = [item.to_dict() for item in observing.concrete_reads(derived)]
 
         try:
             written = spool.write_document(
@@ -125,6 +164,8 @@ class ActionModule(ActionBase):
                     "device": device,
                     "plan_digest": plan.get("digest"),
                     "observations": [item.to_dict() for item in observations],
+                    # Each concrete derived read, with the sealed templates it serves.
+                    **({"reads": concrete} if concrete else {}),
                 },
             )
         except spool.SpoolError as error:

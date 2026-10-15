@@ -275,7 +275,7 @@
   [
     "read-id-recomputed",
     "plugins/plugin_utils/records.py",
-    "        expected = _read_identity(instance.device, instance.platform, instance.read_id,\n                                  instance.cell, instance.parameters)",
+    "        expected = _read_identity(instance.device, instance.platform, instance.read_id,\n                                  instance.cell, instance.parameters, instance.derivation)",
     "        expected = instance.read",
     "tests/unit/test_read_authority.py::test_read_id_is_recomputed"
   ]

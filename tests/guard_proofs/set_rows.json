@@ -93,8 +93,8 @@
   [
     "kind-reads-required-both-platforms",
     "plugins/plugin_utils/planning.py",
-    "                missing = True\n                continue\n            try:",
-    "                continue\n            try:",
+    "                missing = True\n                continue\n            if declared.derived:",
+    "                continue\n            if declared.derived:",
     "tests/unit/test_ospf_set_gate.py::test_both_required_reads_must_be_declared"
   ],
   [

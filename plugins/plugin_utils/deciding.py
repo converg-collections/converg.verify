@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     facts,
+    observing,
     packs,
     planning,
     preservation,
@@ -57,6 +58,9 @@ def load_evidence(run: spool.Run) -> tuple[dict, list[dict], list[tuple[str, str
     return plan, [documents[name] for name in names[3:] if name in documents], problems
 
 
+MISMATCH = "derived read parameters differ from the facts they were derived from"
+
+
 def _integrity(detail: str) -> tuple[str, str]:
     return ("INTEGRITY_FAILED", spool.EvidenceIntegrityError(detail).detail)
 
@@ -71,10 +75,13 @@ def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict
         for record in fragment.get("observations", [])
         if isinstance(record, dict)
     ]
+    # Concrete derived reads were resolved at observe; reconcile recomputed each one.
+    derived = [item for fragment in fragments if isinstance(fragment, dict)
+               for item in (fragment.get("reads") if isinstance(fragment.get("reads"), list) else [])]
     body = {
         "intent": plan.get("intents", []),
         "obligations": plan.get("obligations", []),
-        "reads": plan.get("reads", []),
+        "reads": [*plan.get("reads", []), *derived] if derived else plan.get("reads", []),
         "observations": observations,
     }
     if baseline:
@@ -124,7 +131,8 @@ def _obligations(
 
 
 def _validate_round_span(device, observations, reads, policy):
-    sealed = [read for read in reads if read.device == device]
+    # A derived template is never read itself; its concrete instances are.
+    sealed = [read for read in reads if read.device == device and read.derivation is None]
     by_read = {observation.read: observation for observation in observations}
     ordered = [by_read[read.read] for read in sealed if read.read in by_read]
     for number in range(max((len(obs.rounds) for obs in ordered), default=0)):
@@ -157,6 +165,51 @@ def _validate_schedule(device: str, observations: list[Observation], started: fl
                or timing["read_started_monotonic"] >= expires for timing in brackets):
             raise ValueError(f"{device} round {number} read start violates the sealed schedule")
         lower = max(timing["read_ended_monotonic"] for timing in brackets) + policy.interval
+
+
+def _recompute_derived(plan, reads, fragments, digest):
+    """Recompute every derived template from the stored source fragments, in sealed device order.
+
+    Returns each template's resolution and the concrete reads per device. The stored concrete
+    reads are never trusted: they must equal this recomputation.
+    """
+    templates = [read for read in reads if read.derivation is not None]
+    if not templates:
+        return {}, {}
+    try:
+        obligations = [Obligation(**dict(item)) for item in plan.get("obligations", [])]
+    except (TypeError, ValueError, AttributeError):
+        obligations = []
+    by_device = {}
+    for fragment in split_fragments(fragments)[0]:
+        if (isinstance(fragment, Mapping) and fragment.get("plan_digest") == digest
+                and isinstance(fragment.get("device"), str)):
+            by_device.setdefault(fragment["device"], fragment)
+    resolved, extra = {}, {}
+
+    def sources(device):
+        fragment = by_device.get(device)
+        if fragment is None:
+            return None
+        found = []
+        for record in fragment.get("observations") if isinstance(fragment.get("observations"), list) else []:
+            try:
+                observation = Observation(**dict(record))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if observation.device == device:
+                found.append(observation)
+        return extra.get(device, []), found
+
+    devices = [device for device in plan.get("devices", []) if isinstance(device, str)]
+    for device in devices:
+        mine = [read for read in templates if read.device == device]
+        result = observing.resolve_derived(reads, obligations, mine, sources)
+        resolved.update(result)
+        extra[device] = observing.concrete_reads(result)
+    for read in templates:
+        resolved.setdefault(read.read, observing.not_observed(read))
+    return resolved, extra
 
 
 def split_fragments(fragments):
@@ -212,13 +265,15 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
 
     seen: set[str] = set()
     observations: list[Observation] = []
+    resolved, derived = _recompute_derived(plan, reads, fragments, plan_digest)
+    templates = {read.read: read for read in reads if read.derivation is not None}
 
     ordinary, embedded = split_fragments(fragments)
     for index, fragment in enumerate(ordinary):
         if not isinstance(fragment, Mapping):
             _problem(problems, f"observation fragment {index} is malformed")
             continue
-        if set(fragment) != {"device", "plan_digest", "observations"}:
+        if set(fragment) - {"reads"} != {"device", "plan_digest", "observations"}:
             _problem(problems, f"observation fragment {index} has invalid top-level keys")
             continue
         device = fragment.get("device")
@@ -239,7 +294,12 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
             continue
         seen.add(device)
 
-        sealed_reads = {item.read for item in reads if item.device == device}
+        expected_derived = [item.to_dict() for item in derived.get(device, [])]
+        if fragment.get("reads", None) != (expected_derived or None):
+            _problem(problems, f"{MISMATCH} on {device}")
+            continue
+        sealed_reads = ({item.read for item in reads if item.device == device}
+                        | {item.read for item in derived.get(device, [])})
         seen_reads: set[str] = set()
         aligned_rounds = None
         device_observations = []
@@ -282,6 +342,16 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
                     "version that does not match its planned platform",
                 )
                 continue
+            if reference in templates:
+                # A template has no rounds; its record must equal the recomputed resolution.
+                expected = observing.template_observation(templates[reference], expected_pack, resolved).to_dict()
+                if dict(record) != expected:
+                    _problem(problems, f"{MISMATCH} on {device}")
+                    continue
+                observation = Observation(**expected)
+                observations.append(observation)
+                device_observations.append(observation)
+                continue
             try:
                 for acquisition in record.get("rounds", ()):
                     if "parts" in acquisition:
@@ -306,7 +376,7 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
                 _problem(problems, f"observation {record_index} from {device} is malformed: {error}")
 
         try:
-            _validate_round_span(device, device_observations, reads, policy)
+            _validate_round_span(device, device_observations, observing.ordered_reads(reads, resolved), policy)
             _validate_schedule(device, device_observations, started, policy)
             history_pack = packs.for_platform(planned_packs.get(device)) if isinstance(planned_packs, Mapping) else None
             if history_pack is not None and history_pack.declaration.transport == "kubernetes":
@@ -335,7 +405,8 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
                                     [Observation(**item) for item in document["observations"]]))
     except (TypeError, ValueError, KeyError, AttributeError) as error:
         _problem(problems, str(error))
-    index = facts.FactIndex(reads, observations, obligations, baseline_inputs)
+    index = facts.FactIndex([*reads, *(item for device in sorted(derived) for item in derived[device])],
+                            observations, obligations, baseline_inputs)
     decision = verdict.decide(obligations, index, problems, coverage=plan.get("coverage", []), policy=policy)
     try:
         report = preservation.evaluate(plan.get("preservation"), sorted(expected_devices),

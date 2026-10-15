@@ -1,0 +1,219 @@
+[
+  [
+    "joint-row-ignores-index",
+    "plugins/plugin_utils/engine.py",
+    "        outcome, value, carrier = _reference_value(ref, row.subject, index)",
+    "        outcome, value, carrier = None, None, fact",
+    "tests/unit/test_joint_rows.py::test_same_key_evidence"
+  ],
+  [
+    "derived-function-result-unchecked",
+    "plugins/plugin_utils/engine.py",
+    "    if not isinstance(result, PLAIN_EXPECTATIONS):",
+    "    if False:",
+    "tests/unit/test_joint_rows.py::test_derived_function_result_is_checked"
+  ],
+  [
+    "derived-function-undeclared",
+    "plugins/plugin_utils/engine.py",
+    "    if function is None:\n        raise ValueError(f\"derived expectation names no declared function",
+    "    if False:\n        raise ValueError(f\"derived expectation names no declared function",
+    "tests/unit/test_joint_rows.py::test_derived_function_result_is_checked"
+  ],
+  [
+    "reference-unavailable-passes",
+    "plugins/plugin_utils/engine.py",
+    "        return (RowOutcome(RowStatus.UNKNOWN, \"reference_unavailable\",",
+    "        return (RowOutcome(RowStatus.PROVEN, None,",
+    "tests/unit/test_joint_rows.py::test_reference_unavailable_without_the_referenced_fragment"
+  ],
+  [
+    "reference-not-enumerated-passes",
+    "plugins/plugin_utils/engine.py",
+    "    if family is None or not family.enumerated:\n        return (RowOutcome(",
+    "    if family is None:\n        return (RowOutcome(",
+    "tests/unit/test_joint_rows.py::test_reference_unavailable_when_not_enumerated"
+  ],
+  [
+    "joint-interval-refused",
+    "plugins/plugin_utils/contract.py",
+    "            if joint(row) and row.ceiling == \"interval\":",
+    "            if False:",
+    "tests/unit/test_joint_rows.py::test_interval_ceiling_on_a_joint_row_is_refused_at_derivation"
+  ],
+  [
+    "joint-interval-refused-at-evaluation",
+    "plugins/plugin_utils/engine.py",
+    "    if row.ceiling not in _LEVELS or row.ceiling == \"interval\":",
+    "    if row.ceiling not in _LEVELS:",
+    "tests/unit/test_joint_guards.py::test_joint_interval_refused_at_evaluation"
+  ],
+  [
+    "joint-interval-never-licensed",
+    "plugins/plugin_utils/verdict.py",
+    "    if any(joint(row) for row in temporal):\n        return None",
+    "    if False:\n        return None",
+    "tests/unit/test_joint_guards.py::test_age_licence_skips_joint_rows"
+  ],
+  [
+    "joint-ceiling-from-referenced-fields",
+    "plugins/plugin_utils/engine.py",
+    "        ceiling = evidence_ceiling(get(ref.category).fields, ref.field, witness=row.witness)",
+    "        ceiling = \"points\"",
+    "tests/unit/test_joint_guards.py::test_joint_ceiling_comes_from_the_referenced_fields"
+  ],
+  [
+    "joint-row-needs-index",
+    "plugins/plugin_utils/engine.py",
+    "    if index is None:\n        raise ValueError(\"a row that reads another family needs the fact index\")",
+    "    if False:\n        raise ValueError(\"a row that reads another family needs the fact index\")",
+    "tests/unit/test_joint_rows.py::test_joint_row_without_an_index_is_refused"
+  ],
+  [
+    "joint-row-polarity",
+    "plugins/plugin_utils/engine.py",
+    "        raise ValueError(\"a row that reads another family needs the fact index\")\n    if row.polarity not in {Polarity.ASSERTED, Polarity.DEFAULT, Polarity.ABSENT}:",
+    "        raise ValueError(\"a row that reads another family needs the fact index\")\n    if False:",
+    "tests/unit/test_joint_guards.py::test_joint_row_polarity_and_subject"
+  ],
+  [
+    "joint-row-subject",
+    "plugins/plugin_utils/engine.py",
+    "    if row.subject != fact.subject:\n        raise ValueError(\"fact belongs to a different subject or cell\")\n    expected = row.expected",
+    "    if False:\n        raise ValueError(\"fact belongs to a different subject or cell\")\n    expected = row.expected",
+    "tests/unit/test_joint_guards.py::test_joint_row_polarity_and_subject"
+  ],
+  [
+    "joint-members-named-in-reference-family",
+    "plugins/plugin_utils/preservation.py",
+    "                        named.add(subject)",
+    "                        pass",
+    "tests/unit/test_joint_rows.py::test_referenced_members_are_named_in_the_reference_family"
+  ],
+  [
+    "joint-members-named-at-baseline",
+    "plugins/plugin_utils/preservation.py",
+    "(before.family if before is not None else None, index.baseline_family(device, category, cell)))",
+    "(None, None))",
+    "tests/unit/test_joint_rows.py::test_referenced_members_are_named_in_the_reference_family"
+  ],
+  [
+    "joint-absence-needs-enumeration",
+    "plugins/plugin_utils/verdict.py",
+    "            if (absence and outcome.status is RowStatus.PROVEN and referenced",
+    "            if (False and outcome.status is RowStatus.PROVEN and referenced",
+    "tests/unit/test_joint_rows.py::test_joint_absence_needs_enumeration"
+  ],
+  [
+    "joint-missing-record-needs-listing",
+    "plugins/plugin_utils/verdict.py",
+    "                                    if referenced and not short else",
+    "                                    if False else",
+    "tests/unit/test_joint_rows.py::test_missing_referenced_record"
+  ],
+  [
+    "reference-family-ambiguous",
+    "plugins/plugin_utils/facts.py",
+    "        widest = [key for key in owners if all(other[3] <= key[3] for other in owners)]",
+    "        widest = owners[:1]",
+    "tests/unit/test_joint_guards.py::test_reference_family_resolution"
+  ],
+  [
+    "multi-device-group-dropped",
+    "plugins/plugin_utils/facts.py",
+    "            records = [self.observations[read] for read in needed if read in self.observations]",
+    "            records = [self.observations[read] for read in needed if read in self.observations\n                       and self.observations[read].device == device]",
+    "tests/unit/test_derived_reads.py::test_a_group_reads_from_several_devices"
+  ],
+  [
+    "derived-parameters-not-recomputed",
+    "plugins/plugin_utils/deciding.py",
+    "        if fragment.get(\"reads\", None) != (expected_derived or None):",
+    "        if False:",
+    "tests/unit/test_derived_reads.py::test_edited_derived_parameter_is_refused"
+  ],
+  [
+    "derived-template-record-recomputed",
+    "plugins/plugin_utils/deciding.py",
+    "                if dict(record) != expected:",
+    "                if False:",
+    "tests/unit/test_joint_guards.py::test_edited_template_failure_is_refused"
+  ],
+  [
+    "device-order-unsealed",
+    "plugins/plugin_utils/planning.py",
+    "        plan.devices = dependency_order({item.device for item in plan.reads}, dependencies)",
+    "        plan.devices = sorted({item.device for item in plan.reads})",
+    "tests/unit/test_derived_reads.py::test_sealed_device_order_puts_the_source_first"
+  ],
+  [
+    "derived-token-floor",
+    "plugins/plugin_utils/observing.py",
+    "        command = declared.command_for(parameters, template.cell)",
+    "        command = declared.command.format(**parameters)",
+    "tests/unit/test_derived_reads.py::test_parameter_outside_the_token_floor_is_refused"
+  ],
+  [
+    "derived-settle-skips-failed-templates",
+    "plugins/plugin_utils/observing.py",
+    "                and not failed.intersection(item.reads)]",
+    "]",
+    "tests/unit/test_joint_guards.py::test_failed_template_does_not_hold_sampling"
+  ],
+  [
+    "derived-template-validated",
+    "plugins/plugin_utils/artifact.py",
+    "        _validate_derivation(item, declared, label)\n        return device, identity",
+    "        return device, identity",
+    "tests/unit/test_joint_guards.py::test_artifact_refuses_an_altered_template"
+  ],
+  [
+    "artifact-reference-validated",
+    "plugins/plugin_utils/artifact.py",
+    "            _validate_reference(ref, f\"{label}.reference\")",
+    "            pass",
+    "tests/unit/test_joint_guards.py::test_artifact_refuses_an_unsafe_reference"
+  ],
+  [
+    "template-derivation-validated",
+    "plugins/plugin_utils/records.py",
+    "                raise ValueError(f\"read {self.read_id!r} has a malformed derivation\")",
+    "                pass",
+    "tests/unit/test_joint_guards.py::test_template_derivation_is_validated"
+  ],
+  [
+    "ref-fields-validated",
+    "plugins/plugin_utils/contract.py",
+    "                or not (self.key is None or (isinstance(self.key, str) and self.key))):",
+    "                or False):",
+    "tests/unit/test_joint_rows.py::test_references_round_trip_through_json"
+  ],
+  [
+    "derived-needs-inputs",
+    "plugins/plugin_utils/contract.py",
+    "        if (not isinstance(self.function, str) or not self.function or not inputs",
+    "        if (not isinstance(self.function, str) or not self.function",
+    "tests/unit/test_joint_rows.py::test_references_round_trip_through_json"
+  ],
+  [
+    "category-functions-validated",
+    "plugins/plugin_utils/contract.py",
+    "            raise ValueError(f\"category {self.name!r} functions must map names to callables\")",
+    "            pass",
+    "tests/unit/test_joint_guards.py::test_category_functions_are_validated"
+  ],
+  [
+    "row-evidence-is-a-reference",
+    "plugins/plugin_utils/contract.py",
+    "    def __post_init__(self):\n        if self.evidence is not None and not isinstance(self.evidence, Ref):\n            raise ValueError(\"row evidence must be a reference\")",
+    "    def __post_init__(self):\n        if False:\n            raise ValueError(\"row evidence must be a reference\")",
+    "tests/unit/test_joint_guards.py::test_row_evidence_must_be_a_reference"
+  ],
+  [
+    "set-row-evidence-is-a-reference",
+    "plugins/plugin_utils/contract.py",
+    "        object.__setattr__(self, \"quantifier\", Quantifier(self.quantifier))\n        if self.evidence is not None and not isinstance(self.evidence, Ref):",
+    "        object.__setattr__(self, \"quantifier\", Quantifier(self.quantifier))\n        if False:",
+    "tests/unit/test_joint_guards.py::test_row_evidence_must_be_a_reference"
+  ]
+]

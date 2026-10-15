@@ -2,8 +2,8 @@
   [
     "absent-needs-enumeration",
     "plugins/plugin_utils/verdict.py",
-    "            if (absence and outcome.status is RowStatus.PROVEN",
-    "            if (False and outcome.status is RowStatus.PROVEN",
+    "            if (absence and outcome.status is RowStatus.PROVEN\n                    and not all(index.read_for",
+    "            if (False and outcome.status is RowStatus.PROVEN\n                    and not all(index.read_for",
     "tests/unit/test_deletion_core.py::test_lookup_read_absence_backstop"
   ],
   [

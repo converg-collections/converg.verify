@@ -20,10 +20,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     UNREADABLE_REASONS,
     Cell,
+    Derived,
     Polarity,
     Role,
     RowStatus,
     SetRow,
+    joint,
     values_equal,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
@@ -483,7 +485,7 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
 
     final = history[-1]
     failures = _row_failures(obligation, final, index)
-    detail = _proven_details(obligation, final) if not failures else ""
+    detail = _proven_details(obligation, final, index) if not failures else ""
     required = obligation.required_samples
     if required is None:
         return Licence("point", "point", failures, detail)
@@ -542,11 +544,11 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 outcome = engine.RowOutcome(RowStatus.UNKNOWN, reason)
             elif isinstance(row, SetRow):
                 fact, subject = None, row.scope
-                outcome = engine.evaluate_set_row(row, entry.family)
+                outcome = engine.evaluate_set_row(row, entry.family, index, category=category)
                 label = outcome.detail or "scoped subjects"
             else:
                 fact, subject = entry.family.get(row.subject), row.subject
-                outcome = engine.evaluate_row(row, fact)
+                outcome = engine.evaluate_row(row, fact, index, category=category)
                 label = row.subject.key
             # An empty population under a zero minimum is an absence claim too.
             absence = row.polarity is Polarity.ABSENT or (isinstance(row, SetRow) and row.at_least == 0)
@@ -554,12 +556,21 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                     and not all(index.read_for(obligation, ref).enumerates for ref in obligation.reads
                                 if not index.reads[ref].read_id.startswith("platform."))):
                 raise ValueError("subject absence needs an enumerating read")
+            referenced = _absence_references(row, entry.family, index) if joint(row) else ()
+            if (absence and outcome.status is RowStatus.PROVEN and referenced
+                    and not all(read.enumerates for ref in referenced
+                                for read in _reference_declarations(index, ref))):
+                raise ValueError("subject absence needs an enumerating read")
             if outcome.status is RowStatus.UNKNOWN:
                 reason = f"unreadable ({outcome.reason})" if outcome.reason in UNREADABLE_REASONS else outcome.reason
                 failures["EVIDENCE_UNAVAILABLE"] = (
                     f"{label} / {row.field}: {reason}; "
-                    f"evidence needed from {row.human_read} to evaluate {row.expected.to_dict()['kind']}")
-                if outcome.reason in UNREADABLE_REASONS:
+                    f"evidence needed from {row.human_read} to evaluate {_expected_kind(row.expected)}")
+                if outcome.reason == "reference_unavailable":
+                    # The referenced family names its own device; a set row already carries it in its label.
+                    if not isinstance(row, SetRow) and outcome.detail:
+                        failures["EVIDENCE_UNAVAILABLE"] += f"; {outcome.detail}"
+                elif outcome.reason in UNREADABLE_REASONS:
                     failures["EVIDENCE_UNAVAILABLE"] += (
                         f" on {subject.device}; {index.unreadable_detail(subject)}")
                 lands_in = fact.field(row.field).lands_in if fact is not None and outcome.reason == "field_missing" else None
@@ -567,9 +578,14 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                     failures["EVIDENCE_UNAVAILABLE"] += f"; {lands_in}"
             elif outcome.status is RowStatus.REFUTED:
                 if outcome.reason == "subject_missing":
-                    if row.missing_code == "STATE_MISMATCH" and not all(
-                            _lists_subject(index.read_for(obligation, ref)) for ref in obligation.reads
-                            if not index.reads[ref].read_id.startswith("platform.")):
+                    # A missing referenced record is evidence only from the reads that list it.
+                    members = engine.scope_members(row.scope, entry.family) if isinstance(row, SetRow) else ()
+                    short = isinstance(members, tuple) and isinstance(row, SetRow) and len(members) < row.at_least
+                    declarations = ([read for ref in referenced for read in _reference_declarations(index, ref)]
+                                    if referenced and not short else
+                                    [index.read_for(obligation, ref) for ref in obligation.reads
+                                     if not index.reads[ref].read_id.startswith("platform.")])
+                    if row.missing_code == "STATE_MISMATCH" and not all(_lists_subject(read) for read in declarations):
                         raise ValueError("subject absence needs an enumerating read")
                     failures[row.missing_code] = row.missing_detail or row.detail
                 else:
@@ -581,6 +597,28 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
     except (ValueError, KeyError, TypeError) as error:
         failures["INTEGRITY_FAILED"] = str(error)
     return failures
+
+
+def _expected_kind(expected) -> str:
+    kind = expected.to_dict()["kind"]
+    return f"{kind} {expected.function}" if isinstance(expected, Derived) else kind
+
+
+def _absence_references(row, family, index):
+    """The references a joint row's absence outcome rests on, over every member it evaluated."""
+    if isinstance(row, SetRow):
+        members = engine.scope_members(row.scope, family)
+        if isinstance(members, engine.RowOutcome):
+            return ()
+        return tuple(dict.fromkeys(ref for fact in members for ref in engine.absence_references(
+            row.for_subject(fact.subject), fact, index)))
+    return engine.absence_references(row, family.get(row.subject), index)
+
+
+def _reference_declarations(index, ref):
+    """The declared reads of the obligation group a reference resolves to, without platform reads."""
+    return [read for read in index.family_reads(ref.device, ref.category, ref.cell)
+            if not read.read_id.startswith("platform.")]
 
 
 def _lists_subject(read) -> bool:
@@ -595,11 +633,12 @@ def _lists_subject(read) -> bool:
         for name in read.parameters))
 
 
-def _proven_details(obligation, entry):
+def _proven_details(obligation, entry, index):
     details = []
-    for row in get(obligation.category).rows(obligation):
-        outcome = (engine.evaluate_set_row(row, entry.family) if isinstance(row, SetRow)
-                   else engine.evaluate_row(row, entry.family.get(row.subject)))
+    category = get(obligation.category)
+    for row in category.rows(obligation):
+        outcome = (engine.evaluate_set_row(row, entry.family, index, category=category) if isinstance(row, SetRow)
+                   else engine.evaluate_row(row, entry.family.get(row.subject), index, category=category))
         if outcome.status is RowStatus.PROVEN and outcome.detail:
             label = "members" if isinstance(row, SetRow) else row.subject.key
             details.append(f"{label} / {row.field}: {outcome.detail}")
@@ -650,6 +689,9 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
     category = get(obligation.category)
     temporal = [row for row in category.rows(obligation) if row.temporal != "point"]
     if not temporal or any(row.ceiling != "interval" or row.witness is None for row in temporal):
+        return None
+    # A joint row is a bound, not a proof: two separately licensed facts prove no interval.
+    if any(joint(row) for row in temporal):
         return None
     concrete = []
     for declared_row in temporal:

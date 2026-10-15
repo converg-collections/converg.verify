@@ -8,6 +8,7 @@ because the spool stores canonical JSON, not pickled objects.
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
@@ -110,9 +111,12 @@ class CapturedTask:
 
 
 def _read_identity(device: str, platform: str, read_id: str, cell: Cell,
-                   parameters: Mapping[str, str]) -> str:
+                   parameters: Mapping[str, str], derivation: Mapping[str, Any] | None = None) -> str:
     parts = (device, platform, read_id, repr(cell.dimensions),
              *(part for pair in sorted(parameters.items()) for part in pair))
+    if derivation is not None:
+        # A template's identity covers where and how its parameters are derived.
+        parts += ("derivation", json.dumps(_plain(derivation), sort_keys=True, separators=(",", ":")))
     encoded = b"".join(len(part.encode()).to_bytes(8, "big") + part.encode() for part in parts)
     return hashlib.sha256(encoded).hexdigest()[:16]
 
@@ -128,28 +132,55 @@ class ReadInstance:
     cell: Cell
     parameters: Mapping[str, str]
     command: str
+    # A template: parameters are resolved at observe from another device's facts.
+    derivation: Mapping[str, Any] | None = None
+    # A concrete instance resolved from these sealed templates.
+    templates: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "parameters", _freeze_mapping(self.parameters))
         if isinstance(self.cell, Mapping):
             object.__setattr__(self, "cell", Cell.from_dict(self.cell))
+        object.__setattr__(self, "templates", tuple(self.templates))
+        if self.derivation is not None:
+            derivation = _plain(self.derivation)
+            source = derivation.get("source") if isinstance(derivation, Mapping) else None
+            mapping = derivation.get("map") if isinstance(derivation, Mapping) else None
+            if (set(derivation) != {"source", "map"} or not isinstance(source, Mapping)
+                    or set(source) != {"device", "category", "cell"}
+                    or not all(isinstance(source[name], str) and source[name] for name in ("device", "category"))
+                    or not isinstance(source["cell"], Mapping) or not isinstance(mapping, Mapping) or not mapping
+                    or not all(isinstance(key, str) and key and isinstance(value, str) and value
+                               for key, value in mapping.items())
+                    or self.parameters or self.templates):
+                raise ValueError(f"read {self.read_id!r} has a malformed derivation")
+            object.__setattr__(self, "derivation", _freeze(deepcopy(derivation)))
+        if any(not isinstance(item, str) or not item for item in self.templates) or (
+                list(self.templates) != sorted(set(self.templates))):
+            raise ValueError(f"read {self.read_id!r} has malformed template references")
 
     @classmethod
     def create(cls, device: str, platform: str, read_id: str, cell: Cell,
-               parameters: Mapping[str, str], command: str) -> ReadInstance:
-        identity = _read_identity(device, platform, read_id, cell, parameters)
-        return cls(identity, device, platform, read_id, cell, parameters, command)
+               parameters: Mapping[str, str], command: str, *,
+               derivation: Mapping[str, Any] | None = None, templates: tuple[str, ...] = ()) -> ReadInstance:
+        identity = _read_identity(device, platform, read_id, cell, parameters, derivation)
+        return cls(identity, device, platform, read_id, cell, parameters, command, derivation, templates)
 
     def to_dict(self) -> dict[str, Any]:
         result = _record_dict(self)
         result["cell"] = self.cell.to_dict()
+        # Emitted only when set, so plans without derived reads keep their bytes.
+        if self.derivation is None:
+            result.pop("derivation")
+        if not self.templates:
+            result.pop("templates")
         return result
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ReadInstance:
         instance = cls(**data)
         expected = _read_identity(instance.device, instance.platform, instance.read_id,
-                                  instance.cell, instance.parameters)
+                                  instance.cell, instance.parameters, instance.derivation)
         if instance.read != expected:
             raise ValueError(f"read {instance.read_id!r} identity does not match its request")
         return instance

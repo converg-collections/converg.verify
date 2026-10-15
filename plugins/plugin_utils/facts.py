@@ -67,7 +67,7 @@ class FactIndex:
         # reads another category's read decodes when all of its reads have the round, and a
         # missing read never holds back obligations that do not reference it.
         for obligation in obligations:
-            self._groups.setdefault(self._key(obligation), set()).update(obligation.reads)
+            self._groups.setdefault(self._key(obligation), set()).update(self._with_concretes(obligation.reads))
         self.update(observations)
         self.baseline_devices = set()
         self._baseline_index = None
@@ -82,12 +82,13 @@ class FactIndex:
         self.observations = {item.read: item for item in observations}
         for key, references in self._groups.items():
             device, name, cell, _reads = key
-            records = [self.observations[read] for read in sorted(references)
-                       if read in self.observations and read in self.reads
-                       and self.observations[read].device == device]
+            # A group's reads may come from several devices; each record names its own.
+            # A resolved derived template is read through its concrete instances.
+            needed = [read for read in sorted(references) if read in self.reads and not self._resolved(read)]
+            records = [self.observations[read] for read in needed if read in self.observations]
             history = list(self._cells.get(key, ()))
             # A round completes only when every sealed read of the group has it.
-            complete = len(records) == len([read for read in references if read in self.reads])
+            complete = len(records) == len(needed)
             count = min((len(record.rounds) for record in records), default=0) if complete else 0
             for number in range(len(history), count):
                 try:
@@ -99,9 +100,15 @@ class FactIndex:
                                          for reference, value in values.instances.items()}, values.reads)
                     category = categories.get(name)
                     owned = self._owned(category, [self.reads[record.read] for record in records])
-                    parts_by_read = {}
+                    # Parts attach to the records of the device their read came from.
+                    parts_by_device = {}
                     for reference, parts in unreadable.instances.items():
-                        parts_by_read.setdefault(unreadable.reads[reference].read_id, []).extend(parts)
+                        read = unreadable.reads[reference]
+                        parts_by_device.setdefault(read.device, {}).setdefault(read.read_id, []).extend(parts)
+                    parts_by_read = {}
+                    for parts in parts_by_device.values():
+                        for read_id, found in parts.items():
+                            parts_by_read.setdefault(read_id, []).extend(found)
                     consumed = any(parts and read_id not in owned
                                    for read_id, parts in parts_by_read.items())
                     accepts_parts = bindings.accepts_parts(category.decode)
@@ -109,8 +116,10 @@ class FactIndex:
                         raise TypeError("consumed partial read needs an unreadable-aware decoder")
                     family = (category.decode(device, values, cell, unreadable=unreadable)
                               if accepts_parts else category.decode(device, values, cell))
-                    family = self._attach(family, category, device, cell, parts_by_read, owned)
+                    for owner in sorted(parts_by_device, key=lambda name: name != device):
+                        family = self._attach(family, category, owner, cell, parts_by_device[owner], owned)
                     family = self._anchor(family, values, records, number)
+                    self._check_devices(family, records)
                     history.append(CellFacts(family))
                 except Exception as error:  # noqa: BLE001
                     history.append(CellFacts(None, error))
@@ -169,6 +178,17 @@ class FactIndex:
                                            unreadable_reasons={**reasons, **fact.unreadable_reasons})
         return replace(family, records=tuple(records.values()))
 
+    def _check_devices(self, family, records):
+        """A decoded record may name only a device one of the group's sealed reads came from.
+
+        A read sealed for another device can join a group, but it can never stand in for a
+        read of the device a record claims.
+        """
+        devices = {self.reads[record.read].device for record in records}
+        named = {fact.subject.device for fact in (*family.records, family.context) if fact is not None}
+        if not named <= devices:
+            raise ValueError("a decoded record names a device none of its reads came from")
+
     def _anchor(self, family, values, records, number):
         """Turn each device epoch into an age with the device clock read in the same round."""
         from ansible_collections.converg.verify.plugins.plugin_utils import engine
@@ -206,10 +226,43 @@ class FactIndex:
             for read, part in self.unreadable_parts()
             if read.device == subject.device and read.cell == subject.cell))
 
+    def _template(self, reference: str) -> bool:
+        read = self.reads.get(reference)
+        return read is not None and read.derivation is not None
+
+    def _resolved(self, reference: str) -> bool:
+        """A template whose observe resolved its parameters: its concrete instances carry the reads."""
+        return (self._template(reference) and reference in self.observations
+                and self.observations[reference].error is None)
+
+    def _concretes(self, reference: str) -> list[str]:
+        return [ref for ref, item in self.reads.items() if reference in item.templates]
+
+    def _with_concretes(self, references) -> list[str]:
+        result = list(references)
+        for reference in references:
+            if self._template(reference):
+                result.extend(self._concretes(reference))
+        return result
+
+    def expanded(self, obligation: Obligation) -> tuple[str, ...]:
+        """The obligation's sealed reads, each resolved template replaced by its concrete instances."""
+        result = []
+        for reference in obligation.reads:
+            result.extend(self._concretes(reference) if self._resolved(reference) else (reference,))
+        return tuple(result)
+
+    def covers(self, obligation: Obligation, reference: str) -> bool:
+        """Whether a read reference is one of the obligation's reads, directly or through its template."""
+        read = self.reads.get(reference)
+        return reference in obligation.reads or (read is not None and any(
+            template in obligation.reads for template in read.templates))
+
     def records_for(self, obligation: Obligation) -> tuple[Observation, ...]:
-        if not obligation.reads or any(read not in self.observations for read in obligation.reads):
+        references = self.expanded(obligation)
+        if not obligation.reads or any(read not in self.observations for read in references):
             return ()
-        return tuple(self.observations[read] for read in obligation.reads)
+        return tuple(self.observations[read] for read in references)
 
     def baseline(self, obligation: Obligation) -> CellFacts | None:
         before = self._baseline_index
@@ -229,6 +282,49 @@ class FactIndex:
 
     def history(self, obligation: Obligation) -> tuple[CellFacts, ...]:
         return self._cells.get(self._key(obligation), ())
+
+    def _owner(self, device: str, category: str, cell: Cell):
+        """The one obligation group that decodes a device's family in a category and cell.
+
+        A group owns every device its sealed reads come from. Groups with nested read sets
+        resolve to the one that reads them all; any other overlap is ambiguous.
+        """
+        owners = []
+        for key, references in self._groups.items():
+            if key[1] != category or key[2] != cell:
+                continue
+            devices = {self.reads[ref].device for ref in references if ref in self.reads} or {key[0]}
+            if device in devices:
+                owners.append(key)
+        if not owners:
+            return None
+        widest = [key for key in owners if all(other[3] <= key[3] for other in owners)]
+        if len(widest) != 1:
+            raise ValueError(f"two obligation groups decode {category} on {device} from different reads; "
+                             "the reference is ambiguous")
+        return widest[0]
+
+    def family(self, device: str, category: str, cell: Cell) -> FamilyFacts | None:
+        """The latest complete decoded family for a device, category and cell, or None."""
+        key = self._owner(device, category, cell)
+        history = self._cells.get(key, ()) if key is not None else ()
+        if not history or history[-1].error is not None:
+            return None
+        return history[-1].family
+
+    def family_reads(self, device: str, category: str, cell: Cell) -> tuple[Read, ...]:
+        """The declarations of the sealed reads the referenced family is decoded from."""
+        key = self._owner(device, category, cell)
+        if key is None:
+            return ()
+        return tuple(bindings.read_for(self.reads[ref].platform, self.reads[ref].read_id, self.reads[ref].cell)
+                     for ref in sorted(self._groups[key]) if ref in self.reads)
+
+    def baseline_family(self, device: str, category: str, cell: Cell) -> FamilyFacts | None:
+        """The same reference resolved on the pre-change baseline, when one was taken."""
+        if self._baseline_index is None:
+            return None
+        return self._baseline_index.family(device, category, cell)
 
     def bracket(self, device: str, read: str, round: int = -1) -> Mapping[str, Any]:
         record = self.observations.get(read)
