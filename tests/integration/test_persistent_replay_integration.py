@@ -162,7 +162,7 @@ def _close_daemon(path, grace=5.0):
 
 def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False,
                  split=False, preservation=True, extra_peer=None, day_capture=False,
-                 neighbor_extra=None, transform=None, timeout=120, devices=1):
+                 neighbor_extra=None, transform=None, timeout=120, devices=1, extra_vars=None):
     settings = dict(PLATFORMS[vendor])
     if day_capture:
         assert vendor == "ios" and extra_peer is None
@@ -298,6 +298,8 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
         for path, play in zip(files, playbook, strict=True):
             path.write_text(yaml.safe_dump([play], sort_keys=False), encoding="utf-8")
     command = [str(ANSIBLE_PLAYBOOK), "-i", str(root / "inventory.yml"), *map(str, files)]
+    for key, value in (extra_vars or {}).items():
+        command.extend(["-e", f"{key}={value}"])
     if check:
         command.append("--check")
     if scenario == "role_skipped":

@@ -87,19 +87,127 @@ def _canonical_path(path: str, aliases: Mapping[str, str]) -> str:
     return canonical
 
 
+TEMPLATE_MARKERS = ("{{", "{%", "{#")
+
+
+def unrendered_template(value: Any) -> bool:
+    """Say whether a task argument still holds template text that was never rendered.
+
+    ansible-core tags playbook and inventory literals `TrustedAsTemplate` and never tags
+    a rendered result, so a marker string that keeps the tag was never rendered. A
+    rendered value that contains braces is the value the module received. Without the
+    tag helper every marker string counts as a template.
+    """
+    if not isinstance(value, str) or not any(marker in value for marker in TEMPLATE_MARKERS):
+        return False
+    try:
+        from ansible._internal._datatag._tags import TrustedAsTemplate
+        from ansible.module_utils._internal._datatag import AnsibleTagHelper
+    except ImportError:
+        return True
+    return any(isinstance(tag, TrustedAsTemplate) for tag in AnsibleTagHelper.tags(value))
+
+
+def _any_leaf(value: Any, test) -> bool:
+    if isinstance(value, Mapping):
+        return any(_any_leaf(child, test) for child in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_any_leaf(child, test) for child in value)
+    return test(value)
+
+
+def vaulted_values(raw_args: Any) -> frozenset[str] | None:
+    """Return the plain text of every task argument ansible-core marks as an inline vault value.
+
+    The set lives only in the caller's frame: it is never logged, stored, or put in an
+    error message. Empty values hide nothing and are left out, as the module leaves out
+    empty no_log values. None means the tag helper is unavailable, so vault values
+    cannot be told from plain ones.
+    """
+    try:
+        from ansible._internal._datatag._tags import VaultedValue
+        from ansible.module_utils._internal._datatag import AnsibleTagHelper
+    except ImportError:
+        return None
+    found: set[str] = set()
+
+    def walk(value: Any) -> None:
+        if isinstance(value, Mapping):
+            for child in value.values():
+                walk(child)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                walk(child)
+        elif any(isinstance(tag, VaultedValue) for tag in AnsibleTagHelper.tags(value)):
+            text = str(value)
+            if text:
+                found.add(text)
+
+    walk(raw_args)
+    return frozenset(found)
+
+
+def mask_vaulted(args: dict[str, Any], raw_args: Any, adapter: Any):
+    """Mask inline vault values in module arguments the way the module masks no_log values.
+
+    Returns the masked arguments and the sorted canonical indexed paths of every leaf the
+    mask changed, or None when the arguments must be withheld: the tag helper is missing
+    or the mask could not be applied. Paths only; no value leaves this function.
+    """
+    values = vaulted_values(raw_args)
+    if values is None:
+        return None
+    if not values:
+        return args, ()
+    try:
+        from ansible.module_utils.common.parameters import remove_values
+
+        masked = remove_values(args, values)
+        aliases = (alias_map(adapter.argspec_module, adapter.argspec_class)
+                   if adapter is not None else {})
+        changed: set[str] = set()
+
+        def diff(before: Any, after: Any, prefix: str) -> None:
+            if isinstance(before, Mapping) and isinstance(after, Mapping):
+                for key, child in before.items():
+                    diff(child, after.get(key), f"{prefix}.{key}" if prefix else str(key))
+            elif (isinstance(before, (list, tuple)) and isinstance(after, (list, tuple))
+                  and len(before) == len(after)):
+                for index, (left, right) in enumerate(zip(before, after, strict=True)):
+                    diff(left, right, f"{prefix}[{index}]")
+            elif before != after or type(before) is not type(after):
+                changed.add(_canonical_path(prefix, aliases))
+
+        diff(args, masked, "")
+    except Exception:  # noqa: BLE001  (an error text could carry an argument value)
+        return None
+    return masked, tuple(sorted(changed))
+
+
+def mask_vaulted_result(result: dict[str, Any], raw_args: Any) -> dict[str, Any] | None:
+    """Mask inline vault values in a module result before an adapter that reads it sees it.
+
+    A module can echo an argument back in its result. None means withhold.
+    """
+    values = vaulted_values(raw_args)
+    if values is None:
+        return None
+    if not values:
+        return result
+    try:
+        from ansible.module_utils.common.parameters import remove_values
+
+        masked = remove_values(result, values)
+    except Exception:  # noqa: BLE001  (an error text could carry a result value)
+        return None
+    return masked if isinstance(masked, dict) else None
+
+
 def written_skip_reason(raw_args: Any) -> str | None:
     """Name why raw arguments cannot support written-leaf and alias checks."""
     if not isinstance(raw_args, Mapping):
         return "non_mapping"
-
-    def templated(value: Any) -> bool:
-        if isinstance(value, Mapping):
-            return any(templated(child) for child in value.values())
-        if isinstance(value, (list, tuple)):
-            return any(templated(child) for child in value)
-        return isinstance(value, str) and any(marker in value for marker in ("{{", "{%", "{#"))
-
-    return "template" if templated(raw_args) else None
+    return "template" if _any_leaf(raw_args, unrendered_template) else None
 
 
 def written_paths(adapter: Any, raw_args: Any) -> set[str] | None:
@@ -195,9 +303,15 @@ def task_module_arguments(adapter: Any, raw_args: Any) -> dict[str, Any] | None:
     but carry no masking, so they pass through the vendor's argument spec and the same
     `no_log` removal the module applies before it builds `invocation`. Anything that
     cannot be reproduced that way returns None, which records the arguments as withheld.
+    Arguments that still hold an unrendered template belong to a task that failed before
+    ansible-core rendered them; they are withheld as a whole and never validated.
     """
     if not isinstance(raw_args, dict):
         return None
+    task_params = {key: value for key, value in raw_args.items()
+                   if not (isinstance(key, str) and key.startswith("_ansible_"))}
+    if _any_leaf(task_params, unrendered_template):
+        return None  # Template text is never validated as if it were a value.
     try:
         from ansible.module_utils.common.arg_spec import ArgumentSpecValidator
         from ansible.module_utils.common.parameters import remove_values
@@ -211,10 +325,7 @@ def task_module_arguments(adapter: Any, raw_args: Any) -> dict[str, Any] | None:
             return None
         # Drop the controller's internal keys and any data tags; a value JSON cannot
         # carry makes the arguments unreadable rather than guessed.
-        params = json.loads(json.dumps(
-            {key: value for key, value in raw_args.items()
-             if not (isinstance(key, str) and key.startswith("_ansible_"))}
-        ))
+        params = json.loads(json.dumps(task_params))
         result = ArgumentSpecValidator(argument_spec).validate(params)
         if result.error_messages:
             return None

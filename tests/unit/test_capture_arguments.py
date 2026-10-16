@@ -15,6 +15,8 @@ from types import SimpleNamespace
 
 import ansible.release
 import pytest
+from ansible._internal._datatag._tags import TrustedAsTemplate, VaultedValue
+from ansible.module_utils._internal._datatag import AnsibleTagHelper
 from ansible.parsing.yaml.loader import AnsibleLoader
 from ansible_collections.converg.verify.plugins.callback import capture as capture_module
 from ansible_collections.converg.verify.plugins.plugin_utils import (
@@ -34,6 +36,44 @@ INTERNAL = {
     "_ansible_inject_invocation": False, "_ansible_tracebacks_for": [], "_ansible_verbosity": 0,
 }
 CORE = tuple(int(part) for part in ansible.release.__version__.split(".")[:2])
+# The result ansible-core 2.21.4 recorded for a task whose arguments failed to render
+# (`as_number: "{{ no_such_var }}"` with ignore_errors); 2.19 and 2.20 record the same shape.
+UNRENDERED_RESULT = {
+    "changed": False, "failed": True,
+    "msg": "Task failed: Finalization of task args for 'cisco.ios.ios_bgp_global' failed: "
+           "Error while resolving value for 'config': 'no_such_var' is undefined",
+}
+
+
+def literal(text):
+    """A playbook or inventory literal as ansible-core hands it over before rendering."""
+    return AnsibleTagHelper.tag(text, TrustedAsTemplate())
+
+
+WITHHELD = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"
+VAULT_AS = "4200065001"
+VAULT_TEXT = "Vault-Desc-Secret-7731"
+
+
+def vault(text):
+    """An inline `!vault` value as ansible-core hands it to the callback after rendering."""
+    return AnsibleTagHelper.tag(text, VaultedValue(ciphertext="$ANSIBLE_VAULT;1.1;AES256"))
+
+
+def plain(args):
+    """The arguments as the module received them: the same values, without data tags."""
+    return json.loads(json.dumps(args))
+
+
+def capture_route(callback, action, args, route):
+    payload = run_module(action, plain(args), request_invocation=True) if route == "invocation" else None
+    if payload is not None:
+        assert "invocation" in payload and not payload.get("failed")
+    callback.v2_runner_on_ok(make_result(action, args, payload))
+    return records()[-1]
+
+
+ROUTES = ["rebuilt", "invocation"]
 
 
 def _vendors_installed() -> None:
@@ -357,9 +397,10 @@ def test_alias_conflict_refused(callback, invocation):
 
 @pytest.mark.parametrize("raw,reason", [
     (None, "non_mapping"), ("{{ args }}", "non_mapping"),
-    (ios_task(description="{{ description }}"), "template"),
-    (ios_task(description="{% if x %}y{% endif %}"), "template"),
-    (ios_task(description="{# hidden #}"), "template"),
+    (ios_task(description=literal("{{ description }}")), "template"),
+    (ios_task(description=literal("{% if x %}y{% endif %}")), "template"),
+    (ios_task(description=literal("{# hidden #}")), "template"),
+    (ios_task(description="{{ rendered braces }}"), None),
 ])
 def test_written_and_alias_checks_skipped_are_visible_in_coverage(callback, raw, reason):
     from ansible_collections.converg.verify.plugins.plugin_utils import coverage
@@ -368,6 +409,17 @@ def test_written_and_alias_checks_skipped_are_visible_in_coverage(callback, raw,
     validated = adapting.task_module_arguments(adapter, ios_task())
     callback.v2_runner_on_ok(make_result(IOS, raw, {"invocation": {"module_args": validated}}))
     record = records()[0]
+    if reason is None:
+        # A rendered value that contains braces is what the module received.
+        assert "written_check" not in record["fields"]
+        assert "checks_skip_reason" not in record["fields"]
+        assert record["fields"]["alias_conflicts"] == []
+        result, cov = _coverage(record)
+        assert result.klass == classify.SUPPORTED_CONFIG
+        assert not any(str(item["reason"]).startswith("written_leaf_and_alias_checks_skipped")
+                       for item in cov)
+        assert adapting.written_paths(adapter, raw) is not None
+        return
     assert record["fields"]["written_check"] == "skipped"
     assert record["fields"]["alias_check"] == "skipped"
     assert record["fields"]["checks_skip_reason"] == reason
@@ -426,9 +478,14 @@ def test_explicit_none_and_empty_containers_add_no_written_leaf(callback):
 
 @pytest.mark.parametrize("raw,reason", [
     (None, "non_mapping"),
-    ({**ios_task(), "state": "{{ desired_state }}"}, "template"),
+    ({**ios_task(), "state": literal("{{ desired_state }}")}, "template"),
 ])
 def test_skipped_checks_are_named_when_arguments_cannot_be_rebuilt(callback, raw, reason):
+    """Model a task whose arguments were never rendered: it failed before it ran.
+
+    A task that ran always reaches the callback with rendered arguments, so the
+    template case holds a raw playbook literal, tagged as ansible-core tags it.
+    """
     callback.v2_runner_on_ok(make_result(IOS, raw))
     record = records()[0]
     assert record["args_available"] is False
@@ -516,3 +573,239 @@ def test_alias_comparison_normalizes_mapping_containers(monkeypatch):
     assert adapting.alias_conflicts(adapter, raw) == ()
     raw["canonical"]["description"] = "2026-10-07"
     assert adapting.alias_conflicts(adapter, raw) == ("alias", "canonical")
+
+
+@pytest.mark.parametrize("invocation", [False, True], ids=["rebuilt", "invocation"])
+def test_rendered_braces_are_values_not_templates(callback, invocation):
+    def capture(args):
+        payload = run_module(IOS, args, request_invocation=True) if invocation else None
+        callback.v2_runner_on_ok(make_result(IOS, args, payload))
+        return records()[-1]
+
+    plain = capture(ios_task(description="uplink"))
+    rendered_args = ios_task(description="{{ not a template }}")
+    rendered = capture(rendered_args)
+    for record in (plain, rendered):
+        assert record["args_available"] is True
+        assert "written_check" not in record["fields"]
+        assert "alias_check" not in record["fields"]
+        assert "checks_skip_reason" not in record["fields"]
+        assert record["fields"]["alias_conflicts"] == []
+    assert rendered["fields"]["leaf_paths"] == plain["fields"]["leaf_paths"]
+    assert "config.neighbors[0].description" in rendered["fields"]["leaf_paths"]
+    result, cov = _coverage(rendered)
+    assert result.klass == classify.SUPPORTED_CONFIG
+    assert not any(str(item["reason"]).startswith("written_leaf_and_alias_checks_skipped")
+                   for item in cov)
+    assert adapting.written_skip_reason(rendered_args) is None
+
+
+def test_an_unrendered_template_withholds_the_arguments(callback):
+    failed_args = ios_task()
+    failed_args["config"]["as_number"] = literal("{{ no_such_var }}")
+    callback.v2_runner_on_failed(make_result(IOS, {**failed_args, **INTERNAL},
+                                             dict(UNRENDERED_RESULT)), ignore_errors=True)
+    # A task that ran never holds template text; the rule does not depend on the outcome.
+    ok_args = ios_task(neighbor_address=literal("{{ peer_address }}"))
+    callback.v2_runner_on_ok(make_result(IOS, ok_args))
+    skipped = {"written_check": "skipped", "alias_check": "skipped", "checks_skip_reason": "template"}
+    failed, ok = records()
+    for record in (failed, ok):
+        assert record["args_available"] is False
+        assert record["arg_keys"] == []
+        assert record["fields"] == skipped
+    assert "{{" not in spool_text()
+    adapter = adapters.for_action(IOS)
+    assert adapting.task_module_arguments(adapter, failed_args) is None
+    assert adapting.task_module_arguments(adapter, ok_args) is None
+    result, cov = _coverage(failed)
+    assert result.klass == classify.AUTOMATION_FAILED
+    result, cov = _coverage(ok)
+    assert (result.klass, result.availability_reason) == (classify.UNSUPPORTED, "arguments_withheld")
+    assert any(item["reason"] == "written_leaf_and_alias_checks_skipped_template" for item in cov)
+
+
+def test_template_tags_are_readable_on_this_core():
+    # Private ansible-core API: this pins it on every supported core and must never skip.
+    import ansible._internal._datatag._tags as tags
+    import ansible.module_utils._internal._datatag as datatag
+
+    helper = datatag.AnsibleTagHelper
+    template = helper.tag("{{ peer }}", tags.TrustedAsTemplate())
+    assert any(isinstance(tag, tags.TrustedAsTemplate) for tag in helper.tags(template))
+    assert adapting.unrendered_template(template) is True
+    assert adapting.unrendered_template("{{ peer }}") is False
+    assert adapting.unrendered_template(literal("10.0.0.2")) is False
+    assert adapting.unrendered_template(65001) is False
+    vaulted = helper.tag("65001", tags.VaultedValue(ciphertext="x"))
+    assert [type(tag) for tag in helper.tags(vaulted)] == [tags.VaultedValue]
+    assert str(vaulted) == "65001"
+    assert helper.tags("65001") == frozenset()
+
+
+def test_without_the_tag_helper_every_marker_string_is_a_template(monkeypatch):
+    monkeypatch.setitem(sys.modules, "ansible._internal._datatag._tags", None)
+    assert adapting.unrendered_template("{{ x }}") is True
+    assert adapting.unrendered_template("plain") is False
+    assert adapting.written_skip_reason(ios_task(description="{{ x }}")) == "template"
+
+
+def _vaulted_as_task():
+    args = ios_task()
+    args["config"]["as_number"] = vault(VAULT_AS)
+    return args
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_vaulted_claimed_value_is_never_stored(callback, route):
+    record = capture_route(callback, IOS, _vaulted_as_task(), route)
+    assert record["args_available"] is True
+    assert record["fields"]["as_number"] == WITHHELD
+    assert record["fields"]["vaulted_paths"] == ["config.as_number"]
+    assert VAULT_AS not in spool_text()
+    result, cov = _coverage(record)
+    assert (result.klass, result.availability_reason) == (classify.UNSUPPORTED, "vaulted_value")
+    assert "takes config.as_number from a vault value" in result.reason
+    assert VAULT_AS not in result.reason
+    leaves = {item["path"]: (item["disposition"], item["reason"]) for item in cov}
+    assert leaves["config.as_number"] == ("unclaimed", "vaulted_value")
+    assert leaves[None] == ("unclaimed", "vaulted_value")
+    adapter = adapters.for_action(IOS)
+    plan = planning.build_plan([record], {"device-01": {"ansible_network_os": adapter.platform}})
+    assert plan.obligations == []
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_vaulted_no_log_option_is_masked_twice(callback, route):
+    literal_record = capture_route(callback, IOS, ios_task(password_options={"pass_key": SECRET}), route)
+    record = capture_route(callback, IOS, ios_task(password_options={"pass_key": vault(VAULT_TEXT)}),
+                           route)
+    # Measured on both routes: the module's no_log masking (or its rebuild) already replaced
+    # the option, so the vault mask changes nothing more and names no path.
+    assert "vaulted_paths" not in record["fields"]
+    assert record["fields"] == literal_record["fields"]
+    assert VAULT_TEXT not in spool_text()
+    assert SECRET not in spool_text()
+    assert _coverage(record)[0].klass == classify.SUPPORTED_CONFIG
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_vaulted_unclaimed_leaf_changes_nothing(callback, route):
+    literal_record = capture_route(callback, IOS, ios_task(description="uplink"), route)
+    record = capture_route(callback, IOS, ios_task(description=vault(VAULT_TEXT)), route)
+    assert record["fields"].pop("vaulted_paths") == ["config.neighbors[0].description"]
+    assert record["fields"] == literal_record["fields"]
+    timing = {"fields", "sequence", "timestamp", "started_at", "ended_at", "started_monotonic",
+              "ended_monotonic", "start_status"}
+    assert ({key: value for key, value in record.items() if key not in timing}
+            == {key: value for key, value in literal_record.items() if key not in timing})
+    assert VAULT_TEXT not in spool_text()
+    result, cov = _coverage(records()[-1])
+    assert result.klass == classify.SUPPORTED_CONFIG
+    leaves = {item["path"]: (item["disposition"], item["reason"]) for item in cov}
+    assert leaves["config.neighbors[0].description"] == ("unclaimed", "vaulted_value")
+    assert leaves["config.as_number"] == ("verified", None)
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_literal_equal_to_a_vault_value_is_withheld_too(callback, route):
+    args = {"config": {"as_number": "65001", "neighbors": [
+        {"neighbor_address": "10.0.0.2", "remote_as": "4200065002"},
+        {"neighbor_address": "10.0.0.3", "remote_as": vault("4200065002")}]}}
+    record = capture_route(callback, IOS, args, route)
+    assert [item["remote_as"] for item in record["fields"]["neighbors"]] == [WITHHELD, WITHHELD]
+    assert record["fields"]["vaulted_paths"] == [
+        "config.neighbors[0].remote_as", "config.neighbors[1].remote_as"]
+    assert "4200065002" not in spool_text()
+    result, _ = _coverage(record)
+    assert (result.klass, result.availability_reason) == (classify.UNSUPPORTED, "vaulted_value")
+
+
+def test_vault_masking_happens_before_the_adapter_sees_arguments(callback, monkeypatch):
+    adapter = adapters.for_action(IOS)
+    seen = []
+    original = adapter.extract
+
+    def recording_extract(args, **kwargs):
+        seen.append(json.loads(json.dumps(args)))
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(adapter, "extract", recording_extract)
+    callback.v2_runner_on_ok(make_result(IOS, _vaulted_as_task()))
+    assert len(seen) == 1
+    assert seen[0]["config"]["as_number"] == WITHHELD
+    assert VAULT_AS not in json.dumps(seen)
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_without_the_tag_helper_arguments_are_withheld(callback, monkeypatch, route):
+    args = _vaulted_as_task()
+    payload = run_module(IOS, plain(args), request_invocation=True) if route == "invocation" else None
+    monkeypatch.setitem(sys.modules, "ansible._internal._datatag._tags", None)
+    assert adapting.vaulted_values(args) is None
+    callback.v2_runner_on_ok(make_result(IOS, args, payload))
+    record = records()[0]
+    assert record["args_available"] is False
+    assert record["arg_keys"] == []
+    assert VAULT_AS not in spool_text()
+
+
+def test_a_vaulted_value_that_matches_the_device_does_not_pass(callback):
+    # 65001 is the local AS the committed IOS summary capture reports.
+    args = ios_task()
+    args["config"]["as_number"] = vault("65001")
+    callback.v2_runner_on_ok(make_result(IOS, args))
+    record = records()[0]
+    assert record["fields"]["as_number"] == WITHHELD
+    task = planning.captured_task(record)
+    adapter = adapters.for_action(IOS)
+    assert classify.classify(task, {"device-01": adapter.platform}).klass == classify.UNSUPPORTED
+    plan = planning.build_plan([record], {"device-01": {"ansible_network_os": adapter.platform}})
+    assert plan.obligations == []
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_vaulted_claimed_value_the_adapter_would_accept_is_refused(callback, route):
+    # The mask turns a vaulted VRF name into the no_log marker, a well-formed name the
+    # adapter would claim; the claimed path, not the adapter's validity rule, refuses it.
+    args = {"config": {"as_number": "65002", "vrfs": [
+        {"vrf": vault("blue-vault-7731"), "neighbors": [{"peer": "10.1.0.1", "remote_as": "65003"}]}]}}
+    record = capture_route(callback, EOS, args, route)
+    assert record["fields"]["vaulted_paths"] == ["config.vrfs[0].vrf"]
+    assert "blue-vault-7731" not in spool_text()
+    adapter = adapters.for_action(EOS)
+    assert adapter.invalid_fields(record["fields"]) == ()
+    result, _ = _coverage(record)
+    assert (result.klass, result.availability_reason) == (classify.UNSUPPORTED, "vaulted_value")
+    assert planning.build_plan([record], {"device-01": {"ansible_network_os": adapter.platform}}
+                               ).obligations == []
+
+
+def test_a_result_reading_adapter_never_sees_vault_text(callback, monkeypatch):
+    seen = []
+
+    class ResultReader:
+        accepts_result = True
+        argspec_module = "converg_test_absent_module"
+        argspec_class = "Spec"
+        claimed_fields = ("definition",)
+
+        def extract(self, args, result=None, written=None):
+            seen.append(json.dumps({"args": args, "result": result}, default=str))
+            return {"state": "present", "leaf_paths": []}
+
+    monkeypatch.setattr(capture_module.adapters, "for_action", lambda action: ResultReader())
+    args = {"definition": {"spec": {"asn": vault(VAULT_AS)}}, "state": "present"}
+    payload = {"changed": True, "invocation": {"module_args": plain(args)},
+               "result": {"spec": {"asn": VAULT_AS}}}
+    callback.v2_runner_on_ok(make_result("kubernetes.core.k8s", args, payload))
+    assert len(seen) == 1
+    assert VAULT_AS not in seen[0]
+    assert records()[0]["fields"]["vaulted_paths"] == ["definition.spec.asn"]
+    assert VAULT_AS not in spool_text()
+
+
+def test_empty_vault_values_hide_nothing():
+    assert adapting.vaulted_values({"a": vault(""), "b": [vault("x1"), "plain"]}) == frozenset({"x1"})
+    assert adapting.mask_vaulted({"a": "", "b": "plain"}, {"a": vault("")}, None) == (
+        {"a": "", "b": "plain"}, ())

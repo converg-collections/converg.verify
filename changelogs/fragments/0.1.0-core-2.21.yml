@@ -6,4 +6,6 @@ minor_changes:
     callback rebuilds the arguments of a task that a converg adapter claims from the
     task itself, through the module's own argument spec and ``no_log`` masking.
     ``invocation`` is still used whenever it is present. If the rebuild fails, the
-    arguments are withheld and the task gives no verifiable intent.
+    arguments are withheld and the task gives no verifiable intent. Templated values
+    are captured as rendered on every supported ansible-core, and values taken
+    directly from inline vault variables are never stored.

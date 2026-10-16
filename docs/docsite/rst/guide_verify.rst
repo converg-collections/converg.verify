@@ -116,6 +116,20 @@ after every change.
 
 Run it with ``ansible-playbook -i inventory.yml change-bgp.yml``.
 
+The capture callback records the values a task's arguments rendered to, from any
+variable source, on every supported ansible-core. Credentials marked ``no_log``
+are never stored. A routing value taken from an inline vault variable is not
+verified: converg does not store the playbook's copy, and the task is unclaimed
+with reason ``vaulted_value``. converg still reads the device, so the device's
+own reading of that value (for example the local AS in the BGP summary) can
+appear in the evidence file like any other device reading. Values from a
+vault-encrypted vars file reach converg as plain values. Keep routing values out
+of vault; vault is for credentials. The vault rule applies when the argument is
+the vault variable itself, such as ``"{{ bgp_as }}"``. ansible-core drops the
+vault mark from a value computed from a vault variable, for example
+``"{{ bgp_as | int }}"`` or text joined around it, so converg stores and
+verifies that value as a plain value.
+
 The role seals the capture, then reads each affected device over that device's
 own connection. It waits for the network to settle, decides, and writes the
 evidence file. It prints ``converg <status>: <summary>``, then prints the

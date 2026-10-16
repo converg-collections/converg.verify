@@ -247,6 +247,15 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         )
     refusal_reason = diagnostics.task_reason or "no_admission_for_leaf"
     invalid_fields = adapter.invalid_fields(fields)
+    vaulted = [path for path in fields.get("vaulted_paths", ())
+               if path in invalid_fields or _claims(adapter, path)]
+    if vaulted:
+        return Classification(
+            UNSUPPORTED,
+            f"{_task_reference(task)} on {task.host} takes {', '.join(vaulted)} from a vault "
+            "value. converg does not store vault values, so it cannot verify them.",
+            availability_reason="vaulted_value",
+        )
     if invalid_fields:
         return Classification(
             UNSUPPORTED,
@@ -327,6 +336,13 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
     )
 
 
+def _claims(adapter, path: str) -> bool:
+    """Say whether an indexed leaf path is, or lies inside, a field the adapter claims."""
+    generic = re.sub(r"\[\d+\]", "[]", path)
+    return any(generic == claimed or generic.startswith((f"{claimed}.", f"{claimed}["))
+               for claimed in adapter.claimed_fields)
+
+
 def _contains_template(value: str) -> bool:
     return any(marker in value for marker in ("{{", "}}", "{%", "%}", "{#", "#}"))
 
@@ -358,6 +374,7 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
     diagnostics = _unclaimed_reasons(adapter, fields) if disposition in {"verified", "unclaimed"} else None
     leaf_reasons = diagnostics.leaf_reasons if diagnostics is not None else {}
     skipped = fields.get("checks_skip_reason")
+    vaulted = frozenset(fields.get("vaulted_paths", ()))
     unspellable = False
     if base["action"] is None:
         return records
@@ -373,6 +390,8 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
             leaf.update(disposition="unclaimed", reason="no_admission_for_leaf")
         if path in leaf_reasons:
             leaf.update(disposition="unclaimed", reason=leaf_reasons[path])
+        if path in vaulted and disposition in {"verified", "unclaimed"}:
+            leaf.update(disposition="unclaimed", reason="vaulted_value")
         records.append(leaf)
     if unspellable and disposition == "verified":
         base.update(disposition="unclaimed", reason="no_admission_for_leaf")

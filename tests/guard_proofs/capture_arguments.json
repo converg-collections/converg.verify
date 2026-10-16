@@ -54,5 +54,61 @@
     "                    key: WITHHELD if f\"{prefix}.{key}\" in invalid else value",
     "                    key: value",
     "tests/unit/test_adapters.py::test_withholding_hides_only_invalid_claimed_values_and_keeps_the_same_findings"
+  ],
+  [
+    "vault-mask-applied",
+    "plugins/plugin_utils/adapting.py",
+    "    return masked, tuple(sorted(changed))",
+    "    return args, ()",
+    "tests/unit/test_capture_arguments.py::test_a_vaulted_claimed_value_is_never_stored"
+  ],
+  [
+    "vault-mask-before-extract",
+    "plugins/callback/capture.py",
+    "            masked = adapting.mask_vaulted(args, raw_args, adapter)",
+    "            masked = (args, ())",
+    "tests/unit/test_capture_arguments.py::test_vault_masking_happens_before_the_adapter_sees_arguments"
+  ],
+  [
+    "vault-reason-named",
+    "plugins/plugin_utils/classify.py",
+    "    if vaulted:\n        return Classification(",
+    "    if False:\n        return Classification(",
+    "tests/unit/test_capture_arguments.py::test_a_vaulted_claimed_value_is_never_stored"
+  ],
+  [
+    "vault-leaf-reason",
+    "plugins/plugin_utils/classify.py",
+    "            leaf.update(disposition=\"unclaimed\", reason=\"vaulted_value\")",
+    "            pass",
+    "tests/unit/test_capture_arguments.py::test_a_vaulted_unclaimed_leaf_changes_nothing"
+  ],
+  [
+    "vault-helper-missing-withholds",
+    "plugins/plugin_utils/adapting.py",
+    "    except ImportError:\n        return None\n    found: set[str] = set()",
+    "    except ImportError:\n        return frozenset()\n    found: set[str] = set()",
+    "tests/unit/test_capture_arguments.py::test_without_the_tag_helper_arguments_are_withheld"
+  ],
+  [
+    "vault-claimed-path-refused",
+    "plugins/plugin_utils/classify.py",
+    "    return any(generic == claimed or generic.startswith((f\"{claimed}.\", f\"{claimed}[\"))",
+    "    return False and any(generic == claimed or generic.startswith((f\"{claimed}.\", f\"{claimed}[\"))",
+    "tests/unit/test_capture_arguments.py::test_a_vaulted_claimed_value_the_adapter_would_accept_is_refused"
+  ],
+  [
+    "vault-result-masked",
+    "plugins/callback/capture.py",
+    "                result_payload = adapting.mask_vaulted_result(payload, raw_args)",
+    "                result_payload = payload",
+    "tests/unit/test_capture_arguments.py::test_a_result_reading_adapter_never_sees_vault_text"
+  ],
+  [
+    "vault-empty-values-skipped",
+    "plugins/plugin_utils/adapting.py",
+    "            text = str(value)\n            if text:",
+    "            text = str(value)\n            if True:",
+    "tests/unit/test_capture_arguments.py::test_empty_vault_values_hide_nothing"
   ]
 ]

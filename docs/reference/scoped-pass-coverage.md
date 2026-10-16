@@ -31,8 +31,16 @@ The closed availability reasons are `no_adapter_for_action`,
 `no_reader_for_mode`, `mode_required`, `wrong_interface_type`,
 `no_reader_for_protocol`, `uncertified_read`, `unparsed_line_argument`,
 `host_unresolved`, `host_not_declared`, `arguments_withheld`,
-`no_subject_in_scope`, and `no_platform_default`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
+`no_subject_in_scope`, `no_platform_default`, and `vaulted_value`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
 availability reasons.
+
+`vaulted_value` names a value that came from an inline vault variable. converg
+does not store vault values, so a claimed value from one makes the task
+unclaimed; put routing values in plain variables to verify them. A file
+encrypted whole with `ansible-vault encrypt` is not marked per value by
+ansible-core, so its values verify as plain values. ansible-core also drops the
+mark from a value computed from a vault variable (for example `{{ bgp_as | int }}`
+or text joined around it), so such a value is stored and verified as a plain value.
 
 `no_platform_default` names an attribute that a replaced task reset without
 naming it, when the platform declares no default value for it. converg cannot

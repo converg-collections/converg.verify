@@ -33,5 +33,26 @@
     "    return json.dumps(plain(value), sort_keys=True, default=str)",
     "    return json.dumps(plain(value), sort_keys=True)",
     "tests/unit/test_capture_arguments.py::test_alias_loader_dates_do_not_fail_capture"
+  ],
+  [
+    "template-needs-trust-tag",
+    "plugins/plugin_utils/adapting.py",
+    "    return any(isinstance(tag, TrustedAsTemplate) for tag in AnsibleTagHelper.tags(value))",
+    "    return True",
+    "tests/unit/test_capture_arguments.py::test_rendered_braces_are_values_not_templates"
+  ],
+  [
+    "unrendered-arguments-withheld",
+    "plugins/plugin_utils/adapting.py",
+    "        return None  # Template text is never validated as if it were a value.\n",
+    "        pass\n",
+    "tests/unit/test_capture_arguments.py::test_an_unrendered_template_withholds_the_arguments"
+  ],
+  [
+    "tag-import-fails-closed",
+    "plugins/plugin_utils/adapting.py",
+    "    except ImportError:\n        return True\n    return any(isinstance(tag, TrustedAsTemplate)",
+    "    except ImportError:\n        return False\n    return any(isinstance(tag, TrustedAsTemplate)",
+    "tests/unit/test_capture_arguments.py::test_without_the_tag_helper_every_marker_string_is_a_template"
   ]
 ]

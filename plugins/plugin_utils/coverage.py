@@ -13,6 +13,7 @@ AVAILABILITY_REASONS = frozenset({
     "no_reader_for_protocol", "uncertified_read", "unparsed_line_argument",
     "host_unresolved", "host_not_declared", "arguments_withheld", "no_subject_in_scope",
     "no_platform_default",
+    "vaulted_value",
     "written_leaf_and_alias_checks_skipped_non_mapping",
     "written_leaf_and_alias_checks_skipped_template",
 })

@@ -287,11 +287,24 @@ class CallbackModule(CallbackBase):
         args, available, rebuilt = self._arguments(
             payload, task, adapter, rebuild=not (skipped or unreachable)
         )
+        raw_args = getattr(task, "args", None)
+        vaulted: tuple[str, ...] = ()
+        result_payload = payload
+        if available:
+            # Inline vault values are masked before any adapter sees the arguments.
+            masked = adapting.mask_vaulted(args, raw_args, adapter)
+            if masked is not None and getattr(adapter, "accepts_result", False):
+                result_payload = adapting.mask_vaulted_result(payload, raw_args)
+                if result_payload is None:
+                    masked = None
+            if masked is None:
+                args, available = {}, False
+            else:
+                args, vaulted = masked
         fields = {}
         if adapter is not None and available:
-            raw_args = getattr(task, "args", None)
             written = adapting.written_paths(adapter, raw_args)
-            fields = (adapter.extract(args, result=payload, written=written)
+            fields = (adapter.extract(args, result=result_payload, written=written)
                       if getattr(adapter, "accepts_result", False) else adapter.extract(args, written=written))
             if written is None:
                 fields.update(written_check="skipped", alias_check="skipped",
@@ -311,6 +324,8 @@ class CallbackModule(CallbackBase):
                 args, available, fields = {}, False, {}
             else:
                 fields = withhold(fields)
+        if adapter is not None and available and vaulted:
+            fields["vaulted_paths"] = list(vaulted)
         delegated_to = self._delegated_to(task)
 
         return {

@@ -118,7 +118,10 @@ task result through an interface that ansible-core added in 2.19. From 2.21,
 ansible-core no longer adds the `invocation` key to task results by default. When a
 result has no `invocation`, the capture callback rebuilds the arguments of a claimed
 task from the task itself, through the module's own argument spec and `no_log`
-masking.
+masking. On every supported ansible-core the callback records the values a task's
+arguments rendered to, from any variable source. Inline vault values are never
+stored: a claimed value taken directly from an inline vault variable is unclaimed
+with reason `vaulted_value`.
 
 The lab in `lab/` uses Cisco c8000v IOS-XE 17.06.05 and Arista cEOS 4.32.0F.
 
