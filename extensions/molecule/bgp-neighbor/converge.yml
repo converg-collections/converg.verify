@@ -1,0 +1,4 @@
+---
+# The change and the verification role, from one playbook. A converg FAIL fails this step.
+- name: Run the BGP change with converg
+  ansible.builtin.import_playbook: ../change.yml

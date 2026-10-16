@@ -1,0 +1,23 @@
+[
+  [
+    "runner-catches-timeout",
+    "tests/guard_proofs/run.py",
+    "        stdout, stderr = process.communicate(timeout=TIMEOUT)\n    except subprocess.TimeoutExpired:\n",
+    "        stdout, stderr = process.communicate(timeout=TIMEOUT)\n    except ZeroDivisionError:\n",
+    "tests/unit/test_guard_runner.py::test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues"
+  ],
+  [
+    "runner-timeout-never-caught",
+    "tests/guard_proofs/run.py",
+    "                    results.append({\"guard\": name, \"caught\": False, \"exit\": None, \"seconds\": seconds,\n                                    \"note\": f\"TIMEOUT",
+    "                    results.append({\"guard\": name, \"caught\": True, \"exit\": None, \"seconds\": seconds,\n                                    \"note\": f\"TIMEOUT",
+    "tests/unit/test_guard_runner.py::test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues"
+  ],
+  [
+    "runner-stops-whole-group",
+    "tests/guard_proofs/run.py",
+    "            os.killpg(process.pid, signal.SIGKILL)\n",
+    "            process.kill()\n",
+    "tests/unit/test_guard_runner.py::test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues"
+  ]
+]

@@ -1,0 +1,31 @@
+---
+# The same change, plus one vendor task that fails and is ignored. Ansible's summary
+# reports no failure. converg reads the captured result and fails the run.
+- name: Peer the two routers and hide a failed vendor task
+  hosts: ios-01,eos-01
+  gather_facts: false
+  tasks:
+    - name: Add the BGP neighbor on each router
+      ansible.builtin.import_tasks: ../shared/neighbors.yml
+
+    # EOS runs one BGP instance. The module reads the device, finds the running AS,
+    # and refuses a second AS before it sends any configuration. ignore_errors hides
+    # that failure from Ansible's summary.
+    - name: Ask EOS for a second BGP AS and ignore the failure
+      arista.eos.eos_bgp_global:
+        config:
+          as_number: "{{ ((bgp_local_as | int) + 1) | string }}"
+          neighbor:
+            - neighbor_address: "{{ bgp_peer_address }}"
+              remote_as: "{{ bgp_peer_as }}"
+        state: merged
+      ignore_errors: true
+      when: ansible_network_os == 'arista.eos.eos'
+
+# The role runs after the ignored task, so this file does not import change.yml.
+- name: Verify the change reached the network
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: converg.verify.run

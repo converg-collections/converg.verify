@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import stat
 
 import pytest
@@ -11,9 +12,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils import spool
 def _reset():
     spool.close_run()
     spool.clear_capture_failure()
+    spool.clear_capture_skipped()
     yield
     spool.close_run()
     spool.clear_capture_failure()
+    spool.clear_capture_skipped()
 
 
 def test_no_run_is_open_by_default():
@@ -30,9 +33,12 @@ def test_open_run_creates_a_private_directory(tmp_path):
     assert stat.S_IMODE(tmp_path.stat().st_mode) == 0o700
     assert stat.S_IMODE(run.path.stat().st_mode) == 0o700
     assert stat.S_IMODE((run.path / spool.TASKS_FILE).stat().st_mode) == 0o600
-    assert spool.read_document(run, spool.RUN_DOCUMENT) == {
+    document = spool.read_document(run, spool.RUN_DOCUMENT)
+    assert document == {
         "schema_version": "converg.v1",
         "run_id": run.token,
+        "opened_at": document["opened_at"],
+        "capture_scope": None,
     }
 
 
@@ -285,3 +291,53 @@ def test_failure_marker_blocks_sealed_reads(tmp_path):
 
     with pytest.raises(spool.SpoolError, match="task append failed"):
         spool.read_tasks(run, require_sealed=True)
+
+
+OPENED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z")
+
+
+def test_open_run_records_when_it_opened_and_no_scope_by_default(tmp_path, monkeypatch):
+    run = spool.open_run(base_dir=tmp_path)
+    document = spool.read_anchored(run, spool.RUN_DOCUMENT)
+    assert OPENED_AT.fullmatch(document["opened_at"])
+    assert document["capture_scope"] is None
+    # Whole seconds keep their microseconds, so every run sorts the same way.
+    monkeypatch.setattr(spool, "datetime", type("Fixed", (), {
+        "now": staticmethod(lambda zone: __import__("datetime").datetime(2026, 1, 2, 3, 4, 5, tzinfo=zone))}))
+    assert spool.utc_timestamp() == "2026-01-02T03:04:05.000000Z"
+    spool.close_run()
+    given = spool.open_run(base_dir=tmp_path, opened_at="2026-10-15T17:22:50.174213Z",
+                           scope={"playbooks": ["converge.yml"], "opened_by": "converge.yml",
+                                  "skipped_before_open": ["prepare.yml"]})
+    assert spool.read_anchored(given, spool.RUN_DOCUMENT) == {
+        "schema_version": "converg.v1", "run_id": given.token,
+        "opened_at": "2026-10-15T17:22:50.174213Z",
+        "capture_scope": {"playbooks": ["converge.yml"], "opened_by": "converge.yml",
+                          "skipped_before_open": ["prepare.yml"]}}
+
+
+@pytest.mark.parametrize("scope", [
+    [],
+    {"playbooks": ["converge.yml"], "opened_by": "converge.yml"},
+    {"playbooks": "converge.yml", "opened_by": "converge.yml", "skipped_before_open": []},
+    {"playbooks": ["converge.yml"], "opened_by": None, "skipped_before_open": []},
+    {"playbooks": ["converge.yml"], "opened_by": "converge.yml", "skipped_before_open": [1]},
+    {"playbooks": ["converge.yml"], "opened_by": "converge.yml", "skipped_before_open": [],
+     "extra": True},
+])
+def test_open_run_refuses_a_malformed_scope(tmp_path, scope):
+    with pytest.raises(spool.SpoolError, match="capture scope"):
+        spool.open_run(base_dir=tmp_path / "spool", scope=scope)
+    assert not (tmp_path / "spool").exists()
+    assert spool.current_run() is None
+
+
+def test_require_run_names_the_playbook_the_scope_skipped(monkeypatch):
+    monkeypatch.setenv(spool.ENV_CAPTURE_SKIPPED, "playbook converge.yaml was skipped by the "
+                       "capture scope (CONVERG_CAPTURE_PLAYBOOKS=converge.yml)")
+    with pytest.raises(spool.SpoolError) as error:
+        spool.require_run()
+    assert str(error.value) == (
+        "no converg capture is open. This invocation's playbook converge.yaml was skipped by "
+        "the capture scope (CONVERG_CAPTURE_PLAYBOOKS=converge.yml). Name the playbook that "
+        "holds the change and the verification role, or clear the scope.")

@@ -1,0 +1,18 @@
+---
+minor_changes:
+  - The capture callback takes a ``playbooks`` setting (``CONVERG_CAPTURE_PLAYBOOKS``)
+    that names the top-level playbooks it captures. A playbook it does not name opens no
+    capture and is named in one notice. A playbook that ran before the capture opened in
+    the same invocation fails the run with ``CAPTURE_MISSING``.
+  - The run document records when the run opened and the capture scope that opened it.
+    Both are inside the evidence head.
+  - In run mode, ``converg.verify.check_evidence`` picks the evidence line whose run id
+    is the name of ``run_dir``, so a log that holds several runs can be passed whole.
+  - The evidence check takes ``capture_dir``, ``artifact_dir`` and ``line`` to check the
+    run the last evidence line names. It refuses when a newer run did not reach a verdict
+    or reached one without a line.
+  - By default the evidence check fails unless the checked run's verdict is PASS, and it
+    returns the verdict as ``converg_result`` on a final match. With ``require=MATCH`` it
+    checks the files only.
+  - The collection ships a Molecule example in ``extensions/molecule`` with a one-device
+    VRF scenario and two two-device BGP scenarios.

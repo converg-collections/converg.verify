@@ -3,7 +3,6 @@ import json
 import runpy
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -24,25 +23,38 @@ def test_compound_mutation_restores_every_file(monkeypatch, tmp_path, outcome):
     output.mkdir()
     monkeypatch.setattr(runner['tempfile'], 'mkdtemp', lambda **kwargs: str(output))
     calls = []
+    killed = []
 
-    def run(command, **kwargs):
-        calls.append(command)
-        assert command[:3] == ['setsid', '-w', '.venv-dev/bin/python']
-        assert all(Path(name).read_text() == 'mutated\n' for name in ('contract.py', 'domain.py'))
-        assert len(list(tmp_path.glob('*.guard-proof-restore'))) == 2
-        if outcome == 'timeout':
-            raise subprocess.TimeoutExpired(command, 60)
-        return SimpleNamespace(returncode=1 if outcome == 'caught' else 0,
-                               stdout='FAILED probe' if outcome == 'caught' else 'passed', stderr='')
+    class Process:
+        pid = 424242
 
-    monkeypatch.setattr(runner['subprocess'], 'run', run)
+        def __init__(self, command, **kwargs):
+            calls.append(command)
+            assert command[:3] == ['setsid', '-w', '.venv-dev/bin/python']
+            assert all(Path(name).read_text() == 'mutated\n' for name in ('contract.py', 'domain.py'))
+            assert len(list(tmp_path.glob('*.guard-proof-restore'))) == 2
+            self.command = command
+            self.returncode = None
+
+        def communicate(self, timeout=None):
+            if outcome == 'timeout' and not killed:
+                raise subprocess.TimeoutExpired(self.command, timeout)
+            if outcome == 'timeout':
+                self.returncode = -9
+                return '', ''
+            self.returncode = 1 if outcome == 'caught' else 0
+            return ('FAILED probe' if outcome == 'caught' else 'passed'), ''
+
+    monkeypatch.setattr(runner['subprocess'], 'Popen', Process)
+    monkeypatch.setattr(runner['os'], 'killpg', lambda pid, sig: killed.append((pid, sig)))
+    assert runner['main'](['spec.json']) == (0 if outcome == 'caught' else 1)
+    results = json.loads((output / 'results.json').read_text())
+    assert results[0]['caught'] == (outcome == 'caught')
     if outcome == 'timeout':
-        with pytest.raises(subprocess.TimeoutExpired):
-            runner['main'](['spec.json'])
+        assert results[0]['exit'] is None and 'TIMEOUT' in results[0]['note']
+        assert killed == [(Process.pid, runner['signal'].SIGKILL)]
     else:
-        assert runner['main'](['spec.json']) == (0 if outcome == 'caught' else 1)
-        results = json.loads((output / 'results.json').read_text())
-        assert results[0]['caught'] == (outcome == 'caught')
+        assert killed == []
     assert len(calls) == (0 if outcome == 'missing_anchor' else 1)
     assert all(Path(name).read_text() == 'original\n' for name in ('contract.py', 'domain.py'))
     assert not list(tmp_path.glob('*.guard-proof-restore'))

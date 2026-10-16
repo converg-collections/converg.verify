@@ -1,0 +1,16 @@
+---
+# One device: create a VRF with a route distinguisher, put a loopback interface in it,
+# then verify. The device's platform picks the task file, so only its own tasks run.
+- name: Put a loopback interface into a new VRF
+  hosts: vrf_device
+  gather_facts: false
+  tasks:
+    - name: Run the VRF tasks for this device's platform
+      ansible.builtin.include_tasks: "tasks/{{ ansible_network_os | split('.') | last }}.yml"
+
+- name: Verify the change reached the network
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: converg.verify.run

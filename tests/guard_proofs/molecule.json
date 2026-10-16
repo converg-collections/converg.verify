@@ -1,0 +1,233 @@
+[
+  [
+    "scope-skip-never-opens",
+    "plugins/callback/capture.py",
+    "                self._skip(file_name, entries)\n                return\n",
+    "                self._skip(file_name, entries)\n",
+    "tests/unit/test_capture.py::test_scope_skip_never_opens_a_run[converge.yaml]"
+  ],
+  [
+    "scope-match-case-sensitive",
+    "plugins/callback/capture.py",
+    "        elif entry == os.path.basename(file_name):",
+    "        elif entry.lower() == os.path.basename(file_name).lower():",
+    "tests/unit/test_capture.py::test_scope_skip_never_opens_a_run[Converge.yml]"
+  ],
+  [
+    "scope-path-entry-resolved",
+    "plugins/callback/capture.py",
+    "            if os.path.realpath(entry) == os.path.realpath(file_name):",
+    "            if os.path.basename(entry) == os.path.basename(file_name):",
+    "tests/unit/test_capture.py::test_a_path_entry_matches_only_the_same_file"
+  ],
+  [
+    "scope-uncaptured-refused",
+    "plugins/plugin_utils/planning.py",
+    "    if uncaptured_playbooks:\n        plan.problems.append((\"CAPTURE_MISSING\", (",
+    "    if False:\n        plan.problems.append((\"CAPTURE_MISSING\", (",
+    "tests/integration/test_persistent_replay_integration.py::test_capture_scope_never_passes_on_a_change_it_did_not_capture[verify.yml]"
+  ],
+  [
+    "scope-uncaptured-never-passes",
+    "plugins/plugin_utils/planning.py",
+    "    if uncaptured_playbooks:\n        plan.problems.append((\"CAPTURE_MISSING\", (",
+    "    if False:\n        plan.problems.append((\"CAPTURE_MISSING\", (",
+    "tests/unit/test_seal_logic.py::test_seal_reads_the_skipped_playbooks_from_the_anchored_run_document"
+  ],
+  [
+    "scope-uncaptured-read-at-seal",
+    "plugins/plugin_utils/planning.py",
+    "            uncaptured = [str(name) for name in scope.get(\"skipped_before_open\") or ()]",
+    "            uncaptured = []",
+    "tests/unit/test_seal_logic.py::test_seal_reads_the_skipped_playbooks_from_the_anchored_run_document"
+  ],
+  [
+    "scope-skipped-recorded",
+    "plugins/callback/capture.py",
+    "                         \"skipped_before_open\": list(self._skipped)}",
+    "                         \"skipped_before_open\": []}",
+    "tests/unit/test_capture.py::test_scope_naming_the_second_file_records_the_first"
+  ],
+  [
+    "scope-shape-validated",
+    "plugins/plugin_utils/spool.py",
+    "    if scope is not None:\n        _validate_scope(scope)\n",
+    "",
+    "tests/unit/test_spool.py::test_open_run_refuses_a_malformed_scope"
+  ],
+  [
+    "scope-notice-printed",
+    "plugins/callback/capture.py",
+    "                    self._display.display(\n",
+    "                    (\n",
+    "tests/integration/test_capture_integration.py::test_scope_skips_a_playbook_it_does_not_name_with_one_notice"
+  ],
+  [
+    "require-run-names-scope",
+    "plugins/plugin_utils/spool.py",
+    "        if skipped:\n            raise SpoolError(",
+    "        if False:\n            raise SpoolError(",
+    "tests/unit/test_spool.py::test_require_run_names_the_playbook_the_scope_skipped"
+  ],
+  [
+    "opened-at-written",
+    "plugins/plugin_utils/spool.py",
+    "\"run_id\": token, \"opened_at\": opened_at,",
+    "\"run_id\": token,",
+    "tests/unit/test_spool.py::test_open_run_records_when_it_opened_and_no_scope_by_default"
+  ],
+  [
+    "line-none-fails",
+    "plugins/plugin_utils/spool.py",
+    "    if not selected:\n        raise SpoolError(f\"the text holds no converg evidence line for run {run_id}\")",
+    "    if not selected:\n        return matches[0]",
+    "tests/unit/test_witness.py::test_evidence_line_for_a_run_must_exist"
+  ],
+  [
+    "line-duplicate-fails",
+    "plugins/plugin_utils/spool.py",
+    "    if len(selected) > 1:\n",
+    "    if False:\n",
+    "tests/unit/test_witness.py::test_evidence_line_for_a_run_must_be_unique[identical]"
+  ],
+  [
+    "line-run-id-token",
+    "plugins/plugin_utils/spool.py",
+    "    if run_id is not None and (not isinstance(run_id, str) or TOKEN_PATTERN.fullmatch(run_id) is None):",
+    "    if False:",
+    "tests/unit/test_witness.py::test_evidence_line_run_id_must_be_a_token[path]"
+  ],
+  [
+    "newest-from-last-line",
+    "plugins/plugin_utils/spool.py",
+    "    candidate = lines[-1][\"run_id\"]",
+    "    candidate = lines[0][\"run_id\"]",
+    "tests/unit/test_witness.py::test_the_last_evidence_line_names_the_run"
+  ],
+  [
+    "witnessed-run-completed",
+    "plugins/plugin_utils/spool.py",
+    "    if chosen.state != \"completed\":\n",
+    "    if False:\n",
+    "tests/unit/test_witness.py::test_a_witnessed_run_that_did_not_complete_is_refused[missing_verdict]"
+  ],
+  [
+    "newer-incomplete-refused",
+    "plugins/plugin_utils/spool.py",
+    "        if run.state != \"completed\":\n            opened = run.to_dict()[\"opened_at\"]\n",
+    "        if run.state != \"completed\":\n            continue\n            opened = run.to_dict()[\"opened_at\"]\n",
+    "tests/integration/test_evidence_witness_integration.py::test_directory_mode_refuses_a_newer_run_without_a_verdict[None]"
+  ],
+  [
+    "newer-completed-refused",
+    "plugins/plugin_utils/spool.py",
+    "        raise SpoolError(f\"run {run.run_id} completed after the witnessed run but is not the last \"",
+    "        continue\n        raise SpoolError(f\"run {run.run_id} completed after the witnessed run but is not the last \"",
+    "tests/unit/test_witness.py::test_a_newer_completed_run_without_a_line_is_refused"
+  ],
+  [
+    "unordered-refused",
+    "plugins/plugin_utils/spool.py",
+    "        if run.opened_at is None or run.opened_at == chosen.opened_at:",
+    "        if run.opened_at is None:\n            continue\n        if run.opened_at == chosen.opened_at:",
+    "tests/unit/test_witness.py::test_an_unordered_run_is_refused[no-opened-at]"
+  ],
+  [
+    "own-run-only-exclusion",
+    "plugins/plugin_utils/spool.py",
+    "        if run.run_id in (candidate, own_token):",
+    "        if run.run_id == candidate or run.state == \"incomplete\":",
+    "tests/integration/test_evidence_witness_integration.py::test_directory_mode_refuses_a_newer_run_without_a_verdict[None]"
+  ],
+  [
+    "symlink-is-not-a-run",
+    "plugins/plugin_utils/spool.py",
+    "not entry.is_dir(follow_symlinks=False):",
+    "not entry.is_dir():",
+    "tests/unit/test_witness.py::test_list_runs_reads_each_state_and_ignores_what_is_not_a_run"
+  ],
+  [
+    "completed-needs-evidence",
+    "plugins/plugin_utils/spool.py",
+    "        if os.path.lexists(evidence):\n",
+    "        if True:\n",
+    "tests/unit/test_witness.py::test_list_runs_reads_each_state_and_ignores_what_is_not_a_run"
+  ],
+  [
+    "verdict-read-verified",
+    "plugins/plugin_utils/spool.py",
+    "    if hashlib.sha256(contents).hexdigest() != sha256:\n        raise SpoolError(f\"{Path(path).name} changed during the check\")",
+    "    if False:\n        raise SpoolError(f\"{Path(path).name} changed during the check\")",
+    "tests/unit/test_witness.py::test_read_witnessed_refuses_other_bytes"
+  ],
+  [
+    "require-pass-default",
+    "plugins/action/check_evidence.py",
+    "        require = args.pop(\"require\", \"PASS\")",
+    "        require = args.pop(\"require\", \"MATCH\")",
+    "tests/integration/test_evidence_witness_integration.py::test_directory_mode_fail_line_last"
+  ],
+  [
+    "result-only-on-final",
+    "plugins/action/check_evidence.py",
+    "        if matched == \"decide\":\n",
+    "        if matched == \"decide\":\n            result[\"converg_result\"] = {}\n",
+    "tests/integration/test_evidence_witness_integration.py::test_checker_one_command"
+  ],
+  [
+    "run-dir-token-required",
+    "plugins/action/check_evidence.py",
+    "        if spool.TOKEN_PATTERN.fullmatch(run_dir.name) is None:",
+    "        if False:",
+    "tests/integration/test_evidence_witness_integration.py::test_run_mode_picks_the_line_by_run_id"
+  ],
+  [
+    "run-mode-line-by-run-id",
+    "plugins/action/check_evidence.py",
+    "                published = spool.parse_evidence_line(args[\"line\"], run_id=run_dir.name)",
+    "                published = spool.parse_evidence_line(args[\"line\"])",
+    "tests/integration/test_evidence_witness_integration.py::test_run_mode_picks_the_line_by_run_id"
+  ],
+  [
+    "directory-own-token-passed",
+    "plugins/action/check_evidence.py",
+    "            candidate = spool.select_witnessed_run(args[\"line\"], runs, own_token=own_token)",
+    "            candidate = spool.select_witnessed_run(args[\"line\"], runs)",
+    "tests/integration/test_evidence_witness_integration.py::test_directory_mode_leaves_out_the_invocations_own_run"
+  ],
+  [
+    "verify-requires-pass",
+    "extensions/molecule/shared/verify.yml",
+    "        line: \"{{ lookup('ansible.builtin.file', scenario_dir ~ '/ansible-job.log') }}\"\n",
+    "        line: \"{{ lookup('ansible.builtin.file', scenario_dir ~ '/ansible-job.log') }}\"\n        require: MATCH\n",
+    "tests/integration/test_molecule_example.py::test_bgp_hidden_failure_fails_at_converge_and_at_verify"
+  ],
+  [
+    "example-ships",
+    "galaxy.yml",
+    "build_ignore:\n  - .collections\n",
+    "build_ignore:\n  - extensions\n  - .collections\n",
+    "tests/integration/test_sanity_distribution.py::test_tarball_ships_sanity_policy_without_development_files"
+  ],
+  [
+    "tarball-drops-run-spools",
+    "galaxy.yml",
+    "  - \"**/.converg\"\n",
+    "",
+    "tests/integration/test_sanity_distribution.py::test_tarball_leaves_out_what_a_molecule_run_writes"
+  ],
+  [
+    "tarball-drops-evidence-files",
+    "galaxy.yml",
+    "  - \"**/converg-artifacts\"\n",
+    "",
+    "tests/integration/test_sanity_distribution.py::test_tarball_leaves_out_what_a_molecule_run_writes"
+  ],
+  [
+    "tarball-drops-job-log",
+    "galaxy.yml",
+    "  - \"**/ansible-job.log\"\n",
+    "",
+    "tests/integration/test_sanity_distribution.py::test_tarball_leaves_out_what_a_molecule_run_writes"
+  ]
+]

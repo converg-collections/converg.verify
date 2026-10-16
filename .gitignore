@@ -1,4 +1,6 @@
 .converg/
+converg-artifacts/
+ansible-job.log
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/

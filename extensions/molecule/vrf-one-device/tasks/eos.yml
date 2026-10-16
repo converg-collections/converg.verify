@@ -1,0 +1,16 @@
+---
+# EOS. The values come from the host variables in inventory.yml.
+- name: Create the VRF with its route distinguisher
+  arista.eos.eos_vrf_global:
+    config:
+      - name: "{{ vrf_name }}"
+        rd: "{{ vrf_rd }}"
+    state: merged
+
+# arista.eos has no vrf_interfaces module. eos_vrf puts interfaces into a VRF.
+- name: Put the loopback interface into the VRF
+  arista.eos.eos_vrf:
+    name: "{{ vrf_name }}"
+    interfaces:
+      - "{{ vrf_loopback }}"
+    state: present

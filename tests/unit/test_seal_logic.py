@@ -274,6 +274,41 @@ def test_an_empty_capture_is_capture_missing_not_an_empty_plan():
     assert plan.obligations == []
 
 
+def test_a_playbook_skipped_before_the_capture_opened_is_capture_missing():
+    plan = planning.build_plan([bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")],
+                               HOSTVARS, uncaptured_playbooks=["first.yml"])
+
+    assert codes(plan) == ["CAPTURE_MISSING"]
+    assert "first.yml" in plan.problems[0][1]
+    assert "outside the capture scope" in plan.problems[0][1]
+    assert plan.obligations == [] and plan.reads == []
+
+
+def test_seal_reads_the_skipped_playbooks_from_the_anchored_run_document(tmp_path):
+    run = spool.open_run(base_dir=tmp_path, scope={
+        "playbooks": ["second.yml"], "opened_by": "second.yml", "skipped_before_open": ["first.yml"]})
+    spool.append_task(run, bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"))
+
+    plan, _ = planning.seal_capture(run, HOSTVARS)
+
+    assert codes(plan) == ["CAPTURE_MISSING"]
+    assert "first.yml" in plan.problems[0][1]
+    assert plan.obligations == []
+
+
+def test_an_edited_run_document_is_an_integrity_failure_at_seal(tmp_path):
+    run = spool.open_run(base_dir=tmp_path, scope={
+        "playbooks": ["second.yml"], "opened_by": "second.yml", "skipped_before_open": ["first.yml"]})
+    spool.append_task(run, bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"))
+    path = run.path / "run.json"
+    path.write_text(path.read_text().replace('"first.yml"', ''))
+
+    plan, _ = planning.seal_capture(run, HOSTVARS)
+
+    assert codes(plan) == ["INTEGRITY_FAILED"]
+    assert plan.obligations == []
+
+
 def test_sampling_policy_is_stored_in_the_digested_plan():
     plan = planning.build_plan(
         [bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")],

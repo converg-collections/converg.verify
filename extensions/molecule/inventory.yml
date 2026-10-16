@@ -1,0 +1,58 @@
+---
+# The devices the example runs against. Replace every value marked "replace"
+# with your own. Keep real passwords out of this file: use your vault.
+all:
+  children:
+    # Two routers with a routed link between them, for the BGP scenarios.
+    bgp_pair:
+      vars:
+        ansible_connection: ansible.netcommon.network_cli
+        ansible_command_timeout: 90
+      hosts:
+        ios-01:
+          ansible_host: 192.0.2.11  # replace
+          ansible_port: 22  # replace
+          ansible_user: admin  # replace
+          ansible_password: change-me  # replace, or use your vault
+          ansible_network_os: cisco.ios.ios
+          # The BGP change: this router's AS, and the peer on the other end of the link.
+          bgp_local_as: "65001"
+          bgp_peer_address: 10.100.0.2
+          bgp_peer_as: "65002"
+        eos-01:
+          ansible_host: 192.0.2.12  # replace
+          ansible_port: 22  # replace
+          ansible_user: admin  # replace
+          ansible_password: change-me  # replace, or use your vault
+          ansible_network_os: arista.eos.eos
+          # EOS starts the SSH session unprivileged. Enable must not ask for a password.
+          ansible_become: true
+          ansible_become_method: ansible.netcommon.enable
+          bgp_local_as: "65002"
+          bgp_peer_address: 10.100.0.1
+          bgp_peer_as: "65001"
+    # One device, for the vrf-one-device scenario. EOS or IOS-XE.
+    vrf_device:
+      vars:
+        ansible_connection: ansible.netcommon.network_cli
+        ansible_command_timeout: 90
+      hosts:
+        router-01:
+          ansible_host: 192.0.2.21  # replace
+          ansible_port: 22  # replace
+          ansible_user: admin  # replace
+          ansible_password: change-me  # replace, or use your vault
+          # For an IOS-XE device, set cisco.ios.ios here and remove the two become lines.
+          ansible_network_os: arista.eos.eos
+          ansible_become: true
+          ansible_become_method: ansible.netcommon.enable
+          # The VRF change: the VRF, its route distinguisher, and the loopback to put in it.
+          vrf_name: CV_A
+          vrf_rd: "65002:101"
+          vrf_loopback: Loopback101
+    # converg's verification role runs here.
+    controller:
+      hosts:
+        localhost:
+          ansible_connection: local
+          ansible_python_interpreter: "{{ ansible_playbook_python }}"

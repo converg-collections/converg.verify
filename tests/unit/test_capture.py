@@ -64,6 +64,7 @@ def callback(tmp_path, monkeypatch):
     instance.v2_playbook_on_start(SimpleNamespace(_file_name="playbook.yml"))
     yield instance
     spool.close_run()
+    spool.clear_capture_skipped()
 
 
 def test_playbook_start_opens_a_run(callback):
@@ -383,7 +384,7 @@ def test_stats_does_not_report_an_empty_or_absent_run(callback, monkeypatch, ope
     assert not (run.path / "missing_verdict.json").exists()
 
 
-@pytest.mark.parametrize("failure", ["write", "display"])
+@pytest.mark.parametrize("failure", ["write", "display", "notice"])
 def test_stats_failure_never_raises_into_ansible(callback, monkeypatch, failure):
     callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "ios-01", {}))
 
@@ -392,8 +393,12 @@ def test_stats_failure_never_raises_into_ansible(callback, monkeypatch, failure)
 
     if failure == "write":
         monkeypatch.setattr(spool, "write_document", explode)
-    else:
+    elif failure == "display":
         monkeypatch.setattr(callback._display, "error", explode)
+    else:
+        spool.close_run()
+        callback._skip("prepare.yml", ["converge.yml"])
+        monkeypatch.setattr(callback._display, "display", explode)
 
     callback.v2_playbook_on_stats(None)
 
@@ -511,3 +516,128 @@ def test_start_hook_failure_is_sticky(callback, monkeypatch):
     callback.v2_playbook_on_task_start(make_result("debug", "ios-01", {}).task, False)
     assert callback.capture_failed
     assert "clock unavailable" in callback.capture_error
+
+
+SCOPE_SETTING = "CONVERG_CAPTURE_PLAYBOOKS"
+
+
+@pytest.fixture()
+def scoped(tmp_path, monkeypatch):
+    """A fresh callback per scope value. The spool base is empty until a run opens."""
+    base = tmp_path / "spool"
+    monkeypatch.setenv(spool.ENV_BASE_DIR, str(base))
+    monkeypatch.setattr(capture_module.context, "CLIARGS", {"args": ("one.yml",)})
+    spool.close_run()
+
+    def make(value):
+        monkeypatch.setenv(SCOPE_SETTING, value)
+        return capture_module.CallbackModule()
+
+    make.base = base
+    yield make
+    spool.close_run()
+    spool.clear_capture_skipped()
+
+
+def run_document():
+    return spool.read_anchored(spool.require_run(), spool.RUN_DOCUMENT)
+
+
+def test_no_scope_opens_at_the_first_playbook(scoped, monkeypatch):
+    monkeypatch.delenv(SCOPE_SETTING, raising=False)
+    callback = capture_module.CallbackModule()
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="prepare.yml"))
+    assert run_document()["capture_scope"] is None
+    assert spool.ENV_CAPTURE_SKIPPED not in os.environ
+
+
+def test_scope_opens_at_the_named_playbook(scoped):
+    callback = scoped("converge.yml")
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="/abs/dir/converge.yml"))
+    assert run_document()["capture_scope"] == {
+        "playbooks": ["converge.yml"], "opened_by": "converge.yml", "skipped_before_open": []}
+    assert spool.ENV_CAPTURE_SKIPPED not in os.environ
+
+
+@pytest.mark.parametrize(("scope", "file_name"), [
+    ("converge.yml", "/abs/dir/converge.yaml"),
+    ("converge.yml", "/abs/dir/Converge.yml"),
+    ("*.yml", "/abs/dir/converge.yml"),
+    ("./other/converge.yml", "converge.yml"),
+], ids=["converge.yaml", "Converge.yml", "glob", "path-elsewhere"])
+def test_scope_skip_never_opens_a_run(scoped, tmp_path, monkeypatch, scope, file_name):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "converge.yml").write_text("")
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "converge.yml").write_text("")
+    callback = scoped(scope)
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name=file_name))
+    assert spool.current_run() is None
+    assert not scoped.base.exists()
+    assert callback.capture_failed is False
+    skipped = os.environ[spool.ENV_CAPTURE_SKIPPED]
+    assert os.path.basename(file_name) in skipped
+    assert f"{SCOPE_SETTING}={scope}" in skipped
+
+
+def test_a_path_entry_matches_only_the_same_file(scoped, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for directory in ("x", "y"):
+        (tmp_path / directory).mkdir()
+        (tmp_path / directory / "converge.yml").write_text("")
+    callback = scoped("./x/converge.yml")
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name=str(tmp_path / "y" / "converge.yml")))
+    assert spool.current_run() is None
+    callback = scoped("./x/converge.yml")
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name=str(tmp_path / "x" / "converge.yml")))
+    assert run_document()["capture_scope"]["playbooks"] == ["./x/converge.yml"]
+
+
+@pytest.mark.parametrize("value", ["", " , ", ",,"])
+def test_an_empty_scope_means_no_scope(scoped, value):
+    callback = scoped(value)
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="prepare.yml"))
+    assert run_document()["capture_scope"] is None
+
+
+def test_scope_naming_the_second_file_records_the_first(scoped, monkeypatch):
+    monkeypatch.setattr(capture_module.context, "CLIARGS", {"args": ("first.yml", "second.yml")})
+    callback = scoped("second.yml")
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="first.yml"))
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "localhost", {"msg": "first"}))
+    assert spool.current_run() is None
+    assert callback.capture_failed is False
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="second.yml"))
+    document = run_document()
+    assert document["capture_scope"] == {
+        "playbooks": ["second.yml"], "opened_by": "second.yml",
+        "skipped_before_open": ["first.yml"]}
+    assert spool.read_document(spool.require_run(), spool.RUN_DOCUMENT) == document
+
+
+def test_scope_naming_the_first_file_captures_the_second(scoped, monkeypatch):
+    monkeypatch.setattr(capture_module.context, "CLIARGS", {"args": ("first.yml", "second.yml")})
+    callback = scoped("first.yml")
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="first.yml"))
+    run = spool.require_run()
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="second.yml"))
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "localhost", {"msg": "second"}))
+    assert spool.current_run() is run
+    assert run_document()["capture_scope"]["skipped_before_open"] == []
+    assert [record["sequence"] for record in spool.read_tasks(run)] == [1]
+
+
+def test_stats_prints_the_scope_notice_once(scoped, monkeypatch):
+    callback = scoped("converge.yml")
+    shown, errors = [], []
+    monkeypatch.setattr(callback._display, "display", lambda message, *a, **k: shown.append((message, a, k)))
+    monkeypatch.setattr(callback._display, "error", errors.append)
+    callback.v2_playbook_on_start(SimpleNamespace(_file_name="/abs/prepare.yml"))
+    callback.v2_runner_on_ok(make_result("ansible.builtin.debug", "localhost", {}))
+    callback.v2_playbook_on_stats(None)
+    callback.v2_playbook_on_stats(None)
+    notice = ("converg: prepare.yml ran outside the capture scope "
+              "(CONVERG_CAPTURE_PLAYBOOKS=converge.yml); its tasks were not verified.")
+    assert shown == [(notice, (), {})]
+    assert errors == []
+    assert callback.capture_failed is False

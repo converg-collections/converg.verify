@@ -11,8 +11,11 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
+import yaml
 from ansible_collections.converg.verify.plugins.plugin_utils import spool
 from test_persistent_replay_integration import ANSIBLE_PLAYBOOK, REPO, SUPPORT, replay, run_playbook
 
@@ -160,11 +163,19 @@ def test_checker_one_command(pass_run, witness_replay, tmp_path):
     assert code == 0, output
     assert result['converg_check'] == 'MATCH' and result['matched'] == 'final'
     assert result['differences'] == []
+    assert result['converg_status'] == 'PASS'
 
+    # A decide-time head does not cover the verdict: the default refuses to call it a PASS.
     at_decide = pass_run.report[0][1]
     code, result, output = check(environment, tmp_path, run_dir=pass_run.run,
                                  evidence=pass_run.evidence, head=at_decide)
+    assert code != 0 and result['matched'] == 'decide', output
+    assert 'a decide-time head does not cover the verdict' in result['msg']
+    assert 'converg_result' not in result
+    code, result, output = check(environment, tmp_path, run_dir=pass_run.run,
+                                 evidence=pass_run.evidence, head=at_decide, require='MATCH')
     assert code == 0 and result['matched'] == 'decide', output
+    assert 'converg_result' not in result and 'converg_status' not in result
 
     # A copy edited after the run, as a later task or a person could.
     run_dir = tmp_path / pass_run.run.name
@@ -190,9 +201,168 @@ def test_checker_one_command(pass_run, witness_replay, tmp_path):
 def test_no_secret_reaches_the_witness(pass_run, witness_replay, tmp_path):
     _, _, checked = check(witness_replay.environment, tmp_path, run_dir=pass_run.run, evidence=pass_run.evidence,
                           line=pass_run.line[0])
+    spool_dirs = combine(tmp_path / 'combined', pass_run)
+    _, _, directory = check_json(witness_replay.environment, tmp_path, capture_dir=spool_dirs.captures,
+                                 artifact_dir=spool_dirs.artifacts, line=pass_run.line[0])
     assert pass_run.process.returncode == 0, pass_run.output
     assert 'Use a secret' in pass_run.output
     stored = [path.read_bytes().decode() for path in pass_run.run.iterdir() if path.is_file()]
-    for text in [pass_run.output, checked, pass_run.evidence.read_text(), *stored]:
+    for text in [pass_run.output, checked, directory, pass_run.evidence.read_text(), *stored]:
         assert SENTINEL not in text
         assert hashlib.sha256(SENTINEL.encode()).hexdigest() not in text
+
+
+def check_json(environment, workdir, **arguments):
+    """The same command with arguments as JSON, so a whole log can be passed as the line."""
+    process = subprocess.run(
+        [str(ANSIBLE), 'localhost', '-m', 'converg.verify.check_evidence', '-a',
+         json.dumps({key: str(value) for key, value in arguments.items()})],
+        cwd=workdir, env={key: value for key, value in environment.items()
+                          if key != 'ANSIBLE_CALLBACKS_ENABLED'},
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
+    stdout = process.stdout
+    marker = re.search(r'^localhost \| (SUCCESS|FAILED!) => \{', stdout, re.MULTILINE)
+    assert marker is not None, stdout + process.stderr
+    result = json.loads(stdout[marker.end() - 1:stdout.rindex('}') + 1])
+    return process.returncode, result, stdout + process.stderr
+
+
+def opened_at(run):
+    return datetime.fromisoformat(json.loads((run.run / 'run.json').read_text())['opened_at'])
+
+
+def combine(root, *runs):
+    """A capture directory and an artifact directory holding copies of the given runs."""
+    captures, artifacts = root / '.converg', root / 'converg-artifacts'
+    captures.mkdir(parents=True)
+    artifacts.mkdir()
+    for run in runs:
+        shutil.copytree(run.run, captures / run.run.name)
+        shutil.copyfile(run.evidence, artifacts / run.evidence.name)
+    return SimpleNamespace(root=root, captures=captures, artifacts=artifacts)
+
+
+def published_summary(run):
+    return json.loads((run.root / 'published.json').read_text())['summary']
+
+
+def witnessed_last(run, other, root):
+    """Directories for a witness text whose last line names run.
+
+    With both runs present, the last line is only valid when its run opened later.
+    When run opened first, the directories hold run alone.
+    """
+    if opened_at(run) > opened_at(other):
+        return combine(root, run, other), {run.run.name, other.run.name}
+    return combine(root, run), {run.run.name}
+
+
+def test_directory_mode_fail_line_last(pass_run, fail_run, witness_replay, tmp_path):
+    dirs, listed = witnessed_last(fail_run, pass_run, tmp_path / 'combined')
+    text = '\n'.join(['job log', pass_run.line[0], 'more', fail_run.line[0], 'end'])
+    code, result, output = check_json(witness_replay.environment, tmp_path, capture_dir=dirs.captures,
+                                      artifact_dir=dirs.artifacts, line=text)
+    assert code != 0, output
+    assert (result['converg_check'], result['matched']) == ('MATCH', 'final'), output
+    assert result['msg'].startswith('converg FAIL: '), output
+    assert result['run_id'] == fail_run.run.name
+    assert {entry['run_id'] for entry in result['runs']} == listed
+    assert {entry['state'] for entry in result['runs']} == {'completed'}
+    code, result, output = check_json(witness_replay.environment, tmp_path, capture_dir=dirs.captures,
+                                      artifact_dir=dirs.artifacts, line=text, require='MATCH')
+    assert code == 0, output
+    assert (result['converg_check'], result['converg_status']) == ('MATCH', 'FAIL')
+    assert result['converg_failure_codes'] == ['AUTOMATION_FAILED']
+    assert result['converg_summary'] == published_summary(fail_run)
+
+
+def test_directory_mode_pass_line_last(pass_run, fail_run, witness_replay, tmp_path):
+    dirs, listed = witnessed_last(pass_run, fail_run, tmp_path / 'combined')
+    text = '\n'.join([fail_run.line[0], pass_run.line[0]])
+    code, result, output = check_json(witness_replay.environment, tmp_path, capture_dir=dirs.captures,
+                                      artifact_dir=dirs.artifacts, line=text)
+    assert code == 0, output
+    assert (result['converg_check'], result['matched'], result['converg_status']) == ('MATCH', 'final', 'PASS')
+    assert result['converg_result']['summary'] == published_summary(pass_run)
+    assert result['converg_result'] == json.loads((pass_run.run / 'verdict.json').read_text())
+    assert {entry['run_id'] for entry in result['runs']} == listed
+
+
+def test_directory_mode_refuses_an_older_run_on_the_last_line(pass_run, fail_run, witness_replay, tmp_path):
+    older, newer = sorted((pass_run, fail_run), key=opened_at)
+    dirs = combine(tmp_path / 'both', pass_run, fail_run)
+    text = '\n'.join([newer.line[0], older.line[0]])
+    code, result, output = check_json(witness_replay.environment, tmp_path, capture_dir=dirs.captures,
+                                      artifact_dir=dirs.artifacts, line=text, require='MATCH')
+    assert code != 0 and result['converg_check'] == 'REFUSED', output
+    assert result['reason'] == (f'run {newer.run.name} completed after the witnessed run but is '
+                                'not the last evidence line in the witness text')
+    assert {entry['run_id'] for entry in result['runs']} == {pass_run.run.name, fail_run.run.name}
+
+
+@pytest.mark.parametrize('marker', [None, 'missing_verdict'])
+def test_directory_mode_refuses_a_newer_run_without_a_verdict(pass_run, fail_run, witness_replay, tmp_path, marker):
+    dirs = combine(tmp_path / 'combined', pass_run, fail_run)
+    newer = spool.open_run(dirs.captures)
+    try:
+        if marker:
+            spool.write_document(newer, marker, {'run_id': newer.token})
+    finally:
+        spool.close_run()
+    text = '\n'.join([pass_run.line[0], fail_run.line[0]])
+    code, result, output = check_json(witness_replay.environment, tmp_path, capture_dir=dirs.captures,
+                                      artifact_dir=dirs.artifacts, line=text, require='MATCH')
+    assert code != 0, output
+    assert result['converg_check'] == 'REFUSED' and result['differences'] == []
+    assert f'a newer run {newer.token} opened at' in result['reason']
+    assert f'did not reach a verdict ({marker or "incomplete"})' in result['reason']
+    assert {entry['run_id'] for entry in result['runs']} == {
+        pass_run.run.name, fail_run.run.name, newer.token}
+
+
+def test_run_mode_picks_the_line_by_run_id(pass_run, fail_run, witness_replay, tmp_path):
+    text = '\n'.join([pass_run.line[0], fail_run.line[0]])
+    code, result, output = check_json(witness_replay.environment, tmp_path, run_dir=pass_run.run,
+                                      evidence=pass_run.evidence, line=text)
+    assert code == 0, output
+    assert (result['converg_check'], result['converg_status']) == ('MATCH', 'PASS')
+    assert result['published']['run_id'] == pass_run.run.name
+    renamed = tmp_path / 'not-a-run-id'
+    shutil.copytree(pass_run.run, renamed)
+    code, result, output = check_json(witness_replay.environment, tmp_path, run_dir=renamed,
+                                      evidence=pass_run.evidence, line=text)
+    assert code != 0, output
+    assert result['converg_check'] == 'REFUSED'
+    assert result['reason'] == 'the run directory must be named by its 32 character run id'
+    assert 'recomputed' not in result and 'published' not in result
+
+
+def test_directory_mode_leaves_out_the_invocations_own_run(pass_run, fail_run, witness_replay, tmp_path):
+    dirs = combine(tmp_path / 'combined', pass_run, fail_run)
+    log = tmp_path / 'ansible-job.log'
+    log.write_text('\n'.join([pass_run.line[0], fail_run.line[0]]) + '\n')
+    playbook = tmp_path / 'verify.yml'
+    playbook.write_text(yaml.safe_dump([{
+        'name': 'Check the evidence with the capture callback on',
+        'hosts': 'localhost', 'gather_facts': False,
+        'tasks': [
+            {'name': 'Check the newest witnessed run', 'converg.verify.check_evidence': {
+                'capture_dir': str(dirs.captures), 'artifact_dir': str(dirs.artifacts),
+                'line': "{{ lookup('ansible.builtin.file', '" + str(log) + "') }}", 'require': 'MATCH'},
+             'register': 'checked'},
+            {'name': 'Keep the result', 'ansible.builtin.copy': {
+                'content': '{{ checked | to_nice_json }}', 'dest': str(tmp_path / 'checked.json'),
+                'mode': '0600'}},
+        ]}], sort_keys=False))
+    environment = {**witness_replay.environment, 'CONVERG_CAPTURE_DIR': str(dirs.captures)}
+    process = subprocess.run(
+        [str(ANSIBLE_PLAYBOOK), '-i', 'localhost,', '-c', 'local', str(playbook)], cwd=tmp_path,
+        env=environment, capture_output=True, text=True, timeout=120, check=False)
+    output = process.stdout + process.stderr
+    assert process.returncode == 0, output
+    result = json.loads((tmp_path / 'checked.json').read_text())
+    assert (result['converg_check'], result['run_id']) == ('MATCH', fail_run.run.name)
+    own = [entry for entry in result['runs'] if entry['state'] == 'own_invocation']
+    assert len(own) == 1 and own[0]['run_id'] not in (pass_run.run.name, fail_run.run.name)
+    assert (dirs.captures / own[0]['run_id'] / 'missing_verdict.json').is_file()
+    assert output.count('converg captured tasks but never reached a verdict') == 1

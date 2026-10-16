@@ -55,6 +55,15 @@ The guide [Verify a network change](docs/docsite/rst/guide_verify.rst) walks
 through a complete run, from enabling the callback to checking the evidence.
 It ships with the collection.
 
+converg can run inside Molecule. The converge step makes the change and runs the
+`converg.verify.run` role, so a converg FAIL fails converge. The verify step runs
+`converg.verify.check_evidence` on the last witnessed run. The capture callback's
+`playbooks` setting, `CONVERG_CAPTURE_PLAYBOOKS: converge.yml` in `molecule.yml`,
+keeps the other steps out of the capture. The guide section "Test with Molecule"
+explains the setup. The collection ships an example in
+[`extensions/molecule/`](extensions/molecule/README.md) with a one-device VRF
+scenario and two two-device BGP scenarios.
+
 ## Evidence check after the run
 
 While a run is in progress, the controller keeps a digest of everything converg
@@ -76,10 +85,22 @@ command:
 ansible localhost -m converg.verify.check_evidence -a "run_dir=.converg/<run id> evidence=converg-artifacts/converg-<run id>.json line='<the evidence line>'"
 ```
 
-It reports MATCH, or MISMATCH and fails. The check is only as strong as the
-place the line came from. Take it from a record the controller user cannot
-change, such as the AAP job events or a shipped log. The recipe and its limits
-are in section 10 and section 14 of the design.
+It reports MATCH, or MISMATCH and fails. By default it also fails unless the
+run's verdict is PASS, with `converg FAIL: <summary>` for a FAIL verdict. For an
+audit that checks the files whatever the verdict, add `require=MATCH`:
+
+```sh
+ansible localhost -m converg.verify.check_evidence -a "run_dir=.converg/<run id> evidence=converg-artifacts/converg-<run id>.json line='<the evidence line>' require=MATCH"
+```
+
+The line may come from a log that holds several runs: the check uses the line
+whose run id is the name of `run_dir`. In directory mode the check takes
+`capture_dir`, `artifact_dir` and `line` instead, and checks the run named by the
+last evidence line. It refuses when a newer run never reached a verdict or
+reached one without a line. The check is only as strong as the place the line
+came from. Take it from a record the controller user cannot change, such as the
+AAP job events or a shipped log. The recipe and its limits are in section 10 and
+section 14 of the design.
 
 ## Preservation
 

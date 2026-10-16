@@ -1,0 +1,10 @@
+---
+# The devices already exist, so create does nothing.
+- name: Create
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Nothing to create
+      ansible.builtin.debug:
+        msg: The devices already exist. Create does nothing.

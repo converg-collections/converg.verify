@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 
 import pytest
 from ansible.errors import AnsibleError
@@ -149,7 +150,8 @@ def test_hardening_reported_when_unavailable(tmp_path, monkeypatch, printed):
     callback = capture.CallbackModule()
     warnings = []
     monkeypatch.setattr(callback._display, 'warning', warnings.append)
-    monkeypatch.setattr(callback, 'get_option', lambda name: str(tmp_path / 'spool'))
+    options = {'base_dir': str(tmp_path / 'spool'), 'playbooks': []}
+    monkeypatch.setattr(callback, 'get_option', options.__getitem__)
     callback.v2_playbook_on_start(None)
     run = spool.current_run()
     assert spool.ledger().hardening == 'unavailable:prctl-eperm'
@@ -245,9 +247,18 @@ def test_checker_matches_published_line_and_heads(tmp_path, monkeypatch):
     decide = {name: value for name, value in current.documents().items()
               if name not in {'verdict', 'evidence'}}
     at_decide = spool.evidence_head(run.token, decide, current.tasks_checkpoint())
+    assert (result['converg_status'], result['converg_result']) == (
+        'PASS', json.loads((run.path / 'verdict.json').read_text()))
     result = check(monkeypatch, run_dir=str(run.path), evidence=evidence, head=at_decide)
+    assert (result['converg_check'], result['matched'], result['failed']) == ('MATCH', 'decide', True)
+    assert result['msg'] == ('a decide-time head does not cover the verdict; use the evidence '
+                             'line or require: MATCH')
+    assert 'converg_result' not in result
+    result = check(monkeypatch, run_dir=str(run.path), evidence=evidence, head=at_decide, require='MATCH')
     assert (result['converg_check'], result['matched']) == ('MATCH', 'decide')
+    assert 'failed' not in result
     assert 'verdict' in result['msg']
+    assert 'converg_result' not in result and 'converg_status' not in result
 
 
 def test_checker_line_carries_only_the_final_head(tmp_path, monkeypatch):
@@ -291,14 +302,213 @@ def test_checker_reports_mismatch(tmp_path, monkeypatch, damage):
     ({'line': 'x', 'head': '0' * 64}, 'exactly one'),
     ({}, 'exactly one'),
     ({'head': 'short'}, '64 character'),
-    ({'line': 'no line here'}, 'exactly one converg evidence line'),
     ({'head': '0' * 64, 'status': 'PASS'}, 'does not accept'),
+    ({'head': '0' * 64, 'require': 'FAIL'}, 'require must be PASS or MATCH'),
+    ({'line': 'x', 'capture_dir': 'c'}, 'takes either'),
+    ({'head': '0' * 64, 'capture_dir': 'c', 'artifact_dir': 'a'}, 'head is refused'),
 ])
 def test_checker_refuses_bad_arguments(tmp_path, monkeypatch, args, message):
     with pytest.raises(AnsibleError, match=message):
         check(monkeypatch, run_dir=str(tmp_path), evidence=str(tmp_path / 'e.json'), **args)
 
 
+@pytest.mark.parametrize('args, message', [
+    ({'capture_dir': 'c', 'line': 'x'}, 'takes either'),
+    ({'capture_dir': 'c', 'artifact_dir': '', 'line': 'x'}, 'needs artifact_dir'),
+])
+def test_checker_refuses_a_partial_directory_shape(monkeypatch, args, message):
+    with pytest.raises(AnsibleError, match=message):
+        check(monkeypatch, **args)
+
+
+def test_checker_refuses_a_line_that_does_not_name_the_run(tmp_path, monkeypatch):
+    run_dir = tmp_path / ('a' * 32)
+    result = check(monkeypatch, run_dir=str(run_dir), evidence=str(tmp_path / 'e.json'),
+                   line='no line here')
+    assert (result['converg_check'], result['failed'], result['differences']) == ('REFUSED', True, [])
+    assert result['reason'] == f"the text holds no converg evidence line for run {'a' * 32}"
+
+
 def test_checker_refuses_a_directory_that_is_not_a_run(tmp_path, monkeypatch):
-    with pytest.raises(AnsibleError, match='cannot recompute'):
-        check(monkeypatch, run_dir=str(tmp_path), evidence=str(tmp_path / 'e.json'), head='0' * 64)
+    result = check(monkeypatch, run_dir=str(tmp_path), evidence=str(tmp_path / 'e.json'), head='0' * 64)
+    assert (result['converg_check'], result['failed']) == ('REFUSED', True)
+    assert result['reason'] == 'the run directory must be named by its 32 character run id'
+    run_dir = tmp_path / ('b' * 32)
+    run_dir.mkdir()
+    result = check(monkeypatch, run_dir=str(run_dir), evidence=str(tmp_path / 'e.json'), head='0' * 64)
+    assert result['converg_check'] == 'REFUSED'
+    assert result['reason'].startswith('converg cannot recompute the evidence head')
+
+
+def fake_line(run_id, head='1', sha='2'):
+    return (f'converg evidence: run {run_id} head {head * 64} evidence converg-{run_id}.json '
+            f'sha256 {sha * 64} hardening=nondumpable')
+
+
+A, B, C = 'a' * 32, 'b' * 32, 'c' * 32
+
+
+def test_evidence_line_is_selected_by_run_id():
+    text = '\n'.join(['noise', fake_line(A), fake_line(B, head='3'), fake_line(C), 'more'])
+    assert spool.parse_evidence_line(text, run_id=B)['head'] == '3' * 64
+    assert spool.parse_evidence_line(text, run_id=A)['run_id'] == A
+    with pytest.raises(spool.SpoolError, match='exactly one'):
+        spool.parse_evidence_line(text)
+
+
+def test_evidence_line_for_a_run_must_exist():
+    text = '\n'.join([fake_line(A), fake_line(C)])
+    with pytest.raises(spool.SpoolError) as error:
+        spool.parse_evidence_line(text, run_id=B)
+    assert str(error.value) == f'the text holds no converg evidence line for run {B}'
+
+
+@pytest.mark.parametrize('second', [fake_line(A), fake_line(A, head='9')], ids=['identical', 'different'])
+def test_evidence_line_for_a_run_must_be_unique(second):
+    text = '\n'.join([fake_line(A), fake_line(B), second])
+    with pytest.raises(spool.SpoolError) as error:
+        spool.parse_evidence_line(text, run_id=A)
+    assert str(error.value) == f'the text holds 2 converg evidence lines for run {A}; it must hold exactly one'
+    assert spool.parse_evidence_line(text, run_id=B)['run_id'] == B
+
+
+@pytest.mark.parametrize('run_id', ['A' * 32, 'a' * 31, '../' + 'a' * 29, 7],
+                         ids=['upper', 'short', 'path', 'number'])
+def test_evidence_line_run_id_must_be_a_token(run_id):
+    with pytest.raises(spool.SpoolError, match='32 character run id'):
+        spool.parse_evidence_line(fake_line(A), run_id=run_id)
+
+
+def make_run(capture_dir, opened_at, *, documents=(), evidence_dir=None):
+    run = spool.open_run(capture_dir, opened_at=opened_at)
+    for name in documents:
+        spool.write_document(run, name, {'run_id': run.token})
+    if evidence_dir is not None:
+        evidence_dir.mkdir(exist_ok=True)
+        (evidence_dir / spool.evidence_file_name(run.token)).write_text('{}')
+    spool.close_run()
+    return run.token
+
+
+def test_list_runs_reads_each_state_and_ignores_what_is_not_a_run(tmp_path):
+    captures, artifacts = tmp_path / '.converg', tmp_path / 'converg-artifacts'
+    tokens = {
+        'completed': make_run(captures, '2026-10-15T10:00:00.000001Z', documents=['verdict'],
+                              evidence_dir=artifacts),
+        'missing_verdict': make_run(captures, '2026-10-15T10:00:01.000000Z', documents=['missing_verdict']),
+        'capture_failed': make_run(captures, '2026-10-15T10:00:02.000000Z',
+                                   documents=['capture_failure', 'verdict'], evidence_dir=artifacts),
+        'incomplete': make_run(captures, '2026-10-15T10:00:03.000000Z'),
+        'no_evidence': make_run(captures, '2026-10-15T10:00:04.000000Z', documents=['verdict']),
+    }
+    bare = captures / ('d' * 32)
+    bare.mkdir()
+    (captures / ('e' * 32)).symlink_to(captures / tokens['completed'], target_is_directory=True)
+    (captures / 'not-a-run').mkdir()
+    (captures / ('f' * 32)).write_text('a file')
+    runs = {run.run_id: run for run in spool.list_runs(captures, artifacts)}
+    assert set(runs) == {*tokens.values(), bare.name}
+    assert {name: runs[token].state for name, token in tokens.items()} == {
+        'completed': 'completed', 'missing_verdict': 'missing_verdict',
+        'capture_failed': 'capture_failed', 'incomplete': 'incomplete', 'no_evidence': 'incomplete'}
+    assert runs[tokens['no_evidence']].detail == 'verdict without evidence file in artifact_dir'
+    assert runs[tokens['completed']].to_dict()['opened_at'] == '2026-10-15T10:00:00.000001Z'
+    assert runs[tokens['missing_verdict']].to_dict()['opened_at'] == '2026-10-15T10:00:01.000000Z'
+    assert (runs[bare.name].state, runs[bare.name].opened_at) == ('incomplete', None)
+
+
+def state(run_id, name, second):
+    from datetime import UTC, datetime
+    opened = None if second is None else datetime(2026, 10, 15, 10, 0, second, tzinfo=UTC)
+    return spool.RunState(run_id, name, opened, '')
+
+
+def test_the_last_evidence_line_names_the_run():
+    runs = [state(A, 'completed', 1), state(B, 'completed', 2)]
+    text = '\n'.join([fake_line(A), fake_line(B)])
+    assert spool.select_witnessed_run(text, runs) == B
+    with pytest.raises(spool.SpoolError, match=f'run {B} completed after the witnessed run'):
+        spool.select_witnessed_run('\n'.join([fake_line(B), fake_line(A)]), runs)
+
+
+@pytest.mark.parametrize('name', ['capture_failed', 'missing_verdict', 'incomplete'])
+def test_a_witnessed_run_that_did_not_complete_is_refused(name):
+    with pytest.raises(spool.SpoolError) as error:
+        spool.select_witnessed_run(fake_line(A), [state(A, name, 1)])
+    assert str(error.value) == f'the witnessed run {A} is {name}'
+
+
+def test_a_witnessed_run_must_exist_and_be_ordered():
+    with pytest.raises(spool.SpoolError, match='is not in the capture directory'):
+        spool.select_witnessed_run(fake_line(A), [state(B, 'completed', 1)])
+    with pytest.raises(spool.SpoolError) as error:
+        spool.select_witnessed_run(fake_line(A), [state(A, 'completed', None)])
+    assert str(error.value) == f'run {A} has no opened_at and cannot be ordered against the other runs'
+    with pytest.raises(spool.SpoolError, match='no converg evidence line in the witness text'):
+        spool.select_witnessed_run('nothing here', [state(A, 'completed', 1)])
+    with pytest.raises(spool.SpoolError, match='must hold exactly one'):
+        spool.select_witnessed_run('\n'.join([fake_line(A), fake_line(B), fake_line(A)]),
+                                   [state(A, 'completed', 1), state(B, 'completed', 2)])
+
+
+@pytest.mark.parametrize('name', ['incomplete', 'missing_verdict', 'capture_failed'])
+def test_a_newer_run_without_a_verdict_is_refused(name):
+    runs = [state(A, 'completed', 1), state(B, name, 2)]
+    with pytest.raises(spool.SpoolError) as error:
+        spool.select_witnessed_run(fake_line(A), runs)
+    assert str(error.value) == (f'a newer run {B} opened at 2026-10-15T10:00:02.000000Z did not reach a '
+                                f'verdict ({name}); the newest completed run is not the newest run')
+
+
+def test_a_newer_completed_run_without_a_line_is_refused():
+    with pytest.raises(spool.SpoolError) as error:
+        spool.select_witnessed_run(fake_line(A), [state(A, 'completed', 1), state(B, 'completed', 2)])
+    assert str(error.value) == (f'run {B} completed after the witnessed run but is not the last '
+                                'evidence line in the witness text')
+
+
+@pytest.mark.parametrize('name', ['completed', 'incomplete', 'missing_verdict', 'capture_failed'])
+def test_an_older_run_is_ignored_in_any_state(name):
+    assert spool.select_witnessed_run(fake_line(A), [state(B, name, 1), state(A, 'completed', 2)]) == A
+
+
+@pytest.mark.parametrize('second', [None, 1], ids=['no-opened-at', 'same-opened-at'])
+def test_an_unordered_run_is_refused(second):
+    with pytest.raises(spool.SpoolError) as error:
+        spool.select_witnessed_run(fake_line(A), [state(A, 'completed', 1), state(B, 'missing_verdict', second)])
+    assert str(error.value) == (f'run {B} (missing_verdict) cannot be ordered against the witnessed '
+                                f'run {A}, so converg cannot say it is older')
+
+
+def test_the_own_run_is_the_only_run_left_out():
+    runs = [state(A, 'completed', 1), state(B, 'incomplete', 2), state(C, 'incomplete', 3)]
+    with pytest.raises(spool.SpoolError, match=f'a newer run {C}'):
+        spool.select_witnessed_run(fake_line(A), runs, own_token=B)
+    assert spool.select_witnessed_run(fake_line(A), runs[:2], own_token=B) == A
+
+
+def test_read_witnessed_refuses_other_bytes(tmp_path):
+    path = tmp_path / 'verdict.json'
+    path.write_text('{"status": "PASS"}')
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert spool.read_witnessed(path, digest) == {'status': 'PASS'}
+    path.write_text('{"status": "PASS" }')
+    with pytest.raises(spool.SpoolError, match='changed during the check'):
+        spool.read_witnessed(path, digest)
+
+
+def test_directory_mode_checks_the_witnessed_run_and_lists_the_own_run(tmp_path, monkeypatch):
+    run = witnessed_run(tmp_path, monkeypatch)
+    line = spool.evidence_line(spool.ledger(), spool.ledger().head())
+    captures, artifacts = tmp_path / 'captures', tmp_path / 'artifacts'
+    captures.mkdir()
+    artifacts.mkdir()
+    shutil.copytree(run.path, captures / run.token)
+    shutil.copyfile(evidence_path(run), artifacts / spool.evidence_file_name(run.token))
+    spool.close_run()
+    own = spool.open_run(captures)
+    result = check(monkeypatch, capture_dir=str(captures), artifact_dir=str(artifacts), line=f'log\n{line}\n')
+    assert (result['converg_check'], result['matched'], result['run_id']) == ('MATCH', 'final', run.token)
+    assert result['converg_status'] == 'PASS'
+    assert {entry['run_id']: entry['state'] for entry in result['runs']} == {
+        run.token: 'completed', own.token: 'own_invocation'}

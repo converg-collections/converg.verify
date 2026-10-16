@@ -19,6 +19,7 @@ import os
 import re
 import secrets
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import SCHE
 
 ENV_BASE_DIR = "CONVERG_CAPTURE_DIR"
 ENV_CAPTURE_FAILED = "CONVERG_CAPTURE_FAILED"
+ENV_CAPTURE_PLAYBOOKS = "CONVERG_CAPTURE_PLAYBOOKS"
+# Set by the callback when the capture scope skipped a playbook and no run is open.
+ENV_CAPTURE_SKIPPED = "CONVERG_CAPTURE_SKIPPED"
 DEFAULT_BASE_DIR = ".converg"
 TASKS_FILE = "tasks.jsonl"
 RUN_DOCUMENT = "run"
@@ -127,12 +131,149 @@ def evidence_line(current: Ledger, head: str) -> str | None:
             f"hardening={current.hardening}")
 
 
-def parse_evidence_line(text: str) -> dict[str, str]:
-    """Find the one evidence line in text, such as a job's stdout."""
+def parse_evidence_line(text: str, run_id: str | None = None) -> dict[str, str]:
+    """Find the one evidence line in text, such as a job's stdout.
+
+    With a run id, lines for other runs are ignored, so a log that holds several runs
+    can be passed whole. Exactly one line must name the run; a duplicate is refused,
+    never guessed between.
+    """
+    if run_id is not None and (not isinstance(run_id, str) or TOKEN_PATTERN.fullmatch(run_id) is None):
+        raise SpoolError("the run id must be the 32 character run id")
     matches = [match.groupdict() for match in EVIDENCE_LINE.finditer(str(text))]
-    if len(matches) != 1:
-        raise SpoolError("the text must hold exactly one converg evidence line")
-    return matches[0]
+    if run_id is None:
+        if len(matches) != 1:
+            raise SpoolError("the text must hold exactly one converg evidence line")
+        return matches[0]
+    selected = [match for match in matches if match["run_id"] == run_id]
+    if not selected:
+        raise SpoolError(f"the text holds no converg evidence line for run {run_id}")
+    if len(selected) > 1:
+        raise SpoolError(f"the text holds {len(selected)} converg evidence lines for run {run_id}; "
+                         "it must hold exactly one")
+    return selected[0]
+
+
+RUN_STATES = ("capture_failed", "completed", "missing_verdict", "incomplete")
+
+
+@dataclass(frozen=True)
+class RunState:
+    """One run directory under a capture directory, as the evidence check sees it."""
+
+    run_id: str
+    state: str
+    opened_at: datetime | None
+    detail: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"run_id": self.run_id, "state": self.state,
+                "opened_at": (self.opened_at.isoformat(timespec="microseconds").replace("+00:00", "Z")
+                              if self.opened_at is not None else None),
+                "detail": self.detail}
+
+
+def evidence_file_name(run_id: str) -> str:
+    return f"converg-{run_id}.json"
+
+
+def _opened_at(path: Path) -> datetime | None:
+    """The run document's opened_at as an aware time, or None when it cannot be read."""
+    try:
+        document = json.loads(_read_bytes(path / f"{RUN_DOCUMENT}.json"),
+                              parse_constant=_reject_json_constant)
+        value = document["opened_at"]
+        opened = datetime.fromisoformat(value)
+    except (SpoolError, KeyError, TypeError, UnicodeDecodeError, ValueError):
+        return None
+    return opened if opened.tzinfo is not None else None
+
+
+def _run_state(path: Path, evidence: Path) -> tuple[str, str]:
+    if os.path.lexists(path / f"{CAPTURE_FAILURE_DOCUMENT}.json"):
+        return "capture_failed", "the capture callback failed during this run"
+    if os.path.lexists(path / "verdict.json"):
+        if os.path.lexists(evidence):
+            return "completed", "verdict and evidence file present"
+        return "incomplete", "verdict without evidence file in artifact_dir"
+    if os.path.lexists(path / "missing_verdict.json"):
+        return "missing_verdict", "tasks were captured but the verification role never decided"
+    return "incomplete", "no verdict: the run is still open, or it ended before a verdict"
+
+
+def list_runs(capture_dir: Path | str, artifact_dir: Path | str) -> list[RunState]:
+    """Every run under a capture directory: token-named directories, never symlinks."""
+    root = Path(capture_dir)
+    artifacts = Path(artifact_dir)
+    try:
+        entries = sorted(os.scandir(root), key=lambda entry: entry.name)
+    except OSError as error:
+        raise SpoolError(f"cannot list the capture directory {root}: {error}") from error
+    runs = []
+    for entry in entries:
+        # A symlink is never a run, even when it points at one.
+        if TOKEN_PATTERN.fullmatch(entry.name) is None or not entry.is_dir(follow_symlinks=False):
+            continue
+        path = root / entry.name
+        state, detail = _run_state(path, artifacts / evidence_file_name(entry.name))
+        runs.append(RunState(entry.name, state, _opened_at(path), detail))
+    return runs
+
+
+def select_witnessed_run(text: str, runs: list[RunState], own_token: str | None = None) -> str:
+    """Return the run the witness text names last, or refuse with the reason.
+
+    The witness text, never a file time, chooses the run: a job log is append-only
+    and its last evidence line is the newest verdict the job published. Every other
+    run must be provably older. A newer run that never decided, or that decided
+    without a line in the witness text, is refused. The invocation's own run is the
+    only one left out.
+    """
+    lines = [match.groupdict() for match in EVIDENCE_LINE.finditer(str(text))]
+    if not lines:
+        raise SpoolError("no converg evidence line in the witness text")
+    counts: dict[str, int] = {}
+    for line in lines:
+        counts[line["run_id"]] = counts.get(line["run_id"], 0) + 1
+    for run_id, count in counts.items():
+        if count > 1:
+            raise SpoolError(f"the text holds {count} converg evidence lines for run {run_id}; "
+                             "it must hold exactly one")
+    candidate = lines[-1]["run_id"]
+    states = {run.run_id: run for run in runs}
+    chosen = states.get(candidate)
+    if chosen is None:
+        raise SpoolError(f"the witnessed run {candidate} is not in the capture directory")
+    if chosen.state != "completed":
+        raise SpoolError(f"the witnessed run {candidate} is {chosen.state}")
+    if chosen.opened_at is None:
+        raise SpoolError(f"run {candidate} has no opened_at and cannot be ordered against the other runs")
+    for run in runs:
+        if run.run_id in (candidate, own_token):
+            continue
+        if run.opened_at is None or run.opened_at == chosen.opened_at:
+            raise SpoolError(f"run {run.run_id} ({run.state}) cannot be ordered against the "
+                             f"witnessed run {candidate}, so converg cannot say it is older")
+        if run.opened_at < chosen.opened_at:
+            continue
+        if run.state != "completed":
+            opened = run.to_dict()["opened_at"]
+            raise SpoolError(f"a newer run {run.run_id} opened at {opened} did not reach a verdict "
+                             f"({run.state}); the newest completed run is not the newest run")
+        raise SpoolError(f"run {run.run_id} completed after the witnessed run but is not the last "
+                         "evidence line in the witness text")
+    return candidate
+
+
+def read_witnessed(path: Path | str, sha256: str) -> Any:
+    """Read a JSON document whose bytes must equal a digest the witness covered."""
+    contents = _read_bytes(Path(path))
+    if hashlib.sha256(contents).hexdigest() != sha256:
+        raise SpoolError(f"{Path(path).name} changed during the check")
+    try:
+        return json.loads(contents, parse_constant=_reject_json_constant)
+    except (UnicodeDecodeError, ValueError):
+        raise SpoolError(f"{Path(path).name} is not a readable document") from None
 
 
 def evidence_document_names(path: Path) -> list[str]:
@@ -287,10 +428,38 @@ def default_base_dir() -> Path:
     return Path(os.environ.get(ENV_BASE_DIR) or DEFAULT_BASE_DIR)
 
 
+def utc_timestamp() -> str:
+    """The controller's UTC wall clock in ISO 8601 with microseconds, as task records use."""
+    return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def _validate_scope(scope: Any) -> None:
+    """A capture scope is the three keys the callback writes, with string values only."""
+    lists = ("playbooks", "skipped_before_open")
+    if (not isinstance(scope, dict) or set(scope) != {"playbooks", "opened_by", *lists}
+            or not isinstance(scope["opened_by"], str)
+            or not all(isinstance(scope[key], list)
+                       and all(isinstance(item, str) for item in scope[key]) for key in lists)):
+        raise SpoolError("the capture scope must hold playbooks, opened_by and "
+                         "skipped_before_open as strings")
+
+
 def open_run(base_dir: Path | str | None = None, *,
-             hardening: str = UNRECORDED_HARDENING) -> Run:
-    """Create a new run directory and make it the current run for this process."""
+             hardening: str = UNRECORDED_HARDENING,
+             opened_at: str | None = None,
+             scope: dict[str, Any] | None = None) -> Run:
+    """Create a new run directory and make it the current run for this process.
+
+    The run document records when the run opened, on the controller's clock, and the
+    capture scope that opened it. It is anchored at once, so both are in the evidence head.
+    """
     global _CURRENT, _LEDGER
+    if scope is not None:
+        _validate_scope(scope)
+    if opened_at is None:
+        opened_at = utc_timestamp()
+    elif not isinstance(opened_at, str):
+        raise SpoolError("opened_at must be a timestamp string")
     root = (Path(base_dir) if base_dir is not None else default_base_dir()).resolve()
     token = secrets.token_hex(16)
     path = root / token
@@ -311,7 +480,8 @@ def open_run(base_dir: Path | str | None = None, *,
     written = write_document(
         run,
         RUN_DOCUMENT,
-        {"schema_version": SCHEMA_VERSION, "run_id": token},
+        {"schema_version": SCHEMA_VERSION, "run_id": token, "opened_at": opened_at,
+         "capture_scope": scope},
     )
     anchor_document(run, RUN_DOCUMENT, reported_sha256=written.sha256)
     _CURRENT = run
@@ -345,6 +515,11 @@ def close_run() -> None:
 def clear_capture_failure() -> None:
     """Clear controller-local failure state before a new invocation starts."""
     os.environ.pop(ENV_CAPTURE_FAILED, None)
+
+
+def clear_capture_skipped() -> None:
+    """Clear the capture scope's skipped-playbook note before a new invocation starts."""
+    os.environ.pop(ENV_CAPTURE_SKIPPED, None)
 
 
 def mark_capture_failed(run: Run | None, reason: str) -> None:
@@ -401,6 +576,12 @@ def require_run() -> Run:
     run = current_run()
     if run is None:
         _raise_for_capture_failure()
+        skipped = os.environ.get(ENV_CAPTURE_SKIPPED, "").strip()
+        if skipped:
+            raise SpoolError(
+                f"no converg capture is open. This invocation's {skipped}. Name the "
+                "playbook that holds the change and the verification role, or clear the scope."
+            )
         raise SpoolError(
             "no converg capture is open. Enable the callback with "
             "callbacks_enabled = converg.verify.capture before the playbook runs."

@@ -1,0 +1,16 @@
+---
+# The change converg verifies: one BGP neighbor on each router, then the verification role.
+# The role must be in the same playbook as the change, or in a playbook this one imports.
+- name: Peer the two routers
+  hosts: ios-01,eos-01
+  gather_facts: false
+  tasks:
+    - name: Add the BGP neighbor on each router
+      ansible.builtin.import_tasks: shared/neighbors.yml
+
+- name: Verify the change reached the network
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: converg.verify.run

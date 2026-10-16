@@ -37,6 +37,28 @@ options:
     ini:
       - section: callback_converg_capture
         key: base_dir
+  playbooks:
+    description:
+      - Names of the top-level playbooks the callback captures. Empty means every
+        playbook, which is the default.
+      - A playbook not named opens no capture. The callback prints one notice for it at
+        the end of the run and records none of its tasks.
+      - The verification role in a playbook that is not named fails closed, because no
+        capture is open.
+      - A playbook that ran before the capture opened in the same invocation fails the run
+        with C(CAPTURE_MISSING), because its tasks were not captured.
+      - Once a capture is open, every later playbook of the same invocation is captured.
+      - An entry with no directory part matches the playbook file name. An entry with a
+        directory part matches the same file by its resolved path. Matching is exact and
+        case sensitive. There are no wildcards.
+    type: list
+    elements: str
+    default: []
+    env:
+      - name: CONVERG_CAPTURE_PLAYBOOKS
+    ini:
+      - section: callback_converg_capture
+        key: playbooks
 requirements:
   - Enable this callback before the playbook runs.
 """
@@ -66,6 +88,26 @@ def _prctl(option: int) -> tuple[int, int]:
     ctypes.set_errno(0)
     result = libc.prctl(option, 0, 0, 0, 0)
     return result, ctypes.get_errno()
+
+
+def scope_entries(value: Any) -> list[str]:
+    """Normalise the playbooks setting. An empty result means no scope."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = value.split(",")
+    return [entry for entry in (str(item).strip() for item in value) if entry]
+
+
+def scope_matches(entries: list[str], file_name: str) -> bool:
+    """Match a top-level playbook by exact name, or by resolved path for a path entry."""
+    for entry in entries:
+        if os.path.dirname(entry):
+            if os.path.realpath(entry) == os.path.realpath(file_name):
+                return True
+        elif entry == os.path.basename(file_name):
+            return True
+    return False
 
 
 def disable_dumping() -> str:
@@ -98,6 +140,10 @@ class CallbackModule(CallbackBase):
     def __init__(self) -> None:
         super().__init__()
         spool.clear_capture_failure()
+        spool.clear_capture_skipped()
+        self._skipped: list[str] = []
+        self._noticed: set[str] = set()
+        self._scope_value = ""
         self._task_starts: dict[str, tuple[float, str]] = {}
         self._sequence = 0
         self._playbooks_started = 0
@@ -111,11 +157,26 @@ class CallbackModule(CallbackBase):
             return
         try:
             try:
+                configured = self.get_option("playbooks")
+            except Exception:  # noqa: BLE001
+                configured = os.environ.get(spool.ENV_CAPTURE_PLAYBOOKS)
+            entries = scope_entries(configured)
+            file_name = str(getattr(playbook, "_file_name", "") or "")
+            if entries and not scope_matches(entries, file_name):
+                self._skip(file_name, entries)
+                return
+            try:
                 base_dir = self.get_option("base_dir")
             except Exception:  # noqa: BLE001
                 base_dir = None
+            scope = None
+            if entries:
+                scope = {"playbooks": entries, "opened_by": os.path.basename(file_name),
+                         "skipped_before_open": list(self._skipped)}
+            opened_at = spool.utc_timestamp()
             hardening = disable_dumping()
-            spool.open_run(base_dir=base_dir, hardening=hardening)
+            spool.open_run(base_dir=base_dir, hardening=hardening, opened_at=opened_at,
+                           scope=scope)
         except Exception as error:  # noqa: BLE001
             self._mark_failed("could not open the capture spool", error)
             return
@@ -126,6 +187,19 @@ class CallbackModule(CallbackBase):
                 "The evidence line records this."
             )
 
+    def _skip(self, file_name: str, entries: list[str]) -> None:
+        """Remember a playbook the capture scope left out, for workers and the notice."""
+        name = os.path.basename(file_name) or file_name
+        if name not in self._skipped:
+            self._skipped.append(name)
+        self._scope_value = ",".join(entries)
+        names = ", ".join(self._skipped)
+        subject = f"playbook {names} was" if len(self._skipped) == 1 else f"playbooks {names} were"
+        os.environ[spool.ENV_CAPTURE_SKIPPED] = (
+            f"{subject} skipped by the capture scope "
+            f"({spool.ENV_CAPTURE_PLAYBOOKS}={self._scope_value})"
+        )
+
     def v2_playbook_on_stats(self, stats) -> None:
         """Report an unverified capture without changing Ansible's exit code."""
         try:
@@ -133,7 +207,18 @@ class CallbackModule(CallbackBase):
             if self._playbooks_started < len(playbooks):
                 return
             run = spool.current_run()
-            if run is None or (run.path / "verdict.json").exists():
+            if run is None:
+                for name in self._skipped:
+                    if name in self._noticed:
+                        continue
+                    self._noticed.add(name)
+                    self._display.display(
+                        f"converg: {name} ran outside the capture scope "
+                        f"({spool.ENV_CAPTURE_PLAYBOOKS}={self._scope_value}); "
+                        "its tasks were not verified."
+                    )
+                return
+            if (run.path / "verdict.json").exists():
                 return
             records = spool.read_tasks(run)
             if not records or (run.path / "missing_verdict.json").exists():
@@ -205,6 +290,9 @@ class CallbackModule(CallbackBase):
     ) -> None:
         try:
             run = spool.current_run()
+            if run is None and self._skipped:
+                # The capture scope left this playbook out; the stats notice names it.
+                return
             if run is None:
                 raise spool.SpoolError(
                     "the capture callback is enabled, but it has no open run spool"

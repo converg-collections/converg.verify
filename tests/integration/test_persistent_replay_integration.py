@@ -162,7 +162,8 @@ def _close_daemon(path, grace=5.0):
 
 def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", check=False,
                  split=False, preservation=True, extra_peer=None, day_capture=False,
-                 neighbor_extra=None, transform=None, timeout=120, devices=1, extra_vars=None):
+                 neighbor_extra=None, transform=None, timeout=120, devices=1, extra_vars=None,
+                 environment_update=None, expect_run=True):
     settings = dict(PLATFORMS[vendor])
     if day_capture:
         assert vendor == "ios" and extra_peer is None
@@ -263,6 +264,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
         "CONVERG_CAPTURE_DIR": str(root / "spool"),
         "CONVERG_TEST_RPC_LOG": str(root / "rpc.jsonl"),
         "CONVERG_TEST_MODULE_LOG": str(root / "module.jsonl"),
+        **(environment_update or {}),
     })
     fixture_dir = CAPTURES
     if day_capture:
@@ -293,10 +295,15 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
         (fixture_dir / settings["fixture"]).write_text(raw)
         environment["CONVERG_TEST_FIXTURE_DIR"] = str(fixture_dir)
     files = [root / "playbook.yml"]
-    if split:
+    if split is True:
         files = [root / "change.yml", root / "verify.yml"]
         for path, play in zip(files, playbook, strict=True):
             path.write_text(yaml.safe_dump([play], sort_keys=False), encoding="utf-8")
+    elif split:
+        # Named files: the first holds the first play, the second holds the rest.
+        files = [root / name for name in split]
+        for path, plays in zip(files, (playbook[:1], playbook[1:]), strict=True):
+            path.write_text(yaml.safe_dump(plays, sort_keys=False), encoding="utf-8")
     command = [str(ANSIBLE_PLAYBOOK), "-i", str(root / "inventory.yml"), *map(str, files)]
     for key, value in (extra_vars or {}).items():
         command.extend(["-e", f"{key}={value}"])
@@ -310,6 +317,8 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     )
     (root / "stdout.txt").write_text(process.stdout, encoding="utf-8")
     (root / "stderr.txt").write_text(process.stderr, encoding="utf-8")
+    if not expect_run:
+        return SimpleNamespace(root=root, process=process, output=process.stdout + process.stderr)
     runs = list((root / "spool").iterdir())
     assert len(runs) == 1, process.stdout + process.stderr
     tasks = [json.loads(line) for line in (runs[0] / "tasks.jsonl").read_text().splitlines()]
@@ -557,6 +566,64 @@ def test_two_file_verification_has_no_premature_missing_verdict_warning(replay):
     assert result["status"] == "PASS"
     assert "never reached a verdict" not in run.output
     assert not (run.run / "missing_verdict.json").exists()
+
+
+def change_before_the_scope(playbook, root):
+    """A first file changes the device before the scoped file opens the capture."""
+    playbook.insert(0, {"name": "Change the device outside the capture scope", "hosts": "ios-01",
+                        "gather_facts": False, "tasks": [{"name": "Unverified change",
+                                                          "ansible.builtin.shell": "true",
+                                                          "changed_when": True}]})
+
+
+@pytest.mark.parametrize("scope", ["verify.yml", "change.yml", "converge.yml", "second-holds-change"])
+def test_capture_scope_never_passes_on_a_change_it_did_not_capture(replay, scope):
+    setting = {"CONVERG_CAPTURE_PLAYBOOKS": scope}
+    if scope == "second-holds-change":
+        # Without the rule this run would pass on the second file's change alone.
+        run = run_playbook(replay, split=("first.yml", "converge.yml"), scenario="scope-second",
+                           transform=change_before_the_scope,
+                           environment_update={"CONVERG_CAPTURE_PLAYBOOKS": "converge.yml"})
+        assert run.process.returncode != 0, run.output
+        published = json.loads((run.root / "published.json").read_text())
+        assert published["status"] == "FAIL"
+        assert published["failure_codes"][0] == "CAPTURE_MISSING"
+        assert "first.yml" in published["summary"]
+        assert not any(task["task_name"] == "Unverified change" for task in run.tasks)
+        assert "converg PASS" not in run.output
+        return
+    if scope == "converge.yml":
+        # The scope names a playbook that never runs: no capture opens and the role fails closed.
+        run = run_playbook(replay, split=True, scenario="scope-none", environment_update=setting,
+                           expect_run=False)
+        assert run.process.returncode != 0, run.output
+        assert not (run.root / "spool").exists()
+        assert "skipped by the capture scope" in run.process.stdout
+        assert "CONVERG_CAPTURE_PLAYBOOKS=converge.yml" in run.process.stdout
+        assert "converg PASS" not in run.output
+        assert not (run.root / "published.json").exists()
+        return
+    run = run_playbook(replay, split=True, scenario=f"scope-{scope}", environment_update=setting)
+    document = json.loads((run.run / "run.json").read_text())
+    assert document["capture_scope"]["opened_by"] == scope
+    if scope == "change.yml":
+        # The run opens at the change; the verification file is captured because it is open.
+        assert run.process.returncode == 0, run.output
+        result, _evidence = read_result(run)
+        assert result["status"] == "PASS"
+        assert document["capture_scope"]["skipped_before_open"] == []
+        return
+    # The change ran before the capture opened: the run fails, never verifies nothing.
+    assert run.process.returncode != 0, run.output
+    published = json.loads((run.root / "published.json").read_text())
+    assert published == json.loads((run.run / "verdict.json").read_text())
+    assert published["status"] == "FAIL"
+    # The verdict adds NO_VERIFIABLE_INTENT to any plan without obligations.
+    assert published["failure_codes"] == ["CAPTURE_MISSING", "NO_VERIFIABLE_INTENT"]
+    assert "change.yml" in published["summary"]
+    assert "outside the capture scope" in published["summary"]
+    assert document["capture_scope"]["skipped_before_open"] == ["change.yml"]
+    assert "converg PASS" not in run.output
 
 
 @pytest.mark.parametrize("vendor,age,status", [

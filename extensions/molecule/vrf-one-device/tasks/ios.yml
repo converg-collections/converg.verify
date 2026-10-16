@@ -1,0 +1,16 @@
+---
+# IOS-XE. The values come from the host variables in inventory.yml.
+- name: Create the VRF with its route distinguisher
+  cisco.ios.ios_vrf_global:
+    config:
+      vrfs:
+        - name: "{{ vrf_name }}"
+          rd: "{{ vrf_rd }}"
+    state: merged
+
+- name: Put the loopback interface into the VRF
+  cisco.ios.ios_vrf_interfaces:
+    config:
+      - name: "{{ vrf_loopback }}"
+        vrf_name: "{{ vrf_name }}"
+    state: merged

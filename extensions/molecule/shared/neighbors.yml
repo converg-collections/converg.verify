@@ -1,0 +1,22 @@
+---
+# The two vendor tasks. The values come from the host variables in inventory.yml.
+# state: merged adds the neighbor and leaves every other BGP setting as it is.
+- name: Add the neighbor on IOS-XE
+  cisco.ios.ios_bgp_global:
+    config:
+      as_number: "{{ bgp_local_as }}"
+      neighbors:
+        - neighbor_address: "{{ bgp_peer_address }}"
+          remote_as: "{{ bgp_peer_as }}"
+    state: merged
+  when: ansible_network_os == 'cisco.ios.ios'
+
+- name: Add the neighbor on EOS
+  arista.eos.eos_bgp_global:
+    config:
+      as_number: "{{ bgp_local_as }}"
+      neighbor:
+        - neighbor_address: "{{ bgp_peer_address }}"
+          remote_as: "{{ bgp_peer_as }}"
+    state: merged
+  when: ansible_network_os == 'arista.eos.eos'

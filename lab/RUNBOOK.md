@@ -59,7 +59,10 @@ vty lines free (it has five) and keeps the window reads clean.
 
 What converg reports about the bystanders. The scenario playbooks name only the
 fixture peers 10.100.0.2 and 10.100.0.1, so the bystanders create no intent
-obligation: scenario 1 still reports 8 obligations on 2 devices. converg treats
+obligation: scenario 1 still reports 6 obligations on 2 devices. (The 2026-09-18
+proof counted 8: IPv4 unicast activation was its own obligation then. The
+`bgp.neighbor.configured` row now reads the per-family summary, which lists only
+activated peers, so a configured neighbor that is not activated still fails.) converg treats
 every other peer in the read cell as a preservation subject and reports each
 bystander as a preservation finding. Only a REFUTED finding blocks the gate.
 UNKNOWN and PRESERVED do not. Expected findings, as read from the tree on
@@ -136,7 +139,9 @@ CFG
 export ANSIBLE_COLLECTIONS_PATH="$PROOF_ROOT/collections:$HOME/.ansible/collections:/usr/share/ansible/collections"
 export ANSIBLE_HOST_KEY_CHECKING=False
 export ANSIBLE_NOCOLOR=1
-export ANSIBLE_CALLBACKS_ENABLED=''
+# Do not set an empty value: ansible-core 2.20.8 stops with
+# "A non-empty plugin name is required" (exit 250).
+unset ANSIBLE_CALLBACKS_ENABLED
 .venv-dev/bin/ansible --version | tee "$PROOF_ROOT/records/ansible-version.txt"
 .venv-dev/bin/ansible-galaxy collection list | tee "$PROOF_ROOT/records/collections-before.txt"
 command -v ssh
@@ -200,9 +205,12 @@ these reads, filters, clears, or resets into the captured change playbook.
   -a '{"commands":["show version","show privilege","show ip interface brief","show running-config | section ^router bgp","show bgp ipv4 unicast summary"]}' \
   2>&1 | tee "$PROOF_ROOT/records/ios-baseline.txt"
 .venv-dev/bin/ansible eos-01 -i lab/inventory.yml -m arista.eos.eos_command \
-  -a '{"commands":["show version","show ip interface brief","show running-config section router bgp","show ip bgp summary vrf default | json","show running-config interfaces","show ip access-lists"]}' \
+  -a '{"commands":["show version","show ip interface brief","show running-config section router bgp","show ip bgp summary vrf default | json","show running-config section ^interface","show ip access-lists"]}' \
   2>&1 | tee "$PROOF_ROOT/records/eos-baseline.txt"
 ```
+
+cEOS 4.32.0F answers `% Incomplete command` to `show running-config interfaces`,
+so the EOS read uses `show running-config section ^interface`.
 
 Expect both reads to succeed. Confirm IOS-XE 17.06.05 and EOS 4.32.0F, the two
 local AS values, and the addresses in the inventory record. IOS must be
@@ -411,6 +419,13 @@ there is no digest-matched artifact, or PASS is missing. A recap alone proves
 nothing. Resolve the cause before scenario 2.
 
 ## 6. Scenario 2: block BGP outside capture
+
+Note, 2026-10-15: `arista.eos.eos_config` and `cisco.ios.ios_config` worked
+under ansible.netcommon 8.7.1 on that date, in the prepare and cleanup steps of
+a Molecule run on this lab. Deviation 3 of the 2026-09-18 proof
+(`arista.eos.eos_config` broken) no longer holds. The direct SSH session below
+stays the documented path for the filter until a run that applies it with
+`cisco.ios.ios_config` is measured.
 
 The filter goes on ios-01 GigabitEthernet2, the interface checked in step 3.
 cEOS rejects interface ACLs with `% Unavailable command (not supported on this

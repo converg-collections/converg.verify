@@ -45,6 +45,12 @@ The callback keeps its run spool in ``.converg`` in the current directory. Set
 ``CONVERG_CAPTURE_DIR``, or ``base_dir`` in the ``[callback_converg_capture]``
 section, to use another directory.
 
+By default the callback captures every playbook. To capture only some, name
+them in ``CONVERG_CAPTURE_PLAYBOOKS``, or in ``playbooks`` in the same section,
+comma separated. A playbook that is not named opens no capture, and converg
+prints one line that says its tasks were not verified. "Test with Molecule"
+below uses this setting.
+
 Write the inventory
 -------------------
 
@@ -185,5 +191,183 @@ against it with ``converg.verify.check_evidence``:
 
   $ ansible localhost -m converg.verify.check_evidence -a "run_dir=.converg/<run id> evidence=converg-artifacts/converg-<run id>.json line='<the evidence line>'"
 
-The module reports MATCH, or reports MISMATCH and fails. The check is only as
+The module reports MATCH, or reports MISMATCH and fails. By default it also
+fails unless the run's verdict is PASS, and a FAIL verdict fails it with
+``converg FAIL: <summary>``. Add ``require=MATCH`` to check the files only and
+report the verdict, for an audit. The line may be a whole job log: the module
+uses the line whose run id is the name of ``run_dir``. The check is only as
 strong as the place the line came from.
+
+The module can also choose the run from the log. Give ``capture_dir`` (the
+callback's ``.converg`` directory), ``artifact_dir`` (the role's
+``converg_artifact_dir``) and ``line`` instead. It checks the run named by the
+last evidence line, and refuses when a newer run never reached a verdict or
+reached one without a line in the log.
+
+Test with Molecule
+------------------
+
+Molecule runs a scenario as a sequence of steps. Each step is a separate
+``ansible-playbook`` run. converg fits into two of them:
+
+- converge runs the change and the ``converg.verify.run`` role, in one playbook
+  or in a playbook that converge imports. converg verifies the change there. A
+  converg FAIL fails the converge step with exit 2, so ``molecule test`` stops at
+  converge and verify does not run.
+- verify runs ``converg.verify.check_evidence``. It checks the last witnessed
+  run: the run named by the last evidence line in the job log. It fails unless
+  that run's files are the bytes converg recorded and its verdict is PASS.
+- idempotence runs converge again. That is a second verified run, with its own
+  run id, spool and evidence file. After idempotence, verify checks that second
+  run.
+
+An earlier FAIL run followed by a later PASS run is caught at converge, not in
+verify. Molecule skips verify after a failed converge, then runs cleanup and
+destroy.
+
+This is the ``molecule.yml`` of the shipped example's ``bgp-neighbor`` scenario:
+
+.. code-block:: yaml
+
+  ---
+  prerun: false
+  dependency:
+    name: galaxy
+    enabled: false
+  driver:
+    name: default
+  platforms:
+    - name: ios-01
+    - name: eos-01
+  ansible:
+    cfg:
+      defaults:
+        host_key_checking: false
+    env:
+      ANSIBLE_CALLBACKS_ENABLED: converg.verify.capture
+      CONVERG_CAPTURE_PLAYBOOKS: converge.yml
+      ANSIBLE_LOG_PATH: ./ansible-job.log
+      ANSIBLE_NOCOLOR: "1"
+    executor:
+      backend: ansible-playbook
+      args:
+        ansible_playbook:
+          - --inventory=../inventory.yml
+    playbooks:
+      create: ../shared/create.yml
+      prepare: ../shared/prepare.yml
+      converge: converge.yml
+      verify: ../shared/verify.yml
+      cleanup: ../shared/cleanup.yml
+      destroy: ../shared/destroy.yml
+  verifier:
+    name: ansible
+    env:
+      ANSIBLE_CALLBACKS_ENABLED: ansible.builtin.default
+  scenario:
+    name: bgp-neighbor
+    test_sequence:
+      - create
+      - prepare
+      - converge
+      - idempotence
+      - verify
+      - cleanup
+      - destroy
+
+Three lines are for converg:
+
+- ``ANSIBLE_CALLBACKS_ENABLED: converg.verify.capture`` turns on the capture
+  callback for every step.
+- ``CONVERG_CAPTURE_PLAYBOOKS: converge.yml`` is the capture scope. The callback
+  captures only a playbook named ``converge.yml``. Create, prepare, cleanup and
+  destroy open no capture, and converg prints one line for each of them:
+  ``converg: prepare.yml ran outside the capture scope
+  (CONVERG_CAPTURE_PLAYBOOKS=converge.yml); its tasks were not verified.`` The
+  same setting is ``playbooks`` in the ``[callback_converg_capture]`` section.
+- ``ANSIBLE_LOG_PATH: ./ansible-job.log`` keeps the job output, with the evidence
+  line, in a file. Molecule does not keep a step's output, and verify needs the
+  line.
+
+The change and the verification role must be in the captured playbook, or in a
+playbook it imports. A change in prepare is not captured, and the role then
+finds no change to verify: ``NO_VERIFIABLE_INTENT``. A playbook that runs before
+the captured one in the same ``ansible-playbook`` command fails the run with
+``CAPTURE_MISSING``. If the scope names a playbook that never runs, the role
+fails closed, and its message names the playbook that was skipped and the
+setting.
+
+The ``verifier`` sets ``ANSIBLE_CALLBACKS_ENABLED`` to
+``ansible.builtin.default``, which enables no extra callback, so verify never
+opens a capture of its own. Do not use an empty value instead: ansible-core
+2.20.8 then stops with "A non-empty plugin name is required" (exit 250). The
+scope already leaves verify out. This line keeps it out even if the scope is
+cleared. If verify does open a capture, the check leaves that run out and lists
+it as ``own_invocation``.
+
+The inventory reaches every step through ``ansible.executor.args``. Molecule
+runs every playbook from the scenario directory, so converg writes there: the
+run spools in ``<scenario>/.converg/<run id>/``, the evidence files in
+``<scenario>/converg-artifacts/``, and the job log in
+``<scenario>/ansible-job.log``.
+
+When you run Molecule from a checkout of converg instead of an installed
+collection, add two lines. Under ``ansible.env``, set ``ANSIBLE_COLLECTIONS_PATH``
+with the path where you installed the converg tarball you built first, then the
+path of your other collections. Under ``ansible.cfg.defaults``, set
+``collections_scan_sys_path: false``, so that tarball is the converg Ansible
+loads. Molecule writes its own
+``ansible.cfg`` in a temporary directory, so use absolute paths there.
+
+The verify playbook is one task:
+
+.. code-block:: yaml
+
+  - name: Check the converge run's evidence and require PASS
+    hosts: localhost
+    connection: local
+    gather_facts: false
+    vars:
+      scenario_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
+    tasks:
+      - name: Check the newest completed converg run against the job log
+        converg.verify.check_evidence:
+          capture_dir: "{{ scenario_dir }}/.converg"
+          artifact_dir: "{{ scenario_dir }}/converg-artifacts"
+          line: "{{ lookup('ansible.builtin.file', scenario_dir ~ '/ansible-job.log') }}"
+
+``require`` is ``PASS`` by default: the task fails unless the files match and the
+run's verdict is PASS, and a FAIL verdict fails it with
+``converg FAIL: <summary>``. ``require: MATCH`` checks the files only and reports
+the verdict, for an audit. The check refuses when a newer run never reached a
+verdict, or reached one without a line in the log.
+
+The in-verify check reads ``ansible-job.log``, which the same user can write. It
+catches an edit to the evidence or the spool alone (single-file or accidental
+edits), not an edit that also rewrites the log line with converg's own code. The
+strong check is the same ``check_evidence`` command run against the evidence
+line in the CI job output, a record the controller user cannot change.
+
+Add the three paths converg and the job log write to ``.gitignore``:
+
+.. code-block:: text
+
+  .converg/
+  converg-artifacts/
+  ansible-job.log
+
+They accumulate across ``molecule test`` runs and belong together. Delete all
+three or none, because the check refuses a log line whose run is gone.
+
+Public CI cannot run these scenarios against IOS-XE and EOS. The EOS container
+image and the IOS-XE virtual machine image are licensed downloads from each
+vendor behind a login, with no public registry, and the IOS-XE image needs KVM,
+which hosted runners do not provide. Run Molecule scenarios for these platforms
+against existing devices, or on a self-hosted runner that already has the
+images. converg's own CI does not run them.
+
+The collection ships a Molecule example in ``extensions/molecule/``: a VRF
+change on one device, a clean BGP change on two devices, and a BGP change with a
+hidden vendor failure. After install it is in
+``<collections path>/ansible_collections/converg/verify/extensions/molecule/``.
+Its README walks through each scenario.

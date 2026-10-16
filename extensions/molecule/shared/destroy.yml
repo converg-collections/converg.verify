@@ -1,0 +1,10 @@
+---
+# The devices are not removed, so destroy does nothing.
+- name: Destroy
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Nothing to destroy
+      ansible.builtin.debug:
+        msg: The devices stay. Destroy does nothing.

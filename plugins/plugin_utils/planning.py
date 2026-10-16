@@ -212,6 +212,7 @@ def _build_plan(
     capture_failure: str | None = None,
     preservation_enabled: bool = True,
     sampling_policy: SamplingPolicy | None = None,
+    uncaptured_playbooks: list[str] | None = None,
 ) -> Plan:
     """Classify a complete capture and derive everything later actions may use."""
     if type(preservation_enabled) is not bool:
@@ -220,6 +221,13 @@ def _build_plan(
                 preservation={"enabled": preservation_enabled, "started_monotonic": None, "excluded": {}})
     if capture_failure:
         plan.problems.append(("INTEGRITY_FAILED", _capture_failure_detail(capture_failure)))
+        return plan
+    if uncaptured_playbooks:
+        plan.problems.append(("CAPTURE_MISSING", (
+            "these playbooks ran in this invocation before the capture opened, outside the "
+            f"capture scope: {', '.join(uncaptured_playbooks)}. Their tasks were not captured "
+            "and cannot be verified. Name them in the capture scope, or run them in a separate "
+            "invocation.")))
         return plan
     if not task_records:
         plan.problems.append(
@@ -441,7 +449,12 @@ def seal_capture(run: spool.Run, hostvars: dict, *,
         records = spool.read_tasks(run)
 
     documents = []
+    uncaptured: list[str] = []
     try:
+        run_document = spool.read_anchored(run, spool.RUN_DOCUMENT)
+        scope = run_document.get("capture_scope") if isinstance(run_document, dict) else None
+        if isinstance(scope, dict):
+            uncaptured = [str(name) for name in scope.get("skipped_before_open") or ()]
         current = spool.require_ledger(run)
         for name in sorted(current.anchors):
             if name.startswith("baseline_"):
@@ -454,7 +467,8 @@ def seal_capture(run: spool.Run, hostvars: dict, *,
     except (spool.SpoolError, ValueError, KeyError, TypeError) as error:
         capture_failure = str(error)
     plan = build_plan(records, hostvars, capture_failure=capture_failure,
-                      preservation_enabled=preservation_enabled, baseline=documents)
+                      preservation_enabled=preservation_enabled, baseline=documents,
+                      uncaptured_playbooks=uncaptured)
     coverage_record.validate(plan.coverage)
     plan.sampling_policy = replace(
         plan.sampling_policy,

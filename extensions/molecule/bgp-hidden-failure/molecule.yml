@@ -1,0 +1,44 @@
+---
+prerun: false
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: default
+platforms:
+  - name: ios-01
+  - name: eos-01
+ansible:
+  cfg:
+    defaults:
+      host_key_checking: false
+  env:
+    ANSIBLE_CALLBACKS_ENABLED: converg.verify.capture
+    CONVERG_CAPTURE_PLAYBOOKS: converge.yml
+    ANSIBLE_LOG_PATH: ./ansible-job.log
+    ANSIBLE_NOCOLOR: "1"
+  executor:
+    backend: ansible-playbook
+    args:
+      ansible_playbook:
+        - --inventory=../inventory.yml
+  playbooks:
+    create: ../shared/create.yml
+    prepare: ../shared/prepare.yml
+    converge: converge.yml
+    verify: ../shared/verify.yml
+    cleanup: ../shared/cleanup.yml
+    destroy: ../shared/destroy.yml
+verifier:
+  name: ansible
+  env:
+    ANSIBLE_CALLBACKS_ENABLED: ansible.builtin.default
+scenario:
+  name: bgp-hidden-failure
+  test_sequence:
+    - create
+    - prepare
+    - converge
+    - verify
+    - cleanup
+    - destroy

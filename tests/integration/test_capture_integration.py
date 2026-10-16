@@ -38,7 +38,8 @@ PLAYBOOK = """\
 """
 
 
-def _run_playbook(playbook: Path | list[Path], spool_dir: Path, *, check: bool = False):
+def _run_playbook(playbook: Path | list[Path], spool_dir: Path, *, check: bool = False,
+                  environment_update: dict[str, str] | None = None):
     if not ANSIBLE_PLAYBOOK.is_file():
         pytest.skip(f"ansible-playbook is not available at {ANSIBLE_PLAYBOOK}")
 
@@ -52,6 +53,8 @@ def _run_playbook(playbook: Path | list[Path], spool_dir: Path, *, check: bool =
             "CONVERG_CAPTURE_DIR": str(spool_dir),
         }
     )
+    environment.pop("CONVERG_CAPTURE_PLAYBOOKS", None)
+    environment.update(environment_update or {})
     playbooks = [playbook] if isinstance(playbook, Path) else playbook
     command = [
         str(ANSIBLE_PLAYBOOK),
@@ -200,3 +203,72 @@ def test_real_loop_items_inherit_one_task_start(tmp_path):
     assert records[0]["started_monotonic"] == records[1]["started_monotonic"]
     assert records[0]["started_at"] == records[1]["started_at"]
     assert all(record["started_monotonic"] <= record["ended_monotonic"] for record in records)
+
+
+def _debug_playbook(path: Path, name: str) -> Path:
+    path.write_text(
+        "---\n"
+        f"- name: Play in {path.name}\n"
+        "  hosts: localhost\n"
+        "  gather_facts: false\n"
+        "  tasks:\n"
+        f"    - name: {name}\n"
+        "      ansible.builtin.debug:\n"
+        f"        msg: {name}\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+SCOPE = {"CONVERG_CAPTURE_PLAYBOOKS": "converge.yml"}
+
+
+def test_scope_captures_everything_a_named_playbook_imports(tmp_path):
+    change = _debug_playbook(tmp_path / "change.yml", "Imported change task")
+    with change.open("a", encoding="utf-8") as handle:
+        handle.write("    - name: Second imported task\n      ansible.builtin.debug:\n        msg: two\n")
+    converge = tmp_path / "converge.yml"
+    converge.write_text("---\n- name: Import the change\n  ansible.builtin.import_playbook: change.yml\n",
+                        encoding="utf-8")
+    spool_dir = tmp_path / "spool"
+
+    result = _run_playbook(converge, spool_dir, environment_update=SCOPE)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    records = _read_capture(spool_dir)
+    assert [record["task_name"] for record in records] == ["Imported change task", "Second imported task"]
+    run = next(spool_dir.iterdir())
+    scope = json.loads((run / "run.json").read_text())["capture_scope"]
+    assert scope == {"playbooks": ["converge.yml"], "opened_by": "converge.yml", "skipped_before_open": []}
+
+
+def test_scope_skips_a_playbook_it_does_not_name_with_one_notice(tmp_path):
+    prepare = _debug_playbook(tmp_path / "prepare.yml", "Prepare task")
+    spool_dir = tmp_path / "spool"
+
+    result = _run_playbook(prepare, spool_dir, environment_update=SCOPE)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not spool_dir.exists()
+    notice = ("converg: prepare.yml ran outside the capture scope "
+              "(CONVERG_CAPTURE_PLAYBOOKS=converge.yml); its tasks were not verified.")
+    assert result.stdout.count(notice) == 1, result.stdout
+    assert "never reached a verdict" not in result.stdout + result.stderr
+    assert "converg capture failed" not in result.stdout + result.stderr
+
+
+def test_scope_naming_the_second_file_records_the_first_as_skipped(tmp_path):
+    first = _debug_playbook(tmp_path / "first.yml", "First task")
+    second = _debug_playbook(tmp_path / "second.yml", "Second task")
+    spool_dir = tmp_path / "spool"
+
+    result = _run_playbook([first, second], spool_dir,
+                           environment_update={"CONVERG_CAPTURE_PLAYBOOKS": "second.yml"})
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    records = _read_capture(spool_dir)
+    assert [record["task_name"] for record in records] == ["Second task"]
+    run = next(spool_dir.iterdir())
+    document = json.loads((run / "run.json").read_text())
+    assert document["capture_scope"] == {
+        "playbooks": ["second.yml"], "opened_by": "second.yml", "skipped_before_open": ["first.yml"]}

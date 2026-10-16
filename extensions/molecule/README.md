@@ -1,0 +1,199 @@
+# converg with Molecule
+
+These scenarios run converg inside Molecule, against devices you already have.
+Each scenario makes one change with the vendor modules, then runs the converg
+verification role in the same playbook. converg reads the devices after the
+change and prints a PASS or a FAIL with an evidence file.
+
+- `vrf-one-device`: one device. A clean VRF change ends in a PASS.
+- `bgp-neighbor`: two devices. A clean BGP change ends in a PASS.
+- `bgp-hidden-failure`: two devices. A vendor task fails, `ignore_errors` hides
+  the failure from Ansible, and converg ends the run in a FAIL.
+
+## Where to find the example
+
+The example ships with the collection. After
+`ansible-galaxy collection install converg.verify`, it is in
+`<collections path>/ansible_collections/converg/verify/extensions/molecule/`.
+
+Copy the `extensions` directory to a working directory and run Molecule there,
+so the files Molecule and converg write stay out of the installed collection:
+
+```sh
+cp -r <collections path>/ansible_collections/converg/verify/extensions ./converg-example
+cd converg-example
+```
+
+## What you need
+
+- ansible-core 2.19, 2.20 or 2.21 on the controller.
+- Molecule.
+- The `converg.verify` collection, with `ansible.netcommon`, `cisco.ios` and
+  `arista.eos`.
+- For `vrf-one-device`: one IOS-XE or EOS device.
+- For the two BGP scenarios: one IOS-XE device and one EOS device, with a routed
+  link between them.
+- On EOS, enable must not ask for a password.
+
+## Edit inventory.yml
+
+`inventory.yml` holds the devices and the values each change uses. Replace every
+value marked `replace`: the address, port, user and password of each device.
+Keep real passwords out of the file. Use your vault.
+
+The example connects with `host_key_checking` turned off, in each
+`molecule.yml`. Remove that line for devices whose keys you already know.
+
+### The one-device VRF change
+
+The host is `router-01`, in the group `vrf_device`. It is set up for EOS. For an
+IOS-XE device, set `ansible_network_os: cisco.ios.ios` and remove the two
+`ansible_become` lines.
+
+| Variable | Example value | What it is |
+| --- | --- | --- |
+| `vrf_name` | `CV_A` | the VRF the change creates |
+| `vrf_rd` | `65002:101` | its route distinguisher |
+| `vrf_loopback` | `Loopback101` | the loopback interface the change puts in the VRF |
+
+### The two-device BGP change
+
+The hosts are `ios-01` (IOS-XE) and `eos-01` (EOS), in the group `bgp_pair`. The
+values peer the two routers over the link between them.
+
+| Variable | `ios-01` | `eos-01` | What it is |
+| --- | --- | --- | --- |
+| `bgp_local_as` | `65001` | `65002` | the AS the router runs |
+| `bgp_peer_address` | `10.100.0.2` | `10.100.0.1` | the other router's address on the link |
+| `bgp_peer_as` | `65002` | `65001` | the other router's AS |
+
+Use the AS each router already runs. The change adds a neighbor with
+`state: merged`, so every other BGP setting stays as it is.
+
+## One device: vrf-one-device
+
+```sh
+molecule test -s vrf-one-device
+```
+
+The change creates the VRF with its route distinguisher and puts the loopback
+interface in it. On IOS-XE it uses `cisco.ios.ios_vrf_global` and
+`cisco.ios.ios_vrf_interfaces`. On EOS it uses `arista.eos.eos_vrf_global` and
+`arista.eos.eos_vrf`. The device's `ansible_network_os` picks the task file, so
+only that platform's tasks run.
+
+Prepare removes the VRF and the loopback if an earlier run left them, then
+creates the loopback outside any VRF. Cleanup removes both.
+
+converg reads the device after the change. It proves two things: the VRF exists
+with the route distinguisher you asked for, and the loopback interface is in that
+VRF. Converge prints `converg PASS: 2 obligations met on 1 device; scope: ...`
+and the evidence line. Idempotence runs converge again and prints PASS again.
+Verify checks the evidence of the last run. `molecule test` exits 0.
+
+If the loopback stays out of the VRF on the device, converge prints
+`converg FAIL: STATE_MISMATCH` and names the interface and the VRF it is in.
+
+## Two devices: bgp-neighbor
+
+```sh
+molecule test -s bgp-neighbor
+```
+
+What you see, step by step:
+
+1. create and destroy do nothing. The devices already exist.
+2. prepare removes the example neighbors if an earlier run left them. It runs
+   outside the capture scope, so converg prints one line:
+   `converg: prepare.yml ran outside the capture scope (CONVERG_CAPTURE_PLAYBOOKS=converge.yml); its tasks were not verified.`
+3. converge adds one neighbor on each router and runs the verification role. It
+   prints `converg PASS: 6 obligations met on 2 devices; scope: ...` and then the
+   evidence line, `converg evidence: run <run id> ...`.
+4. idempotence runs converge again. The vendor modules change nothing. converg
+   verifies the network again, under a new run id, and prints PASS again.
+5. verify checks the evidence of the last run and requires PASS. The task
+   reports `MATCH` and the PASS.
+6. cleanup removes the example neighbors.
+
+`molecule test` exits 0.
+
+## Two devices: bgp-hidden-failure
+
+```sh
+molecule test -s bgp-hidden-failure
+```
+
+Converge adds the same neighbors, then asks EOS for a second BGP AS. EOS runs
+one BGP instance, so the vendor module refuses before it sends any
+configuration. `ignore_errors: true` hides that failure from Ansible's summary.
+converg reads the captured result and fails the run:
+
+```text
+converg FAIL: AUTOMATION_FAILED: task <n> 'Ask EOS for a second BGP AS and ignore the failure' (arista.eos.eos_bgp_global) failed on eos-01. ignore_errors hid the failure from Ansible's summary.
+```
+
+The converge step fails with exit 2. Molecule skips verify, runs cleanup and
+destroy to clean up, and `molecule test` exits 2. Cleanup removes the example
+neighbors. With `molecule test --destroy=never` nothing is cleaned up: run
+`molecule cleanup -s bgp-hidden-failure` yourself.
+
+## What converg checks, and when
+
+A converg FAIL fails the converge step, so `molecule test` stops at converge and
+verify does not run. Verify never sees a FAIL run followed by a later PASS run in
+the same test: the FAIL is caught at converge.
+
+Verify checks the last witnessed run. That is the run named by the last
+evidence line in `ansible-job.log`, after idempotence the second converge run.
+The check fails unless that run's files are the bytes converg recorded and its
+verdict is PASS. It refuses when a newer run never reached a verdict, or reached
+one without a line in the log.
+
+## Where the evidence is
+
+Molecule runs every playbook from the scenario directory, so converg writes
+there:
+
+- `<scenario>/.converg/<run id>/`: the run spool, one directory per run.
+- `<scenario>/converg-artifacts/converg-<run id>.json`: the evidence file.
+- `<scenario>/ansible-job.log`: the job log, with one evidence line per run.
+
+## The limit of the check in verify
+
+Verify reads the evidence line from `ansible-job.log`, a file the same user can
+change. It catches an edit to the evidence file or the spool alone, not an edit
+that also rewrites the log line. For the strong check, run the same
+`converg.verify.check_evidence` task against the evidence line in your CI job
+output, a record the controller user cannot change.
+
+## Files to keep out of git
+
+Add these three to `.gitignore`:
+
+```text
+.converg/
+converg-artifacts/
+ansible-job.log
+```
+
+They grow with every `molecule test`. Delete all three or none: the check
+refuses a log line whose run is gone.
+
+## When converge fails for another reason
+
+Read the `converg FAIL` line. Its first word is the code that names the cause:
+
+- `STATE_MISMATCH`: a device does not hold what the change asked for.
+- `CONVERGENCE_TIMEOUT`: the state did not settle in time, for example a BGP
+  session that never came up.
+- `AUTOMATION_FAILED`: a task failed, even if `ignore_errors` hid it.
+- `NO_VERIFIABLE_INTENT`: the captured playbook made no change converg can
+  verify. Keep the change and the verification role in the converge playbook,
+  or in a playbook it imports.
+- `CAPTURE_MISSING`: a playbook ran before the capture opened. Keep
+  `CONVERG_CAPTURE_PLAYBOOKS` set to `converge.yml`.
+
+If converge fails with `no converg capture is open`, the capture callback did not
+run for the converge playbook. Check the three converg lines in `molecule.yml`.
+The guide "Verify a network change", section "Test with Molecule", explains
+each line.

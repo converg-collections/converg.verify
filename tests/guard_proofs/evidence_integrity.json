@@ -261,7 +261,7 @@
   [
     "checker-line-is-final",
     "plugins/action/check_evidence.py",
-    "        elif \"line\" not in args and published[\"head\"] == recomputed[\"decide_head\"]:",
+    "        elif not from_line and published[\"head\"] == recomputed[\"decide_head\"]:",
     "        elif published[\"head\"] == recomputed[\"decide_head\"]:",
     "tests/unit/test_witness.py::test_checker_line_carries_only_the_final_head"
   ],
@@ -275,8 +275,8 @@
   [
     "checker-fails-on-mismatch",
     "plugins/action/check_evidence.py",
-    "            result[\"failed\"] = True",
-    "            pass",
+    "        if differences:\n            result[\"failed\"] = True\n",
+    "        if differences:\n            pass\n",
     "tests/unit/test_witness.py::test_checker_reports_mismatch[evidence]"
   ]
 ]
