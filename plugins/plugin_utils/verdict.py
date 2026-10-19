@@ -471,6 +471,8 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
         failures = _row_failures(obligation, entry, index)
         if "INTEGRITY_FAILED" in failures:
             return Licence(failures=failures)
+        if failures.terminal:
+            return Licence(failures=failures, terminal=True)
         if "unreadable (" in failures.get("EVIDENCE_UNAVAILABLE", ""):
             return Licence(failures=failures, terminal=entry.family is not None and not entry.family.enumerated)
     # Time running out after at least one complete round is not a failed read: a point
@@ -525,8 +527,24 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
     return Licence("samples", "points", {**sampling, **failures}, detail if not sampling else "")
 
 
-def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) -> dict[str, str]:
-    failures: dict[str, str] = {}
+class RowFailures(dict):
+    """Failure texts by code, and the codes a terminal outcome produced.
+
+    A terminal UNKNOWN cannot change by reading again, so the claim ends without sampling to
+    its deadline. The signal is data: it survives any text another row adds to the same code.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.terminal: set[str] = set()
+
+
+# Said to the reader beside a terminal UNKNOWN; control flow never reads it.
+UNCHANGEABLE = "; no later read can change this"
+
+
+def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) -> RowFailures:
+    failures = RowFailures()
     try:
         category = get(obligation.category)
         canonical = category.rows(obligation)
@@ -534,7 +552,7 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 [row.to_dict() for row in obligation.rows], [row.to_dict() for row in canonical])):
             raise ValueError("sealed obligation rows differ from the admitted derivation")
         if entry.error is not None:
-            return {"INTEGRITY_FAILED": str(entry.error)}
+            return RowFailures({"INTEGRITY_FAILED": str(entry.error)})
         for row in canonical:
             if not entry.family.enumerated:
                 fact = None
@@ -576,10 +594,13 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 lands_in = fact.field(row.field).lands_in if fact is not None and outcome.reason == "field_missing" else None
                 if lands_in:
                     failures["EVIDENCE_UNAVAILABLE"] += f"; {lands_in}"
+                if outcome.terminal:
+                    failures["EVIDENCE_UNAVAILABLE"] += UNCHANGEABLE
+                    failures.terminal.add("EVIDENCE_UNAVAILABLE")
             elif outcome.status is RowStatus.REFUTED:
                 if outcome.reason == "subject_missing":
                     # A missing referenced record is evidence only from the reads that list it.
-                    members = engine.scope_members(row.scope, entry.family) if isinstance(row, SetRow) else ()
+                    members = engine.scope_members(row.scope, entry.family, index) if isinstance(row, SetRow) else ()
                     short = isinstance(members, tuple) and isinstance(row, SetRow) and len(members) < row.at_least
                     declarations = ([read for ref in referenced for read in _reference_declarations(index, ref)]
                                     if referenced and not short else
@@ -607,7 +628,7 @@ def _expected_kind(expected) -> str:
 def _absence_references(row, family, index):
     """The references a joint row's absence outcome rests on, over every member it evaluated."""
     if isinstance(row, SetRow):
-        members = engine.scope_members(row.scope, family)
+        members = engine.scope_members(row.scope, family, index)
         if isinstance(members, engine.RowOutcome):
             return ()
         return tuple(dict.fromkeys(ref for fact in members for ref in engine.absence_references(
@@ -668,7 +689,7 @@ def _counter_failures(obligation, index, policy, pair_number=None):
     history = index.history(obligation)
     numbers = range(1, len(history)) if pair_number is None else (pair_number,)
     for number in numbers:
-        rows = _member_rows(get(obligation.category).rows(obligation), history[number].family)
+        rows = _member_rows(get(obligation.category).rows(obligation), history[number].family, index)
         for row in rows or ():
             if row.temporal != "stable":
                 continue
@@ -695,7 +716,7 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
         return None
     concrete = []
     for declared_row in temporal:
-        members = _member_rows((declared_row,), entry.family)
+        members = _member_rows((declared_row,), entry.family, index)
         if members is None:
             return None
         concrete.extend((member, declared_row) for member in members)
@@ -743,8 +764,8 @@ def _age_licensed(obligation: Obligation, entry: CellFacts, policy: SamplingPoli
                 return None
             if number and all(record.rounds[number - 1].timing["read_started_monotonic"] >= lower
                               for record in records):
-                earlier = _member_rows((declared_row,), history[number - 1].family)
-                paired = _member_rows((declared_row,), retained.family)
+                earlier = _member_rows((declared_row,), history[number - 1].family, index)
+                paired = _member_rows((declared_row,), retained.family, index)
                 if earlier is None or paired is None or (
                         {member.subject for member in earlier} != {member.subject for member in paired}):
                     return None

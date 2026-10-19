@@ -77,6 +77,21 @@ def _owners(value):
             and all(isinstance(name, str) and p.NAME.fullmatch(name) for name in value))
 
 
+# What a deleting RouteAdvertisements task may say about the object it deleted.
+DELETION_CONTEXT = frozenset({"record_kind", "uid", "advertisements", "network_selectors",
+                              "frr_configuration_selector", "node_selector"})
+EARLIER_CONTEXT = "earlier_context"
+SELECTOR_NAMES = ("advertisements", "network_selectors", "frr_configuration_selector", "node_selector")
+
+
+def _earlier_context(value):
+    """What each earlier task in the run made the deleted object hold, one mapping per task."""
+    return isinstance(value, (tuple, list)) and all(
+        isinstance(item, Mapping) and item and set(item) <= DELETION_CONTEXT
+        and all(next(a for a in ATTRIBUTES if a.name == name).domain(child) for name, child in item.items())
+        for item in value)
+
+
 ATTRIBUTES = (
     c.Attribute("present", c.Kind.PRESENCE, lambda v: type(v) is bool, "boolean"),
     c.Attribute("uid", c.Kind.SCALAR, uid_domain, "object UID"),
@@ -87,6 +102,7 @@ ATTRIBUTES = (
     c.Attribute("frr_configuration_selector", c.Kind.MAP, _mapping, "FRR configuration selector"),
     c.Attribute("node_selector", c.Kind.MAP, _mapping, "node selector"),
     c.Attribute("routers", c.Kind.SEQUENCE, _sequence, "router configurations"),
+    c.Attribute(EARLIER_CONTEXT, c.Kind.SEQUENCE, _earlier_context, "selectors earlier tasks gave a deleted object"),
 )
 ATTRIBUTES = tuple(
     replace(
@@ -99,7 +115,7 @@ ATTRIBUTES = tuple(
             ),
         ),
     )
-    if attribute.kind in {c.Kind.SET, c.Kind.SEQUENCE, c.Kind.MAP}
+    if attribute.kind in {c.Kind.SET, c.Kind.SEQUENCE, c.Kind.MAP} and attribute.name != EARLIER_CONTEXT
     else attribute
     for attribute in ATTRIBUTES
 )
@@ -117,6 +133,9 @@ FIELDS = (
         for name in ("generation", "local_as", "remote_as")
     ),
     c.FactField("configuration", c.Role.CONFIG, _sequence, optional=True),
+    # The VRF a RouteAdvertisements targets; a withdrawal scoped by the object read before the
+    # change selects nothing in another VRF's cell.
+    c.FactField("target_vrf", c.Role.CONFIG, optional=True, domain=lambda v: isinstance(v, str)),
     *(c.FactField(name, c.Role.STATE, optional=True, values={True, False}) for name in ("accepted", "generated", "realized")),
     c.FactField(
         "session_state",
@@ -228,6 +247,7 @@ def decode(device, values, cell, *, unreadable):
                     "uid": ra["uid"],
                     "generation": ra["generation"],
                     "configuration": _configuration(ra),
+                    "target_vrf": ra["spec"]["targetVRF"],
                     "accepted": ra["accepted"] and ra["observed_generation"] == ra["generation"],
                 },
             )
@@ -389,7 +409,7 @@ def _withdrawn_rows(item):
             )
         )
     scope = c.Scope(item.device, item.cell, (c.FieldIn("record_kind", {"advertisement"}),), category="advertisement",
-                    selection={"entries": _plain(item.expected["selection"])})
+                    selection=_withdrawn_selection(item))
     # A generated object that still names a deleted owner is a controller fault; the node state
     # takes seconds to follow.
     for field, code in (("generated", "STATE_MISMATCH"), ("realized", "CONVERGENCE_TIMEOUT")):
@@ -411,6 +431,24 @@ def _withdrawn_rows(item):
             )
         )
     return tuple(rows)
+
+
+def _withdrawn_selection(item):
+    """The sealed scope data: the deleted uid, the task's own selectors, and each earlier task's."""
+    selection = {"device": item.device}
+    if "uid" in item.expected:
+        selection["deleted_uid"] = list(item.expected["uid"])
+    if "selection" in item.expected:
+        selection["entries"] = _plain(item.expected["selection"])
+    if "earlier" in item.expected:
+        groups = {}
+        for entry in item.expected["earlier"]:
+            groups.setdefault(entry["selection"], []).append(
+                {key: _plain(value) for key, value in entry.items() if key != "selection"})
+        if sorted(groups) != list(range(len(groups))):
+            raise ValueError("invalid sealed earlier selectors")
+        selection["earlier"] = [groups[number] for number in range(len(groups))]
+    return selection
 
 
 def rows_for(item):
@@ -495,18 +533,44 @@ def rows_for(item):
     return tuple(rows)
 
 
-def _withdrawal(intent):
-    """The sealed expectation of a deleted RouteAdvertisements: its selectors, and its uid when known."""
-    names = ("advertisements", "network_selectors", "frr_configuration_selector", "node_selector")
-    if intent.get("record_kind") != "routeadvertisements" or any(intent.get(name) is None for name in names):
-        raise ValueError("a withdrawn RouteAdvertisements needs the deleted object's selectors")
-    selection = {name: _plain(intent.get(name)) for name in names}
+def _selectors(values):
+    """The four selectors of one RouteAdvertisements, in the default VRF the intake keeps."""
+    selection = {name: _plain(values[name]) for name in SELECTOR_NAMES}
     selection["advertisements"] = sorted(selection["advertisements"])
-    # The intake keeps no object with a target VRF, so the deleted object selected the default VRF.
+    # The intake keeps no object with a target VRF, so the object selected the default VRF.
     selection["target_vrf"] = "default"
-    expected = {"selection": configuration_entries(selection)}
+    return selection
+
+
+def _withdrawal(intent):
+    """The sealed expectation of a deleted RouteAdvertisements.
+
+    Its uid when the delete reported one, its own selectors when the task carried them, and the
+    selectors each earlier task in the run gave the object. The uid is stored split because a
+    long token in an expectation reads as a possible credential.
+    """
+    if intent.get("record_kind") != "routeadvertisements":
+        raise ValueError("a withdrawn RouteAdvertisements needs the deleted object's uid or selectors")
+    known = [name for name in SELECTOR_NAMES if intent.get(name) is not None]
+    if known and len(known) != len(SELECTOR_NAMES):
+        raise ValueError("a withdrawn RouteAdvertisements needs all four selectors or none")
+    if intent.get("uid") is None and not known:
+        raise ValueError("a withdrawn RouteAdvertisements needs the deleted object's uid or selectors")
+    expected = {}
+    if known:
+        expected["selection"] = configuration_entries(_selectors({name: intent.get(name) for name in SELECTOR_NAMES}))
     if intent.get("uid") is not None:
         expected["uid"] = intent.get("uid").split("-")
+    earlier, number = [], 0
+    for snapshot in intent.get(EARLIER_CONTEXT) or ():
+        if snapshot.get("record_kind") != "routeadvertisements":
+            continue
+        if any(snapshot.get(name) is None for name in SELECTOR_NAMES):
+            raise ValueError("an earlier RouteAdvertisements task carried no complete selectors")
+        earlier.extend({**entry, "selection": number} for entry in configuration_entries(_selectors(snapshot)))
+        number += 1
+    if earlier:
+        expected["earlier"] = earlier
     return expected
 
 
@@ -553,13 +617,100 @@ def _undetermined(fact, name):
                         f"{fact.subject.key}: the deleted object's selection cannot be placed ({reason})")
 
 
-def select_scope(selection, family):
+# What decided a withdrawal's scope, said to the person reading the result. Only the device name
+# and the start of the validated uid appear; never a name, label or selector value from a read.
+FIX = "add converg.verify.baseline before the change"
+BASELINE_NOTE = "scoped by the object's own selectors read before the change (its uid begins {uid})"
+FALLBACK_NOTE = ("scoped by the task's definition: {reason}; a definition that differed from the object on the "
+                 "cluster would scope this claim wrongly; " + FIX)
+NO_BASELINE = "no complete read of {device} before the change was taken"
+UID_NOT_FOUND = ("the read of {device} before the change holds no RouteAdvertisements with the deleted "
+                 "object's uid, which begins {uid}")
+NO_UID = "the delete reported no object uid"
+UNKNOWN_SELECTORS = "the deleted object's selectors are unknown: the task carried no definition and {reason}; " + FIX
+UNREADABLE_BASELINE = "the read of {device} before the change cannot place the deleted object ({reason})"
+EARLIER_NOTE = "; widened by the selectors {count} earlier {tasks} in this run gave the object"
+
+
+def _before_undetermined(device, fact, name):
+    reason = fact.reason_for(name) if name in fact.unreadable or "*" in fact.unreadable else "field_missing"
+    return c.RowOutcome(c.RowStatus.UNKNOWN, "scope_undetermined", UNREADABLE_BASELINE.format(device=device, reason=reason))
+
+
+def _baseline_spec(baseline, uid, device):
+    """The selectors of the object the cluster held before the change with this uid.
+
+    Returns ``(spec, None)``, ``(None, None)`` when no object carries the uid, or ``(None, outcome)``
+    when the read before the change cannot say: an unreadable record never falls through to
+    the task's definition.
+    """
+    if not baseline.enumerated:
+        return None, c.RowOutcome(c.RowStatus.UNKNOWN, "scope_undetermined",
+                                  UNREADABLE_BASELINE.format(device=device, reason="incomplete read"))
+    found = []
+    for fact in baseline.records:
+        if "*" in fact.unreadable or "record_kind" in fact.unreadable or "record_kind" not in fact.values:
+            return None, _before_undetermined(device, fact, "record_kind")
+        if fact.values["record_kind"] != "routeadvertisements":
+            continue
+        if "uid" in fact.unreadable or "uid" not in fact.values:
+            return None, _before_undetermined(device, fact, "uid")
+        # Matching is by uid only: an object of the same name with another uid is another object.
+        if fact.values["uid"] == uid:
+            found.append(fact)
+    if not found:
+        return None, None
+    if len(found) > 1:
+        return None, c.RowOutcome(c.RowStatus.UNKNOWN, "scope_undetermined",
+                                  UNREADABLE_BASELINE.format(device=device, reason="sources_disagree"))
+    fact = found[0]
+    for name in ("configuration", "target_vrf"):
+        if "*" in fact.unreadable or name in fact.unreadable or name not in fact.values:
+            return None, _before_undetermined(device, fact, name)
+    try:
+        spec = configuration_value(fact.values["configuration"])
+    except (ValueError, KeyError, TypeError, IndexError):
+        return None, c.RowOutcome(c.RowStatus.UNKNOWN, "scope_undetermined",
+                                  UNREADABLE_BASELINE.format(device=device, reason="field_unreadable"))
+    if not isinstance(spec, Mapping) or set(spec) != set(SELECTOR_NAMES):
+        return None, c.RowOutcome(c.RowStatus.UNKNOWN, "scope_undetermined",
+                                  UNREADABLE_BASELINE.format(device=device, reason="field_unreadable"))
+    return {**spec, "target_vrf": fact.values["target_vrf"]}, None
+
+
+def select_scope(selection, family, *, baseline=None):
     """The triples the deleted object selected that no remaining RouteAdvertisements selects.
 
-    Reads only the records of the family it is given. A record whose placement fields are not
+    The deleted object's selectors are, in order: those of the object with the deleted uid in
+    the read taken before the change; else the task's own definition, with the limit named;
+    else unknown. Every selector an earlier task in the run gave the object joins them. Reads
+    only the records of the families it is given. A record whose placement fields are not
     readable makes the selection undetermined; it is never silently left out.
     """
-    spec = configuration_value(selection["entries"])
+    device = selection["device"]
+    uid = "-".join(selection["deleted_uid"]) if "deleted_uid" in selection else None
+    if uid is not None and not uid_domain(uid):
+        raise ValueError("invalid sealed object UID")
+    spec = None
+    if baseline is not None and uid is not None:
+        spec, outcome = _baseline_spec(baseline, uid, device)
+        if outcome is not None:
+            return outcome
+        note = BASELINE_NOTE.format(uid=uid[:8])
+    if spec is None:
+        reason = (NO_UID if uid is None else NO_BASELINE.format(device=device) if baseline is None
+                  else UID_NOT_FOUND.format(device=device, uid=uid[:8]))
+        if "entries" not in selection:
+            # Fixed before the change: no later read of the cluster can supply these selectors.
+            return c.RowOutcome(c.RowStatus.UNKNOWN, "scope_undetermined", UNKNOWN_SELECTORS.format(reason=reason),
+                                terminal=True)
+        spec = configuration_value(selection["entries"])
+        note = FALLBACK_NOTE.format(reason=reason)
+    specs = [spec]
+    specs.extend(configuration_value(entries) for entries in selection.get("earlier", ()))
+    if len(specs) > 1:
+        count = len(specs) - 1
+        note += EARLIER_NOTE.format(count=count, tasks="task" if count == 1 else "tasks")
     chosen = []
     for fact in family.records:
         if "*" in fact.unreadable or "record_kind" in fact.unreadable or "record_kind" not in fact.values:
@@ -569,9 +720,9 @@ def select_scope(selection, family):
         missing = next((name for name in SELECTION_FIELDS if name in fact.unreadable or name not in fact.values), None)
         if missing is not None:
             return _undetermined(fact, missing)
-        if _withdrawn_selects(spec, fact) and not fact.values["selecting_owners"]:
+        if any(_withdrawn_selects(spec, fact) for spec in specs) and not fact.values["selecting_owners"]:
             chosen.append(fact)
-    return tuple(chosen)
+    return c.ScopeSelection(tuple(chosen), note)
 
 
 CATEGORY = c.Category(
@@ -593,4 +744,6 @@ CATEGORY = c.Category(
     ),
     creatable=True,
     select_scope=select_scope,
+    deletion_context=DELETION_CONTEXT,
+    deletion_history=EARLIER_CONTEXT,
 )

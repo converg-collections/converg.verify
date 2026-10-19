@@ -19,7 +19,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     coverage,
     packs,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.adapting import UnclaimedReasons
+from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
+    UnclaimedReasons,
+    engine_state,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     STATE_SEMANTICS,
     Polarity,
@@ -299,7 +302,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
                     availability_reason="no_reader_for_cell",
                 )
 
-            semantics = STATE_SEMANTICS.get(state)
+            semantics = STATE_SEMANTICS.get(engine_state(adapter, state))
             if semantics and Polarity.ABSENT in (semantics.named, semantics.unnamed_subjects):
                 names = {name for kind in adapter.category.kinds
                          for name in kind.reads + binding.kind_reads.get(kind.name, ())}

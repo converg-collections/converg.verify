@@ -1,6 +1,7 @@
 """Synthetic deletion category through the ordinary planning and evidence path."""
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import replace
 from types import MappingProxyType
 
@@ -75,7 +76,11 @@ def omega(intents):
         result.append(replace(item, rows=rows(item)))
     for intent in intents:
         claims = []
+        deleting = any(a.attribute == 'present' and a.polarity is c.Polarity.ABSENT for a in intent.assertions)
         for assertion in intent.assertions:
+            if deleting and assertion.polarity is c.Polarity.ASSERTED:
+                # Deletion context describes what was deleted; it is never a claim.
+                continue
             values = assertion.value if assertion.attribute == 'entries' and assertion.polarity is c.Polarity.ABSENT else (assertion.value,)
             for value in values:
                 claims.append({'field': assertion.attribute, 'value': value, 'polarity': assertion.polarity.value})
@@ -101,14 +106,27 @@ CATEGORY = c.Category('deletion', (), ATTRS, FIELDS, (c.ClaimKind(KIND, (READ,))
     creatable=True, select_scope=select_scope)
 
 
+def _history(value):
+    return isinstance(value, (tuple, list)) and all(
+        isinstance(item, Mapping) and set(item) <= {'enabled'} and all(BOOL(v) for v in item.values())
+        for item in value)
+
+
+HISTORY = c.Attribute('history', c.Kind.SEQUENCE, _history, 'earlier context')
+# The same category with a declared deletion context: a deleting expression may say what was deleted.
+CONTEXT_CATEGORY = replace(CATEGORY, attributes=(*ATTRS, HISTORY), deletion_context=frozenset({'enabled'}),
+                           deletion_history='history')
+
+
 class Adapter:
     category = CATEGORY
     states = frozenset({'merged', 'deleted', 'overridden'})
     state_reasons = MappingProxyType({})
     claimed_fields = ('state',)
 
-    def __init__(self, platform):
+    def __init__(self, platform, category=CATEGORY):
         self.platform = platform
+        self.category = category
 
     def invalid_fields(self, fields):
         return ()
@@ -120,18 +138,24 @@ class Adapter:
         return tuple(c.SubjectKey(device, CELL, key) for key in fields['config'])
 
     def to_assertions(self, device, fields, binding):
-        return [engine.assert_named(CATEGORY, binding, c.SubjectKey(device, CELL, key), values, fields['state'])
-                for key, values in fields['config'].items()]
+        result = []
+        for key, values in fields['config'].items():
+            values = dict(values)
+            context = values.pop('context', None)
+            result.append(engine.assert_named(self.category, binding, c.SubjectKey(device, CELL, key), values,
+                                              fields['state'], context=context))
+        return result
 
 
-def install(monkeypatch, platform=IOS, *, enumerates=None):
-    monkeypatch.setitem(categories.REGISTRY, 'deletion', CATEGORY)
+def install(monkeypatch, platform=IOS, *, enumerates=None, category=CATEGORY, adapter=None):
+    monkeypatch.setitem(categories.REGISTRY, 'deletion', category)
     read = c.Read(READ, CELL, 'show synthetic subjects', json.loads, True,
                   enumerates=platform == IOS if enumerates is None else enumerates, key_domain=KEY,
                   schema=lambda value: None, unreadable_reasons=frozenset({'unplaceable_line'}))
-    adapter = Adapter(platform)
-    binding = c.Binding('deletion', platform, (read,), tuple(c.Admission(a.name, a.name,
-        'synthetic evidence', 'synthetic fixture', READ) for a in ATTRS), {'test.subjects': adapter})
+    adapter = adapter or Adapter(platform, category)
+    # The history is admitted on the field whose earlier values it carries.
+    binding = c.Binding('deletion', platform, (read,), tuple(c.Admission(a.name, 'enabled' if a is HISTORY else a.name,
+        'synthetic evidence', 'synthetic fixture', READ) for a in category.attributes), {'test.subjects': adapter})
     monkeypatch.setitem(bindings.REGISTRY, ('deletion', platform), binding)
     monkeypatch.setitem(bindings._READ_REGISTRY, (platform, READ, CELL), read)
     monkeypatch.setitem(adapters._ADAPTERS, 'test.subjects', adapter)
@@ -150,8 +174,8 @@ def plan_for(tasks, platform=IOS, preservation=False):
 
 
 def execute(monkeypatch, tmp_path, tasks, records, *, platform=IOS, incomplete=False, change_plan=None,
-            preservation=False):
-    install(monkeypatch, platform)
+            preservation=False, category=CATEGORY):
+    install(monkeypatch, platform, category=category)
     plan = plan_for(tasks, platform, preservation)
     assert not plan.problems, plan.problems
     if change_plan:

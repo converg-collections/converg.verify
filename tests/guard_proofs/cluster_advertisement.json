@@ -296,15 +296,15 @@
   [
     "withdrawn-selection-hook-skipped",
     "plugins/plugin_utils/categories/advertisement.py",
-    "    return tuple(chosen)\n",
-    "    return tuple(family.records)\n",
+    "    return c.ScopeSelection(tuple(chosen), note)\n",
+    "    return c.ScopeSelection(tuple(family.records), note)\n",
     "tests/unit/test_cluster_advertisement.py::test_withdrawn_rows_cover_only_what_the_deleted_object_selected"
   ],
   [
     "withdrawn-remaining-owner-not-excluded",
     "plugins/plugin_utils/categories/advertisement.py",
-    "if _withdrawn_selects(spec, fact) and not fact.values[\"selecting_owners\"]:",
-    "if _withdrawn_selects(spec, fact):",
+    "if any(_withdrawn_selects(spec, fact) for spec in specs) and not fact.values[\"selecting_owners\"]:",
+    "if any(_withdrawn_selects(spec, fact) for spec in specs):",
     "tests/unit/test_cluster_advertisement.py::test_withdrawn_while_another_owner_selects_everything_passes_empty"
   ],
   [
@@ -338,8 +338,8 @@
   [
     "withdrawn-uid-row",
     "plugins/plugin_utils/categories/advertisement.py",
-    "if \"uid\" in item.expected:",
-    "if False:",
+    "    if \"uid\" in item.expected:\n        deleted = \"-\".join(item.expected[\"uid\"])",
+    "    if False:\n        deleted = \"-\".join(item.expected[\"uid\"])",
     "tests/unit/test_cluster_advertisement.py::test_withdrawn_name_reused_by_another_object_is_integrity_failure"
   ],
   [
@@ -369,5 +369,117 @@
     "    if not c.values_equal(configuration_entries(root), _plain(entries)):",
     "    if False:",
     "tests/unit/test_cluster_advertisement.py::test_configuration_value_refuses_entries_it_would_not_produce"
+  ],
+  [
+    "withdrawn-context-declared",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "DELETION_CONTEXT = frozenset({\"record_kind\", \"uid\", \"advertisements\",",
+    "DELETION_CONTEXT = frozenset({\"record_kind\", \"advertisements\",",
+    "tests/unit/test_cluster_intake.py::test_absent_task_seals_one_withdrawal"
+  ],
+  [
+    "withdrawn-needs-uid-or-selectors",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    if intent.get(\"uid\") is None and not known:\n",
+    "    if False:\n",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawal_needs_the_uid_or_all_four_selectors"
+  ],
+  [
+    "withdrawn-selectors-all-or-none",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    if known and len(known) != len(SELECTOR_NAMES):\n",
+    "    if False:\n",
+    "tests/unit/test_cluster_advertisement.py::test_withdrawal_needs_the_uid_or_all_four_selectors"
+  ],
+  [
+    "withdrawn-earlier-selectors-ignored",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    specs.extend(configuration_value(entries) for entries in selection.get(\"earlier\", ()))\n",
+    "",
+    "tests/unit/test_cluster_intake.py::test_modify_then_delete_scopes_every_selector_of_the_run[lifecycle-a-generated-remaining-FAIL]"
+  ],
+  [
+    "withdrawn-earlier-not-sealed",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    if earlier:\n        expected[\"earlier\"] = earlier\n",
+    "",
+    "tests/unit/test_cluster_intake.py::test_modify_then_delete_scopes_every_selector_of_the_run[lifecycle-a-generated-remaining-FAIL]"
+  ],
+  [
+    "withdrawn-baseline-ignored",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    if baseline is not None and uid is not None:\n        spec, outcome = _baseline_spec(",
+    "    if False:\n        spec, outcome = _baseline_spec(",
+    "tests/unit/test_cluster_intake.py::test_stale_definition_loses_to_the_object_read_before_the_change"
+  ],
+  [
+    "withdrawn-baseline-matches-by-name",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        if fact.values[\"uid\"] == uid:\n            found.append(fact)",
+    "        if True:\n            found.append(fact)",
+    "tests/unit/test_cluster_intake.py::test_same_name_other_uid_is_never_matched"
+  ],
+  [
+    "withdrawn-fallback-silent",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    return c.ScopeSelection(tuple(chosen), note)\n",
+    "    return tuple(chosen) if note.startswith(\"scoped by the task\") else c.ScopeSelection(tuple(chosen), note)\n",
+    "tests/unit/test_cluster_intake.py::test_definition_scope_without_a_baseline_says_so[lifecycle-a-after-delete-PASS]"
+  ],
+  [
+    "withdrawn-no-scope-proves",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "            return c.RowOutcome(c.RowStatus.UNKNOWN, \"scope_undetermined\", UNKNOWN_SELECTORS.format(reason=reason),\n                                terminal=True)",
+    "            return c.ScopeSelection((), UNKNOWN_SELECTORS.format(reason=reason))",
+    "tests/unit/test_cluster_intake.py::test_name_only_delete_without_a_baseline_is_unknown"
+  ],
+  [
+    "withdrawn-unreadable-baseline-falls-through",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        if outcome is not None:\n            return outcome\n        note = BASELINE_NOTE",
+    "        if False:\n            return outcome\n        note = BASELINE_NOTE",
+    "tests/unit/test_cluster_advertisement.py::test_unreadable_baseline_object_never_falls_back_to_the_definition"
+  ],
+  [
+    "withdrawn-target-vrf-ignored",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    return {**spec, \"target_vrf\": fact.values[\"target_vrf\"]}, None",
+    "    return {**spec, \"target_vrf\": \"default\"}, None",
+    "tests/unit/test_cluster_intake.py::test_baseline_object_in_another_vrf_selected_nothing_here"
+  ],
+  [
+    "withdrawn-target-vrf-decoded",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "                    \"target_vrf\": ra[\"spec\"][\"targetVRF\"],\n",
+    "",
+    "tests/unit/test_cluster_intake.py::test_name_only_delete_scoped_by_the_object_read_before_the_change"
+  ],
+  [
+    "withdrawn-uid-round-trip",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        selection[\"deleted_uid\"] = list(item.expected[\"uid\"])\n",
+    "        pass\n",
+    "tests/unit/test_cluster_intake.py::test_deleted_uid_edit_is_integrity_failure"
+  ],
+  [
+    "withdrawn-earlier-note-dropped",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        note += EARLIER_NOTE.format(",
+    "        note += \"\".format(",
+    "tests/unit/test_cluster_intake.py::test_modify_then_delete_scopes_every_selector_of_the_run[lifecycle-a-after-delete-PASS]"
+  ],
+  [
+    "withdrawn-unknown-selectors-terminal",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "UNKNOWN_SELECTORS.format(reason=reason),\n                                terminal=True)",
+    "UNKNOWN_SELECTORS.format(reason=reason),\n                                terminal=False)",
+    "tests/unit/test_cluster_intake.py::test_name_only_delete_without_a_baseline_is_unknown"
+  ],
+  [
+    "withdrawn-terminal-says-unchangeable",
+    "plugins/plugin_utils/verdict.py",
+    "                    failures[\"EVIDENCE_UNAVAILABLE\"] += UNCHANGEABLE\n",
+    "                    pass\n",
+    "tests/unit/test_cluster_intake.py::test_name_only_delete_without_a_baseline_is_unknown"
   ]
 ]

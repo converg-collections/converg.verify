@@ -254,8 +254,8 @@
   [
     "engine-never-imports-bindings",
     "plugins/plugin_utils/engine.py",
-    "def assert_named(category, binding, subject, values, state=\"merged\", sources=()):\n",
-    "def assert_named(category, binding, subject, values, state=\"merged\", sources=()):\n    from ansible_collections.converg.verify.plugins.plugin_utils import bindings\n",
+    "def assert_named(category, binding, subject, values, state=\"merged\", sources=(), *, context=None):\n",
+    "def assert_named(category, binding, subject, values, state=\"merged\", sources=(), *, context=None):\n    from ansible_collections.converg.verify.plugins.plugin_utils import bindings\n",
     "tests/unit/test_adapter_dispatch.py::test_lower_layers_never_import_bindings[engine.py]"
   ],
   [

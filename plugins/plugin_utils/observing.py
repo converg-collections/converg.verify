@@ -194,8 +194,12 @@ def observe_device(
     now: Callable[[], float] = time.monotonic,
     utcnow: Callable[[], str] = utc_now,
     derived: Mapping[str, Any] | None = None,
+    baseline: list[tuple[list[ReadInstance], list[Observation]]] | None = None,
 ) -> tuple[list[Observation], int]:
     """Read complete device rounds and emit one record per sealed read.
+
+    ``baseline`` is the accepted read of the device before the change, as the decision
+    uses it, so a claim scoped by it can settle while observing; None when there is none.
 
     The initial delay is counted from seal, so a device first read late does not
     wait again. The acquisition budget is counted from this device's first read,
@@ -227,7 +231,7 @@ def observe_device(
     rounds: dict[str, list[Acquisition]] = {read.read: [] for read in requests}
     error = None
     count = 0
-    index = FactIndex(every, [], obligations)
+    index = FactIndex(every, [], obligations, baseline=baseline)
 
     def records():
         return [*(template_observation(read, pack, resolved) for read in templates),

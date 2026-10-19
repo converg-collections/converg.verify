@@ -59,6 +59,32 @@ def _resolve_derived(run, plan, device):
     return observing.resolve_derived(reads, obligations, templates, sources)
 
 
+def _accepted_baseline(run, plan, device):
+    """This device's read before the change, only when it passes the decision's own acceptance.
+
+    The document must be anchored, match the digest, declaration and order the plan sealed
+    for this device, and name the planned platform. Anything else is not used, and the
+    observer proceeds as if no baseline was taken, so the result names the missing baseline.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils import baseline, spool
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+        Observation,
+        ReadInstance,
+    )
+
+    # A rejected entry yields no usable document, by the decision's own rule.
+    entry = (plan.get("baseline") or {}).get(device)
+    if not isinstance(entry, dict):
+        return None
+    try:
+        document = spool.read_anchored(run, baseline.document_name(device))
+        accepted = baseline.accepted({**plan, "baseline": {device: entry}}, [document])
+        return [([ReadInstance.from_dict(item) for item in usable["reads"]],
+                 [Observation(**item) for item in usable["observations"]]) for usable in accepted] or None
+    except (spool.SpoolError, TypeError, ValueError, KeyError, AttributeError):
+        return None
+
+
 class ActionModule(ActionBase):
     TRANSFERS_FILES = False
     _supports_check_mode = True
@@ -153,6 +179,7 @@ class ActionModule(ActionBase):
             policy=policy,
             started_at=started_at,
             derived=derived,
+            baseline=_accepted_baseline(run, plan, device),
         )
         concrete = [item.to_dict() for item in observing.concrete_reads(derived)]
 

@@ -58,8 +58,8 @@
   [
     "compose-absent-last-writer",
     "plugins/plugin_utils/engine.py",
-    "        if deleting:\n            values = {a.attribute: a for a in item.assertions",
-    "        if False:\n            values = {a.attribute: a for a in item.assertions",
+    "        if deleting:\n            # The deletion's own absence and context only; nothing an earlier task configured.\n            values = {a.attribute: a for a in item.assertions",
+    "        if False:\n            # The deletion's own absence and context only; nothing an earlier task configured.\n            values = {a.attribute: a for a in item.assertions",
     "tests/unit/test_deletion_core.py::test_composition_last_writer"
   ],
   [
@@ -110,5 +110,159 @@
     "        elif item.state == \"deleted\" and earlier is not None:",
     "        elif False:",
     "tests/unit/test_deletion_core.py::test_composition_recreates_accumulates_and_keeps_semantics"
+  ],
+  [
+    "deletion-context-dropped",
+    "plugins/plugin_utils/engine.py",
+    "\n                      or (a.polarity is Polarity.ASSERTED and a.attribute in category.deletion_context)}",
+    "}",
+    "tests/unit/test_deletion_core.py::test_present_then_delete_composes_to_the_deletion_and_its_context"
+  ],
+  [
+    "deletion-context-leaks-earlier-values",
+    "plugins/plugin_utils/engine.py",
+    "            earlier = history.get(item.subject, ())\n",
+    "            values = {**({a.attribute: a for a in previous.assertions} if previous else {}), **values}\n            earlier = history.get(item.subject, ())\n",
+    "tests/unit/test_deletion_core.py::test_present_then_delete_composes_to_the_deletion_and_its_context"
+  ],
+  [
+    "deletion-history-dropped",
+    "plugins/plugin_utils/engine.py",
+    "            if earlier:\n",
+    "            if False:\n",
+    "tests/unit/test_deletion_core.py::test_modify_then_delete_carries_every_earlier_context"
+  ],
+  [
+    "deletion-history-keeps-last-only",
+    "plugins/plugin_utils/engine.py",
+    "carried = Assertion(category.deletion_history, tuple(earlier), Polarity.ASSERTED)",
+    "carried = Assertion(category.deletion_history, tuple(earlier[-1:]), Polarity.ASSERTED)",
+    "tests/unit/test_deletion_core.py::test_modify_then_delete_carries_every_earlier_context"
+  ],
+  [
+    "deletion-history-never-expressed",
+    "plugins/plugin_utils/engine.py",
+    "        if category.deletion_history is not None and any(\n                a.attribute == category.deletion_history",
+    "        if False and any(\n                a.attribute == category.deletion_history",
+    "tests/unit/test_deletion_core.py::test_deletion_context_is_declared_and_refused_elsewhere"
+  ],
+  [
+    "deletion-history-never-a-gap",
+    "plugins/plugin_utils/engine.py",
+    "                 and spec.name != category.deletion_history\n",
+    "",
+    "tests/unit/test_deletion_core.py::test_deletion_history_is_never_a_default_or_a_gap"
+  ],
+  [
+    "deletion-history-never-a-default",
+    "plugins/plugin_utils/engine.py",
+    "        if spec.name == category.deletion_history:\n            continue\n",
+    "",
+    "tests/unit/test_deletion_core.py::test_deletion_history_is_never_a_default_or_a_gap"
+  ],
+  [
+    "deletion-context-undeclared-dropped",
+    "plugins/plugin_utils/engine.py",
+    "            if undeclared is not None:\n",
+    "            if False:\n",
+    "tests/unit/test_deletion_core.py::test_undeclared_context_on_a_deletion_is_refused_not_dropped"
+  ],
+  [
+    "deletion-context-not-validated",
+    "plugins/plugin_utils/contract.py",
+    "if any(name not in kinds or kinds[name] is Kind.PRESENCE for name in self.deletion_context):",
+    "if False:",
+    "tests/unit/test_deletion_core.py::test_deletion_context_declaration_is_validated"
+  ],
+  [
+    "deletion-history-not-validated",
+    "plugins/plugin_utils/contract.py",
+    "        if self.deletion_history is not None and (\n",
+    "        if False and (\n",
+    "tests/unit/test_deletion_core.py::test_deletion_context_declaration_is_validated"
+  ],
+  [
+    "deletion-context-needs-history",
+    "plugins/plugin_utils/contract.py",
+    "        if self.deletion_context and self.deletion_history is None:\n",
+    "        if False:\n",
+    "tests/unit/test_deletion_core.py::test_deletion_context_declaration_is_validated"
+  ],
+  [
+    "context-needs-deleting-state",
+    "plugins/plugin_utils/engine.py",
+    "        if semantics.named is not Polarity.ABSENT:\n            raise ValueError(\"deletion context needs a deleting state\")",
+    "        if False:\n            raise ValueError(\"deletion context needs a deleting state\")",
+    "tests/unit/test_deletion_core.py::test_deletion_context_is_declared_and_refused_elsewhere"
+  ],
+  [
+    "context-outside-declaration",
+    "plugins/plugin_utils/engine.py",
+    "            if name not in category.deletion_context:\n",
+    "            if False:\n",
+    "tests/unit/test_deletion_core.py::test_deletion_context_is_declared_and_refused_elsewhere"
+  ],
+  [
+    "classify-module-word-deletion",
+    "plugins/plugin_utils/classify.py",
+    "semantics = STATE_SEMANTICS.get(engine_state(adapter, state))",
+    "semantics = STATE_SEMANTICS.get(state)",
+    "tests/unit/test_deletion_core.py::test_classification_maps_module_words_to_engine_states"
+  ],
+  [
+    "scope-baseline-dropped",
+    "plugins/plugin_utils/engine.py",
+    "before = None if index is None else index.baseline_family(scope.device, scope.category, scope.cell)",
+    "before = None",
+    "tests/unit/test_deletion_core.py::test_scope_hook_sees_the_baseline"
+  ],
+  [
+    "scope-note-dropped",
+    "plugins/plugin_utils/engine.py",
+    "    return detail if note is None else f\"{note}; {detail}\"",
+    "    return detail",
+    "tests/unit/test_deletion_core.py::test_scope_selection_note_comes_first"
+  ],
+  [
+    "scope-selection-detail-validated",
+    "plugins/plugin_utils/contract.py",
+    "            _safe_message(self.detail, \"scope selection detail\")",
+    "            pass",
+    "tests/unit/test_deletion_core.py::test_scope_selection_note_comes_first"
+  ],
+  [
+    "scope-selection-foreign-record",
+    "plugins/plugin_utils/engine.py",
+    "        if isinstance(records, ScopeSelection):\n            records, note = records.records, records.detail\n        records = tuple(records)\n        if any(",
+    "        selected = isinstance(records, ScopeSelection)\n        if selected:\n            records, note = records.records, records.detail\n        records = tuple(records)\n        if not selected and any(",
+    "tests/unit/test_deletion_core.py::test_scope_selection_records_stay_in_their_family"
+  ],
+  [
+    "row-outcome-terminal-unknown-only",
+    "plugins/plugin_utils/contract.py",
+    "        if self.terminal and self.status is not RowStatus.UNKNOWN:\n",
+    "        if False:\n",
+    "tests/unit/test_deletion_core.py::test_only_an_unknown_can_be_terminal"
+  ],
+  [
+    "row-outcome-terminal-bool",
+    "plugins/plugin_utils/contract.py",
+    "        if type(self.terminal) is not bool:",
+    "        if False:",
+    "tests/unit/test_deletion_core.py::test_only_an_unknown_can_be_terminal"
+  ],
+  [
+    "verdict-terminal-ends-claim",
+    "plugins/plugin_utils/verdict.py",
+    "        if failures.terminal:\n            return Licence(failures=failures, terminal=True)\n",
+    "        if False:\n            return Licence(failures=failures, terminal=True)\n",
+    "tests/unit/test_deletion_core.py::test_terminal_unknown_survives_another_rows_text"
+  ],
+  [
+    "verdict-terminal-recorded",
+    "plugins/plugin_utils/verdict.py",
+    "                    failures.terminal.add(\"EVIDENCE_UNAVAILABLE\")\n",
+    "                    pass\n",
+    "tests/unit/test_deletion_core.py::test_terminal_unknown_survives_another_rows_text"
   ]
 ]

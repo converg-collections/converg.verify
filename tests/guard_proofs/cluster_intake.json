@@ -9,9 +9,9 @@
   [
     "cluster-intake-absence",
     "plugins/plugin_utils/bindings/k8s_intake.py",
-    "    \"absent\": \"converg cannot yet carry the deleted object's selectors into the sealed withdrawal claim.\",\n",
-    "",
-    "tests/unit/test_cluster_intake.py::test_absent_stays_refused_until_composition_keeps_the_selectors"
+    "self.states = frozenset({\"present\", \"patched\"} if patch else {\"present\", \"patched\", \"absent\"})",
+    "self.states = frozenset({\"present\", \"patched\"} if patch else {\"present\", \"patched\"})",
+    "tests/unit/test_cluster_intake.py::test_absent_task_seals_one_withdrawal"
   ],
   [
     "cluster-intake-result",
@@ -123,13 +123,13 @@
     "plugins/plugin_utils/bindings/k8s_intake.py",
     "task = \"arguments_withheld\" if fields.get(\"spec_unknown\") else None",
     "task = None",
-    "tests/unit/test_cluster_intake.py::test_absent_without_projectable_selectors_is_withheld[name_only]"
+    "tests/unit/test_cluster_intake.py::test_absent_without_projectable_selectors_is_withheld[name_only_without_uid]"
   ],
   [
     "absent-selector-keys-required",
     "plugins/plugin_utils/bindings/k8s_intake.py",
-    "if not set(SELECTION) <= set(spec):",
-    "if not spec:",
+    "if obj is not named and not set(SELECTION) <= set(spec):",
+    "if obj is not named and not spec:",
     "tests/unit/test_cluster_intake.py::test_absent_without_projectable_selectors_is_withheld[missing_selector]"
   ],
   [
@@ -149,8 +149,64 @@
   [
     "k8s-state-reasons-named",
     "plugins/plugin_utils/bindings/k8s_intake.py",
-    "    \"overridden\": \"the module has no override state\",\n    \"absent\"",
-    "    \"absent\"",
+    "    \"overridden\": \"the module has no override state\",\n}\nPATCH_REASONS",
+    "}\nPATCH_REASONS",
     "tests/unit/test_cluster_intake.py::test_k8s_state_reasons_name_every_refused_state"
+  ],
+  [
+    "k8s-absent-engine-state",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "\"absent\": \"deleted\"})",
+    "\"absent\": \"replaced\"})",
+    "tests/unit/test_cluster_intake.py::test_absent_needs_an_enumerating_cluster_read"
+  ],
+  [
+    "absent-routes-to-withdrawal",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "        if fields.get(\"state\") == \"absent\":\n            return self.withdrawal(device, fields, binding)\n",
+    "",
+    "tests/unit/test_cluster_intake.py::test_absent_task_seals_one_withdrawal"
+  ],
+  [
+    "absent-name-only-claimed",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "if (not source and statuses and isinstance(args.get(\"name\"), str)",
+    "if (False and isinstance(args.get(\"name\"), str)",
+    "tests/unit/test_cluster_intake.py::test_name_only_delete_seals_the_returned_uid"
+  ],
+  [
+    "absent-name-only-needs-uid",
+    "plugins/plugin_utils/bindings/k8s_intake.py",
+    "                    if uid is None:\n                        fields[\"spec_unknown\"] = True",
+    "                    if False:\n                        fields[\"spec_unknown\"] = True",
+    "tests/unit/test_cluster_intake.py::test_absent_without_projectable_selectors_is_withheld[name_only_without_uid]"
+  ],
+  [
+    "observer-baseline-dropped",
+    "plugins/action/observe.py",
+    "            baseline=_accepted_baseline(run, plan, device),\n",
+    "            baseline=None,\n",
+    "tests/unit/test_cluster_intake.py::test_name_only_delete_scoped_by_the_baseline_settles_in_the_observer"
+  ],
+  [
+    "observer-index-baseline-dropped",
+    "plugins/plugin_utils/observing.py",
+    "index = FactIndex(every, [], obligations, baseline=baseline)",
+    "index = FactIndex(every, [], obligations)",
+    "tests/unit/test_cluster_intake.py::test_name_only_delete_scoped_by_the_baseline_settles_in_the_observer"
+  ],
+  [
+    "observer-baseline-unanchored",
+    "plugins/action/observe.py",
+    "document = spool.read_anchored(run, baseline.document_name(device))",
+    "document = spool.read_document(run, baseline.document_name(device))",
+    "tests/unit/test_cluster_intake.py::test_observer_baseline_needs_the_decision_acceptance[unanchored]"
+  ],
+  [
+    "observer-baseline-not-accepted",
+    "plugins/action/observe.py",
+    "accepted = baseline.accepted({**plan, \"baseline\": {device: entry}}, [document])",
+    "accepted = [document]",
+    "tests/unit/test_cluster_intake.py::test_observer_baseline_needs_the_decision_acceptance[unsealed]"
   ]
 ]

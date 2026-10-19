@@ -30,6 +30,14 @@ need unnamed-subject and absence execution first. Each adapter declares the stat
 it supports and a reason for each state it does not support yet. Classification
 reads the task's own adapter, so one category's support never widens another's.
 
+A deleting expression may carry the context its category declares: values that say what
+was deleted, such as a deleted object's uid and selectors. Context is never a claim that a
+value is configured, and any other value on a deletion is refused. Composition keeps the
+deletion's own context and nothing an earlier task configured for the subject. What earlier
+tasks in the run gave the subject is kept beside the deletion as a history, so a claim about
+what the deleted subject selected covers every selector it held during the run. A Kubernetes
+task with `state: absent` is a deletion: absence still needs a read that enumerates the cell.
+
 Under replaced, a set, map or sequence takes the expressed value instead of
 composing onto an earlier one, and a scalar keeps the last expressed value. An
 attribute the replaced expression does not name is reset: an earlier expression

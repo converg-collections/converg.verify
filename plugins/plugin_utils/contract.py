@@ -696,9 +696,15 @@ class RowOutcome:
     status: RowStatus
     reason: str | None = None
     detail: str | None = None
+    # An UNKNOWN whose inputs are fixed: no later read can change it, so the claim ends at once.
+    terminal: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "status", RowStatus(self.status))
+        if type(self.terminal) is not bool:  # pylint: disable=unidiomatic-typecheck
+            raise ValueError("terminal must be a boolean")
+        if self.terminal and self.status is not RowStatus.UNKNOWN:
+            raise ValueError("only an UNKNOWN outcome can be terminal")
         allowed = {RowStatus.PROVEN: {None}, RowStatus.REFUTED: {"value_differs", "subject_missing"},
                    RowStatus.UNKNOWN: {"condition_unmet", "field_missing", "counter_reset", "scope_undetermined"} | UNREADABLE_REASONS}
         if self.reason not in allowed[self.status]:
@@ -1084,6 +1090,25 @@ class ReadUnavailableError(ValueError):
 
 
 @dataclass(frozen=True)
+class ScopeSelection:
+    """The records a scope hook selected, and one safe sentence on what decided the selection."""
+
+    records: tuple[FactRecord, ...]
+    detail: str
+
+    def __post_init__(self):
+        object.__setattr__(self, "records", tuple(self.records))
+        from ansible_collections.converg.verify.plugins.plugin_utils.artifact import (
+            ArtifactError,
+            _safe_message,
+        )
+        try:
+            _safe_message(self.detail, "scope selection detail")
+        except ArtifactError as error:
+            raise ValueError(str(error)) from error
+
+
+@dataclass(frozen=True)
 class Category:
     name: str
     cells: tuple[str, ...]
@@ -1102,9 +1127,25 @@ class Category:
     select_scope: Callable | None = None
     # Named functions a Derived expectation calls at decide; each returns a plain expectation.
     functions: Mapping[str, Callable] = field(default_factory=lambda: MappingProxyType({}))
+    # The attributes a deleting expression may carry as asserted context: they describe what
+    # was deleted and never claim that a value is configured.
+    deletion_context: frozenset[str] = frozenset()
+    # The sequence attribute in which composition carries, on a deletion, the context each
+    # earlier expression of the same subject held in the run, one mapping per expression.
+    deletion_history: str | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "kinds", tuple(self.kinds))
+        object.__setattr__(self, "deletion_context", frozenset(self.deletion_context))
+        kinds = {attribute.name: attribute.kind for attribute in self.attributes}
+        if any(name not in kinds or kinds[name] is Kind.PRESENCE for name in self.deletion_context):
+            raise ValueError("deletion context must name non-presence attributes of the category")
+        if self.deletion_history is not None and (
+                kinds.get(self.deletion_history) is not Kind.SEQUENCE or self.deletion_history in self.deletion_context
+                or not self.deletion_context):
+            raise ValueError("deletion history must name a sequence attribute outside a declared deletion context")
+        if self.deletion_context and self.deletion_history is None:
+            raise ValueError("deletion context needs a deletion history attribute for earlier expressions")
         if not isinstance(self.functions, Mapping) or not all(
                 isinstance(name, str) and name and callable(function) for name, function in self.functions.items()):
             raise ValueError(f"category {self.name!r} functions must map names to callables")

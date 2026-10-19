@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
+from inspect import Parameter, signature
 
 from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_DRIFT_BOUND_PPM
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
@@ -24,6 +25,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Role,
     RowOutcome,
     RowStatus,
+    ScopeSelection,
     SetRow,
     evidence_ceiling,
     joint,
@@ -44,7 +46,12 @@ def _admitted_state(category, state, attributes):
     return semantics
 
 
-def assert_named(category, binding, subject, values, state="merged", sources=()):
+def assert_named(category, binding, subject, values, state="merged", sources=(), *, context=None):
+    """Name a subject's values in one state; a deleting state may add declared context.
+
+    Context describes what was deleted. Each value is asserted, after the absent ones, and is
+    never a claim that the value is configured.
+    """
     semantics = _admitted_state(category, state, values)
     if set(subject.cell.to_dict()) != set(category.cells):
         raise ValueError("wrong cell discriminators")
@@ -59,13 +66,37 @@ def assert_named(category, binding, subject, values, state="merged", sources=())
         if not spec.domain(value):
             raise ValueError(f"invalid attribute {name}")
         assertions.append(Assertion(name, value, semantics.named))
+    if context is not None:
+        if semantics.named is not Polarity.ABSENT:
+            raise ValueError("deletion context needs a deleting state")
+        for name, value in context.items():
+            if name not in category.deletion_context:
+                raise ValueError(f"deletion context is not declared for {name}")
+            admission(category, binding, name)
+            if not category.attribute(name).domain(value):
+                raise ValueError(f"invalid attribute {name}")
+            assertions.append(Assertion(name, value, Polarity.ASSERTED))
     return AssertionSet(category.name, subject, binding.platform, tuple(assertions), tuple(sources),
                         state)
+
+
+def _context_value(value):
+    """A context value as JSON-native data, so earlier context can be sealed with the deletion."""
+    if isinstance(value, Mapping):
+        return {key: _context_value(child) for key, child in value.items()}
+    if isinstance(value, (set, frozenset)):
+        return [_context_value(child) for child in sorted(value, key=lambda child: (type(child).__name__, repr(child)))]
+    if isinstance(value, (tuple, list)):
+        return [_context_value(child) for child in value]
+    return value
 
 
 def compose(category, assertion_sets, bindings_by_platform):
     composed = {}
     source_by_attribute = {}
+    # The deletion context each expression of a subject left, in run order: a later deletion
+    # carries it as a union, so whatever an earlier task made the subject select stays in scope.
+    history = {}
     for item in assertion_sets:
         if item.category != category.name:
             raise ValueError("different category")
@@ -83,6 +114,14 @@ def compose(category, assertion_sets, bindings_by_platform):
             if assertion.polarity is Polarity.ABSENT and spec.kind not in {Kind.PRESENCE, Kind.SEQUENCE}:
                 raise ValueError("absence is a presence or sequence claim")
         deleting = _absent_subject(category, item)
+        if category.deletion_history is not None and any(
+                a.attribute == category.deletion_history for a in item.assertions):
+            raise ValueError(f"deletion history {category.deletion_history} is composed, never expressed")
+        if deleting:
+            undeclared = next((a.attribute for a in item.assertions if a.polarity is Polarity.ASSERTED
+                               and a.attribute not in category.deletion_context), None)
+            if undeclared is not None:
+                raise ValueError(f"deletion context is not declared for {undeclared}")
         # A deleted subject holds nothing earlier; a later write recreates it from nothing.
         recreating = (previous is not None and _absent_subject(category, previous)
                       and any(a.polarity is Polarity.ASSERTED for a in item.assertions))
@@ -90,8 +129,18 @@ def compose(category, assertion_sets, bindings_by_platform):
             for key in [key for key in source_by_attribute if key[0] == item.subject]:
                 del source_by_attribute[key]
         if deleting:
+            # The deletion's own absence and context only; nothing an earlier task configured.
             values = {a.attribute: a for a in item.assertions
-                      if category.attribute(a.attribute).kind is Kind.PRESENCE and a.polarity is Polarity.ABSENT}
+                      if (category.attribute(a.attribute).kind is Kind.PRESENCE and a.polarity is Polarity.ABSENT)
+                      or (a.polarity is Polarity.ASSERTED and a.attribute in category.deletion_context)}
+            earlier = history.get(item.subject, ())
+            if earlier:
+                carried = Assertion(category.deletion_history, tuple(earlier), Polarity.ASSERTED)
+                admission(category, bindings_by_platform.get(item.platform), carried.attribute,
+                          platform=item.platform)
+                if not category.attribute(carried.attribute).domain(carried.value):
+                    raise ValueError("unadmitted assertion polarity or value")
+                values[carried.attribute] = carried
         else:
             values = {a.attribute: a for a in previous.assertions} if previous and not recreating else {}
         named = {a.attribute for a in item.assertions}
@@ -147,6 +196,10 @@ def compose(category, assertion_sets, bindings_by_platform):
             item, assertions=tuple(values.values()),
             sources=(previous.sources if previous else ()) + item.sources, state=state,
         )
+        left = {name: _context_value(a.value) for name, a in values.items()
+                if a.polarity is Polarity.ASSERTED and name in category.deletion_context}
+        if left and not any(values_equal(left, kept) for kept in history.get(item.subject, ())):
+            history.setdefault(item.subject, []).append(left)
     return [composed[key] for key in sorted(composed)]
 
 
@@ -163,6 +216,8 @@ def fill_defaults(category, binding, item):
     assertions = list(item.assertions)
     named = {a.attribute for a in assertions}
     for spec in category.attributes:
+        if spec.name == category.deletion_history:
+            continue
         for rule in spec.defaults:
             if rule.platform == item.platform and spec.name not in named:
                 admission(category, binding, spec.name, platform=item.platform)
@@ -184,8 +239,10 @@ def default_gaps(category, item):
     if semantics is None or semantics.unnamed_attributes is not Polarity.DEFAULT:
         return ()
     named = {a.attribute for a in item.assertions}
+    # The deletion history is composed, never expressed, so it is never a gap.
     return tuple(spec.name for spec in category.attributes
                  if spec.kind is not Kind.PRESENCE and spec.name not in named
+                 and spec.name != category.deletion_history
                  and not any(rule.platform == item.platform for rule in spec.defaults))
 
 
@@ -210,19 +267,43 @@ def validate_admission(category, binding, admission):
     return evidence_ceiling(category.fields, admission.field, witness=admission.witness)
 
 
-def scope_members(scope, family):
+def _takes_baseline(hook):
+    try:
+        parameters = signature(hook).parameters
+    except (TypeError, ValueError):
+        return False
+    return "baseline" in parameters or any(
+        parameter.kind is Parameter.VAR_KEYWORD for parameter in parameters.values())
+
+
+def scope_members(scope, family, index=None):
     """Place each record using its own readable fields; an unknown placement stays named."""
-    records = family.records
+    return select_members(scope, family, index)[0]
+
+
+def select_members(scope, family, index=None):
+    """The scoped records (or the named UNKNOWN), and the hook's note on what decided them.
+
+    A hook that takes ``baseline`` receives the same cell read before the change, when one
+    was taken; it may return a ``ScopeSelection`` whose detail says which source it used.
+    """
+    records, note = family.records, None
     if scope.selection is not None:
         from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
         hook = get(scope.category).select_scope
         if hook is None:
             raise ValueError("scope selection needs a category selection hook")
-        records = hook(scope.selection, family)
+        if _takes_baseline(hook):
+            before = None if index is None else index.baseline_family(scope.device, scope.category, scope.cell)
+            records = hook(scope.selection, family, baseline=before)
+        else:
+            records = hook(scope.selection, family)
         if isinstance(records, RowOutcome):
             if records.status is not RowStatus.UNKNOWN or records.reason != "scope_undetermined" or not records.detail:
                 raise ValueError("scope selection must return named membership uncertainty")
-            return records
+            return records, None
+        if isinstance(records, ScopeSelection):
+            records, note = records.records, records.detail
         records = tuple(records)
         if any(not any(record is original for original in family.records) for record in records):
             raise ValueError("scope selection returned a record outside its family")
@@ -249,32 +330,37 @@ def scope_members(scope, family):
             continue
         if unknown:
             return RowOutcome(RowStatus.UNKNOWN, "scope_undetermined",
-                              f"{fact.subject.key}: scope membership cannot be determined ({unknown})")
+                              f"{fact.subject.key}: scope membership cannot be determined ({unknown})"), None
         members.append(fact)
-    return tuple(members)
+    return tuple(members), note
+
+
+def _noted(note, detail):
+    return detail if note is None else f"{note}; {detail}"
 
 
 def evaluate_set_row(row, family, index=None, *, category=None):
-    members = scope_members(row.scope, family)
+    members, note = select_members(row.scope, family, index)
     if isinstance(members, RowOutcome):
         for fact in family.records:
-            placed = scope_members(row.scope, replace(family, records=(fact,), context=None))
+            placed, placed_note = select_members(row.scope, replace(family, records=(fact,), context=None), index)
             if isinstance(placed, tuple) and placed:
                 outcome = evaluate_row(row.for_subject(fact.subject), fact, index, category=category)
                 if outcome.status is RowStatus.REFUTED:
-                    return replace(outcome, detail=f"{fact.subject.key}: {outcome.detail or outcome.reason}")
+                    return replace(outcome, detail=_noted(
+                        placed_note, f"{fact.subject.key}: {outcome.detail or outcome.reason}"))
         return members
     if len(members) < row.at_least:
         return RowOutcome(RowStatus.REFUTED, "subject_missing")
     if not members and row.at_least == 0:
-        return RowOutcome(RowStatus.PROVEN, detail=row.empty_detail)
+        return RowOutcome(RowStatus.PROVEN, detail=_noted(note, row.empty_detail))
     outcomes = [evaluate_row(row.for_subject(fact.subject), fact, index, category=category) for fact in members]
     for status in (RowStatus.REFUTED, RowStatus.UNKNOWN):
         for fact, outcome in zip(members, outcomes):
             if outcome.status is status:
-                return replace(outcome, detail=f"{fact.subject.key}: {outcome.detail or outcome.reason}")
-    return RowOutcome(RowStatus.PROVEN, detail="; ".join(
-        f"{fact.subject.key}: {outcome.detail or 'holds'}" for fact, outcome in zip(members, outcomes)))
+                return replace(outcome, detail=_noted(note, f"{fact.subject.key}: {outcome.detail or outcome.reason}"))
+    return RowOutcome(RowStatus.PROVEN, detail=_noted(note, "; ".join(
+        f"{fact.subject.key}: {outcome.detail or 'holds'}" for fact, outcome in zip(members, outcomes))))
 
 
 def evaluate_row(row, fact, index=None, *, category=None):
@@ -766,11 +852,11 @@ def _pair(row, first, last, obligation, index, policy, number, *, before=None, a
     return result, {}
 
 
-def _member_rows(rows, family):
+def _member_rows(rows, family, index=None):
     concrete = []
     for row in rows:
         if isinstance(row, SetRow):
-            members = scope_members(row.scope, family)
+            members = scope_members(row.scope, family, index)
             if isinstance(members, RowOutcome):
                 return None
             concrete.extend(row.for_subject(fact.subject) for fact in members)
@@ -786,7 +872,7 @@ def _record_chain(row, obligation, index, policy, *, details=False, require_heal
         before, after = (history[n].family for n in (number - 1, number))
         if before is None or after is None:
             break
-        earlier, later = (_member_rows((row,), family) for family in (before, after))
+        earlier, later = (_member_rows((row,), family, index) for family in (before, after))
         if earlier is None or later is None:
             break
         if {member.subject for member in earlier} != {member.subject for member in later}:
@@ -810,8 +896,8 @@ def _record_chain(row, obligation, index, policy, *, details=False, require_heal
         all_linked = True
         for number, entry in enumerate(history):
             following = entry.family
-            earlier = _member_rows((row,), prior) if prior is not None else None
-            later = _member_rows((row,), following) if following is not None else None
+            earlier = _member_rows((row,), prior, index) if prior is not None else None
+            later = _member_rows((row,), following, index) if following is not None else None
             if earlier is None or later is None or {m.subject for m in earlier} != {m.subject for m in later}:
                 all_linked = False
             else:

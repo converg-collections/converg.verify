@@ -135,7 +135,7 @@
   [
     "index-decode-error-local",
     "plugins/plugin_utils/verdict.py",
-    "        if entry.error is not None:\n            return {\"INTEGRITY_FAILED\": str(entry.error)}",
+    "        if entry.error is not None:\n            return RowFailures({\"INTEGRITY_FAILED\": str(entry.error)})",
     "        if entry.error is not None:\n            raise entry.error",
     "tests/unit/test_fact_index.py::test_decode_failure_stays_with_its_cell[RuntimeError]"
   ],

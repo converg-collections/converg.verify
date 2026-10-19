@@ -4,13 +4,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import replace
 from types import MappingProxyType
 
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
 from ansible_collections.converg.verify.plugins.plugin_utils.adapting import UnclaimedReasons
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import advertisement as a
-from ansible_collections.converg.verify.plugins.plugin_utils.contract import Assertion, Polarity
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import cluster_projection as p
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.openshift import PLATFORM, UUID
 
@@ -27,7 +25,6 @@ STATE_REASONS = {
     "replaced": "this module spells both as present",
     "deleted": "this module spells it absent",
     "overridden": "the module has no override state",
-    "absent": "converg cannot yet carry the deleted object's selectors into the sealed withdrawal claim.",
 }
 PATCH_REASONS = {
     "merged": "this module applies a JSON patch, verified as patched",
@@ -155,7 +152,9 @@ def gaps(obj, prefix):
 class Adapter:
     platform = PLATFORM.platform
     category = a.CATEGORY
-    states = frozenset({"present", "patched"})
+    # The engine state each module word stands for: present and patched store a complete
+    # snapshot, absent deletes the object.
+    engine_states = MappingProxyType({"present": "replaced", "patched": "replaced", "absent": "deleted"})
     argspec_module = "ansible_collections.converg.verify.plugins.plugin_utils.bindings.k8s_spec"
     accepts_result = True
 
@@ -163,6 +162,8 @@ class Adapter:
         self.action = action
         self.patch = patch
         self.argspec_class = "PatchSpec" if patch else "K8sSpec"
+        # A JSON patch cannot delete an object.
+        self.states = frozenset({"present", "patched"} if patch else {"present", "patched", "absent"})
         self.state_reasons = MappingProxyType(PATCH_REASONS if patch else STATE_REASONS)
 
     @property
@@ -194,7 +195,7 @@ class Adapter:
         returned = objects((result or {}).get("result")) or objects((result or {}).get("results"))
         source = returned or definitions
         if state == "absent":
-            self._deleted(fields, definitions, returned)
+            self._deleted(fields, definitions, returned, args)
             return self._leaves(fields, args)
         try:
             if definitions and not self.patch and not args.get("src"):
@@ -262,16 +263,25 @@ class Adapter:
             fields["invalid"] = ["resource_definition"]
         return self._leaves(fields, args)
 
-    def _deleted(self, fields, definitions, returned):
+    def _deleted(self, fields, definitions, returned, args):
         """Keep what a delete removed: identity, the uid the API returned, and the projected selectors.
 
         kubernetes.core answers a delete with a v1 Status, so the selectors come from the task's
-        definition (inline or rendered from a template) or from a returned object. Without all four
-        the withdrawal cannot be scoped and the task is unclaimed as withheld.
+        definition (inline or rendered from a template) or from a returned object. A delete by
+        name alone is kept on the strength of the uid the Status names; its selectors are unknown.
+        A definition without all four selectors is not guessed at, and a delete with neither a
+        definition nor a returned uid is unclaimed as withheld.
         """
         statuses = [obj for obj in returned if (obj.get("apiVersion"), obj.get("kind")) == ("v1", "Status")]
         stored = [obj for obj in returned if (obj.get("apiVersion"), obj.get("kind")) != ("v1", "Status")]
         source = definitions or stored
+        named = None
+        if (not source and statuses and isinstance(args.get("name"), str) and not args.get("delete_all")
+                and not args.get("label_selectors")
+                and KINDS.get((args.get("api_version"), args.get("kind"))) == "routeadvertisements"):
+            named = {"apiVersion": args["api_version"], "kind": args["kind"],
+                     "metadata": {"name": args["name"], "namespace": args.get("namespace")}}
+            source = [named]
         try:
             if not source:
                 fields["spec_unknown"] = True
@@ -280,22 +290,37 @@ class Adapter:
                 root = f"resource_definition[{index}]" if len(source) > 1 else "resource_definition"
                 kind = KINDS.get((obj.get("apiVersion"), obj.get("kind")))
                 metadata = obj.get("metadata") or {}
-                fields["leaf_paths"].append("resource_definition")
+                if obj is not named:
+                    fields["leaf_paths"].append("resource_definition")
                 if kind != "routeadvertisements":
                     # Only a RouteAdvertisements withdrawal is a designed claim.
                     fields["gaps"].append(root)
                     continue
                 spec = obj.get("spec") or {}
-                if not set(SELECTION) <= set(spec):
+                if obj is not named and not set(SELECTION) <= set(spec):
                     fields["spec_unknown"] = True
                     fields["invalid"].append(root + ".spec")
                     continue
-                fields["gaps"] += gaps(obj, root)
-                # A target VRF changes every member's cell, as for a present object.
-                if spec.get("targetVRF"):
-                    continue
-                projected = p.ra_spec(spec)
                 name = p.name(metadata["name"])
+                uid = deleted_uid(name, statuses, stored)
+                configuration = None
+                if obj is named:
+                    if uid is None:
+                        fields["spec_unknown"] = True
+                        fields["invalid"].append(root)
+                        continue
+                else:
+                    fields["gaps"] += gaps(obj, root)
+                    # A target VRF changes every member's cell, as for a present object.
+                    if spec.get("targetVRF"):
+                        continue
+                    projected = p.ra_spec(spec)
+                    configuration = {
+                        "advertisements": projected["advertisements"],
+                        "network_selectors": projected["networkSelectors"],
+                        "frr_configuration_selector": projected["frrConfigurationSelector"],
+                        "node_selector": projected["nodeSelector"],
+                    }
                 fields["objects"].append(
                     {
                         "identity": {
@@ -306,13 +331,8 @@ class Adapter:
                         },
                         "admitted": True,
                         "record_kind": kind,
-                        "uid": deleted_uid(name, statuses, stored),
-                        "configuration": {
-                            "advertisements": projected["advertisements"],
-                            "network_selectors": projected["networkSelectors"],
-                            "frr_configuration_selector": projected["frrConfigurationSelector"],
-                            "node_selector": projected["nodeSelector"],
-                        },
+                        "uid": uid,
+                        "configuration": configuration,
                     }
                 )
         except Exception:  # noqa: BLE001
@@ -355,6 +375,8 @@ class Adapter:
     def to_assertions(self, device, fields, binding):
         if not self.supports(fields):
             return []
+        if fields.get("state") == "absent":
+            return self.withdrawal(device, fields, binding)
         result = []
         admitted = [obj for obj in fields.get("objects", ()) if obj.get("admitted")]
         for subject, obj in zip(self.subject_keys(device, fields), admitted):
@@ -375,24 +397,20 @@ class Adapter:
     def withdrawal(self, device, fields, binding):
         """An absent task's intent: presence absent, with the deleted object's uid and selectors.
 
-        The uid and selectors are asserted context that omega seals into the withdrawal scope.
-        Composition keeps only a deleted subject's absent presence, so absent stays refused until
-        it keeps this context too.
+        The uid and selectors, when the task carried them, are declared deletion context:
+        composition keeps them, and nothing an earlier task configured, and omega seals them
+        into the withdrawal scope.
         """
         result = []
         admitted = [obj for obj in fields.get("objects", ()) if obj.get("admitted")]
         for subject, obj in zip(self.subject_keys(device, fields), admitted):
-            item = engine.assert_named(a.CATEGORY, binding, subject, {"present": True}, state="deleted")
-            context = {"record_kind": obj["record_kind"], **obj["configuration"]}
-            context["advertisements"] = frozenset(context["advertisements"])
+            context = {"record_kind": obj["record_kind"], **(obj["configuration"] or {})}
+            if "advertisements" in context:
+                context["advertisements"] = frozenset(context["advertisements"])
             if obj["uid"] is not None:
                 context["uid"] = obj["uid"]
-            for name, value in context.items():
-                engine.admission(a.CATEGORY, binding, name)
-                if not a.CATEGORY.attribute(name).domain(value):
-                    raise ValueError(f"invalid attribute {name}")
-            context = tuple(Assertion(name, value, Polarity.ASSERTED) for name, value in context.items())
-            result.append(replace(item, assertions=item.assertions + context))
+            result.append(engine.assert_named(a.CATEGORY, binding, subject, {"present": True}, state="deleted",
+                                              context=context))
         return result
 
 

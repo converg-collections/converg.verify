@@ -1153,4 +1153,10 @@ cluster identity bodies are the baseline fixture's, which is the same cluster be
 (`v1` `List`, empty list `resourceVersion`) follow the committed fixtures; they are not recorded
 bodies. `tests/unit/test_cluster_advertisement.py` builds the absent task from the recorded
 `T03` delete in `cluster/intake-01-k8s-definition.json` with its check-mode flag cleared, because
-a non-check-mode delete with an inline definition (K-abs) is not captured yet.
+a non-check-mode delete with an inline definition (K-abs) is not captured yet. The recorded `T04`
+delete by name is used as recorded. Its Status uid (`311a2bd4-...`) and the committed baseline's
+`default` uid (`bbfe8e21-...`) come from different lab sessions, so the pair as committed is the
+case where no object read before the change matches the delete. The tests that need the match
+patch the baseline `default` to carry T04's uid and say so in their docstrings. The tests that
+name hosts in a node selector (`kubernetes.io/hostname In [...]`) edit the recorded definitions
+and returned objects; they are synthetic.

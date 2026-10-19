@@ -1,5 +1,6 @@
 """Recorded API objects through observation, publication, and anchored enforcement."""
 import json
+from collections import defaultdict
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.action import decide as decide_action
 from ansible_collections.converg.verify.plugins.action import observe as observe_action
+from ansible_collections.converg.verify.plugins.plugin_utils import baseline as baseline_record
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     deciding,
     engine,
@@ -79,8 +81,32 @@ def sealed_plan(intents):
         preservation={'enabled': False, 'started_monotonic': None, 'excluded': {}})
 
 
+def collect_baseline(monkeypatch, kubeconfig, data, clock):
+    """The converg.verify.baseline document for sno, read from recorded bodies before the change."""
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings.api_reader import Reader
+
+    paths = dict(zip(binding.PATHS, category.READ_NAMES))
+
+    def http(self, method, url, **kwargs):
+        path = urlsplit(url).path
+        clock.value += 0.005
+        assert method == 'GET'
+        if path == '/api/v1/namespaces/kube-system':
+            body = deepcopy(data['identity_namespace'])
+        elif path == '/apis/config.openshift.io/v1/clusterversions/version':
+            body = deepcopy(data['identity_version'])
+        else:
+            body = deepcopy(data[paths[path]])
+        return SimpleNamespace(data=json.dumps(body).encode(), getheader=lambda name: 'Wed, 07 Oct 2026 00:00:00 GMT',
+                               release_conn=lambda: None)
+
+    monkeypatch.setattr(RESTClientObject, 'request', http)
+    return baseline_record.collect('sno', 'openshift', Reader(kubeconfig), now=lambda: clock.value)
+
+
 def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None, change=None, tamper=None,
-            outcome=None):
+            outcome=None, baseline=None, before_observe=None, after_observe=None):
+    """Observe, decide and enforce one sealed plan; ``baseline`` is the cluster read before the change."""
     plan = plan or plan_for(data)
     paths = dict(zip(binding.PATHS, category.READ_NAMES))
     calls = []
@@ -115,25 +141,42 @@ def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None,
         return SimpleNamespace(data=json.dumps(body).encode(), getheader=lambda name: 'Wed, 07 Oct 2026 00:00:00 GMT',
                                release_conn=lambda: None)
 
-    monkeypatch.setattr(RESTClientObject, 'request', http)
     spool.close_run()
     spool.clear_capture_failure()
     run = spool.open_run(base_dir=tmp_path / 'spool')
     try:
         spool.seal_run(run)
+        document = None
+        if baseline is not None:
+            document = collect_baseline(monkeypatch, kubeconfig, baseline, clock)
+            spool.write_document(run, baseline_record.document_name('sno'), document)
+            ended = max(item['rounds'][0]['timing']['read_ended_monotonic']
+                        for item in document['observations'] if item['rounds'])
+            plan.preservation['started_monotonic'] = ended + 0.001
+            plan.baseline = baseline_record.seal([document], plan.devices, plan.preservation['started_monotonic'])
+            assert 'rejected' not in plan.baseline['sno'], plan.baseline
+            clock.value += 0.01
+        monkeypatch.setattr(RESTClientObject, 'request', http)
         plan.run_id, plan.observation_started_at = run.token, clock.value
         sealed = {**plan.to_dict(), 'digest': plan.digest()}
         spool.write_document(run, 'plan', sealed)
         anchor_run(run)
+        if before_observe is not None:
+            before_observe(run)
         observer = action(observe_action, monkeypatch)
         observer._task.delegate_to = 'sno'
         observer._connection = SimpleNamespace()
         observed = observer.run(task_vars={'hostvars': {'sno': kubeconfig}})
+        if after_observe is not None:
+            after_observe(run)
         anchor_run(run)
         fragment = spool.read_anchored(run, observing.observation_document_name('sno'))
         assert SECRET not in json.dumps(fragment) and TOKEN not in json.dumps(fragment)
-        result = deciding.reconcile(sealed, [fragment])
+        result = deciding.reconcile(sealed, [fragment], baseline=None if document is None else [document])
         published = action(decide_action, monkeypatch).run()
+        if outcome is not None:
+            outcome['published'] = published['converg_result']
+            outcome['rounds'] = observed['converg_rounds']
         anchor_run(run)
         error = None
         if tamper is not None:
@@ -503,6 +546,10 @@ def test_withdrawn_after_delete_passes(monkeypatch, tmp_path, kubeconfig):
     assert 'absent from the enumerating read' in details
     assert 'no RouteAdvertisements of this name exists' in details
     assert '10.128.0.0/23 from 192.168.126.10 to 192.168.126.2: holds' in details
+    # Without a read before the change, the definition scoped the claim and the finding says so.
+    assert ("scoped by the task's definition: no complete read of sno before the change was taken; a definition "
+            "that differed from the object on the cluster would scope this claim wrongly; add "
+            "converg.verify.baseline before the change; 10.128.0.0/23 from") in details
 
 
 def test_withdrawn_lagging_node_state_times_out(monkeypatch, tmp_path, kubeconfig):
@@ -613,14 +660,14 @@ def test_withdrawn_selection_follows_the_sealed_selectors(change, selected):
                     change(args[name]['spec'])
     scope = withdrawn_scope(record)
     family = category.decode('sno', decoded_values(bodies('lifecycle-a-after-delete')), category.CELL, unreadable={})
-    chosen = category.select_scope(scope.selection, family)
+    chosen = category.select_scope(scope.selection, family).records
     assert [fact.subject.key for fact in chosen] == (['10.128.0.0/23 from 192.168.126.10 to 192.168.126.2'] if selected else [])
 
 
 def test_withdrawn_selection_excludes_triples_another_owner_selects():
     scope = withdrawn_scope()
     family = category.decode('sno', decoded_values(remaining_second()), category.CELL, unreadable={})
-    assert category.select_scope(scope.selection, family) == ()
+    assert category.select_scope(scope.selection, family).records == ()
 
 
 @pytest.mark.parametrize('field', ['node_labels', 'config_labels', 'network_selection_type', 'selecting_owners', '*'])
@@ -661,3 +708,105 @@ def test_configuration_value_refuses_entries_it_would_not_produce():
     damaged[0]['keys'].append('extra')
     with pytest.raises(ValueError):
         category.configuration_value(damaged)
+
+
+def test_withdrawal_needs_the_uid_or_all_four_selectors():
+    subject = category.c.SubjectKey('sno', category.CELL, 'default')
+
+    def deleted(**context):
+        return engine.assert_named(category.CATEGORY, binding.BINDING, subject, {'present': True}, state='deleted',
+                                   context={'record_kind': 'routeadvertisements', **context})
+
+    with pytest.raises(ValueError, match="needs the deleted object's uid or selectors"):
+        list(category.omega([deleted()]))
+    with pytest.raises(ValueError, match='all four selectors or none'):
+        list(category.omega([deleted(node_selector={'matchLabels': {}, 'matchExpressions': []})]))
+    [item] = category.omega([deleted(uid='311a2bd4-9caf-40d8-b8d5-43133bdc585c')])
+    assert set(item.expected) == {'uid'}
+
+
+def baseline_family(uid='311a2bd4-9caf-40d8-b8d5-43133bdc585c', **spec):
+    """The committed baseline decoded; 'default' patched to carry K-abs's uid when ``uid`` is given."""
+    data = bodies()
+    if uid is not None:
+        data['routeadvertisements']['items'][0]['metadata']['uid'] = uid
+    data['routeadvertisements']['items'][0]['spec'].update(spec)
+    return category.decode('sno', decoded_values(data), category.CELL, unreadable={})
+
+
+@pytest.mark.parametrize('field', ['configuration', 'target_vrf', '*'])
+def test_unreadable_baseline_object_never_falls_back_to_the_definition(field):
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import RowStatus
+
+    scope = withdrawn_scope()
+    family = category.decode('sno', decoded_values(bodies('lifecycle-a-generated-remaining')), category.CELL,
+                             unreadable={})
+    before = baseline_family()
+    records = tuple(replace(fact, unreadable=frozenset({field}), unreadable_reasons={field: 'unknown_word'})
+                    if fact.values['record_kind'] == 'routeadvertisements' else fact for fact in before.records)
+    before = replace(before, records=records)
+    outcome = category.select_scope(scope.selection, family, baseline=before)
+    assert outcome.status is RowStatus.UNKNOWN and outcome.reason == 'scope_undetermined'
+    assert outcome.detail == 'the read of sno before the change cannot place the deleted object (unknown_word)'
+    index = SimpleNamespace(baseline_family=lambda device, name, cell: before)
+    row = next(row for row in withdrawal_plan().obligations[0].rows if getattr(row, 'scope', None) and row.scope.selection)
+    assert engine.evaluate_set_row(row, family, index).reason == 'scope_undetermined'
+    readable = SimpleNamespace(baseline_family=lambda device, name, cell: baseline_family())
+    outcome = engine.evaluate_set_row(row, family, readable)
+    assert outcome.status is RowStatus.REFUTED
+    assert outcome.detail.startswith("scoped by the object's own selectors read before the change")
+
+
+def test_baseline_scope_matches_by_uid_and_reads_its_target_vrf():
+    scope = withdrawn_scope()
+    family = category.decode('sno', decoded_values(bodies('lifecycle-a-generated-remaining')), category.CELL,
+                             unreadable={})
+    keys = ['10.128.0.0/23 from 192.168.126.10 to 192.168.126.2']
+    chosen = category.select_scope(scope.selection, family, baseline=baseline_family())
+    assert [fact.subject.key for fact in chosen.records] == keys
+    assert chosen.detail == "scoped by the object's own selectors read before the change (its uid begins 311a2bd4)"
+    chosen = category.select_scope(scope.selection, family, baseline=baseline_family(targetVRF='red'))
+    assert chosen.records == () and chosen.detail.startswith("scoped by the object's own selectors")
+    chosen = category.select_scope(scope.selection, family, baseline=baseline_family(uid=None))
+    assert chosen.detail.startswith("scoped by the task's definition: the read of sno before the change holds no")
+    stale = withdrawn_scope(stale_record(['edge']))
+    assert category.select_scope(stale.selection, family).records == ()
+    assert [fact.subject.key for fact in category.select_scope(stale.selection, family,
+                                                               baseline=baseline_family()).records] == keys
+
+
+def stale_record(hostnames):
+    record = absent_task()
+    for args in (record['args'], record['payload']['invocation']['module_args']):
+        for name in ('definition', 'resource_definition'):
+            if name in args:
+                args[name]['spec']['nodeSelector'] = {'matchExpressions': [
+                    {'key': 'kubernetes.io/hostname', 'operator': 'In', 'values': list(hostnames)}]}
+    return record
+
+
+def fake_index(family, before=None):
+    """One retained round of a family, for judging a claim's licence without observing."""
+    entry = SimpleNamespace(family=family, error=None)
+    return SimpleNamespace(records_for=lambda obligation: [SimpleNamespace(error=None)],
+                           history=lambda obligation: (entry,),
+                           read_for=lambda obligation, ref: SimpleNamespace(enumerates=True),
+                           reads=defaultdict(lambda: SimpleNamespace(read_id='cluster.read')),
+                           baseline_family=lambda device, name, cell: before,
+                           unreadable_detail=lambda subject: '')
+
+
+@pytest.mark.parametrize('field', ['node_labels', 'config_labels', 'network_selection_type', 'selecting_owners'])
+def test_unreadable_placement_is_not_terminal(field):
+    """A placement field a later read can supply keeps the claim sampling."""
+    from ansible_collections.converg.verify.plugins.plugin_utils import verdict
+
+    family = category.decode('sno', decoded_values(bodies('lifecycle-a-after-delete')), category.CELL, unreadable={})
+    records = tuple(replace(fact, unreadable=frozenset({field}), unreadable_reasons={field: 'unknown_word'})
+                    if fact.values['record_kind'] == 'advertisement' else fact for fact in family.records)
+    family = replace(family, records=records)
+    obligation = withdrawal_plan().obligations[0]
+    outcome = category.select_scope(withdrawn_scope().selection, family)
+    assert outcome.reason == 'scope_undetermined' and outcome.terminal is False
+    licence = verdict.licence_for(obligation, fake_index(family), planning.SamplingPolicy())
+    assert 'EVIDENCE_UNAVAILABLE' in licence.failures and not licence.terminal and not licence.settled

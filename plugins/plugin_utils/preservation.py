@@ -677,12 +677,12 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                             continue
                         for row in item.rows:
                             if isinstance(row, SetRow):
-                                members = engine.scope_members(row.scope, entry.family)
+                                members = engine.scope_members(row.scope, entry.family, index)
                                 if not isinstance(members, RowOutcome):
                                     named.update(fact.subject for fact in members)
                                 before = index.baseline(item)
                                 if before is not None and before.family is not None:
-                                    members = engine.scope_members(row.scope, before.family)
+                                    members = engine.scope_members(row.scope, before.family, index)
                                     if not isinstance(members, RowOutcome):
                                         named.update(fact.subject for fact in members)
                     named.update(_referenced_subjects(obligations, device, obligation.category,
@@ -742,7 +742,7 @@ def _referenced_subjects(obligations, device, category, cell, index):
                 if own is None or referenced is None:
                     continue
                 if isinstance(row, SetRow):
-                    members = engine.scope_members(row.scope, own)
+                    members = engine.scope_members(row.scope, own, index)
                     if isinstance(members, RowOutcome):
                         continue
                     keys = [fact.subject.key for fact in members]

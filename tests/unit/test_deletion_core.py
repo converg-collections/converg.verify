@@ -1,6 +1,7 @@
 """Executable absence needs complete enumeration and sealed membership."""
 import json
 from dataclasses import replace
+from types import MappingProxyType, SimpleNamespace
 
 import pytest
 from ansible.errors import AnsibleError
@@ -11,7 +12,21 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     spool,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
-from deletion_gate import CATEGORY, CELL, EOS, FIELDS, IOS, execute, install, plan_for, rows, task
+from deletion_gate import (
+    CATEGORY,
+    CELL,
+    CONTEXT_CATEGORY,
+    EOS,
+    FIELDS,
+    IOS,
+    Adapter,
+    execute,
+    install,
+    plan_for,
+    rows,
+    select_scope,
+    task,
+)
 from test_deciding import action, enforce_action
 
 
@@ -293,3 +308,247 @@ def test_zero_minimum_needs_an_enumerating_read(monkeypatch, tmp_path, enumerate
     else:
         assert result.status == 'FAIL' and result.codes == ['INTEGRITY_FAILED']
         assert 'subject absence needs an enumerating read' in result.summary
+
+
+def context_plan(monkeypatch, tasks, category=CONTEXT_CATEGORY):
+    install(monkeypatch, category=category)
+    plan = plan_for(tasks)
+    assert not plan.problems, plan.problems
+    return plan
+
+
+def shape(item):
+    return [(a.attribute, a.value, a.polarity) for a in item.assertions]
+
+
+def test_present_then_delete_composes_to_the_deletion_and_its_context(monkeypatch):
+    """The false-PASS case: a later delete never merges into the earlier present expression.
+
+    The deletion keeps its own absence and context; the earlier values reach it only as the
+    sealed history of what the subject held, never as presence or as configured values.
+    """
+    present = task('merged', {'alpha': {'present': True, 'enabled': True, 'entries': ['a', 'b']}}, 1)
+    deleted = task(config={'alpha': {'present': True, 'context': {'enabled': False}}}, sequence=2)
+    plan = context_plan(monkeypatch, [present, deleted])
+    [item] = plan.intents
+    assert item.state == 'deleted' and item.sources == (1, 2)
+    assert shape(item) == [('present', True, c.Polarity.ABSENT), ('enabled', False, c.Polarity.ASSERTED),
+                           ('history', ({'enabled': True},), c.Polarity.ASSERTED)]
+    assert not any(a.polarity is c.Polarity.DEFAULT for a in item.assertions)
+    assert engine.default_gaps(CONTEXT_CATEGORY, item) == ()
+    [obligation] = plan.obligations
+    assert [(row.field, row.polarity) for row in obligation.rows] == [('present', c.Polarity.ABSENT)]
+
+
+def test_present_then_delete_still_present_is_refuted(monkeypatch, tmp_path):
+    present = task('merged', {'alpha': {'present': True, 'enabled': True}}, 1)
+    deleted = task(config={'alpha': {'present': True, 'context': {'enabled': True}}}, sequence=2)
+    result, plan, _ = execute(monkeypatch, tmp_path, [present, deleted], {'alpha': {'enabled': True}},
+                              category=CONTEXT_CATEGORY)
+    assert plan.intents[0].state == 'deleted'
+    assert result.status == 'FAIL' and result.codes == ['STATE_MISMATCH'], result.summary
+    assert 'alpha is still configured' in result.summary
+
+
+def test_modify_then_delete_carries_every_earlier_context(monkeypatch):
+    """Each earlier expression's context joins the deletion as a union, in run order; presence never does."""
+    first = task('merged', {'alpha': {'present': True, 'enabled': True}}, 1)
+    second = task('merged', {'alpha': {'enabled': False}}, 2)
+    again = task('merged', {'alpha': {'enabled': True}}, 3)
+    deleted = task(sequence=4)
+    [item] = context_plan(monkeypatch, [first, second, again, deleted]).intents
+    assert item.state == 'deleted'
+    assert shape(item) == [('present', True, c.Polarity.ABSENT),
+                           ('history', ({'enabled': True}, {'enabled': False}), c.Polarity.ASSERTED)]
+    assert json.loads(json.dumps(item.to_dict()))['assertions'][1]['value'] == [{'enabled': True}, {'enabled': False}]
+
+
+def test_delete_then_present_recreates_without_the_deletion_context(monkeypatch):
+    deleted = task(config={'alpha': {'present': True, 'context': {'enabled': False}}}, sequence=1)
+    present = task('merged', {'alpha': {'enabled': True}}, 2)
+    [item] = context_plan(monkeypatch, [deleted, present]).intents
+    assert item.state == 'merged'
+    assert shape(item) == [('enabled', True, c.Polarity.ASSERTED)]
+
+
+def test_deletion_context_is_declared_and_refused_elsewhere(monkeypatch):
+    binding = install(monkeypatch, category=CONTEXT_CATEGORY)
+    subject = fact().subject
+    item = engine.assert_named(CONTEXT_CATEGORY, binding, subject, {'present': True}, 'deleted',
+                               context={'enabled': False})
+    assert shape(item) == [('present', True, c.Polarity.ABSENT), ('enabled', False, c.Polarity.ASSERTED)]
+    with pytest.raises(ValueError, match='deletion context needs a deleting state'):
+        engine.assert_named(CONTEXT_CATEGORY, binding, subject, {'present': True}, 'merged', context={'enabled': False})
+    for name in ('entries', 'history'):
+        with pytest.raises(ValueError, match=f'deletion context is not declared for {name}'):
+            engine.assert_named(CONTEXT_CATEGORY, binding, subject, {'present': True}, 'deleted', context={name: ()})
+    with pytest.raises(ValueError, match='invalid attribute enabled'):
+        engine.assert_named(CONTEXT_CATEGORY, binding, subject, {'present': True}, 'deleted', context={'enabled': 1})
+    stray = replace(item, assertions=(*item.assertions, c.Assertion('entries', ('a',))))
+    with pytest.raises(ValueError, match='deletion context is not declared for entries'):
+        engine.compose(CONTEXT_CATEGORY, [stray], {IOS: binding})
+    expressed = engine.assert_named(CONTEXT_CATEGORY, binding, subject, {'history': ({'enabled': True},)}, 'merged')
+    with pytest.raises(ValueError, match='composed, never expressed'):
+        engine.compose(CONTEXT_CATEGORY, [expressed], {IOS: binding})
+
+
+def test_undeclared_context_on_a_deletion_is_refused_not_dropped(monkeypatch):
+    binding = install(monkeypatch)
+    item = engine.assert_named(CATEGORY, binding, fact().subject, {'present': True}, 'deleted')
+    with pytest.raises(ValueError, match='deletion context is not declared for enabled'):
+        engine.assert_named(CATEGORY, binding, fact().subject, {'present': True}, 'deleted', context={'enabled': True})
+    stray = replace(item, assertions=(*item.assertions, c.Assertion('enabled', True)))
+    with pytest.raises(ValueError, match='deletion context is not declared for enabled'):
+        engine.compose(CATEGORY, [stray], {IOS: binding})
+
+
+@pytest.mark.parametrize('changes,message', [
+    ({'deletion_context': frozenset({'missing'}), 'deletion_history': 'history'}, 'non-presence attributes'),
+    ({'deletion_context': frozenset({'present'}), 'deletion_history': 'history'}, 'non-presence attributes'),
+    ({'deletion_context': frozenset({'enabled'}), 'deletion_history': None}, 'needs a deletion history'),
+    ({'deletion_context': frozenset({'enabled'}), 'deletion_history': 'enabled'}, 'sequence attribute'),
+    ({'deletion_context': frozenset(), 'deletion_history': 'history'}, 'sequence attribute'),
+])
+def test_deletion_context_declaration_is_validated(changes, message):
+    with pytest.raises(ValueError, match=message):
+        replace(CONTEXT_CATEGORY, **changes)
+
+
+def test_classification_maps_module_words_to_engine_states(monkeypatch):
+    """A module that spells deletion as absent still needs an enumerating read."""
+    class AbsentAdapter(Adapter):
+        states = frozenset({'merged', 'deleted', 'overridden', 'absent'})
+        engine_states = MappingProxyType({'absent': 'deleted'})
+
+    install(monkeypatch, EOS, adapter=AbsentAdapter(EOS))
+    plan = plan_for([task('absent')], EOS)
+    assert plan.coverage[0]['reason'] == 'no_certified_enumeration'
+    assert not plan.obligations
+    install(monkeypatch, EOS, adapter=type('Unmapped', (AbsentAdapter,), {'engine_states': None})(EOS))
+    plan = plan_for([task('absent')], EOS)
+    assert plan.coverage[0]['reason'] != 'no_certified_enumeration'
+
+
+def keyed(family, *keys):
+    return tuple(record for record in family.records if record.subject.key in keys)
+
+
+def set_row(field='enabled', expected=True, polarity=c.Polarity.ASSERTED):
+    scope = c.Scope('router', CELL, category='deletion', selection={'keys': ['alpha', 'beta']})
+    return c.SetRow(scope, c.Quantifier.EACH, field, c.Equals(expected), polarity, 'point', 'point', 'read',
+                    at_least=0, empty_detail='no selected subject exists')
+
+
+def test_scope_hook_sees_the_baseline(monkeypatch):
+    def hook(selection, family, *, baseline=None):
+        if baseline is None:
+            return c.RowOutcome(c.RowStatus.UNKNOWN, 'scope_undetermined', 'no read before the change')
+        return keyed(family, *(record.subject.key for record in baseline.records))
+
+    install(monkeypatch, category=replace(CATEGORY, select_scope=hook))
+    family = c.FamilyFacts((fact(enabled=True), fact('beta', enabled=False)))
+    before = c.FamilyFacts((fact(enabled=False),))
+    index = SimpleNamespace(baseline_family=lambda device, category, cell: before)
+    outcome = engine.evaluate_set_row(set_row(), family, index)
+    assert outcome.status is c.RowStatus.PROVEN and outcome.detail == 'alpha: holds'
+    assert engine.scope_members(set_row().scope, family, index) == (family.records[0],)
+    outcome = engine.evaluate_set_row(set_row(), family)
+    assert outcome.status is c.RowStatus.UNKNOWN and outcome.detail == 'no read before the change'
+    none = SimpleNamespace(baseline_family=lambda device, category, cell: None)
+    assert engine.evaluate_set_row(set_row(), family, none).reason == 'scope_undetermined'
+
+
+def test_scope_selection_note_comes_first(monkeypatch):
+    chosen = {}
+
+    def hook(selection, family):
+        return c.ScopeSelection(keyed(family, *chosen['keys']), 'scoped by the test selectors')
+
+    install(monkeypatch, category=replace(CATEGORY, select_scope=hook))
+    family = c.FamilyFacts((fact(enabled=True), fact('beta', enabled=False)))
+    chosen['keys'] = ('alpha',)
+    outcome = engine.evaluate_set_row(set_row(), family)
+    assert outcome.status is c.RowStatus.PROVEN and outcome.detail == 'scoped by the test selectors; alpha: holds'
+    chosen['keys'] = ()
+    outcome = engine.evaluate_set_row(set_row(), family)
+    assert outcome.detail == 'scoped by the test selectors; no selected subject exists'
+    chosen['keys'] = ('beta',)
+    outcome = engine.evaluate_set_row(set_row(), family)
+    assert outcome.status is c.RowStatus.REFUTED
+    assert outcome.detail == 'scoped by the test selectors; beta: value_differs'
+    assert engine.select_members(set_row().scope, family)[1] == 'scoped by the test selectors'
+    for bad in ('', '{secret}', 'line\nbreak'):
+        with pytest.raises(ValueError):
+            c.ScopeSelection((), bad)
+
+
+def test_scope_selection_records_stay_in_their_family(monkeypatch):
+    outside = fact('alpha', enabled=True)
+    install(monkeypatch, category=replace(CATEGORY, select_scope=lambda selection, family: c.ScopeSelection(
+        (outside,), 'scoped by the test selectors')))
+    family = c.FamilyFacts((fact(enabled=True),))
+    with pytest.raises(ValueError, match='outside its family'):
+        engine.scope_members(set_row().scope, family)
+
+
+def test_scope_note_reaches_findings_and_summary(monkeypatch, tmp_path):
+    def noted(selection, family):
+        return c.ScopeSelection(select_scope(selection, family), 'scoped by the test selectors')
+
+    category = replace(CATEGORY, select_scope=noted)
+    result, _, _ = execute(monkeypatch, tmp_path / 'empty', [task()], {'alpha': {}},
+                           change_plan=select_keys(['gamma']), category=category)
+    assert result.status == 'PASS', result.summary
+    assert any('scoped by the test selectors; no selected subject exists' in f.detail for f in result.findings)
+    result, _, _ = execute(monkeypatch, tmp_path / 'refuted', [task()], {'alpha': {}, 'beta': {}},
+                           change_plan=select_keys(['beta']), category=category)
+    assert result.status == 'FAIL' and result.codes == ['STATE_MISMATCH'], result.summary
+    assert 'scoped by the test selectors; beta' in result.summary
+
+
+def test_deletion_history_is_never_a_default_or_a_gap(monkeypatch):
+    history = replace(CONTEXT_CATEGORY.attribute('history'), defaults=(c.DefaultFill(IOS, (), 'synthetic default'),))
+    category = replace(CONTEXT_CATEGORY, attributes=(*CONTEXT_CATEGORY.attributes[:-1], history))
+    binding = install(monkeypatch, category=category)
+    item = engine.assert_named(category, binding, fact().subject, {'present': True}, 'overridden')
+    assert 'history' not in engine.default_gaps(CONTEXT_CATEGORY, item)
+    assert 'history' not in {a.attribute for a in engine.fill_defaults(category, binding, item).assertions}
+
+
+@pytest.mark.parametrize('status,terminal', [(c.RowStatus.PROVEN, True), (c.RowStatus.REFUTED, True),
+                                             (c.RowStatus.UNKNOWN, 1), (c.RowStatus.UNKNOWN, 'yes')])
+def test_only_an_unknown_can_be_terminal(status, terminal):
+    reason = {c.RowStatus.PROVEN: None, c.RowStatus.REFUTED: 'value_differs'}.get(status, 'scope_undetermined')
+    with pytest.raises(ValueError):
+        c.RowOutcome(status, reason, terminal=terminal)
+    assert c.RowOutcome(c.RowStatus.UNKNOWN, 'scope_undetermined', 'fixed', terminal=True).terminal is True
+
+
+@pytest.mark.parametrize('terminal', [True, False])
+def test_terminal_unknown_survives_another_rows_text(monkeypatch, terminal):
+    """A later row's UNKNOWN text replaces the terminal row's text; the claim still ends at once."""
+    from ansible_collections.converg.verify.plugins.plugin_utils import planning, verdict
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+
+    def hook(selection, family):
+        return c.RowOutcome(c.RowStatus.UNKNOWN, 'scope_undetermined', 'fixed before the change', terminal=terminal)
+
+    subject = c.SubjectKey('router', CELL, 'alpha')
+    scope = c.Scope('router', CELL, category='deletion', selection={'keys': ['alpha']})
+    claim_rows = (c.SetRow(scope, c.Quantifier.EACH, 'present', c.Equals(False), c.Polarity.ABSENT, 'point', 'point',
+                           'read', at_least=0, empty_detail='no selected subject exists'),
+                  c.Row(subject, 'enabled', c.Equals(True), c.Polarity.ASSERTED, 'point', 'point', 'read'))
+    install(monkeypatch, category=replace(CATEGORY, select_scope=hook, rows=lambda item: claim_rows))
+    obligation = Obligation('aaaaaaaaaaaaaaaa', 'router', 'deletion.configured', 'alpha', {}, 3, cell=CELL,
+                            category='deletion', rows=claim_rows)
+    entry = SimpleNamespace(family=c.FamilyFacts((fact(),)), error=None)
+    index = SimpleNamespace(records_for=lambda item: [SimpleNamespace(error=None)], history=lambda item: (entry,),
+                            baseline_family=lambda *args: None, unreadable_detail=lambda subject: '')
+    failures = verdict._row_failures(obligation, entry, index)
+    assert failures['EVIDENCE_UNAVAILABLE'].startswith('alpha / enabled: field_missing')
+    # The surfaced text no longer carries the terminal sentence; the recorded code does.
+    assert not failures['EVIDENCE_UNAVAILABLE'].endswith(verdict.UNCHANGEABLE)
+    assert failures.terminal == ({'EVIDENCE_UNAVAILABLE'} if terminal else set())
+    licence = verdict.licence_for(obligation, index, planning.SamplingPolicy())
+    assert licence.terminal is terminal and licence.settled is terminal
+    assert set(licence.failures) == ({'EVIDENCE_UNAVAILABLE'} if terminal else {'EVIDENCE_UNAVAILABLE', 'CONVERGENCE_TIMEOUT'})

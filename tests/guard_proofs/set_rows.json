@@ -135,8 +135,8 @@
   [
     "set-row-refutation-survives-unknown-membership",
     "plugins/plugin_utils/engine.py",
-    "                if outcome.status is RowStatus.REFUTED:\n                    return replace(outcome, detail=f\"{fact.subject.key}: {outcome.detail or outcome.reason}\")",
-    "                if False:\n                    return replace(outcome, detail=f\"{fact.subject.key}: {outcome.detail or outcome.reason}\")",
+    "                if outcome.status is RowStatus.REFUTED:\n                    return replace(outcome, detail=_noted(",
+    "                if False:\n                    return replace(outcome, detail=_noted(",
     "tests/unit/test_set_rows.py::test_known_counterexample_beats_an_undetermined_member"
   ],
   [
@@ -156,7 +156,7 @@
   [
     "set-row-resetting-pairs-keep-members",
     "plugins/plugin_utils/verdict.py",
-    "                earlier = _member_rows((declared_row,), history[number - 1].family)\n                paired = _member_rows((declared_row,), retained.family)",
+    "                earlier = _member_rows((declared_row,), history[number - 1].family, index)\n                paired = _member_rows((declared_row,), retained.family, index)",
     "                earlier = paired = (row,)",
     "tests/unit/test_ospf_set_gate.py::test_set_interval_keeps_members_from_every_retained_read"
   ],

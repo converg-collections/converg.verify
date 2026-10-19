@@ -30,6 +30,12 @@ class UnclaimedReasons:
         object.__setattr__(self, "leaf_reasons", MappingProxyType(dict(self.leaf_reasons)))
 
 
+def engine_state(adapter: Any, state: Any) -> Any:
+    """The STATE_SEMANTICS key a module word stands for; a word with no mapping is its own key."""
+    mapping = getattr(adapter, "engine_states", None) or {}
+    return mapping.get(state, state) if isinstance(state, str) else state
+
+
 class AdapterFieldError(ValueError):
     """A captured field cannot be converted into verifiable intent."""
 
