@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
@@ -10,8 +11,14 @@ from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is
 from ansible_collections.converg.verify.plugins.plugin_utils.age import eos_age
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.vrf_fields import vrf_key
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
+    ACTIVATION_READ,
     CELL,
+    KNOWN_FAMILIES,
+    NEIGHBOR_ACTIVATED,
+    NEIGHBOR_NOT_ACTIVATED,
+    BgpAddressFamilyAdapter,
     BgpGlobalAdapter,
+    validate_activation,
     validate_summary,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -149,6 +156,86 @@ def _neighbor(peer: str, data: Any, pack_name: str) -> dict:
     }
 
 
+# The activation read prints a family key under a peer only when the peer is activated there.
+_FAMILY_KEYS = {"ipv4Unicast": "ipv4_unicast", "ipv6Unicast": "ipv6_unicast"}
+_PRINTED_FAMILY = re.compile(r"[A-Za-z0-9]{1,64}")
+_WORD = re.compile(r"[A-Za-z]{1,32}")
+_EMPTY_VRF = ("the device returned no VRF section: the VRF does not exist or BGP is disabled in it "
+              "(EOS prints the same empty answer for both)")
+
+
+def _activation(raw: str) -> dict | c.ParseResult:
+    """Parse `show bgp summary [vrf X] | json`: every configured peer and its activated families."""
+    try:
+        payload = json.loads(raw, object_pairs_hook=_unique_object)
+    except (TypeError, ValueError) as error:
+        raise PackError(f"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: "
+                        "the device did not return valid JSON") from error
+    vrfs = payload.get("vrfs") if isinstance(payload, dict) else None
+    if vrfs == {}:
+        return c.ParseResult({"vrf": None, "local_as": None, "peers": {}}, (
+            c.Unreadable("", None, "cell_not_readable", _EMPTY_VRF, "P-E-BGP-vrf-empty"),))
+    # A `vrf all` answer has a section per VRF; one sealed read answers one cell only.
+    if not isinstance(vrfs, dict) or len(vrfs) != 1:
+        raise PackError(f"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: "
+                        "the JSON must contain exactly one VRF section")
+    name, section = next(iter(vrfs.items()))
+    if not vrf_key(name) or not isinstance(section, dict) or section.get("vrf", name) != name:
+        raise PackError(f"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: the VRF section is invalid")
+    try:
+        local_as = _as_number(section["asn"], "local AS", PLATFORM.pack_name)
+        peers = section["peers"]
+    except KeyError as error:
+        raise PackError(f"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: "
+                        f"the VRF section has no {error.args[0]} field") from error
+    if not isinstance(peers, dict):
+        raise PackError(f"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: peers is not an object")
+    return {"vrf": name, "local_as": local_as,
+            "peers": {str(peer): _activated_peer(str(peer), data)
+                      for peer, data in peers.items() if is_canonical_ip(peer)}}
+
+
+def _activated_peer(peer: str, data: Any) -> dict:
+    prefix = f"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: neighbor {peer}"
+    if not isinstance(data, dict):
+        raise PackError(f"{prefix} is not an object")
+    try:
+        session, remote = data["peerState"], data["peerAsn"]
+    except KeyError as error:
+        raise PackError(f"{prefix} has no {error.args[0]} field") from error
+    if not isinstance(session, str) or not _WORD.fullmatch(session):
+        raise PackError(f"{prefix} has an invalid peerState")
+    families = {}
+    for key, value in data.items():
+        if not isinstance(value, dict):
+            continue
+        if key in _FAMILY_KEYS:
+            families[_FAMILY_KEYS[key]] = _family(prefix, key, value)
+        elif _PRINTED_FAMILY.fullmatch(key) and key not in KNOWN_FAMILIES:
+            # A family converg has no read for is kept by its printed name and never decoded.
+            families[key] = {}
+        else:
+            raise PackError(f"{prefix} names a family that is not safe text")
+    return {"remote_as": _as_number(remote, f"neighbor {peer} remote AS", PLATFORM.pack_name),
+            "session": session, "families": families}
+
+
+def _family(prefix: str, key: str, value: dict) -> dict:
+    state = value.get("afiSafiState")
+    counts = (value.get("nlrisReceived"), value.get("nlrisAccepted"))
+    if (not isinstance(state, str) or not _WORD.fullmatch(state)
+            or any(isinstance(count, bool) or not isinstance(count, int) or count < 0 for count in counts)):
+        raise PackError(f"{prefix} has an invalid {key} family")
+    return {"afi_safi_state": state, "nlris_received": counts[0], "nlris_accepted": counts[1]}
+
+
+def _default_activation(raw):
+    result = _activation(raw)
+    if result.get("vrf") != "default":
+        raise PackError(f"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: the JSON has no default VRF section")
+    return result
+
+
 def vrf_parameter(value):
     return isinstance(value, str) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != "all"
 
@@ -168,6 +255,15 @@ READS = (
              f"show bgp {afi} unicast summary vrf {{vrf}} | json", _summary, True, ("age",),
              "uncertified_clock_basis", enumerates=True, key_domain=is_canonical_ip, schema=validate_summary,
              parameters=("vrf",), domains={"vrf": vrf_parameter}) for afi in ("ipv4", "ipv6")),
+    # One object per cell: a read answers the cell it declares. The answer lists every configured
+    # peer of the VRF across all families, so the read enumerates each family cell of the VRF.
+    *(c.Read(ACTIVATION_READ, c.Cell.from_dict({"vrf": "default", "afi": afi, "safi": "unicast"}),
+             "show bgp summary | json", _default_activation, True,
+             enumerates=True, key_domain=is_canonical_ip, schema=validate_activation) for afi in ("ipv4", "ipv6")),
+    *(c.Read(ACTIVATION_READ, c.Cell.from_dict({"vrf": "{vrf}", "afi": afi, "safi": "unicast"}),
+             "show bgp summary vrf {vrf} | json", _activation, True,
+             enumerates=True, key_domain=is_canonical_ip, schema=validate_activation,
+             parameters=("vrf",), domains={"vrf": vrf_parameter}) for afi in ("ipv4", "ipv6")),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope"
@@ -181,11 +277,15 @@ ADMISSIONS = tuple(
         ("local_as", "local_as", "S-reader-local-as", "established", "local AS", None),
         ("remote_as", "remote_as", "S-reader-remote-as", "established", "peer AS", None),
         ("present", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
-        ("ipv4_unicast", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
         ("enabled", "state", "S-reader-state; S-timer; S-reset; S-grain; S-clock; S-snapshot",
          "idle", "peerState", "age" if read.witnesses else None),
     )
-)
+) + (c.Admission(
+    "activated", "activated",
+    "S-activation-family-key: show bgp summary prints a family key under a peer only when the peer "
+    "is activated in that family, and lists every configured peer of the VRF",
+    "tests/unit/fixtures/bgp_vrf/eos_activation_default.json",
+    "show bgp summary [vrf <vrf>] | json / family key of the peer"),)
 ADAPTERS = {
     "arista.eos.eos_bgp_global": BgpGlobalAdapter(
         action="arista.eos.eos_bgp_global",
@@ -197,6 +297,19 @@ ADAPTERS = {
         ),
         argspec_class="Bgp_globalArgs",
         vrf_list_key="vrfs",
+    ),
+    "arista.eos.eos_bgp_address_family": BgpAddressFamilyAdapter(
+        action="arista.eos.eos_bgp_address_family",
+        neighbor_key="neighbor",
+        identity_keys=("peer",),
+        safi_default="unicast",
+        safi_in_key=False,
+        carries=("activate",),
+        argspec_module=(
+            "ansible_collections.arista.eos.plugins.module_utils.network.eos.argspec."
+            "bgp_address_family.bgp_address_family"
+        ),
+        argspec_class="Bgp_afArgs",
     ),
 }
 
@@ -210,4 +323,7 @@ BINDING = c.Binding(
         ),
         resets_on=("session drop", "clear ip bgp", "process restart", "device reload"),
         anchor_read="platform.clock", resets_on_leaving=True),),
+    # The family summary omits a configured peer that is not activated in the family; the
+    # activation read lists it, so the activation kinds read both and decode joins them.
+    kind_reads={kind: (ACTIVATION_READ,) for kind in (NEIGHBOR_ACTIVATED, NEIGHBOR_NOT_ACTIVATED)},
 )

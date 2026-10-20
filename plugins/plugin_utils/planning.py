@@ -485,10 +485,14 @@ def seal_capture(run: spool.Run, hostvars: dict, *,
 def _default_gap_coverage(intents, applied: list[CapturedTask]) -> list[dict]:
     """Name each attribute a replaced task reset that no platform default fills.
 
-    The entry belongs to the last replaced task that reached the subject. It names
-    the attribute, never the subject key or a value.
+    Each entry belongs to the last replaced task that reached the subject and whose
+    module resets the attribute. It names the attribute, never the subject key or a value.
     """
-    from ansible_collections.converg.verify.plugins.plugin_utils import engine
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters, engine
+
+    def resets(task, name):
+        narrow = getattr(adapters.for_action(task.action), "resets", None)
+        return narrow is None or name in narrow
 
     tasks = {task.sequence: task for task in applied}
     records = []
@@ -498,12 +502,12 @@ def _default_gap_coverage(intents, applied: list[CapturedTask]) -> list[dict]:
             continue
         sources = [tasks[number] for number in item.sources if number in tasks]
         replaced = [task for task in sources if task.fields.get("state") == "replaced"]
-        task = (replaced or sources)[-1]
-        action = task.action if coverage_record.spellable_action(task.action) else None
-        records.extend({"sequence": task.sequence, "device": task.host, "action": action,
-                        "path": name if action is not None else None,
-                        "disposition": "unclaimed", "reason": "no_platform_default"}
-                       for name in gaps)
+        for name in gaps:
+            task = ([task for task in replaced if resets(task, name)] or replaced or sources)[-1]
+            action = task.action if coverage_record.spellable_action(task.action) else None
+            records.append({"sequence": task.sequence, "device": task.host, "action": action,
+                            "path": name if action is not None else None,
+                            "disposition": "unclaimed", "reason": "no_platform_default"})
     return records
 
 

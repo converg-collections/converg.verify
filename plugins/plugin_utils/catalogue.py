@@ -61,7 +61,9 @@ def render(name):
     lines.append("category | platform | claim kind | reads | evidence ceiling | missing evidence")
     for binding in bindings.for_category(name):
         for kind in category.kinds:
-            lines.append(f"{name} | {binding.platform} | {kind.name} | {', '.join(kind.reads)} | "
+            # A platform may add reads to a kind; the line names every read the kind decodes.
+            reads = kind.reads + binding.kind_reads.get(kind.name, ())
+            lines.append(f"{name} | {binding.platform} | {kind.name} | {', '.join(reads)} | "
                          f"{kind_ceiling(category, kind, binding)} | {kind.missing or 'none'}")
     lines.append("category | platform | action | supported states | refused states")
     for binding in bindings.for_category(name):

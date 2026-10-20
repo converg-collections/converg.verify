@@ -1,0 +1,16 @@
+[
+  [
+    "baseline-one-read-per-command",
+    "plugins/plugin_utils/baseline.py",
+    "        if same in sent:\n            continue\n",
+    "        if False:\n            continue\n",
+    "tests/unit/test_bgp_activation.py::test_the_eos_baseline_sends_each_command_once"
+  ],
+  [
+    "baseline-keeps-other-parsers",
+    "plugins/plugin_utils/baseline.py",
+    "        same = (read.command, read.read_id, getattr(read.parse, \"_partial_parser\", read.parse),",
+    "        same = (read.command, read.read_id, None,",
+    "tests/unit/test_bgp_activation.py::test_one_command_read_by_two_parsers_stays_two_baseline_reads"
+  ]
+]

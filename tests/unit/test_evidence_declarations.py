@@ -123,7 +123,7 @@ def test_legacy_intent_is_refused():
     body = a_body()
     body['intent'] = [{'device': 'ios-01', 'peer': '10.100.0.2', 'local_as': 65001,
                        'remote_as': 65002, 'present': True, 'enabled': True,
-                       'ipv4_unicast': True, 'sources': [1]}]
+                       'sources': [1]}]
     with pytest.raises(artifact.ArtifactError, match='AssertionSet'):
         artifact._validate_body(body)
 

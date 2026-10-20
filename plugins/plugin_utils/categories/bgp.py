@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Mapping
 from dataclasses import replace
 from types import MappingProxyType
@@ -27,7 +28,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.timing import finit
 PROCESS_PRESENT = "bgp.process.present"
 NEIGHBOR_CONFIGURED = "bgp.neighbor.configured"
 NEIGHBOR_ABSENT = "bgp.neighbor.absent"
-IPV4_UNICAST_ACTIVE = "bgp.neighbor.ipv4_unicast_active"
+NEIGHBOR_ACTIVATED = "bgp.neighbor.activated"
+NEIGHBOR_NOT_ACTIVATED = "bgp.neighbor.not_activated"
 SESSION_ESTABLISHED = "bgp.session.established"
 SESSION_ADMIN_DOWN = "bgp.session.admin_down"
 SESSION_NOT_ESTABLISHED = "bgp.session.not_established"
@@ -95,7 +97,9 @@ def omega(intents, identifier=None):
         if (set(dimensions) != set(CATEGORY.cells) or dimensions.get("afi") not in {"ipv4", "ipv6"}
                 or dimensions.get("safi") != "unicast"):
             raise ObligationDerivationError("BGP has no certified read for this cell")
-        if intent.present is None:
+        # An address family task names the neighbor by its activation alone; the
+        # activation read lists only configured neighbors, so that statement implies presence.
+        if intent.present is None and intent.activated is None:
             raise ObligationDerivationError(
                 f"intent for {intent.device} neighbor {intent.peer} does not say whether "
                 "the neighbor must be present"
@@ -106,7 +110,7 @@ def omega(intents, identifier=None):
             raise ObligationDerivationError(
                 f"intent for {intent.device} neighbor {intent.peer} has no local_as"
             )
-        if intent.remote_as is None:
+        if intent.remote_as is None and intent.activated is None:
             raise ObligationDerivationError(
                 f"intent for {intent.device} neighbor {intent.peer} has no remote_as"
             )
@@ -161,17 +165,29 @@ def omega(intents, identifier=None):
                 )
             )
             process_devices.add((intent.device, intent.cell))
-        add(
-            _make(
-                intent.device,
-                NEIGHBOR_CONFIGURED,
-                intent.peer,
-                {"remote_as": intent.remote_as},
-                intent.cell,
+        if intent.activated is False:
+            # Configured but not activated in this family. The family summary does not list
+            # such a peer, so its configuration and remote AS are verified on the activation
+            # read, by this obligation. The session's fate depends on other families, so no
+            # session claim belongs to this subject.
+            add(_make(intent.device, NEIGHBOR_NOT_ACTIVATED, intent.peer,
+                      {} if intent.remote_as is None else {"remote_as": intent.remote_as}, intent.cell))
+            continue
+        if intent.remote_as is not None:
+            add(
+                _make(
+                    intent.device,
+                    NEIGHBOR_CONFIGURED,
+                    intent.peer,
+                    {"remote_as": intent.remote_as},
+                    intent.cell,
+                )
             )
-        )
-        if intent.ipv4_unicast:
-            add(_make(intent.device, IPV4_UNICAST_ACTIVE, intent.peer, {}, intent.cell))
+        if intent.activated is True:
+            add(_make(intent.device, NEIGHBOR_ACTIVATED, intent.peer, {}, intent.cell))
+        if intent.remote_as is None:
+            # An activation statement alone never claims a remote AS it was not told.
+            continue
 
         session_kind = _SESSION_KIND_BY_ENABLED[intent.enabled]
         expected = (
@@ -215,6 +231,7 @@ FIELDS = (
     c.FactField("local_as", c.Role.CONFIG, lambda v: v is None or _asn(v)),
     c.FactField("remote_as", c.Role.CONFIG, _asn, optional=True),
     c.FactField("present", c.Role.CONFIG, _boolean),
+    c.FactField("activated", c.Role.CONFIG, _boolean, optional=True),
     c.FactField("state", c.Role.STATE, optional=True, values={"Established", "Idle", "Idle (Admin)"}),
     c.FactField("prefixes", c.Role.COUNTER, lambda v: v is None or type(v) is int, True),
     c.FactField("age", c.Role.WITNESS, lambda v: v is None or isinstance(v, Mapping), True),
@@ -225,18 +242,29 @@ def _declared(name):
     return next(field for field in FIELDS if field.name == name)
 
 
+ACTIVATION_READ = "bgp.activation"
+_FAMILY_NAMES = {"ipv4": "IPv4 unicast", "ipv6": "IPv6 unicast"}
+
+
+def _whole_part(unreadable, read_id):
+    return next((part for part in (unreadable or {}).get(read_id, ())
+                 if part.key == "" and part.fields is None), None)
+
+
 def decode(device, values, cell=CELL, unreadable=None):
     value = values["bgp.summary"]
     if not isinstance(value, Mapping) or not isinstance(value.get("neighbors"), Mapping):
         raise TypeError("the normalized observation has no neighbors mapping")
-    whole = next((part for part in (unreadable or {}).get("bgp.summary", ())
-                  if part.key == "" and part.fields is None), None)
+    activation = values.get(ACTIVATION_READ)
+    whole = _whole_part(unreadable, "bgp.summary") or (
+        _whole_part(unreadable, ACTIVATION_READ) if activation is not None else None)
     if whole is not None:
         return c.FamilyFacts((), replace(process_fact(device, value, cell), unreadable=frozenset({"*"}),
                                          unreadable_reasons={"*": whole.reason}),
                              enumerated=False)
     if value.get("vrf", "default") != cell.to_dict().get("vrf"):
         raise ValueError("BGP read VRF differs from the requested cell")
+    peers = _activation_peers(value, activation, cell)
     records = []
     for peer, neighbor in value["neighbors"].items():
         if not CATEGORY.key_domain(peer) or not isinstance(neighbor, Mapping):
@@ -248,15 +276,64 @@ def decode(device, values, cell=CELL, unreadable=None):
             raise ValueError(f"normalized Established neighbor {peer} has invalid prefixes")
         if state in {"Idle", "Idle (Admin)"} and prefixes is not None:
             raise ValueError(f"normalized Idle neighbor {peer} has nonempty prefixes")
+        joined = peers.pop(peer, None) if peers is not None else None
+        if joined is not None and joined["remote_as"] != neighbor.get("remote_as"):
+            raise ValueError(f"BGP reads disagree on the remote AS of neighbor {peer}")
         records.append(
             c.FactRecord(
                 c.SubjectKey(device, cell, peer), FIELDS,
                 {"key": peer, "local_as": value.get("local_as"), "present": True,
                  "remote_as": neighbor.get("remote_as"), "state": state, "prefixes": prefixes,
-                 "age": neighbor.get("age")},
+                 "age": neighbor.get("age"),
+                 # A row in the family summary means the peer is activated in that family.
+                 "activated": joined["activated"] if joined is not None else True},
+            )
+        )
+    afi = cell.to_dict().get("afi")
+    family = _FAMILY_NAMES.get(afi, afi)
+    for peer, joined in (peers or {}).items():
+        # Configured in the VRF but not listed in the family summary: EOS lists session
+        # state per family only for activated peers, so the state is unreadable here.
+        records.append(
+            c.FactRecord(
+                c.SubjectKey(device, cell, peer), FIELDS,
+                {"key": peer, "local_as": value.get("local_as"), "present": True,
+                 "remote_as": joined["remote_as"], "prefixes": None, "age": None,
+                 "activated": joined["activated"]},
+                unreadable=frozenset({"state"}), unreadable_reasons={"state": "session_state"},
+                unreadable_text={"state": f"not listed in the {family} summary; EOS lists session "
+                                          "state per family only for activated peers"},
             )
         )
     return c.FamilyFacts(tuple(records), process_fact(device, value, cell))
+
+
+def _activation_peers(summary, activation, cell):
+    """Each peer the activation read lists, with its remote AS and its activation in the cell.
+
+    None when the group has no activation read (IOS, and EOS kinds that read the family
+    summary only). The family key is the cell's own: the read prints it only for a peer
+    activated in that family.
+    """
+    if activation is None:
+        return None
+    if not isinstance(activation, Mapping) or not isinstance(activation.get("peers"), Mapping):
+        raise TypeError("the normalized activation read has no peers mapping")
+    dimensions = cell.to_dict()
+    if activation.get("vrf") != dimensions.get("vrf"):
+        raise ValueError("BGP activation read VRF differs from the requested cell")
+    if summary.get("local_as") is not None and activation.get("local_as") != summary.get("local_as"):
+        raise ValueError("BGP reads disagree on the local AS")
+    family = f"{dimensions.get('afi')}_{dimensions.get('safi')}"
+    peers = {}
+    for peer, data in activation["peers"].items():
+        if not CATEGORY.key_domain(peer) or not isinstance(data, Mapping) or not _asn(data.get("remote_as")):
+            raise ValueError("invalid normalized activation peer key or record")
+        families = data.get("families")
+        if not isinstance(families, Mapping):
+            raise TypeError(f"normalized activation peer {peer} has no families mapping")
+        peers[peer] = {"remote_as": data["remote_as"], "activated": family in families}
+    return peers
 
 
 def process_fact(device, value, cell=CELL):
@@ -269,7 +346,7 @@ ATTRIBUTES = (
     c.Attribute("remote_as", c.Kind.SCALAR, _asn, "32 bit AS", reject_conflict=True),
     c.Attribute("present", c.Kind.PRESENCE, _boolean, "boolean"),
     c.Attribute("enabled", c.Kind.SCALAR, _boolean, "boolean"),
-    c.Attribute("ipv4_unicast", c.Kind.SCALAR, _boolean, "boolean"),
+    c.Attribute("activated", c.Kind.SCALAR, _boolean, "boolean"),
 )
 
 
@@ -285,24 +362,39 @@ def rows_for(obligation):
     read_id = "bgp.summary"
 
     def row(field, value, *, code="STATE_MISMATCH", detail="obligation is false",
-            temporal="point", witness=None):
+            temporal="point", witness=None, read_id=read_id):
         return c.Row(subject, field, c.Equals(value), c.Polarity.ASSERTED, temporal,
                      c.evidence_ceiling(FIELDS, field, witness=witness), f"{read_id} / {field}",
                      code, detail, witness=witness, missing_code=code)
     from dataclasses import replace
 
+    dimensions = subject.cell.to_dict()
+    family, vrf = _FAMILY_NAMES.get(dimensions.get("afi"), dimensions.get("afi")), dimensions.get("vrf")
     remote = replace(row("remote_as", expected.get("remote_as"),
                          detail=f"neighbor {peer} reports a different remote AS"),
-                     missing_detail=f"neighbor {peer} has no row in the IPv4 unicast summary "
+                     missing_detail=f"neighbor {peer} has no row in the {family} summary "
                      f"on {subject.device}; it is either not configured or not activated in "
-                     "IPv4 unicast, and this read cannot tell which.")
+                     f"{family}, and this read cannot tell which.")
+    # A configured peer that is not activated is listed only by the activation read, so its
+    # remote AS is read there.
+    configured = (replace(row("remote_as", expected.get("remote_as"), read_id=ACTIVATION_READ,
+                              detail=f"neighbor {peer} reports a different remote AS"),
+                          missing_detail=f"neighbor {peer} is not configured in VRF {vrf}"),
+                  ) if "remote_as" in expected else ()
     rules = {
         PROCESS_PRESENT: (row("local_as", expected.get("local_as"),
                               detail="the device reports a different local AS"),),
         NEIGHBOR_CONFIGURED: (remote,),
-        IPV4_UNICAST_ACTIVE: (
-            row("present", True,
-                detail=f"neighbor {peer} is not present in the IPv4 unicast summary"),
+        NEIGHBOR_ACTIVATED: (
+            replace(row("activated", True, read_id=ACTIVATION_READ,
+                        detail=f"neighbor {peer} is not activated in {family} on {subject.device}"),
+                    missing_detail=f"neighbor {peer} is not configured in VRF {vrf} or not listed by the device"),
+        ),
+        NEIGHBOR_NOT_ACTIVATED: (
+            *configured,
+            replace(row("activated", False, read_id=ACTIVATION_READ,
+                        detail=f"neighbor {peer} is activated in {family} on {subject.device}"),
+                    missing_detail=f"neighbor {peer} is not configured in VRF {vrf}"),
         ),
         SESSION_ESTABLISHED: (
             remote,
@@ -344,7 +436,8 @@ KINDS = (
     c.ClaimKind(PROCESS_PRESENT, _SUMMARY),
     c.ClaimKind(NEIGHBOR_CONFIGURED, _SUMMARY),
     c.ClaimKind(NEIGHBOR_ABSENT, _SUMMARY),
-    c.ClaimKind(IPV4_UNICAST_ACTIVE, _SUMMARY),
+    c.ClaimKind(NEIGHBOR_ACTIVATED, _SUMMARY),
+    c.ClaimKind(NEIGHBOR_NOT_ACTIVATED, _SUMMARY),
     c.ClaimKind(SESSION_ESTABLISHED, _SUMMARY, temporal=True, witness="age"),
     c.ClaimKind(SESSION_ADMIN_DOWN, _SUMMARY, temporal=True,
                 missing="administrative shutdown evidence is missing; "
@@ -407,9 +500,14 @@ class BgpGlobalAdapter:
     """Adapter for one vendor's BGP global resource module."""
 
     states = frozenset({"merged"})
+    # A replaced global task would reset every unnamed attribute of its neighbors.
+    resets = None
     state_reasons = MappingProxyType({
         "replaced": "Under replaced the whole router bgp block is replaced, so unnamed neighbors "
                     "are removed; proving their absence needs the configuration read.",
+        "deleted": "Neighbor removal needs the configuration read; it lands with the BGP deletion pass.",
+        "overridden": "Override removes every unnamed neighbor in every VRF and family; proving that "
+                      "needs the configuration read in every cell.",
     })
 
     def __init__(
@@ -605,6 +703,166 @@ class BgpGlobalAdapter:
         return self.to_assertions(device, fields, binding)
 
 
+class BgpAddressFamilyAdapter:
+    """Adapter for one vendor's BGP address family resource module.
+
+    A neighbor entry names a peer in one family cell. The adapter claims the peer's
+    activation in that cell and the device's AS; everything else the entry writes is
+    unclaimed coverage.
+    """
+
+    states = frozenset({"merged", "replaced"})
+    # replaced rewrites the family's activation statements and nothing of the neighbor
+    # itself, so it resets activation only; remote AS and shutdown keep earlier claims.
+    resets = frozenset({"activated"})
+    state_reasons = MappingProxyType({
+        "deleted": "Deleting an address family returns its neighbors to the VRF's default activation; "
+                   "proving that needs the configuration read, which lands with the BGP deletion pass.",
+        "overridden": "Override removes every unnamed address family and activation in every VRF; "
+                      "proving that needs the configuration read in every cell.",
+    })
+    _CARRIED = MappingProxyType({"activate": "activated"})
+
+    def __init__(self, action, neighbor_key, identity_keys, safi_default, safi_in_key, carries,
+                 argspec_module, argspec_class):
+        if set(carries) - set(self._CARRIED) or len(identity_keys) != 1:
+            raise ValueError("this adapter carries activate under one identity key only")
+        self.action = action
+        self.platform = packs.for_action(action).platform
+        self.category = CATEGORY
+        self.neighbor_key = neighbor_key
+        self.identity_key = identity_keys[0]
+        self.safi_default = safi_default
+        self.safi_in_key = safi_in_key
+        self.carries = tuple(carries)
+        self.argspec_module = argspec_module
+        self.argspec_class = argspec_class
+
+    @property
+    def claimed_fields(self) -> tuple[str, ...]:
+        family = "config.address_family[]"
+        neighbor = f"{family}.{self.neighbor_key}[]"
+        return ("config.as_number", f"{family}.afi", f"{family}.safi", f"{family}.vrf",
+                f"{neighbor}.{self.identity_key}",
+                *(f"{neighbor}.{leaf}" for leaf in self.carries), "state")
+
+    def extract(self, args: dict[str, Any], written: set[str] | None = None) -> dict[str, Any]:
+        """Project each family entry's cell and each neighbor's identity and carried leaves."""
+        config = args.get("config")
+        if not isinstance(config, dict):
+            config = {}
+        raw_families = config.get("address_family")
+        families = []
+        for index, entry in enumerate(raw_families if isinstance(raw_families, list) else []):
+            path = f"config.address_family[{index}]"
+            if not isinstance(entry, dict):
+                families.append({"path": path})
+                continue
+            neighbors = []
+            raw_neighbors = entry.get(self.neighbor_key)
+            for number, raw in enumerate(raw_neighbors if isinstance(raw_neighbors, list) else []):
+                neighbor = {"path": f"{path}.{self.neighbor_key}[{number}]"}
+                if isinstance(raw, dict):
+                    neighbor.update({key: raw[key] for key in (self.identity_key, *self.carries)
+                                     if raw.get(key) is not None})
+                else:
+                    neighbor["invalid"] = True
+                neighbors.append(neighbor)
+            families.append({"path": path, **{key: entry[key] for key in ("afi", "safi", "vrf")
+                                              if entry.get(key) is not None},
+                             "neighbors": neighbors})
+        # Only the leaves the task wrote are coverage; alias spellings are named once.
+        shape, leaf_paths = coverage_paths(
+            args, _argspec_alias_paths(self.argspec_module, self.argspec_class), written)
+        return {"as_number": config.get("as_number"), "state": args.get("state"),
+                "families": families, "shape": shape, "leaf_paths": leaf_paths}
+
+    def family_cell(self, family):
+        return c.Cell.from_dict({"vrf": family.get("vrf") or "default", "afi": family["afi"],
+                                 "safi": family.get("safi") or self.safi_default})
+
+    def supports(self, fields: dict[str, Any]) -> bool:
+        shape = fields.get("shape")
+        if not isinstance(shape, (list, tuple, set, frozenset)):
+            return False
+        return fields.get("state") in self.states and not self.invalid_fields(fields)
+
+    def invalid_fields(self, fields: dict[str, Any]) -> tuple[str, ...]:
+        """Name fields whose present values cannot become intent, or that the module discards."""
+        invalid: list[str] = list(fields.get("alias_conflicts", ()))
+        try:
+            if _as_int(fields.get("as_number"), "config.as_number") is None:
+                invalid.append("config.as_number")  # The module fails without it.
+        except AdapterFieldError as error:
+            invalid.append(error.field)
+        families = fields.get("families")
+        if not isinstance(families, (list, tuple)):
+            return (*invalid, "config.address_family")
+        keys = set()
+        for index, family in enumerate(families):
+            path = family.get("path") if isinstance(family, dict) else None
+            path = path if isinstance(path, str) else f"config.address_family[{index}]"
+            if not isinstance(family, dict) or not isinstance(family.get("neighbors"), (list, tuple)):
+                invalid.append(path)
+                continue
+            if not isinstance(family.get("afi"), str) or not family["afi"]:
+                invalid.append(f"{path}.afi")
+            for name in ("safi", "vrf"):
+                if name in family and (not isinstance(family[name], str) or not family[name]):
+                    invalid.append(f"{path}.{name}")
+            # The module keys families by afi and vrf alone: a second entry for the same pair
+            # replaces the first before anything is sent, so the earlier entry's words are lost.
+            key = (family.get("afi"), family.get("vrf") or "",
+                   family.get("safi") if self.safi_in_key else None)
+            if key in keys:
+                invalid.append(path)
+            keys.add(key)
+            for number, neighbor in enumerate(family["neighbors"]):
+                prefix = neighbor.get("path") if isinstance(neighbor, dict) else None
+                prefix = prefix if isinstance(prefix, str) else f"{path}.{self.neighbor_key}[{number}]"
+                if not isinstance(neighbor, dict) or neighbor.get("invalid"):
+                    invalid.append(prefix)
+                    continue
+                if not is_canonical_ip(neighbor.get(self.identity_key)):
+                    invalid.append(f"{prefix}.{self.identity_key}")
+                if "activate" in neighbor and type(neighbor["activate"]) is not bool:
+                    invalid.append(f"{prefix}.activate")
+        return tuple(invalid)
+
+    def _named(self, device, fields):
+        for family in fields.get("families", ()):
+            if not isinstance(family, dict) or not isinstance(family.get("afi"), str):
+                continue
+            for neighbor in family.get("neighbors", ()):
+                if isinstance(neighbor, dict) and is_canonical_ip(neighbor.get(self.identity_key)):
+                    yield SubjectKey(device, self.family_cell(family), neighbor[self.identity_key]), neighbor
+
+    def subject_keys(self, device, fields):
+        """Name transcript subjects even when a different leaf makes the task unsupported."""
+        return tuple(subject for subject, _neighbor in self._named(device, fields))
+
+    def to_assertions(self, device, fields, binding):
+        invalid = self.invalid_fields(fields)
+        if invalid:
+            raise AdapterFieldError(invalid[0])
+        if not self.supports(fields):
+            raise AdapterFieldError("shape or state")
+        local_as = _as_int(fields.get("as_number"), "config.as_number")
+        produced = []
+        for subject, neighbor in self._named(device, fields):
+            # A neighbor entry that does not set activate claims nothing about this cell.
+            if "activate" not in neighbor:
+                continue
+            produced.append(engine.assert_named(
+                self.category, binding, subject,
+                {"local_as": local_as, "activated": neighbor["activate"]}, fields["state"],
+                resets=self.resets))
+        return produced
+
+    def to_intent(self, device, fields, binding):
+        return self.to_assertions(device, fields, binding)
+
+
 _AGE_FIELDS = frozenset({
     "seconds", "semantics", "granularity_seconds", "certified", "basis", "transition_epoch",
 })
@@ -670,6 +928,41 @@ def _validate_neighbor(value: Any, label: str) -> None:
         _integer(prefixes, f"{label}.prefixes")
     elif prefixes is not None:
         raise ValueError(f"{label}.prefixes must be null when the state is Idle")
+
+
+_SESSION_WORD = re.compile(r"[A-Za-z]{1,32}")
+_FAMILY_NAME = re.compile(r"[A-Za-z0-9]{1,64}")
+_KNOWN_FAMILY_FIELDS = frozenset({"afi_safi_state", "nlris_received", "nlris_accepted"})
+KNOWN_FAMILIES = frozenset({"ipv4_unicast", "ipv6_unicast"})
+
+
+def validate_activation(value: Any, label: str = "activation") -> None:
+    """Admit only addresses, AS numbers, session words, family names and counts."""
+    activation = _mapping(value, label, frozenset({"vrf", "local_as", "peers"}))
+    if activation["vrf"] is not None:
+        _safe_message(activation["vrf"], f"{label}.vrf")
+    _as_number(activation["local_as"], f"{label}.local_as", optional=True)
+    peers = activation["peers"]
+    if not isinstance(peers, Mapping):
+        raise ValueError(f"{label}.peers must be an object")  # noqa: TRY004
+    for peer, data in peers.items():
+        _ipv4(peer, f"{label}.peers key")
+        item = _mapping(data, f"{label}.peers[{peer!r}]", frozenset({"remote_as", "session", "families"}))
+        _as_number(item["remote_as"], f"{label}.peers[{peer!r}].remote_as")
+        if not isinstance(item["session"], str) or not _SESSION_WORD.fullmatch(item["session"]):
+            raise ValueError(f"{label}.peers[{peer!r}].session is not a session word")
+        families = item["families"]
+        if not isinstance(families, Mapping):
+            raise ValueError(f"{label}.peers[{peer!r}].families must be an object")  # noqa: TRY004
+        for name, family in families.items():
+            if name in KNOWN_FAMILIES:
+                known = _mapping(family, f"{label}.peers[{peer!r}].families.{name}", _KNOWN_FAMILY_FIELDS)
+                if not isinstance(known["afi_safi_state"], str) or not _SESSION_WORD.fullmatch(known["afi_safi_state"]):
+                    raise ValueError(f"{label}.peers[{peer!r}].families.{name} has no family state word")
+                _integer(known["nlris_received"], f"{label}.peers[{peer!r}].families.{name}.nlris_received")
+                _integer(known["nlris_accepted"], f"{label}.peers[{peer!r}].families.{name}.nlris_accepted")
+            elif not isinstance(name, str) or not _FAMILY_NAME.fullmatch(name) or family != {}:
+                raise ValueError(f"{label}.peers[{peer!r}] names a family that is not safe text")
 
 
 def validate_summary(value: Any, label: str = "summary") -> None:

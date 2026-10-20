@@ -41,7 +41,7 @@ def test_bgp_kinds_derive_temporal_kinds_and_vocabulary():
         "administrative shutdown evidence is missing; "
         "cannot distinguish shutdown from connection failure")}
     assert {kind.name for kind in bgp.KINDS} == {
-        bgp.PROCESS_PRESENT, bgp.NEIGHBOR_CONFIGURED, bgp.NEIGHBOR_ABSENT, bgp.IPV4_UNICAST_ACTIVE,
+        bgp.PROCESS_PRESENT, bgp.NEIGHBOR_CONFIGURED, bgp.NEIGHBOR_ABSENT, bgp.NEIGHBOR_ACTIVATED, bgp.NEIGHBOR_NOT_ACTIVATED,
         bgp.SESSION_ESTABLISHED, bgp.SESSION_ADMIN_DOWN, bgp.SESSION_NOT_ESTABLISHED}
     assert all(kind.reads == ("bgp.summary",) for kind in bgp.KINDS)
     with pytest.raises(ValueError, match="declares no claim kind"):
@@ -339,8 +339,10 @@ def test_the_catalogue_names_each_actions_states_and_refusal_reasons():
         assert line.startswith(f"bgp | {platform} | {action} | merged | ")
         assert ("replaced: Under replaced the whole router bgp block is replaced, so unnamed neighbors "
                 "are removed; proving their absence needs the configuration read.") in line
-        assert "deleted: no reason declared" in line
-        assert "overridden: no reason declared" in line
+        assert ("deleted: Neighbor removal needs the configuration read; it lands with the BGP "
+                "deletion pass.") in line
+        assert ("overridden: Override removes every unnamed neighbor in every VRF and family; proving "
+                "that needs the configuration read in every cell.") in line
     assert adapters.supported_states() == {"merged", "replaced", "present", "patched", "absent"}
 
 

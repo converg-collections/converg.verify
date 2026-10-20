@@ -146,11 +146,19 @@ def _validate_intent(value: Any, index: int) -> None:
         # merged is implicit; any other stored state must be one the contract executes.
         item = _mapping(value, label, frozenset({
             "category", "subject", "platform", "assertions", "sources"})
-            | ({"state"} if "state" in value else frozenset()))
+            | ({"state"} if "state" in value else frozenset())
+            | ({"resets"} if "resets" in value else frozenset()))
         if "state" in item and (item["state"] == "merged" or not isinstance(item["state"], str)
                                 or not getattr(STATE_SEMANTICS.get(item["state"]), "admitted_kinds", ())):
             raise ArtifactError(f"{label}.state is not an admitted resource state")
         category = get(item["category"])
+        if "resets" in item:
+            # Only a replaced expression resets, and it names its category's attributes once each.
+            names = _list(item["resets"], label + ".resets")
+            if (item.get("state") != "replaced" or not all(isinstance(name, str) for name in names)
+                    or names != sorted(set(names))
+                    or not set(names) <= {spec.name for spec in category.attributes}):
+                raise ArtifactError(f"{label}.resets is not a sorted set of category attributes")
         subject = _mapping(item["subject"], label + ".subject", frozenset({"device", "cell", "key"}))
         _safe_text(subject["device"], label + ".device")
         _subject_key(category, subject["key"], label + ".key")

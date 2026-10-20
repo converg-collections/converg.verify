@@ -1,0 +1,9 @@
+[
+  [
+    "catalogue-kind-reads",
+    "plugins/plugin_utils/catalogue.py",
+    "            reads = kind.reads + binding.kind_reads.get(kind.name, ())\n",
+    "            reads = kind.reads\n",
+    "tests/unit/test_bgp_activation.py::test_the_catalogue_names_the_reads_each_platform_adds_to_a_kind"
+  ]
+]

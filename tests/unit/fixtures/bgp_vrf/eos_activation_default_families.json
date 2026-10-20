@@ -1,0 +1,35 @@
+{
+    "vrfs": {
+        "default": {
+            "vrf": "default",
+            "routerId": "10.100.255.2",
+            "asn": "65002",
+            "peers": {
+                "10.255.93.3": {
+                    "peerState": "Idle",
+                    "peerAsn": "65093",
+                    "ipv4Unicast": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    },
+                    "ipv4Multicast": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    },
+                    "ipv4MplsLabels": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    },
+                    "l2VpnEvpn": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    }
+                }
+            }
+        }
+    }
+}

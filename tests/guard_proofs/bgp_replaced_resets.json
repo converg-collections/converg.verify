@@ -1,0 +1,86 @@
+[
+  [
+    "replaced-resets-compose",
+    "plugins/plugin_utils/engine.py",
+    "            for name in _reset(set(values) - named, item.resets):",
+    "            for name in set(values) - named:",
+    "tests/unit/test_bgp_activation.py::test_af_replaced_keeps_the_global_claims_it_never_writes"
+  ],
+  [
+    "replaced-resets-default-gaps",
+    "plugins/plugin_utils/engine.py",
+    "if spec.kind is not Kind.PRESENCE and spec.name not in named and spec.name in reset",
+    "if spec.kind is not Kind.PRESENCE and spec.name not in named",
+    "tests/unit/test_bgp_activation.py::test_replaced_claims_the_named_subject_only"
+  ],
+  [
+    "replaced-resets-fill-defaults",
+    "plugins/plugin_utils/engine.py",
+    "if rule.platform == item.platform and spec.name not in named and spec.name in reset:",
+    "if rule.platform == item.platform and spec.name not in named:",
+    "tests/unit/test_bgp_activation.py::test_a_narrow_reset_fills_no_default_it_did_not_reset"
+  ],
+  [
+    "replaced-resets-merged-never-widens",
+    "plugins/plugin_utils/engine.py",
+    "reached = ([item.resets] if replacing else []) + ([previous.resets] if earlier == \"replaced\" else [])",
+    "reached = [item.resets] + ([previous.resets] if earlier == \"replaced\" else [])",
+    "tests/unit/test_bgp_activation.py::test_af_replaced_then_global_merged_keeps_the_narrow_reset"
+  ],
+  [
+    "replaced-resets-wide-wins",
+    "plugins/plugin_utils/engine.py",
+    "resets = None if state != \"replaced\" or None in reached else frozenset().union(*reached)",
+    "resets = None if state != \"replaced\" else frozenset().union(*(r or () for r in reached))",
+    "tests/unit/test_bgp_activation.py::test_global_replaced_then_af_replaced_keeps_the_wide_reset"
+  ],
+  [
+    "replaced-resets-domain",
+    "plugins/plugin_utils/engine.py",
+    "    if resets is not None and not set(resets) <= {spec.name for spec in category.attributes}:",
+    "    if False:",
+    "tests/unit/test_bgp_activation.py::test_a_narrow_reset_fills_no_default_it_did_not_reset"
+  ],
+  [
+    "replaced-resets-af-adapter",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    resets = frozenset({\"activated\"})\n",
+    "    resets = None\n",
+    "tests/unit/test_bgp_activation.py::test_af_replaced_keeps_the_global_claims_it_never_writes"
+  ],
+  [
+    "replaced-resets-af-call",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                resets=self.resets))",
+    "                resets=None))",
+    "tests/unit/test_bgp_activation.py::test_af_replaced_keeps_the_global_claims_it_never_writes"
+  ],
+  [
+    "replaced-resets-stored",
+    "plugins/plugin_utils/contract.py",
+    "        if self.resets is not None:\n            result[\"resets\"]",
+    "        if False:\n            result[\"resets\"]",
+    "tests/unit/test_bgp_activation.py::test_resets_survive_the_artifact_round_trip"
+  ],
+  [
+    "replaced-resets-artifact-key",
+    "plugins/plugin_utils/artifact.py",
+    "            | ({\"resets\"} if \"resets\" in value else frozenset()))",
+    "            | frozenset())",
+    "tests/unit/test_bgp_activation.py::test_resets_survive_the_artifact_round_trip"
+  ],
+  [
+    "replaced-resets-artifact-check",
+    "plugins/plugin_utils/artifact.py",
+    "            if (item.get(\"state\") != \"replaced\" or not all(isinstance(name, str) for name in names)",
+    "            if (False and not all(isinstance(name, str) for name in names)",
+    "tests/unit/test_bgp_activation.py::test_resets_survive_the_artifact_round_trip"
+  ],
+  [
+    "replaced-resets-gap-owner",
+    "plugins/plugin_utils/planning.py",
+    "            task = ([task for task in replaced if resets(task, name)] or replaced or sources)[-1]",
+    "            task = (replaced or sources)[-1]",
+    "tests/unit/test_bgp_activation.py::test_a_gap_belongs_to_the_replaced_task_that_reset_it"
+  ]
+]

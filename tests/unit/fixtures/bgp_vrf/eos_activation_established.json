@@ -1,0 +1,20 @@
+{
+    "vrfs": {
+        "CVAF": {
+            "vrf": "CVAF",
+            "routerId": "10.255.95.2",
+            "asn": "65002",
+            "peers": {
+                "10.255.95.1": {
+                    "peerState": "Established",
+                    "peerAsn": "65001",
+                    "ipv4Unicast": {
+                        "afiSafiState": "negotiated",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    }
+                }
+            }
+        }
+    }
+}

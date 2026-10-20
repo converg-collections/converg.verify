@@ -1,0 +1,47 @@
+{
+    "vrfs": {
+        "CVAF": {
+            "vrf": "CVAF",
+            "routerId": "10.255.91.1",
+            "asn": "64512",
+            "peers": {
+                "10.255.92.2": {
+                    "peerState": "Idle",
+                    "peerAsn": "65092",
+                    "ipv4Unicast": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    }
+                },
+                "10.255.92.3": {
+                    "peerState": "Idle",
+                    "peerAsn": "65093",
+                    "ipv4Unicast": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    }
+                },
+                "10.255.92.4": {
+                    "peerState": "Idle",
+                    "peerAsn": "65094",
+                    "ipv6Unicast": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    }
+                },
+                "10.255.92.5": {
+                    "peerState": "Idle",
+                    "peerAsn": "65095",
+                    "ipv4Unicast": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    }
+                }
+            }
+        }
+    }
+}

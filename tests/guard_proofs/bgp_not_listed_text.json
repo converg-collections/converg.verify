@@ -1,0 +1,37 @@
+[
+  [
+    "not-listed-text",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                unreadable_text={\"state\": f\"not listed in the {family} summary; EOS lists session \"\n                                          \"state per family only for activated peers\"},\n",
+    "",
+    "tests/unit/test_bgp_activation.py::test_the_not_listed_state_is_named_in_the_verdict"
+  ],
+  [
+    "decoded-text-in-summary",
+    "plugins/plugin_utils/facts.py",
+    "    return \"; \".join(dict.fromkeys((*parsed, *decoded)))",
+    "    return \"; \".join(dict.fromkeys(parsed))",
+    "tests/unit/test_bgp_activation.py::test_the_not_listed_state_is_named_in_the_verdict"
+  ],
+  [
+    "decoded-text-in-row",
+    "plugins/plugin_utils/verdict.py",
+    "                    if text:\n",
+    "                    if False:\n",
+    "tests/unit/test_bgp_activation.py::test_the_not_listed_state_is_named_in_the_verdict"
+  ],
+  [
+    "record-text-needs-reason",
+    "plugins/plugin_utils/contract.py",
+    "        if set(self.unreadable_text) - set(self.unreadable_reasons):",
+    "        if False:",
+    "tests/unit/test_bgp_activation.py::test_unreadable_text_explains_an_unreadable_field_only"
+  ],
+  [
+    "record-text-is-sentence",
+    "plugins/plugin_utils/contract.py",
+    "        if any(not isinstance(text, str) or not text for text in self.unreadable_text.values()):",
+    "        if False:",
+    "tests/unit/test_bgp_activation.py::test_unreadable_text_explains_an_unreadable_field_only"
+  ]
+]

@@ -52,7 +52,9 @@ class _PartialFact(SimpleNamespace):
     """Partial health facts reuse the record lookup with no retained cause mapping."""
 
     unreadable_reasons = MappingProxyType({})
+    unreadable_text = MappingProxyType({})
     reason_for = FactRecord.reason_for
+    text_for = FactRecord.text_for
 
 
 POLICY = "preservation_unknown_nonblocking"
@@ -142,10 +144,24 @@ def _context_valid(context: object) -> bool:
                     for device, peers in context["excluded"].items()))
 
 
+def _literal_cells(binding):
+    """The cells a binding reads with fixed commands for every category read it declares.
+
+    A read one platform adds to a claim kind only joins the category's own reads, so a
+    fixed command for it alone never makes its cell a read cell.
+    """
+    named = {read_id for kind in get(binding.category).kinds for read_id in kind.reads}
+    literal = [read for read in binding.reads if not read.parameters]
+    needed = named & {read.read_id for read in binding.reads}
+    return {read.cell for read in literal
+            if all(any(other.read_id == name and other.cell == read.cell for other in literal)
+                   for name in needed)}
+
+
 def _declared_domains():
     return [(get(name), cell) for name in names()
-            for cell in sorted({read.cell for binding in bindings.for_category(name)
-                                for read in binding.reads if not read.parameters})]
+            for cell in sorted(set().union(*(_literal_cells(binding)
+                                             for binding in bindings.for_category(name))))]
 
 
 def presence_only_health(category):
@@ -595,8 +611,9 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
          "detail": "Effects on untouched devices across the routing domain are open.",
          "closing_evidence": "Routing-domain evidence; no finite distance bounds the domain."},
     ]
-    if any(cell not in {declared.cell for binding in bindings.declared() for declared in binding.reads
-                        if not declared.parameters} for _category, cell in domains):
+    if any(cell not in set().union(*(_literal_cells(binding) for name in names()
+                                     for binding in bindings.for_category(name)))
+           for _category, cell in domains):
         descriptions = [f"{category.name}: {category.describe_domain(cell)}" for category, cell in domains]
         report["open"][1]["detail"] = "The plan reads " + "; ".join(descriptions) + ". Every other cell is open."
     report["open"][0]["detail"] = _deletion_coverage(sorted(devices), index.baseline_devices)

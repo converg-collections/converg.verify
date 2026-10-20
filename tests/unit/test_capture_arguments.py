@@ -809,3 +809,30 @@ def test_empty_vault_values_hide_nothing():
     assert adapting.vaulted_values({"a": vault(""), "b": [vault("x1"), "plain"]}) == frozenset({"x1"})
     assert adapting.mask_vaulted({"a": "", "b": "plain"}, {"a": vault("")}, None) == (
         {"a": "", "b": "plain"}, ())
+
+
+def test_an_address_family_task_is_rebuilt_and_its_written_leaves_are_classified(callback):
+    # The EOS address family module carries no no_log option, so its arguments are rebuilt
+    # from the task through its own argument spec; activate is claimed, weight is not.
+    action = "arista.eos.eos_bgp_address_family"
+    raw = {"config": {"as_number": "64512", "address_family": [
+        {"afi": "ipv4", "vrf": "CVAF", "neighbor": [
+            {"peer": "10.255.92.4", "activate": False, "weight": 10}]}]}}
+    assert adapting.may_hold_device_secrets(adapters.for_action(action)) is False
+    callback.v2_runner_on_ok(make_result(action, {**raw, **INTERNAL}))
+    record = records()[0]
+    assert record["args_available"] is True
+    assert record["fields"]["families"] == [{
+        "path": "config.address_family[0]", "afi": "ipv4", "vrf": "CVAF", "neighbors": [
+            {"path": "config.address_family[0].neighbor[0]", "peer": "10.255.92.4", "activate": False}]}]
+    result, coverage = _coverage(record)
+    assert result.klass == classify.SUPPORTED_CONFIG
+    leaves = {entry["path"]: (entry["disposition"], entry["reason"]) for entry in coverage if entry["path"]}
+    assert leaves == {
+        "config.as_number": ("verified", None),
+        "config.address_family[0].afi": ("verified", None),
+        "config.address_family[0].vrf": ("verified", None),
+        "config.address_family[0].neighbor[0].peer": ("verified", None),
+        "config.address_family[0].neighbor[0].activate": ("verified", None),
+        "config.address_family[0].neighbor[0].weight": ("unclaimed", "no_admission_for_leaf"),
+    }

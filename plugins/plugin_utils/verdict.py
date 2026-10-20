@@ -589,8 +589,11 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                     if not isinstance(row, SetRow) and outcome.detail:
                         failures["EVIDENCE_UNAVAILABLE"] += f"; {outcome.detail}"
                 elif outcome.reason in UNREADABLE_REASONS:
-                    failures["EVIDENCE_UNAVAILABLE"] += (
-                        f" on {subject.device}; {index.unreadable_detail(subject)}")
+                    detail = index.unreadable_detail(subject)
+                    failures["EVIDENCE_UNAVAILABLE"] += f" on {subject.device}; {detail}"
+                    text = fact.text_for(row.field) if fact is not None else ""
+                    if text:
+                        failures["EVIDENCE_UNAVAILABLE"] += f"{'; ' if detail else ''}{text}"
                 lands_in = fact.field(row.field).lands_in if fact is not None and outcome.reason == "field_missing" else None
                 if lands_in:
                     failures["EVIDENCE_UNAVAILABLE"] += f"; {lands_in}"

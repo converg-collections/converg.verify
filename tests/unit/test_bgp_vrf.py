@@ -145,7 +145,7 @@ def test_missing_vrf_name_is_named_at_intake():
 @pytest.mark.parametrize('attribute,other', [('remote_as', 65009), ('enabled', False)])
 def test_cross_family_conflict_hook(monkeypatch, attribute, other):
     first = bgp_intent('eos-01', '10.0.0.1', local_as=65002, remote_as=65001,
-                       enabled=True, present=True, ipv4_unicast=None, cell=cell())
+                       enabled=True, present=True, activated=None, cell=cell())
     second = replace(first, subject=replace(first.subject, cell=cell(afi='ipv6')),
         assertions=tuple(replace(a, value=other) if a.attribute == attribute else a for a in first.assertions))
     adapter = adapters.for_action('arista.eos.eos_bgp_global')

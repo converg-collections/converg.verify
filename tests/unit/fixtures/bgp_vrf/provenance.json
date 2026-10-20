@@ -30,5 +30,77 @@
     "source_sha256": "c1a17747d0462c0c496cd0019f095302fddc4e493c2f0d0d78b5b2ba5d459809",
     "fixture_sha256": "0e29a1fe555e15780a20daf5204ab48fc4aad11fcfdd7b640ec314cec0fb2f8d",
     "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_activation_default.json",
+    "source": "50-default-estab__show_bgp_summary___json.txt",
+    "command": "show bgp summary | json",
+    "source_sha256": "c97c46e66d8fb30555ea5af1529ed23900529ed6590769570628fc2ad6cb1f9d",
+    "fixture_sha256": "cdb460272615f9ed47a1bddf63f64b6406d7cad349b22beb2727cc630d23496c",
+    "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_summary_default_estab.json",
+    "source": "50-default-estab__show_ip_bgp_summary_vrf_default___json.txt",
+    "command": "show ip bgp summary vrf default | json",
+    "source_sha256": "ffc2b69b76d5ceb590e382c41317694d9ba95774d1c017bcc2e77061ec50534f",
+    "fixture_sha256": "8b55582ffd5f6bacd8a3e2ebfa7a6fdbdadbb5d6f25f1e0ff379f20be0b410a2",
+    "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_activation_vrf_all.json",
+    "source": "10-noif__show_bgp_summary_vrf_all___json.txt",
+    "command": "show bgp summary vrf all | json",
+    "source_sha256": "e053aa20584e7241115c670aa375f424f91dd407c8c3196c686004e3ce4be31c",
+    "fixture_sha256": "a3e74aa282bc8152d0bd58122a7d06774d4c12b28cc7fdf42089dfca6f400af4",
+    "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_activation_no_default_ipv4.json",
+    "source": "42-vrf-no-default-ipv4__show_bgp_summary_vrf_CVAF___json.txt",
+    "command": "show bgp summary vrf CVAF | json",
+    "source_sha256": "5c8d3130e92130a92c64adcc97563756217b675e17c7368bc3331113ff75b121",
+    "fixture_sha256": "0a768381a69a40aaa091e52c8259a82adc63dbe1a0d196460ed99ec384ed0d1a",
+    "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_activation_after_af_delete.json",
+    "source": "41-after-af-delete__show_bgp_summary_vrf_CVAF___json.txt",
+    "command": "show bgp summary vrf CVAF | json",
+    "source_sha256": "8ceb1ec1dce14c3c8bcebcd4a3858b88b3872abc5a4f7e60abb787d3cab30a2e",
+    "fixture_sha256": "2ec07dfd7b973e60134663f0874d52f53523abfa3edd66e539a12b86c3e83ac5",
+    "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_activation_missing.json",
+    "source": "60-missing-vrf__show_bgp_summary_vrf_NOSUCH___json.txt",
+    "command": "show bgp summary vrf NOSUCH | json",
+    "source_sha256": "0ab18ef77000061efd9f1279de3f4196a8636e221761fe370cdbd77b9364d3c5",
+    "fixture_sha256": "0e29a1fe555e15780a20daf5204ab48fc4aad11fcfdd7b640ec314cec0fb2f8d",
+    "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_activation_cvaf_noif.json",
+    "source": "10-noif__show_bgp_summary_vrf_all___json.txt",
+    "command": "show bgp summary vrf all | json",
+    "source_sha256": "e053aa20584e7241115c670aa375f424f91dd407c8c3196c686004e3ce4be31c",
+    "fixture_sha256": "b543c91d0b8cbc9e3b7bc0f6b31c92ae75a57f368ff7808ef890af6e85b39096",
+    "projection": "removed capture comment header; kept the CVAF section only, as show bgp summary vrf CVAF | json answers"
+  },
+  {
+    "fixture": "eos_activation_established.json",
+    "source": "bg6-eos_1.txt",
+    "command": "show bgp summary vrf CVAF | json",
+    "source_sha256": "c8a864a281ded80e80b88379b4ee98d590496ec28e1c2a5d76d59a85c9bc49e0",
+    "fixture_sha256": "c8a864a281ded80e80b88379b4ee98d590496ec28e1c2a5d76d59a85c9bc49e0",
+    "projection": "byte-identical capture (bg6-eos_timing.tsv row 1)"
+  },
+  {
+    "fixture": "eos_activation_default_families.json",
+    "source": "post/bg6b_2.txt",
+    "command": "show bgp summary | json",
+    "source_sha256": "58c1cd737641ddfa8d3daeaa24bce27c93cd703daf5e5f796954feff60ebfbc3",
+    "fixture_sha256": "58c1cd737641ddfa8d3daeaa24bce27c93cd703daf5e5f796954feff60ebfbc3",
+    "projection": "byte-identical capture (bg6b_timing.tsv row 2)"
   }
 ]

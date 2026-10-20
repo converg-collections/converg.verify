@@ -1,0 +1,33 @@
+{
+    "vrfs": {
+        "default": {
+            "vrf": "default",
+            "routerId": "192.168.126.2",
+            "asn": "64512",
+            "peers": {
+                "10.255.93.3": {
+                    "peerState": "Idle",
+                    "peerAsn": "65093",
+                    "ipv4Unicast": {
+                        "afiSafiState": "configured",
+                        "nlrisReceived": 0,
+                        "nlrisAccepted": 0
+                    }
+                },
+                "10.255.93.4": {
+                    "peerState": "Idle",
+                    "peerAsn": "65094"
+                },
+                "192.168.126.10": {
+                    "peerState": "Established",
+                    "peerAsn": "64513",
+                    "ipv4Unicast": {
+                        "afiSafiState": "negotiated",
+                        "nlrisReceived": 1,
+                        "nlrisAccepted": 1
+                    }
+                }
+            }
+        }
+    }
+}

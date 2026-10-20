@@ -3,7 +3,7 @@
     "obligation-kinds-from-declarations",
     "plugins/plugin_utils/artifact.py",
     "kinds = {kind.name for category in categories.REGISTRY.values() for kind in category.kinds}",
-    "kinds = {'bgp.process.present', 'bgp.neighbor.configured', 'bgp.session.established', 'bgp.neighbor.ipv4_unicast_active'}",
+    "kinds = {'bgp.process.present', 'bgp.neighbor.configured', 'bgp.session.established', 'bgp.neighbor.activated'}",
     "tests/unit/test_scoped_pass.py::test_two_categories_use_their_own_read_and_counted_domain"
   ],
   [

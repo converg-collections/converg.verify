@@ -9,15 +9,15 @@
   [
     "platform-default-declaration",
     "plugins/plugin_utils/categories/bgp.py",
-    "c.Attribute(\"ipv4_unicast\", c.Kind.SCALAR, _boolean, \"boolean\"),",
-    "c.Attribute(\"ipv4_unicast\", c.Kind.SCALAR, _boolean, \"boolean\", (c.DefaultFill(packs.ios.PLATFORM.platform, True, \"regressed default claim\"),)),",
+    "c.Attribute(\"activated\", c.Kind.SCALAR, _boolean, \"boolean\"),",
+    "c.Attribute(\"activated\", c.Kind.SCALAR, _boolean, \"boolean\", (c.DefaultFill(packs.ios.PLATFORM.platform, True, \"regressed default claim\"),)),",
     "tests/unit/test_bgp_contract.py::test_silent_address_family_has_no_activation_claim"
   ],
   [
     "platform-default-declaration-eos",
     "plugins/plugin_utils/categories/bgp.py",
-    "c.Attribute(\"ipv4_unicast\", c.Kind.SCALAR, _boolean, \"boolean\"),",
-    "c.Attribute(\"ipv4_unicast\", c.Kind.SCALAR, _boolean, \"boolean\", (c.DefaultFill(packs.eos.PLATFORM.platform, True, \"regressed default claim\"),)),",
+    "c.Attribute(\"activated\", c.Kind.SCALAR, _boolean, \"boolean\"),",
+    "c.Attribute(\"activated\", c.Kind.SCALAR, _boolean, \"boolean\", (c.DefaultFill(packs.eos.PLATFORM.platform, True, \"regressed default claim\"),)),",
     "tests/unit/test_bgp_contract.py::test_silent_address_family_has_no_activation_claim"
   ],
   [

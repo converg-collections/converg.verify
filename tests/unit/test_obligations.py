@@ -30,7 +30,6 @@ def test_a_present_neighbor_requires_only_summary_answerable_obligations():
     assert {item.kind for item in derived} == {
         bgp.PROCESS_PRESENT,
         bgp.NEIGHBOR_CONFIGURED,
-        bgp.IPV4_UNICAST_ACTIVE,
         bgp.SESSION_ESTABLISHED,
     }
 

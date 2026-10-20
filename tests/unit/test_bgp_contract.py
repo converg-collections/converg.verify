@@ -14,7 +14,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CATEGORY,
     CELL,
-    IPV4_UNICAST_ACTIVE,
+    NEIGHBOR_ACTIVATED,
+    NEIGHBOR_CONFIGURED,
+    NEIGHBOR_NOT_ACTIVATED,
+    SESSION_ADMIN_DOWN,
+    SESSION_ESTABLISHED,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Assertion,
@@ -36,6 +40,18 @@ FIXTURES = Path(__file__).parent / "fixtures"
 def test_catalogue_admissions_have_refuting_reader_fixtures():
     for binding, admission in ((b, a) for b in bindings.for_category(CATEGORY.name) for a in b.admissions):
         pack = packs.for_platform(binding.platform)
+        if admission.attribute == "activated":
+            # The activation admission refutes on the activation read: a configured peer with
+            # no family key decodes as not activated.
+            activation = bindings.normalize(pack.platform, "bgp.activation",
+                                            Path(admission.negative_fixture).read_text(), CELL)
+            summary = bindings.normalize(pack.platform, "bgp.summary",
+                                         (FIXTURES / "bgp_vrf" / "eos_summary_default_estab.json").read_text(), CELL)
+            family = CATEGORY.decode("router", {"bgp.summary": summary, "bgp.activation": activation.value}, CELL)
+            assert [f.subject.key for f in family.records if f.values["activated"] is False] == ["10.255.93.4"]
+            assert engine.validate_admission(CATEGORY, binding, admission) == "point"
+            assert admission.human_read.startswith("show bgp summary")
+            continue
         value = bindings.normalize(pack.platform, "bgp.summary", Path(admission.negative_fixture).read_text())
         family = CATEGORY.decode("router", {"bgp.summary": value}, CELL)
         ceiling = engine.validate_admission(CATEGORY, bindings.get(CATEGORY.name, binding.platform), admission)
@@ -67,7 +83,7 @@ def test_compiled_assertions_and_rows_are_cell_qualified_and_roles_are_typed():
 
     item = compile_intent([config_task(1, "ios-01", [ios_neighbor()])])[0]
     assert item.subject.cell == CELL
-    assert not any(a.attribute == "ipv4_unicast" for a in item.assertions)
+    assert not any(a.attribute == "activated" for a in item.assertions)
     rows = [row for group in obligations.derive([item]) for row in group.rows]
     assert rows and all(row.subject.cell == CELL and row.human_read for row in rows)
     assert next(f for f in CATEGORY.fields if f.name == "remote_as").role == Role.CONFIG
@@ -154,12 +170,26 @@ def test_silent_address_family_has_no_activation_claim(state):
         item = _compiled_intent(host, action, as_number, neighbors)
         item = engine.fill_defaults(CATEGORY, bindings.get(CATEGORY.name, item.platform),
                                     replace(item, state=state))
-        assert not any(a.attribute == "ipv4_unicast" for a in item.assertions)
-        assert IPV4_UNICAST_ACTIVE not in [group.kind for group in obligations.derive([item])]
-        explicit = replace(item, assertions=(*item.assertions, Assertion("ipv4_unicast", True)))
-        assert IPV4_UNICAST_ACTIVE in [group.kind for group in obligations.derive([explicit])]
-        false = replace(item, assertions=(*item.assertions, Assertion("ipv4_unicast", False)))
-        assert IPV4_UNICAST_ACTIVE not in [group.kind for group in obligations.derive([false])]
+        assert not any(a.attribute == "activated" for a in item.assertions)
+        kinds = [group.kind for group in obligations.derive([item])]
+        assert NEIGHBOR_ACTIVATED not in kinds and NEIGHBOR_NOT_ACTIVATED not in kinds
+        explicit = replace(item, assertions=(*item.assertions, Assertion("activated", True)))
+        if host.startswith("ios"):
+            # IOS has no activation read yet, so the attribute has no admission there.
+            with pytest.raises(obligations.ObligationDerivationError,
+                               match="unadmitted attribute activated on cisco.ios.ios"):
+                obligations.derive([explicit])
+            continue
+        assert NEIGHBOR_ACTIVATED in [group.kind for group in obligations.derive([explicit])]
+        # Configured but not activated: the neighbor is claimed configured and not activated,
+        # and no session claim is derived for this family.
+        false = replace(item, assertions=(*item.assertions, Assertion("activated", False)))
+        derived = obligations.derive([false])
+        kinds = [group.kind for group in derived]
+        assert NEIGHBOR_NOT_ACTIVATED in kinds and NEIGHBOR_ACTIVATED not in kinds
+        assert not {SESSION_ESTABLISHED, SESSION_ADMIN_DOWN, NEIGHBOR_CONFIGURED} & set(kinds)
+        quiet = next(group for group in derived if group.kind == NEIGHBOR_NOT_ACTIVATED)
+        assert [row.field for row in quiet.rows] == ["remote_as", "activated"]
 
 
 def test_absence_polarity_is_refused_even_when_every_other_assertion_is_complete():
@@ -181,9 +211,10 @@ def test_a_default_assertion_needs_a_declared_fill_for_its_own_platform():
     Two axes: a value nobody declared, and a value declared for a different platform.
     Without both checks a forged document could licence any silence it liked.
     """
-    item = _compiled_intent()
+    item = _compiled_intent("eos-01", EOS_ACTION, "65002",
+                            [{"neighbor_address": "10.100.0.1", "remote_as": "65001"}])
     forged = replace(item, assertions=(*item.assertions,
-                                      Assertion("ipv4_unicast", True, Polarity.DEFAULT)))
+                                      Assertion("activated", True, Polarity.DEFAULT)))
     with pytest.raises(obligations.ObligationDerivationError, match="unlicensed default assertion"):
         obligations.derive([forged])
 

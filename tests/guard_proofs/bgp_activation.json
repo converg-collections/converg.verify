@@ -1,0 +1,198 @@
+[
+  [
+    "activation-kind-reads",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "kind_reads={kind: (ACTIVATION_READ,) for kind in (NEIGHBOR_ACTIVATED, NEIGHBOR_NOT_ACTIVATED)},",
+    "kind_reads={},",
+    "tests/unit/test_bgp_activation.py::test_eos_af_task_in_a_vrf_seals_both_reads"
+  ],
+  [
+    "activation-kind-reads-not-activated",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "for kind in (NEIGHBOR_ACTIVATED, NEIGHBOR_NOT_ACTIVATED)},",
+    "for kind in (NEIGHBOR_ACTIVATED,)},",
+    "tests/unit/test_bgp_activation.py::test_activate_false_passes_when_the_peer_is_configured_and_not_activated"
+  ],
+  [
+    "activation-join",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    peers = _activation_peers(value, activation, cell)\n",
+    "    peers = None\n",
+    "tests/unit/test_bgp_activation.py::test_activate_false_passes_when_the_peer_is_configured_and_not_activated"
+  ],
+  [
+    "activation-derivation",
+    "plugins/plugin_utils/categories/bgp.py",
+    "\"activated\": family in families}",
+    "\"activated\": family not in families}",
+    "tests/unit/test_bgp_activation.py::test_activate_false_fails_when_the_neighbor_is_still_active"
+  ],
+  [
+    "activate-false-admitted",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if \"activate\" in neighbor and type(neighbor[\"activate\"]) is not bool:",
+    "if \"activate\" in neighbor and neighbor[\"activate\"] is not True:",
+    "tests/unit/test_bgp_activation.py::test_activate_false_passes_when_the_peer_is_configured_and_not_activated"
+  ],
+  [
+    "af-afi-vrf-collapse",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if key in keys:\n                invalid.append(path)",
+    "            if False:\n                invalid.append(path)",
+    "tests/unit/test_bgp_activation.py::test_two_entries_for_one_afi_and_vrf_are_refused"
+  ],
+  [
+    "retired-activation-attribute",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    c.Attribute(\"activated\", c.Kind.SCALAR, _boolean, \"boolean\"),",
+    "    c.Attribute(\"activated\", c.Kind.SCALAR, _boolean, \"boolean\"),\n    c.Attribute(\"ipv4_unicast\", c.Kind.SCALAR, _boolean, \"boolean\"),",
+    "tests/unit/test_bgp_activation.py::test_the_retired_activation_attribute_appears_nowhere"
+  ],
+  [
+    "activation-remote-as-agrees",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if joined is not None and joined[\"remote_as\"] != neighbor.get(\"remote_as\"):",
+    "if False:",
+    "tests/unit/test_bgp_activation.py::test_decode_refuses_reads_that_disagree[remote_as]"
+  ],
+  [
+    "activation-local-as-agrees",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if summary.get(\"local_as\") is not None and activation.get(\"local_as\") != summary.get(\"local_as\"):",
+    "if False:",
+    "tests/unit/test_bgp_activation.py::test_decode_refuses_reads_that_disagree[local_as]"
+  ],
+  [
+    "activation-vrf-matches",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if activation.get(\"vrf\") != dimensions.get(\"vrf\"):",
+    "if False:",
+    "tests/unit/test_bgp_activation.py::test_decode_refuses_reads_that_disagree[vrf]"
+  ],
+  [
+    "activation-one-vrf-section",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "    if not isinstance(vrfs, dict) or len(vrfs) != 1:\n        raise PackError(f\"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: \"",
+    "    if not isinstance(vrfs, dict) or len(vrfs) < 1:\n        raise PackError(f\"{PLATFORM.pack_name} could not read {ACTIVATION_READ}: \"",
+    "tests/unit/test_bgp_activation.py::test_vrf_all_answer_is_refused_and_one_section_is_read"
+  ],
+  [
+    "activation-whole-cell-part",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "    if vrfs == {}:\n        return c.ParseResult({\"vrf\": None, \"local_as\": None, \"peers\": {}}",
+    "    if False:\n        return c.ParseResult({\"vrf\": None, \"local_as\": None, \"peers\": {}}",
+    "tests/unit/test_bgp_activation.py::test_missing_vrf_is_the_whole_cell_part"
+  ],
+  [
+    "activation-whole-cell-decode",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    whole = _whole_part(unreadable, \"bgp.summary\") or (\n        _whole_part(unreadable, ACTIVATION_READ) if activation is not None else None)",
+    "    whole = _whole_part(unreadable, \"bgp.summary\")",
+    "tests/unit/test_bgp_activation.py::test_an_empty_activation_answer_makes_the_cell_unreadable"
+  ],
+  [
+    "not-listed-state-unreadable",
+    "plugins/plugin_utils/categories/bgp.py",
+    "unreadable=frozenset({\"state\"}), unreadable_reasons={\"state\": \"session_state\"},",
+    "",
+    "tests/unit/test_bgp_activation.py::test_decode_joins_the_activation_read"
+  ],
+  [
+    "not-activated-no-session-claim",
+    "plugins/plugin_utils/categories/bgp.py",
+    "{} if intent.remote_as is None else {\"remote_as\": intent.remote_as}, intent.cell))\n            continue\n",
+    "{} if intent.remote_as is None else {\"remote_as\": intent.remote_as}, intent.cell))\n",
+    "tests/unit/test_bgp_contract.py::test_silent_address_family_has_no_activation_claim"
+  ],
+  [
+    "not-activated-remote-row",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                  ) if \"remote_as\" in expected else ()",
+    "                  ) if False else ()",
+    "tests/unit/test_bgp_activation.py::test_activate_false_passes_when_the_peer_is_configured_and_not_activated"
+  ],
+  [
+    "activation-alone-claims-no-remote-as",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if intent.remote_as is None:\n            # An activation statement alone never claims a remote AS it was not told.\n            continue",
+    "        if False:\n            # An activation statement alone never claims a remote AS it was not told.\n            continue",
+    "tests/unit/test_bgp_activation.py::test_af_only_activation_derives_no_remote_as_claim"
+  ],
+  [
+    "activation-implies-presence",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if intent.present is None and intent.activated is None:",
+    "if intent.present is None:",
+    "tests/unit/test_bgp_activation.py::test_af_only_activation_derives_no_remote_as_claim"
+  ],
+  [
+    "activation-family-name-parser",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "elif _PRINTED_FAMILY.fullmatch(key) and key not in KNOWN_FAMILIES:",
+    "elif True:",
+    "tests/unit/test_bgp_activation.py::test_unknown_family_is_kept_by_printed_name_and_unsafe_names_are_refused"
+  ],
+  [
+    "activation-family-name-schema",
+    "plugins/plugin_utils/categories/bgp.py",
+    "elif not isinstance(name, str) or not _FAMILY_NAME.fullmatch(name) or family != {}:",
+    "elif False:",
+    "tests/unit/test_bgp_activation.py::test_unknown_family_is_kept_by_printed_name_and_unsafe_names_are_refused"
+  ],
+  [
+    "af-deleted-reason",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        \"deleted\": \"Deleting an address family returns its neighbors to the VRF's default activation; \"\n                   \"proving that needs the configuration read, which lands with the BGP deletion pass.\",\n",
+    "",
+    "tests/unit/test_bgp_activation.py::test_af_deletion_states_name_their_reason[deleted]"
+  ],
+  [
+    "global-deleted-reason",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        \"deleted\": \"Neighbor removal needs the configuration read; it lands with the BGP deletion pass.\",\n",
+    "",
+    "tests/unit/test_bgp_activation.py::test_af_deletion_states_name_their_reason[deleted]"
+  ],
+  [
+    "af-unset-activate-claims-nothing",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if \"activate\" not in neighbor:\n                continue",
+    "            if False:\n                continue",
+    "tests/unit/test_bgp_activation.py::test_unread_family_and_unset_activation"
+  ],
+  [
+    "af-peer-canonical",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if not is_canonical_ip(neighbor.get(self.identity_key)):",
+    "                if False:",
+    "tests/unit/test_bgp_activation.py::test_neighbor_identity_must_be_a_canonical_address"
+  ],
+  [
+    "af-as-number-required",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if _as_int(fields.get(\"as_number\"), \"config.as_number\") is None:",
+    "if False:",
+    "tests/unit/test_bgp_activation.py::test_as_number_is_required_by_the_module"
+  ],
+  [
+    "af-claims-activate",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                *(f\"{neighbor}.{leaf}\" for leaf in self.carries), \"state\")",
+    "                \"state\")",
+    "tests/unit/test_capture_arguments.py::test_an_address_family_task_is_rebuilt_and_its_written_leaves_are_classified"
+  ],
+  [
+    "af-coverage-written-leaves",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            args, _argspec_alias_paths(self.argspec_module, self.argspec_class), written)",
+    "            args, _argspec_alias_paths(self.argspec_module, self.argspec_class), None)",
+    "tests/unit/test_capture_arguments.py::test_an_address_family_task_is_rebuilt_and_its_written_leaves_are_classified"
+  ],
+  [
+    "configured-missing-names-cell-family",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                     f\"{family}, and this read cannot tell which.\")",
+    "                     \"IPv4 unicast, and this read cannot tell which.\")",
+    "tests/unit/test_bgp_activation.py::test_a_missing_configured_neighbor_names_its_own_family[ipv6-IPv6 unicast]"
+  ]
+]

@@ -28,8 +28,15 @@ def read_set(device, platform):
     declarations = [read for binding in bindings.declared() if binding.platform == platform
                     for read in binding.reads if not read.parameters]
     declarations.extend(read for read in packs.get(platform).shared_reads if not read.parameters)
-    found = {}
+    found, sent = {}, set()
     for read in declarations:
+        # A read that differs from an earlier one only in its cell parses the same answer the
+        # same way, so the device is asked once; a different parser of the same text stays.
+        same = (read.command, read.read_id, getattr(read.parse, "_partial_parser", read.parse),
+                read.key_domain, read.schema)
+        if same in sent:
+            continue
+        sent.add(same)
         instance = ReadInstance.create(device, platform, read.read_id, read.cell, {}, read.command)
         found[instance.read] = instance
     return list(found.values())

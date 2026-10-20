@@ -254,9 +254,9 @@ def test_single_bgp_scope_text_is_unchanged():
     decision = decide_observations(items, observations_for(items), [])
     assert decision.scope['intent']['domains'] == [
         {'category': 'bgp', 'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'},
-         'obligations': 4, 'proven': 4}]
+         'obligations': 3, 'proven': 3}]
     assert verdict.scope_text(decision.scope) == (
-        '4/4 obligations proven for transcript intent in ipv4 unicast (default vrf) '
+        '3/3 obligations proven for transcript intent in ipv4 unicast (default vrf) '
         'on 1 device (evidence: read, sampled reads); preservation not evaluated; '
         'not covered: deletions, other cells, other devices; '
         '0 unclaimed tasks, 0 unclaimed leaves on 0 devices')
@@ -342,10 +342,10 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
     assert decision.status == 'PASS'
     assert decision.scope['intent']['domains'] == [
         {'category': 'bgp', 'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'},
-         'obligations': 4, 'proven': 4},
+         'obligations': 3, 'proven': 3},
         {'category': 'hsrp', 'cell': {'vlan': '10'}, 'obligations': 5, 'proven': 5}]
     assert decision.scope['intent']['domain'] == (
-        '4/4 obligations proven for transcript intent in ipv4 unicast (default vrf); '
+        '3/3 obligations proven for transcript intent in ipv4 unicast (default vrf); '
         '5/5 obligations proven for hsrp groups on vlan 10')
     assert 'vlan 10; on 2 devices' in verdict.scope_text(decision.scope)
     verdict.validate_scope(decision.scope, decision.summary, None, 'PASS')
@@ -401,7 +401,7 @@ def test_domain_counts_keep_refuted_obligations_and_sort_cells(hsrp_category):
     assert decision.codes == ['STATE_MISMATCH']
     assert [(d['category'], d['cell'], d['obligations'], d['proven'])
             for d in decision.domains] == [
-        ('bgp', {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'}, 4, 4),
+        ('bgp', {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'}, 3, 3),
         ('hsrp', {'vlan': '10'}, 5, 4), ('hsrp', {'vlan': '20'}, 1, 1)]
     assert decision.scope['unclaimed'] == []
     verdict.validate_scope(decision.scope, decision.summary, None, 'FAIL')
@@ -416,7 +416,7 @@ def test_intent_domain_must_match_its_domains():
         verdict.validate_scope(scope, summary, decision.preservation, 'PASS')
 
 
-@pytest.mark.parametrize('counts', [(5, 4), (4, 3), (3, 3)])
+@pytest.mark.parametrize('counts', [(5, 4), (4, 3), (4, 4)])
 def test_domain_totals_must_match_the_retained_obligations(counts):
     from test_verdict import established_obligations, observations_for
 
@@ -546,7 +546,7 @@ def test_internal_error_fallback_carries_the_obligation_domains(monkeypatch, emp
     assert decision.codes == ['INTEGRITY_FAILED']
     assert decision.domains == ([] if empty else [
         {'category': 'bgp', 'cell': {'afi': 'ipv4', 'safi': 'unicast', 'vrf': 'default'},
-         'obligations': 4, 'proven': 0}])
+         'obligations': 3, 'proven': 0}])
     verdict.validate_scope(decision.scope, decision.summary, None, 'FAIL')
 
 

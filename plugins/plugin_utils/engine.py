@@ -46,11 +46,12 @@ def _admitted_state(category, state, attributes):
     return semantics
 
 
-def assert_named(category, binding, subject, values, state="merged", sources=(), *, context=None):
+def assert_named(category, binding, subject, values, state="merged", sources=(), *, context=None, resets=None):
     """Name a subject's values in one state; a deleting state may add declared context.
 
     Context describes what was deleted. Each value is asserted, after the absent ones, and is
-    never a claim that the value is configured.
+    never a claim that the value is configured. Resets names the attributes a replaced
+    expression resets when it leaves them unnamed; None means every unnamed attribute.
     """
     semantics = _admitted_state(category, state, values)
     if set(subject.cell.to_dict()) != set(category.cells):
@@ -76,8 +77,10 @@ def assert_named(category, binding, subject, values, state="merged", sources=(),
             if not category.attribute(name).domain(value):
                 raise ValueError(f"invalid attribute {name}")
             assertions.append(Assertion(name, value, Polarity.ASSERTED))
+    if resets is not None and not set(resets) <= {spec.name for spec in category.attributes}:
+        raise ValueError("resets names an attribute outside the category")
     return AssertionSet(category.name, subject, binding.platform, tuple(assertions), tuple(sources),
-                        state)
+                        state, resets)
 
 
 def _context_value(value):
@@ -175,9 +178,9 @@ def compose(category, assertion_sets, bindings_by_platform):
             source_by_attribute.setdefault((item.subject, assertion.attribute),
                                            item.sources[0] if item.sources else 0)
         if replacing:
-            # replaced resets every attribute it does not name, so an earlier expression
-            # no longer holds and the attribute takes its platform default.
-            for name in set(values) - named:
+            # replaced resets each attribute it does not name and the module writes, so an
+            # earlier expression no longer holds and the attribute takes its platform default.
+            for name in _reset(set(values) - named, item.resets):
                 del values[name]
                 source_by_attribute.pop((item.subject, name), None)
         earlier = None if previous is None or recreating else previous.state
@@ -192,15 +195,22 @@ def compose(category, assertion_sets, bindings_by_platform):
             state = earlier
         else:
             state = item.state
+        # Each replaced expression adds what it reset; a merged one never widens it.
+        reached = ([item.resets] if replacing else []) + ([previous.resets] if earlier == "replaced" else [])
+        resets = None if state != "replaced" or None in reached else frozenset().union(*reached)
         composed[item.subject] = replace(
             item, assertions=tuple(values.values()),
-            sources=(previous.sources if previous else ()) + item.sources, state=state,
+            sources=(previous.sources if previous else ()) + item.sources, state=state, resets=resets,
         )
         left = {name: _context_value(a.value) for name, a in values.items()
                 if a.polarity is Polarity.ASSERTED and name in category.deletion_context}
         if left and not any(values_equal(left, kept) for kept in history.get(item.subject, ())):
             history.setdefault(item.subject, []).append(left)
     return [composed[key] for key in sorted(composed)]
+
+
+def _reset(names, resets):
+    return set(names) if resets is None else set(names) & resets
 
 
 def _absent_subject(category, item):
@@ -215,11 +225,12 @@ def fill_defaults(category, binding, item):
         return item
     assertions = list(item.assertions)
     named = {a.attribute for a in assertions}
+    reset = _reset((spec.name for spec in category.attributes), item.resets)
     for spec in category.attributes:
         if spec.name == category.deletion_history:
             continue
         for rule in spec.defaults:
-            if rule.platform == item.platform and spec.name not in named:
+            if rule.platform == item.platform and spec.name not in named and spec.name in reset:
                 admission(category, binding, spec.name, platform=item.platform)
                 if not rule.justification or not spec.domain(rule.value):
                     raise ValueError("invalid platform default")
@@ -239,9 +250,10 @@ def default_gaps(category, item):
     if semantics is None or semantics.unnamed_attributes is not Polarity.DEFAULT:
         return ()
     named = {a.attribute for a in item.assertions}
+    reset = _reset((spec.name for spec in category.attributes), item.resets)
     # The deletion history is composed, never expressed, so it is never a gap.
     return tuple(spec.name for spec in category.attributes
-                 if spec.kind is not Kind.PRESENCE and spec.name not in named
+                 if spec.kind is not Kind.PRESENCE and spec.name not in named and spec.name in reset
                  and spec.name != category.deletion_history
                  and not any(rule.platform == item.platform for rule in spec.defaults))
 

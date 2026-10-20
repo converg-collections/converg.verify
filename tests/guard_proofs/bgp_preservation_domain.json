@@ -1,0 +1,23 @@
+[
+  [
+    "preservation-join-read-needs-category-read",
+    "plugins/plugin_utils/preservation.py",
+    "    needed = named & {read.read_id for read in binding.reads}\n",
+    "    needed = set()\n",
+    "tests/unit/test_bgp_activation.py::test_the_activation_read_leaves_the_preservation_domain_as_the_summary_declares[ipv6]"
+  ],
+  [
+    "preservation-declared-domains-literal-cells",
+    "plugins/plugin_utils/preservation.py",
+    "            for cell in sorted(set().union(*(_literal_cells(binding)\n                                             for binding in bindings.for_category(name))))]",
+    "            for cell in sorted({read.cell for binding in bindings.for_category(name)\n                                for read in binding.reads if not read.parameters})]",
+    "tests/unit/test_bgp_activation.py::test_the_activation_read_leaves_the_preservation_domain_as_the_summary_declares[None]"
+  ],
+  [
+    "preservation-open-text-literal-cells",
+    "plugins/plugin_utils/preservation.py",
+    "    if any(cell not in set().union(*(_literal_cells(binding) for name in names()\n                                     for binding in bindings.for_category(name)))",
+    "    if any(cell not in {declared.cell for binding in bindings.declared() for declared in binding.reads if not declared.parameters}",
+    "tests/unit/test_bgp_activation.py::test_the_activation_read_leaves_the_preservation_domain_as_the_summary_declares[ipv6]"
+  ]
+]

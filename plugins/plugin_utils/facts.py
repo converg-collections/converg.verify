@@ -214,11 +214,22 @@ class FactIndex:
                 for part in getattr(acquisition.value, "unreadable", ()):
                     yield read, part
 
+    def decoded_unreadable(self):
+        """Each unreadable field a decoder explained by joining reads, once per round."""
+        for (device, category, _cell, _reads), history in self._cells.items():
+            for entry in history:
+                for fact in () if entry.family is None else (*entry.family.records, entry.family.context):
+                    for name, text in ({} if fact is None else fact.unreadable_text).items():
+                        yield device, category, fact, name, text
+
     def unreadable_summary(self):
-        return "; ".join(dict.fromkeys(
-            f"{read.read_id} on {read.device}: {part.key} unreadable "
-            f"({part.reason}; {part.text}{_detail(part)}; closes {part.closes})"
-            for read, part in self.unreadable_parts()))
+        parsed = (f"{read.read_id} on {read.device}: {part.key} unreadable "
+                  f"({part.reason}; {part.text}{_detail(part)}; closes {part.closes})"
+                  for read, part in self.unreadable_parts())
+        decoded = (f"{category} on {device}: {fact.subject.key} {'' if name == '*' else name + ' '}"
+                   f"unreadable ({fact.reason_for(name)}; {text})"
+                   for device, category, fact, name, text in self.decoded_unreadable())
+        return "; ".join(dict.fromkeys((*parsed, *decoded)))
 
     def unreadable_detail(self, subject):
         return "; ".join(dict.fromkeys(

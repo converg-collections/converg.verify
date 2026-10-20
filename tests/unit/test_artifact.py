@@ -43,7 +43,6 @@ def a_body() -> dict:
                 "remote_as": 65002,
                 "present": True,
                 "enabled": True,
-                "ipv4_unicast": True,
                 "sources": [1],
             },
             {
@@ -53,7 +52,6 @@ def a_body() -> dict:
                 "remote_as": 65102,
                 "present": True,
                 "enabled": True,
-                "ipv4_unicast": True,
                 "sources": [2],
             },
         ],

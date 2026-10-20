@@ -183,10 +183,15 @@ class AssertionSet:
     # The resource state the expression used. A composed set is replaced once any
     # replaced expression reached its subject, so unnamed attributes take defaults.
     state: str = "merged"
+    # The attributes a replaced expression resets when it leaves them unnamed. None
+    # means every unnamed attribute; a module that writes a narrower slice names it.
+    resets: frozenset[str] | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "assertions", tuple(self.assertions))
         object.__setattr__(self, "sources", tuple(self.sources))
+        if self.resets is not None:
+            object.__setattr__(self, "resets", frozenset(self.resets))
         if len({a.attribute for a in self.assertions}) != len(self.assertions):
             raise ValueError("duplicate assertion")
 
@@ -218,6 +223,9 @@ class AssertionSet:
         # merged is the implicit state, so plans sealed before replaced existed are unchanged.
         if self.state != "merged":
             result["state"] = self.state
+        # Every unnamed attribute is the implicit reset, so earlier plans are unchanged.
+        if self.resets is not None:
+            result["resets"] = sorted(self.resets)
         return result
 
 
@@ -285,13 +293,21 @@ class FactRecord:
     values: Mapping[str, Any]
     unreadable: frozenset[str] = frozenset()
     unreadable_reasons: Mapping[str, str] = field(default_factory=dict)
+    # A sentence a person can act on, for an unreadable field whose cause the decoder
+    # knows only by joining reads, so no single parser part can carry it.
+    unreadable_text: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
         if set(self.unreadable_reasons) - self.unreadable:
             raise ValueError("reason key must be unreadable")
         if any(not isinstance(reason, str) or reason not in UNREADABLE_REASONS for reason in self.unreadable_reasons.values()):
             raise ValueError("unknown unreadable reason")
+        if set(self.unreadable_text) - set(self.unreadable_reasons):
+            raise ValueError("unreadable text needs a reason for the same field")
+        if any(not isinstance(text, str) or not text for text in self.unreadable_text.values()):
+            raise ValueError("unreadable text must be a sentence")
         object.__setattr__(self, "unreadable_reasons", _freeze(self.unreadable_reasons))
+        object.__setattr__(self, "unreadable_text", _freeze(self.unreadable_text))
         schema = {f.name: f for f in self.fields}
         if set(self.values) - set(schema):
             raise ValueError("untyped fact field")
@@ -305,6 +321,9 @@ class FactRecord:
 
     def reason_for(self, field):
         return self.unreadable_reasons.get(field, self.unreadable_reasons.get("*", "field_unreadable"))
+
+    def text_for(self, field):
+        return self.unreadable_text.get(field, self.unreadable_text.get("*", ""))
 
     def field(self, name):
         return next(f for f in self.fields if f.name == name)

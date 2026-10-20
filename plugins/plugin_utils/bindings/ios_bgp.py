@@ -111,7 +111,6 @@ ADMISSIONS = tuple(
         ("local_as", "local_as", "S-reader-local-as", "established", "local AS", None),
         ("remote_as", "remote_as", "S-reader-remote-as", "established", "peer AS", None),
         ("present", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
-        ("ipv4_unicast", "present", "S-cell-membership", "no_neighbors", "neighbor row", None),
         ("enabled", "state", "S-reader-state; S-timer; S-reset; S-grain; S-clock; S-snapshot",
          "idle", "State/PfxRcd", "age" if read.witnesses else None),
     )

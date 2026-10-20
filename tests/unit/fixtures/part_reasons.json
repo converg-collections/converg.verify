@@ -20,6 +20,9 @@
     "unmodelled_kind",
     "unplaceable_line"
   ],
+  "arista.eos.eos/bgp.activation": [
+    "cell_not_readable"
+  ],
   "arista.eos.eos/bgp.summary": [
     "cell_not_readable",
     "unknown_word"

@@ -37,15 +37,15 @@
   [
     "default-expression",
     "plugins/plugin_utils/engine.py",
-    "and spec.name not in named:",
-    ":",
+    "and spec.name not in named and spec.name in reset:",
+    "and spec.name in reset:",
     "tests/unit/test_contract.py::test_default_fill_is_platform_scoped_and_does_not_override_expression"
   ],
   [
     "default-platform",
     "plugins/plugin_utils/engine.py",
-    "if rule.platform == item.platform and spec.name not in named:",
-    "if spec.name not in named:",
+    "if rule.platform == item.platform and spec.name not in named and spec.name in reset:",
+    "if spec.name not in named and spec.name in reset:",
     "tests/unit/test_contract.py::test_default_fill_is_platform_scoped_and_does_not_override_expression"
   ],
   [
@@ -254,8 +254,8 @@
   [
     "engine-never-imports-bindings",
     "plugins/plugin_utils/engine.py",
-    "def assert_named(category, binding, subject, values, state=\"merged\", sources=(), *, context=None):\n",
-    "def assert_named(category, binding, subject, values, state=\"merged\", sources=(), *, context=None):\n    from ansible_collections.converg.verify.plugins.plugin_utils import bindings\n",
+    "def assert_named(category, binding, subject, values, state=\"merged\", sources=(), *, context=None, resets=None):\n",
+    "def assert_named(category, binding, subject, values, state=\"merged\", sources=(), *, context=None, resets=None):\n    from ansible_collections.converg.verify.plugins.plugin_utils import bindings\n",
     "tests/unit/test_adapter_dispatch.py::test_lower_layers_never_import_bindings[engine.py]"
   ],
   [
@@ -464,7 +464,7 @@
   [
     "replaced-default-rows",
     "plugins/plugin_utils/engine.py",
-    "            for name in set(values) - named:\n                del values[name]",
+    "            for name in _reset(set(values) - named, item.resets):\n                del values[name]",
     "            for name in ():\n                del values[name]",
     "tests/unit/test_replaced_state.py::test_replaced_unnamed_attribute_becomes_a_default_row_from_the_platform_fill"
   ],
