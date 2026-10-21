@@ -171,6 +171,7 @@ skipping the last play, or ending the playbook before the role runs can all exit
 with status zero and no converg verdict.
 
 Tasks and fields that converg cannot verify stay visible as unclaimed coverage.
+The summary line names up to five of them, with the reason for each.
 They do not block a PASS when every sealed obligation is proven. A verification
 scope with nothing in it cannot pass.
 

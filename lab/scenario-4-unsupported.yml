@@ -33,7 +33,7 @@
       ignore_errors: true
       when: inventory_hostname == 'eos-01'
 
-- name: Verify and reject the unsupported task
+- name: Verify and name the unsupported task
   hosts: localhost
   gather_facts: false
   connection: local

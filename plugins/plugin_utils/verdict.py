@@ -50,7 +50,6 @@ CODE_PRECEDENCE = (
     "CAPTURE_MISSING",
     "AUTOMATION_FAILED",
     "CHECK_MODE_ONLY",
-    "TASK_UNSUPPORTED",
     "NO_VERIFIABLE_INTENT",
     "INTENT_CONFLICT",
     "PLATFORM_UNSUPPORTED",
@@ -64,6 +63,8 @@ KNOWN_CODES = frozenset(CODE_PRECEDENCE)
 # The evidence line limit, and the longest first clause a summary keeps when the scope needs room.
 SUMMARY_LIMIT = 1024
 SUMMARY_HEAD_LIMIT = 256
+# The most unclaimed entries the summary names; the evidence scope lists them all.
+UNCLAIMED_NAMED = 5
 
 
 @dataclass(frozen=True)
@@ -203,7 +204,7 @@ def scope_text(scope: dict) -> str:
     return _scope_text(scope, scope["intent"]["domain"], scope["preservation"])
 
 
-def _scope_text(scope: dict, domain: str, preserved: str) -> str:
+def _scope_text(scope: dict, domain: str, preserved: str, named: int = UNCLAIMED_NAMED) -> str:
     intent = scope["intent"]
     labels = {"point": "read", "points": "sampled reads",
               "interval": "certified interval", "none": "none"}
@@ -223,7 +224,46 @@ def _scope_text(scope: dict, domain: str, preserved: str) -> str:
             + ("; no reader for cell" if any(
                 item["reason"] == "no_reader_for_cell" for item in scope["unclaimed"]) else "")
             + ("; no certified enumeration" if any(
-                item["reason"] == "no_certified_enumeration" for item in scope["unclaimed"]) else ""))
+                item["reason"] == "no_certified_enumeration" for item in scope["unclaimed"]) else "")
+            + unclaimed_names(scope["unclaimed"], named))
+
+
+def unclaimed_names(records: list[dict], named: int = UNCLAIMED_NAMED) -> str:
+    """Name the first unclaimed entries from sealed coverage, and count the rest.
+
+    Coverage holds no task names or leaf values, so none can reach the line. A part that
+    is not safe evidence text, such as a leaf path naming a password, is left out of its
+    entry; the evidence scope still lists it.
+    """
+    if not records:
+        return ""
+    shown = [_unclaimed_entry(item) for item in records[:named]]
+    rest = len(records) - len(shown)
+    if not shown:
+        return "; the unclaimed entries are named in the evidence scope"
+    text = "; unclaimed: " + ", ".join(shown)
+    if rest:
+        text += f", and {rest} more; the full list is in the evidence scope"
+    return text
+
+
+def _shown(value: object) -> bool:
+    return isinstance(value, str) and bool(value) and sanitize_message(value) == value
+
+
+def _unclaimed_entry(item: dict) -> str:
+    action = item["action"]
+    task = f"task {item['sequence']}"
+    if coverage_record.spellable_action(action) and _shown(action):
+        task += f" {action}"
+    if _shown(item["device"]):
+        task += f" on {item['device']}"
+    if item["path"] is not None:
+        task = (f"leaf {item['path']} of " if _shown(item["path"]) else "a leaf of ") + task
+    entry = f"{task} ({item['reason']})"
+    if sanitize_message(entry) != entry:
+        return f"{'a leaf of ' if item['path'] is not None else ''}task {item['sequence']} ({item['reason']})"
+    return entry
 
 
 def bounded_summary(base: str, scope: dict, report: dict | None) -> str:
@@ -231,8 +271,8 @@ def bounded_summary(base: str, scope: dict, report: dict | None) -> str:
 
     The verdict and `validate_scope` both call this, so the stored summary is always its own
     recomputation. When the line is too long, the verdict detail after its first clause gives
-    way first, then whole preservation clauses (named by a count), then whole intent domains.
-    The leading code and first clause always survive.
+    way first, then whole preservation clauses (named by a count), then named unclaimed entries
+    (still counted), then whole intent domains. The leading code and first clause always survive.
     """
     from ansible_collections.converg.verify.plugins.plugin_utils import preservation
 
@@ -241,12 +281,12 @@ def bounded_summary(base: str, scope: dict, report: dict | None) -> str:
         raise ValueError("scope differs from preservation evidence")
     descriptions = _domain_descriptions(scope["intent"]["domains"])
 
-    def suffix(elided, dropped=0):
+    def suffix(elided, dropped=0, named=UNCLAIMED_NAMED):
         domain = scope["intent"]["domain"]
         if dropped:
             domain = "; ".join([*descriptions[:len(descriptions) - dropped],
                                 f"and {counted(dropped, 'more domain')} (see scope.intent.domains)"])
-        return "; scope: " + _scope_text(scope, domain, clauses.render(elided))
+        return "; scope: " + _scope_text(scope, domain, clauses.render(elided), named)
 
     full = suffix(0)
     if len(base) + len(full) <= SUMMARY_LIMIT:
@@ -254,11 +294,12 @@ def bounded_summary(base: str, scope: dict, report: dict | None) -> str:
     head = base.split(";", 1)[0][:SUMMARY_HEAD_LIMIT]
     if len(head) + len(full) <= SUMMARY_LIMIT:
         return base[:SUMMARY_LIMIT - len(full)] + full
-    steps = [(elided, 0) for elided in range(1, clauses.count + 1)]
-    steps += [(clauses.count, dropped) for dropped in range(1, len(descriptions) + 1)]
+    steps = [(elided, 0, UNCLAIMED_NAMED) for elided in range(1, clauses.count + 1)]
+    steps += [(clauses.count, 0, named) for named in range(UNCLAIMED_NAMED - 1, -1, -1)]
+    steps += [(clauses.count, dropped, 0) for dropped in range(1, len(descriptions) + 1)]
     text = full
-    for elided, dropped in steps:
-        text = suffix(elided, dropped)
+    for elided, dropped, named in steps:
+        text = suffix(elided, dropped, named)
         if len(head) + len(text) <= SUMMARY_LIMIT:
             return head + text
     return head[:max(0, SUMMARY_LIMIT - len(text))] + text

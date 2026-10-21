@@ -256,13 +256,13 @@ def test_an_observation_cannot_be_substituted_between_device_fragments():
 
 def test_plan_problems_are_carried_into_the_decision():
     plan = deepcopy(PLAN)
-    plan["problems"] = [{"code": "TASK_UNSUPPORTED", "detail": "shell on ios-01"}]
+    plan["problems"] = [{"code": "CHECK_MODE_ONLY", "detail": "check mode on ios-01"}]
 
     seal(plan)
     decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
 
     assert decision.status == "FAIL"
-    assert "TASK_UNSUPPORTED" in decision.codes
+    assert "CHECK_MODE_ONLY" in decision.codes
 
 
 def test_decide_publishes_a_complete_fail_result_without_failing_the_task(

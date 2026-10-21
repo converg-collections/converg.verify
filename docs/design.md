@@ -113,7 +113,7 @@ the change did not break something it never mentioned.
 tasks, and several devices and vendors in one run.
 
 A task or field that converg cannot verify yet is listed in the result as unclaimed
-coverage, with the reason. It is never counted as proven. It does not block a PASS on
+coverage, with the reason, and the summary line names it. It is never counted as proven. It does not block a PASS on
 the obligations converg did prove, and every PASS states exactly what it proved.
 
 **Not in 0.1.0.** These are planned for 0.2.0:
@@ -233,9 +233,13 @@ These rules are the product. They are not optional and they are tested directly.
 7. converg's own internal failure is a failure, never a pass.
 
 Failure codes, in the order the summary names them when several apply:
-`INTEGRITY_FAILED`, `CAPTURE_MISSING`, `AUTOMATION_FAILED`, `CHECK_MODE_ONLY`, `TASK_UNSUPPORTED`,
+`INTEGRITY_FAILED`, `CAPTURE_MISSING`, `AUTOMATION_FAILED`, `CHECK_MODE_ONLY`,
 `NO_VERIFIABLE_INTENT`, `INTENT_CONFLICT`, `PLATFORM_UNSUPPORTED`, `OBSERVATION_FAILED`,
 `EVIDENCE_UNAVAILABLE`, `STATE_MISMATCH`, `CONVERGENCE_TIMEOUT`, `PRESERVATION_REFUTED`.
+
+Runs before scoped PASS failed an unsupported task with `TASK_UNSUPPORTED`. That code is
+retired: an unsupported task is now unclaimed coverage (rule 1), and a run that still
+reports it fails as `INTEGRITY_FAILED`.
 
 Integrity comes first because if converg cannot trust its own records, nothing it says
 about the network means anything. Convergence timeout comes last among the intent codes

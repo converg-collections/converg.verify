@@ -70,7 +70,17 @@ obligation membership retained.
 
 The evidence file contains the complete coverage list. The public verdict's
 `scope.unclaimed` contains the unclaimed entries; the summary reports their task
-and leaf counts and the number of devices carrying unclaimed work. Both
+and leaf counts and the number of devices carrying unclaimed work. It then names
+the first five entries in coverage order, for example
+`unclaimed: task 6 ansible.builtin.shell on eos-01 (no_adapter_for_action)` or
+`leaf config.neighbors[0].description of task 3 cisco.ios.ios_bgp_global on ios-01
+(no_admission_for_leaf)`, and ends with `and N more; the full list is in the evidence
+scope` when there are more. A task with an unspellable action is named by sequence
+and device only. The names come only from sealed coverage, so a recomputed decision
+names the same entries, and they never carry task names or leaf values. A part that
+is not safe evidence text, such as a leaf path that names a password, is left out of
+its entry. When the line is too long, the names give way after the preservation
+clauses and before the intent domains, and the counts stay. Both
 `scope.intent.devices` and `affected_devices` include devices that have only
 unclaimed work. This does not add obligations or reads for those devices.
 Consumers can inspect the device, action, path, and reason rather than inferring

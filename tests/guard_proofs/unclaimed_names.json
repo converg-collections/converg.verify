@@ -1,0 +1,86 @@
+[
+  [
+    "unclaimed-names-in-line",
+    "plugins/plugin_utils/verdict.py",
+    "            + unclaimed_names(scope[\"unclaimed\"], named))",
+    "            + \"\")",
+    "tests/unit/test_unclaimed_names.py::test_one_unclaimed_task_is_named_after_its_count"
+  ],
+  [
+    "unclaimed-names-recomputed",
+    "plugins/plugin_utils/verdict.py",
+    "            + unclaimed_names(scope[\"unclaimed\"], named))",
+    "            + \"\")",
+    "tests/unit/test_unclaimed_names.py::test_recomputed_decision_names_the_same_entries"
+  ],
+  [
+    "unclaimed-names-bounded",
+    "plugins/plugin_utils/verdict.py",
+    "shown = [_unclaimed_entry(item) for item in records[:named]]",
+    "shown = [_unclaimed_entry(item) for item in records]",
+    "tests/unit/test_unclaimed_names.py::test_five_entries_are_named_and_the_rest_counted"
+  ],
+  [
+    "unclaimed-names-remainder-counted",
+    "plugins/plugin_utils/verdict.py",
+    "    if rest:\n        text += f\", and {rest} more; the full list is in the evidence scope\"",
+    "    if False:\n        text += f\", and {rest} more; the full list is in the evidence scope\"",
+    "tests/unit/test_unclaimed_names.py::test_five_entries_are_named_and_the_rest_counted"
+  ],
+  [
+    "unclaimed-names-leaf-path",
+    "plugins/plugin_utils/verdict.py",
+    "    if item[\"path\"] is not None:\n        task = (",
+    "    if False:\n        task = (",
+    "tests/unit/test_unclaimed_names.py::test_unclaimed_leaf_is_named_by_path_task_and_reason"
+  ],
+  [
+    "unclaimed-names-unspellable-action",
+    "plugins/plugin_utils/verdict.py",
+    "if coverage_record.spellable_action(action) and _shown(action):",
+    "if True:",
+    "tests/unit/test_unclaimed_names.py::test_unspellable_action_is_named_by_sequence_and_device_only"
+  ],
+  [
+    "unclaimed-names-safe-text",
+    "plugins/plugin_utils/verdict.py",
+    "return isinstance(value, str) and bool(value) and sanitize_message(value) == value",
+    "return isinstance(value, str) and bool(value)",
+    "tests/unit/test_unclaimed_names.py::test_text_unsafe_for_evidence_is_withheld_but_still_counted"
+  ],
+  [
+    "unclaimed-names-no-task-name",
+    "plugins/plugin_utils/classify.py",
+    "base = {\"sequence\": task.sequence, \"device\": task.host,",
+    "base = {\"sequence\": task.sequence, \"device\": task.task_name or task.host,",
+    "tests/unit/test_unclaimed_names.py::test_task_names_and_leaf_values_never_reach_the_line"
+  ],
+  [
+    "unclaimed-names-give-way",
+    "plugins/plugin_utils/verdict.py",
+    "steps += [(clauses.count, 0, named) for named in range(UNCLAIMED_NAMED - 1, -1, -1)]",
+    "steps += []",
+    "tests/unit/test_unclaimed_names.py::test_names_give_way_after_preservation_and_before_domains"
+  ],
+  [
+    "unclaimed-names-entry-bounded",
+    "plugins/plugin_utils/verdict.py",
+    "    if sanitize_message(entry) != entry:\n",
+    "    if False:\n",
+    "tests/unit/test_unclaimed_names.py::test_entry_too_long_for_evidence_text_keeps_only_its_task_and_reason"
+  ],
+  [
+    "unclaimed-names-none-shown",
+    "plugins/plugin_utils/verdict.py",
+    "    if not shown:\n",
+    "    if False:\n",
+    "tests/unit/test_unclaimed_names.py::test_no_room_for_names_still_points_to_the_evidence_scope"
+  ],
+  [
+    "task-unsupported-retired",
+    "plugins/plugin_utils/verdict.py",
+    "    \"CHECK_MODE_ONLY\",\n    \"NO_VERIFIABLE_INTENT\",",
+    "    \"CHECK_MODE_ONLY\",\n    \"TASK_UNSUPPORTED\",\n    \"NO_VERIFIABLE_INTENT\",",
+    "tests/unit/test_unclaimed_names.py::test_task_unsupported_is_no_longer_a_known_code"
+  ]
+]

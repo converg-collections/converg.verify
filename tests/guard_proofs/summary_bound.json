@@ -37,7 +37,7 @@
   [
     "summary-domains-give-way-last",
     "plugins/plugin_utils/verdict.py",
-    "steps += [(clauses.count, dropped) for dropped in range(1, len(descriptions) + 1)]",
+    "steps += [(clauses.count, dropped, 0) for dropped in range(1, len(descriptions) + 1)]",
     "steps += []",
     "tests/unit/test_summary_bound.py::test_intent_domains_give_way_last"
   ],

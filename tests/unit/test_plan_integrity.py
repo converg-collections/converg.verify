@@ -26,7 +26,7 @@ def document():
     ("problems", []),
 ])
 def test_changed_plan_fails_integrity(field, value):
-    plan = planning.Plan(problems=[("TASK_UNSUPPORTED", "unsupported task")])
+    plan = planning.Plan(problems=[("AUTOMATION_FAILED", "unsupported task")])
     stored = {**plan.to_dict(), "digest": plan.digest()}
     if field == "obligations":
         stored["obligations"] = [{"kind": "bgp.session.established"}]
@@ -67,10 +67,10 @@ def test_observe_rejects_changed_plan_before_reading(monkeypatch, tmp_path):
 
 
 def test_plan_problems_are_part_of_the_digest():
-    plan = planning.Plan(problems=[("TASK_UNSUPPORTED", "task one")])
+    plan = planning.Plan(problems=[("AUTOMATION_FAILED", "task one")])
     original = plan.digest()
-    assert plan.to_dict()["problems"] == [{"code": "TASK_UNSUPPORTED", "detail": "task one"}]
-    plan.problems[0] = ("TASK_UNSUPPORTED", "task two")
+    assert plan.to_dict()["problems"] == [{"code": "AUTOMATION_FAILED", "detail": "task one"}]
+    plan.problems[0] = ("AUTOMATION_FAILED", "task two")
     assert plan.digest() != original
     plan.problems.clear()
     assert plan.digest() != original

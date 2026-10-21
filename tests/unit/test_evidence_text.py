@@ -116,8 +116,8 @@ def test_empty_diagnostic_is_explicit():
 
 
 def test_long_problem_summary_is_bounded():
-    result = decide_observations([], [], [("TASK_UNSUPPORTED", "task " * 200)])
+    result = decide_observations([], [], [("CHECK_MODE_ONLY", "task " * 200)])
     assert len(result.problems[0][1]) == evidence_text.MAX_MESSAGE
     assert len(result.summary.split("; scope: ", 1)[0]) == evidence_text.MAX_MESSAGE
     assert len(result.summary) <= 1024
-    assert result.summary.startswith("TASK_UNSUPPORTED:")
+    assert result.summary.startswith("CHECK_MODE_ONLY:")

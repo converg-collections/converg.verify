@@ -274,7 +274,7 @@ SSHPASS=admin sshpass -e ssh -T \
 ```
 
 Expect exit zero and real EOS version output. If EOS rejects SSH exec or the
-command fails, scenario 4 cannot prove unsupported-task rejection as written.
+command fails, scenario 4 cannot prove that the unsupported task is named as written.
 Stop and resolve that limitation. Do not mask the failure with `failed_when`.
 
 ## 4. Set up transcript capture
@@ -553,7 +553,7 @@ missing, or the run used earlier evidence. Repeated manual configuration repairs
 are not evidence of recovery from removing only this filter. Record any repair
 and repeat the sequence from scenario 1.
 
-## 8. Scenario 4: reject an unsupported task
+## 8. Scenario 4: name an unsupported task
 
 This scenario can run alone after setup on a healthy lab. No test ACL may remain.
 It applies the valid neighbors, then runs `ansible.builtin.shell` for inventory
@@ -566,18 +566,23 @@ run_scenario 4 lab/scenario-4-unsupported.yml
 ```
 
 Expect the shell task itself to succeed and the two sessions to be healthy.
-Expect `converg FAIL`, failure code `TASK_UNSUPPORTED`, and nonzero Ansible exit
-at enforcement. The problem detail must identify the shell task on `eos-01`.
-Depending on Ansible action resolution, the captured action name can be
-`ansible.builtin.command`, which implements the shell action. Check the task
-name and the shell playbook source as well as the captured action name.
+Expect `converg PASS`, no failure codes, and Ansible exit zero. The PASS is
+scoped: the summary must count `1 unclaimed task` on `1 device` and name the
+shell task with its reason, for example
+`unclaimed: task 6 ansible.builtin.shell on eos-01 (no_adapter_for_action)`.
+The task number is the shell task's place in the captured run. The line never
+carries the task name. Depending on Ansible action resolution, the captured
+action name can be `ansible.builtin.command`, which implements the shell action.
+Check the shell playbook source and `scope.unclaimed` in the evidence file as
+well as the line.
 
 Failed proof: the shell was skipped, was attributed to localhost, never read
 EOS, or failed because of missing sshpass, SSH exec rejection, authentication,
 or a connection error. `ignore_errors` lets the verifier report such failures;
 it does not make them valid unsupported-task proof. A failed shell is classified
-as `AUTOMATION_FAILED` before unsupported-action checking. Require
-`TASK_UNSUPPORTED` with no unrelated failure codes and healthy device findings.
+as `AUTOMATION_FAILED` before unsupported-action checking. Require a PASS with
+every obligation met, healthy device findings, and the shell task named as
+unclaimed with reason `no_adapter_for_action`.
 
 ## 9. Scenario 5: reject an ignored vendor failure
 

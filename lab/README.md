@@ -80,9 +80,12 @@ playbook.
 
 `scenario-4-unsupported.yml` runs a shell task associated with inventory host
 `eos-01`. Only that task uses a local connection. Its shell runs SSH to the real
-EOS endpoint. There is no delegation. A successful shell read is necessary to
-exercise `TASK_UNSUPPORTED`. A shell task using `network_cli` would fail before
-execution and exercise `AUTOMATION_FAILED` instead. The local SSH wrapper is an
+EOS endpoint. There is no delegation. A successful shell read is necessary for
+the expected result: a scoped `converg PASS` whose summary names the shell task as
+unclaimed, for example
+`unclaimed: task 6 ansible.builtin.shell on eos-01 (no_adapter_for_action)`.
+A shell task using `network_cli` would fail before execution and exercise
+`AUTOMATION_FAILED` instead. The local SSH wrapper is an
 explicit fixture choice, not a claim that EOS supports the Ansible shell module.
 
 `scenario-5-ignored-failure.yml` asks the real EOS module to merge AS 65003 over
