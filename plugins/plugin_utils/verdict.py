@@ -622,6 +622,8 @@ def _row_failures(obligation: Obligation, entry: CellFacts, index: FactIndex) ->
                 raise ValueError("subject absence needs an enumerating read")
             if outcome.status is RowStatus.UNKNOWN:
                 reason = f"unreadable ({outcome.reason})" if outcome.reason in UNREADABLE_REASONS else outcome.reason
+                if outcome.reason == "condition_unmet" and outcome.detail:
+                    reason = f"condition_unmet ({outcome.detail})"
                 failures["EVIDENCE_UNAVAILABLE"] = (
                     f"{label} / {row.field}: {reason}; "
                     f"evidence needed from {row.human_read} to evaluate {_expected_kind(row.expected)}")

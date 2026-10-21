@@ -29,6 +29,12 @@ IOS_TABLE = 'LI1__ios__018__LI1-02-show-vrf-detail.txt'
 EOS_TABLE = 'LE1__eos__059__LE1-01-show-vrf-json.txt'
 IOS_IP = 'LI4__ios__018__LI4-a-16-show-ip-interface.txt'
 EOS_IP = 'LE1__eos__072__LE1-14-show-ip-interface-json.txt'
+IOS_IP6 = 'LI4__ios__019__LI4-a-17-show-ipv6-interface.txt'
+IOS_CONNECTED = 'LI1__ios__024__LI1-08-show-ip-route-vrf-cv-a-connected.txt'
+IOS_CONNECTED6 = 'ios-pre__ios__014__LI0-11-show-ipv6-route-vrf-cv-a-connected.txt'
+EOS_CONNECTED = 'LE1__eos__064__LE1-06-show-ip-route-vrf-cv-a-connected-json.txt'
+EOS_CONNECTED6 = 'LE1__eos__073__LE1-15-show-ipv6-route-vrf-cv-a-connected-json.txt'
+OBSERVE = observing.observe_device
 
 
 @pytest.fixture(autouse=True)
@@ -59,11 +65,18 @@ def af_args(**fields):
 
 
 def captures(vendor):
+    # A named member also claims a connected route: CV_A's IPv4 table with Loopback101's
+    # routes, and its IPv6 table (absent on IOS, empty on EOS).
     return {'show vrf detail': (OLD / IOS_TABLE).read_text(),
             'show vrf | json': (OLD / EOS_TABLE).read_text(),
             'show ip interface': (OLD / IOS_IP).read_text(),
             'show ip interface | json': (OLD / EOS_IP).read_text(),
-            ('show running-config | section ^interface' if vendor == 'ios' else 'show running-config section ^interface'): (NEW / f'interfaces-{vendor}.txt').read_text()}
+            'show ipv6 interface': (OLD / IOS_IP6).read_text(),
+            ('show running-config | section ^interface' if vendor == 'ios' else 'show running-config section ^interface'): (NEW / f'interfaces-{vendor}.txt').read_text(),
+            **({'show ip route vrf CV_A connected': (OLD / IOS_CONNECTED).read_text(),
+                'show ipv6 route vrf CV_A connected': (OLD / IOS_CONNECTED6).read_text()} if vendor == 'ios' else
+               {'show ip route vrf CV_A connected | json': (OLD / EOS_CONNECTED).read_text(),
+                'show ipv6 route vrf CV_A connected | json': (OLD / EOS_CONNECTED6).read_text()})}
 
 
 def run_actions(monkeypatch, tmp_path, record, raw, *, preservation=False):
@@ -85,6 +98,14 @@ def run_actions(monkeypatch, tmp_path, record, raw, *, preservation=False):
         def get(self, *, command):
             return raw[command]
 
+    # The member claims settle over rounds: observe on a stepped clock, not wall time.
+    clock = SimpleNamespace(value=plan.observation_started_at)
+
+    def observe(*args, **kwargs):
+        return OBSERVE(*args, **kwargs, now=lambda: clock.value,
+                       sleep=lambda seconds: setattr(clock, 'value', clock.value + seconds))
+
+    monkeypatch.setattr(observing, 'observe_device', observe)
     monkeypatch.setattr(observe_action, 'Connection', FixtureConnection)
     observer = action(observe_action, monkeypatch)
     observer._task.delegate_to = record['host']
@@ -115,16 +136,28 @@ def test_global_prototypes(monkeypatch, tmp_path, vendor, name, rd, status):
         assert 'STATE_MISMATCH' in result.codes
 
 
-@pytest.mark.parametrize('vendor,key,target,status', [
-    ('ios', 'Loopback101', 'CV_A', 'PASS'), ('ios', 'Loopback101', 'CV_B', 'FAIL'),
-    ('eos', 'Loopback101', 'CV_A', 'PASS'), ('eos', 'Loopback101', 'CV_B', 'FAIL'),
+# A claim in another VRF reads that VRF's connected tables, and only CV_A's were captured,
+# so the wrong-member cases name an interface the device holds outside CV_A instead.
+@pytest.mark.parametrize('vendor,key,target,blocks,status', [
+    ('ios', 'Loopback101', 'CV_A', 'interfaces-ios.txt', 'PASS'),
+    ('ios', 'Loopback102', 'CV_A', 'interfaces-ios.txt', 'FAIL'),
+    ('eos', 'Loopback101', 'CV_A', 'interfaces-eos.txt', 'PASS'),
+    ('eos', 'Ethernet1', 'CV_A', 'default-interfaces-eos.txt', 'FAIL'),
 ])
-def test_membership_prototypes(monkeypatch, tmp_path, vendor, key, target, status):
+def test_membership_prototypes(monkeypatch, tmp_path, vendor, key, target, blocks, status):
     args = ({'config': [{'name': key, 'vrf_name': target}], 'state': 'merged'} if vendor == 'ios' else
             {'name': target, 'interfaces': [key], 'state': 'present'})
-    _, _, result, _ = run_actions(monkeypatch, tmp_path,
-        task(vendor, 'vrf_interfaces' if vendor == 'ios' else 'vrf', args), captures(vendor))
+    raw = captures(vendor)
+    raw['show running-config | section ^interface' if vendor == 'ios' else
+        'show running-config section ^interface'] = (NEW / blocks).read_text()
+    plan, _, result, _ = run_actions(monkeypatch, tmp_path,
+        task(vendor, 'vrf_interfaces' if vendor == 'ios' else 'vrf', args), raw)
     assert result.status == status, result.summary
+    kinds = {item.obligation_id: item.kind for item in plan.obligations}
+    failed = {kinds[item.obligation_id]: item.code for item in result.findings if item.status != 'met'}
+    # The member row is a point claim; the routed row of a non-member ends at once on its vrf condition.
+    assert failed == ({} if status == 'PASS' else
+                      {'vrf_interface.member': 'STATE_MISMATCH', 'vrf_interface.routed': 'EVIDENCE_UNAVAILABLE'})
 
 
 @pytest.mark.parametrize('afi,safi,status', [('ipv4', 'unicast', 'PASS'), ('ipv6', 'unicast', 'FAIL'),
@@ -164,9 +197,15 @@ def test_interface_parts_are_mapped(monkeypatch, tmp_path, vendor):
     raw = captures(vendor)
     line = ' vrf forwarding CV_A extra' if vendor == 'ios' else '   vrf CV_A extra'
     raw['show running-config | section ^interface' if vendor == 'ios' else 'show running-config section ^interface'] = 'interface Loopback101\n' + line + '\n'
-    _, fragment, result, _ = run_actions(monkeypatch, tmp_path, task(vendor, 'vrf', args), raw)
+    plan, fragment, result, _ = run_actions(monkeypatch, tmp_path, task(vendor, 'vrf', args), raw)
     assert result.status == 'FAIL' and 'EVIDENCE_UNAVAILABLE' in result.codes, result.summary
-    assert 'field_unreadable' in str(result)
+    # The part's own reason prints, for the member row and the routed row's vrf condition.
+    assert 'Loopback101 / vrf: unreadable (unmodelled_kind)' in str(result)
+    # The unreadable VRF line leaves membership, and so the member's connected route, unknown.
+    kinds = {item.obligation_id: item.kind for item in plan.obligations}
+    codes = {kinds[item.obligation_id]: item.code for item in result.findings
+             if kinds[item.obligation_id].startswith('vrf_interface.')}
+    assert codes == {'vrf_interface.member': 'EVIDENCE_UNAVAILABLE', 'vrf_interface.routed': 'EVIDENCE_UNAVAILABLE'}
     assert any(r.get('parts') for o in fragment['observations'] for r in o['rounds'])
 
 
@@ -209,7 +248,9 @@ def test_ipv6_disabled_does_not_remove_connected_routes(file, disabled):
     value = eos_vrf.parse_connected6((NEW / file).read_text())['CV_A']
     assert value['routing_disabled'] is disabled
     assert '2001:db8:202:1::/64' in value['routes']
-    assert all(read.read_id != 'vrf.connected6' for binding in bindings.declared() for read in binding.reads)
+    # The read is registered for the routed claim; these captures certify its route records.
+    read = bindings.read_for('arista.eos.eos', 'vrf.connected6', c.Cell())
+    assert read.parse((NEW / file).read_text()).value['routes']['2001:db8:202:1::/64']['interface'] == 'Loopback101'
 
 
 @pytest.mark.parametrize('vendor', ['ios', 'eos'])
@@ -228,7 +269,7 @@ def test_vrf_shared_read_never_stores_planted_secrets(monkeypatch, tmp_path, cap
         task(vendor, 'vrf', {'name': 'CV_A', 'interfaces': ['Loopback101'], 'state': 'present'}), raw)
     assert result.status == ('FAIL' if damage else 'PASS'), result.summary
     if damage:
-        assert result.codes == ['EVIDENCE_UNAVAILABLE'] and 'field_unreadable' in str(result)
+        assert result.codes == ['EVIDENCE_UNAVAILABLE'] and 'unreadable (unmodelled_kind)' in str(result)
     output = capsys.readouterr()
     surfaces = [str(result).encode(), str(published).encode(), output.out.encode(), output.err.encode()]
     surfaces.extend(path.read_bytes() for path in tmp_path.rglob('*') if path.is_file())

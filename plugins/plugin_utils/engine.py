@@ -398,7 +398,7 @@ def evaluate_row(row, fact, index=None, *, category=None):
     if row.polarity is Polarity.ABSENT and row.field == "present":
         return RowOutcome(RowStatus.REFUTED, "value_differs")
     if row.field != "present" and (row.field in fact.unreadable or "*" in fact.unreadable):
-        return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(row.field))
+        return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(row.field), terminal=row.field in fact.terminal)
     if row.field not in fact.values:
         if not fact.field(row.field).optional:
             raise ValueError("required fact field is missing")
@@ -437,7 +437,7 @@ def reference_records(ref, subject, index):
 def _field_value(fact, name):
     """One readable field of one record, or the UNKNOWN that stops the comparison."""
     if name != "present" and (name in fact.unreadable or "*" in fact.unreadable):
-        return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(name))
+        return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(name), terminal=name in fact.terminal)
     if name not in fact.values:
         if not fact.field(name).optional:
             raise ValueError("required fact field is missing")
@@ -581,7 +581,7 @@ def evaluate_expectation(expected, actual, fact=None):
                     detail += f"; {outcome.detail}"
                 return replace(outcome, detail=detail)
             return outcome
-        return RowOutcome(RowStatus.UNKNOWN, "condition_unmet")
+        return _condition_unmet(expected, fact)
     if isinstance(expected, Equals):
         return _comparison(values_equal(actual, expected.value))
     if isinstance(expected, OneOf):
@@ -593,6 +593,17 @@ def evaluate_expectation(expected, actual, fact=None):
     if isinstance(expected, OrderedSubsequence):
         return _subsequence(expected, actual, fact)
     raise ValueError("unknown expectation")
+
+
+def _condition_unmet(expected, fact):
+    """No alternative applies. When every condition reads a configuration value the record
+    holds, no later read can change that, so the UNKNOWN is terminal and names the values."""
+    names = list(dict.fromkeys(condition.field for condition, _expectation in expected.alternatives if condition is not None))
+    if fact is None or not names or any(
+            name not in fact.values or fact.field(name).role is not Role.CONFIG for name in names):
+        return RowOutcome(RowStatus.UNKNOWN, "condition_unmet")
+    observed = ", ".join(f"{name}: {fact.values[name]}" for name in names)
+    return RowOutcome(RowStatus.UNKNOWN, "condition_unmet", observed, terminal=True)
 
 
 def _item_matches(item, found, partial, fact, *, ignore=frozenset()):

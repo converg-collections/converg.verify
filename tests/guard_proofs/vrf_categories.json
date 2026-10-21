@@ -159,5 +159,308 @@
     "if field == 'associated_interfaces' and self.platform == IOS and (",
     "if False and (",
     "tests/unit/test_vrf_review.py::test_ios_associated_interfaces_respect_vendor_gate[None-False-0]"
+  ],
+  [
+    "vrf-routed-temporal",
+    "plugins/plugin_utils/categories/vrf.py",
+    "c.ClaimKind(ROUTED, ('platform.interfaces', *CONNECTED_READS), True)),",
+    "c.ClaimKind(ROUTED, ('platform.interfaces', *CONNECTED_READS), False)),",
+    "tests/unit/test_vrf_routed.py::test_routed_passes_once_the_required_samples_hold[3-ios]"
+  ],
+  [
+    "vrf-routed-unreadable-route-credits-nobody",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    if key in entry['credited']:\n        return True, None, None, False\n",
+    "    if key in entry['credited'] or entry['parts']:\n        return True, None, None, False\n",
+    "tests/unit/test_vrf_routed.py::test_a_route_on_an_unreadable_interface_credits_nobody"
+  ],
+  [
+    "vrf-routed-part-is-not-false",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    if entry['parts']:\n",
+    "    if False:\n",
+    "tests/unit/test_vrf_routed.py::test_a_route_on_an_unreadable_interface_credits_nobody"
+  ],
+  [
+    "vrf-routed-printed-vrf",
+    "plugins/plugin_utils/categories/vrf.py",
+    "if value['vrf'] != requested:",
+    "if False:",
+    "tests/unit/test_vrf_routed.py::test_a_table_printed_for_another_vrf_is_an_integrity_failure[ios]"
+  ],
+  [
+    "vrf-routed-printed-vrf-eos",
+    "plugins/plugin_utils/categories/vrf.py",
+    "if value['vrf'] != requested:",
+    "if False:",
+    "tests/unit/test_vrf_routed.py::test_a_table_printed_for_another_vrf_is_an_integrity_failure[eos]"
+  ],
+  [
+    "vrf-routed-never-in-default",
+    "plugins/plugin_utils/categories/vrf.py",
+    "            groups.append(('vrf_interface.in_default', values))\n",
+    "            groups.append(('vrf_interface.in_default', values))\n            groups.append((ROUTED, {'vrf': values['vrf']}))\n",
+    "tests/unit/test_vrf_routed.py::test_in_default_derives_no_routed_obligation[ios]"
+  ],
+  [
+    "vrf-routed-rows-name-a-vrf",
+    "plugins/plugin_utils/categories/vrf.py",
+    "or vrf == 'default' or not vrf_key(vrf):",
+    "or not vrf_key(vrf):",
+    "tests/unit/test_vrf_routed.py::test_routed_rows_refuse_an_expectation_that_names_no_vrf[expected0]"
+  ],
+  [
+    "vrf-routed-table-text-needs-both-missing",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    if not entry['tables']:\n",
+    "    if entry['tables'] < 2:\n",
+    "tests/unit/test_vrf_routed.py::test_a_member_with_no_address_ends_at_once_and_names_the_fix[ios]"
+  ],
+  [
+    "vrf-routed-attribute-source-ios",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "sources={'vrf': 'attribute:vrf'})",
+    "sources={'vrf': 'key'})",
+    "tests/unit/test_vrf_routed.py::test_two_members_in_two_vrfs_seal_two_instances_per_family[ios]"
+  ],
+  [
+    "vrf-routed-attribute-source-eos",
+    "plugins/plugin_utils/bindings/eos_vrf.py",
+    "sources={'vrf': 'attribute:vrf'})",
+    "sources={'vrf': 'key'})",
+    "tests/unit/test_vrf_routed.py::test_two_members_in_two_vrfs_seal_two_instances_per_family[eos]"
+  ],
+  [
+    "vrf-routed-planted-value",
+    [
+      "plugins/plugin_utils/contract.py",
+      "plugins/plugin_utils/bindings/vrf_fields.py"
+    ],
+    [
+      "        if any(not isinstance(value, str) or READ_PARAMETER_TOKEN.fullmatch(value) is None\n               for value in parameters.values()):\n            raise ValueError(\"read parameter is outside its declared domain\")\n",
+      "    return vrf_key(value) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != 'all'\n"
+    ],
+    [
+      "",
+      "    return vrf_key(value)\n"
+    ],
+    "tests/unit/test_vrf_routed.py::test_a_planted_vrf_name_never_reaches_a_command_or_identity[CV;reload]"
+  ],
+  [
+    "vrf-routed-parameter-not-all",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != 'all'",
+    "c.READ_PARAMETER_TOKEN.fullmatch(value) is not None",
+    "tests/unit/test_vrf_routed.py::test_a_planted_vrf_name_never_reaches_a_command_or_identity[all]"
+  ],
+  [
+    "vrf-routed-parameter-token",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "return vrf_key(value) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != 'all'",
+    "return vrf_key(value) and value != 'all'",
+    "tests/unit/test_vrf_routed.py::test_parameter_floor_and_the_formatted_command[cisco.ios.ios]"
+  ],
+  [
+    "vrf-routed-part-field-mapped",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "None if part.fields is None else frozenset({CONNECTED_FIELD}),",
+    "part.fields,",
+    "tests/unit/test_vrf_routed.py::test_a_route_on_an_unreadable_interface_credits_nobody"
+  ],
+  [
+    "vrf-routed-eos-one-vrf",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if len(value) != 1:",
+    "if False:",
+    "tests/unit/test_vrf_routed.py::test_an_eos_connected_value_names_exactly_one_vrf"
+  ],
+  [
+    "vrf-connected-schema-fields",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "set(value) != {'vrf', 'table_exists', 'routes'}:",
+    "not {'vrf', 'table_exists', 'routes'} <= set(value):",
+    "tests/unit/test_vrf_routed.py::test_connected_schema_refuses_damaged_values[extra-cisco.ios.ios]"
+  ],
+  [
+    "vrf-connected-schema-vrf-and-flag",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if not vrf_key(value['vrf']) or not isinstance(value['table_exists'], bool):",
+    "if False:",
+    "tests/unit/test_vrf_routed.py::test_connected_schema_refuses_damaged_values[exists-arista.eos.eos]"
+  ],
+  [
+    "vrf-connected-schema-no-routes-without-table",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if not isinstance(value['routes'], Mapping) or (value['routes'] and not value['table_exists']):",
+    "if not isinstance(value['routes'], Mapping):",
+    "tests/unit/test_vrf_routed.py::test_connected_schema_refuses_damaged_values[missing_with_routes-cisco.ios.ios]"
+  ],
+  [
+    "vrf-connected-schema-family",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if not prefix_key(prefix_text) or ip_network(prefix_text).version != version:",
+    "if not prefix_key(prefix_text):",
+    "tests/unit/test_vrf_routed.py::test_connected_schema_refuses_damaged_values[family-arista.eos.eos]"
+  ],
+  [
+    "vrf-connected-schema-route-fields",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "not {'type'} <= set(route) <= {'type', 'interface'}:",
+    "not {'type'} <= set(route):",
+    "tests/unit/test_vrf_routed.py::test_connected_schema_refuses_damaged_values[route_field-cisco.ios.ios]"
+  ],
+  [
+    "vrf-connected-schema-type",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if route['type'] not in _ROUTE_TYPES:",
+    "if False:",
+    "tests/unit/test_vrf_routed.py::test_connected_schema_refuses_damaged_values[type-arista.eos.eos]"
+  ],
+  [
+    "vrf-connected-schema-interface",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if 'interface' in route and not interface_key(route['interface']):",
+    "if False:",
+    "tests/unit/test_vrf_routed.py::test_connected_schema_refuses_damaged_values[interface-cisco.ios.ios]"
+  ],
+  [
+    "vrf-routed-undetermined-member",
+    "plugins/plugin_utils/categories/vrf.py",
+    "            if part.key in ('', key) and (part.fields is None or 'vrf_forwarding' in part.fields):\n                reasons.setdefault('vrf', part.reason)\n",
+    "            if False:\n                reasons.setdefault('vrf', part.reason)\n",
+    "tests/unit/test_vrf_categories.py::test_interface_parts_are_mapped[ios]"
+  ],
+  [
+    "vrf-routed-undetermined-part-reason",
+    "plugins/plugin_utils/categories/vrf.py",
+    "                reasons.setdefault('vrf', part.reason)\n",
+    "                reasons.setdefault('vrf', 'field_unreadable')\n",
+    "tests/unit/test_vrf_categories.py::test_interface_parts_are_mapped[ios]"
+  ],
+  [
+    "vrf-routed-unaddressed-is-not-false",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    return None, 'field_unreadable', text, True\n",
+    "    return False, None, None, False\n",
+    "tests/unit/test_vrf_routed.py::test_a_member_with_no_address_ends_at_once_and_names_the_fix[eos]"
+  ],
+  [
+    "vrf-routed-addressed-without-tables-is-judged",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    if visible:\n",
+    "    if visible and entry['tables']:\n",
+    "tests/unit/test_vrf_routed.py::test_an_addressed_member_with_no_tables_times_out[ios]"
+  ],
+  [
+    "vrf-routed-route-before-missing-address",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    if key in entry['credited']:\n        return True, None, None, False\n",
+    "    if key in entry['credited'] and visible:\n        return True, None, None, False\n",
+    "tests/unit/test_vrf_routed.py::test_a_route_proves_the_member_when_no_address_is_visible"
+  ],
+  [
+    "vrf-routed-route-before-unreadable-address",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    if key in entry['credited']:\n        return True, None, None, False\n",
+    "    if key in entry['credited'] and not unread:\n        return True, None, None, False\n",
+    "tests/unit/test_vrf_routed.py::test_a_route_proves_the_member_when_its_address_is_unreadable"
+  ],
+  [
+    "vrf-routed-unaddressed-terminal",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    return None, 'field_unreadable', text, True\n",
+    "    return None, 'field_unreadable', text, False\n",
+    "tests/unit/test_vrf_routed.py::test_a_member_with_no_address_ends_at_once_and_names_the_fix[ios]"
+  ],
+  [
+    "vrf-routed-unaddressed-terminal-two-members",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    return None, 'field_unreadable', text, True\n",
+    "    return None, 'field_unreadable', text, False\n",
+    "tests/unit/test_vrf_routed.py::test_two_members_of_one_vrf_are_judged_apart"
+  ],
+  [
+    "vrf-routed-address-part-terminal",
+    "plugins/plugin_utils/categories/vrf.py",
+    "        return None, reasons[unread[0]], None, True\n",
+    "        return None, reasons[unread[0]], None, False\n",
+    "tests/unit/test_vrf_routed.py::test_an_unreadable_address_without_a_route_takes_the_part_reason"
+  ],
+  [
+    "vrf-routed-family-stays-enumerated",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    return c.FamilyFacts(tuple(records))\n\n\ndef _connected_tables",
+    "    return c.FamilyFacts(tuple(records), enumerated=not any(item.terminal for item in records))\n\n\ndef _connected_tables",
+    "tests/unit/test_vrf_routed.py::test_two_members_of_one_vrf_are_judged_apart"
+  ],
+  [
+    "vrf-routed-kind-reads-ios-address",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)})",
+    "category.ROUTED: (f.IP_INTERFACE6_READ,)})",
+    "tests/unit/test_vrf_routed.py::test_routed_times_out_when_the_deadline_ends_on_an_empty_table[ios]"
+  ],
+  [
+    "vrf-routed-kind-reads-ios-ipv6",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)})",
+    "category.ROUTED: (f.IP_INTERFACE_READ,)})",
+    "tests/unit/test_vrf_routed.py::test_an_ios_ipv6_address_is_an_address[True-CONVERGENCE_TIMEOUT]"
+  ],
+  [
+    "vrf-routed-kind-reads-eos-address",
+    "plugins/plugin_utils/bindings/eos_vrf.py",
+    "for name in (*category.MEMBERSHIP_KINDS, category.ROUTED)})",
+    "for name in category.MEMBERSHIP_KINDS})",
+    "tests/unit/test_vrf_routed.py::test_routed_times_out_when_the_deadline_ends_on_an_empty_table[eos]"
+  ],
+  [
+    "vrf-routed-conditional",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    expectation = c.Conditional(((c.FieldIn('vrf', frozenset({vrf})), c.Equals(True)),))\n",
+    "    expectation = c.Equals(True)\n",
+    "tests/unit/test_vrf_routed.py::test_a_wrong_member_ends_after_one_round[ios]"
+  ],
+  [
+    "vrf-routed-condition-names-the-claimed-vrf",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    expectation = c.Conditional(((c.FieldIn('vrf', frozenset({vrf})), c.Equals(True)),))\n",
+    "    expectation = c.Conditional(((c.FieldIn('vrf', frozenset({vrf + '_'})), c.Equals(True)),))\n",
+    "tests/unit/test_vrf_routed.py::test_routed_passes_once_the_required_samples_hold[1-ios]"
+  ],
+  [
+    "vrf-routed-condition-terminal",
+    "plugins/plugin_utils/engine.py",
+    "return RowOutcome(RowStatus.UNKNOWN, \"condition_unmet\", observed, terminal=True)",
+    "return RowOutcome(RowStatus.UNKNOWN, \"condition_unmet\", observed)",
+    "tests/unit/test_vrf_routed.py::test_a_wrong_member_ends_after_one_round[eos]"
+  ],
+  [
+    "vrf-routed-non-member-value",
+    "plugins/plugin_utils/categories/vrf.py",
+    "            if reason is None:\n                record[ROUTED_FIELD] = value\n",
+    "            if reason is None and record.get('vrf') in tables:\n                record[ROUTED_FIELD] = value\n",
+    "tests/unit/test_vrf_routed.py::test_a_wrong_member_ends_after_one_round[ios]"
+  ],
+  [
+    "vrf-routed-ipv6-projection",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "'has_ipv6': source.get('has_ipv6') is True}",
+    "'has_ipv6': False}",
+    "tests/unit/test_vrf_routed.py::test_an_ios_ipv6_address_is_an_address[True-CONVERGENCE_TIMEOUT]"
+  ],
+  [
+    "vrf-routed-ipv6-absent-is-none",
+    "plugins/plugin_utils/categories/vrf.py",
+    "six.get(key, {}).get('has_ipv6', False)",
+    "six.get(key, {}).get('has_ipv6', True)",
+    "tests/unit/test_vrf_routed.py::test_a_member_with_no_address_ends_at_once_and_names_the_fix[ios]"
+  ],
+  [
+    "vrf-routed-ipv6-part-mapped",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "        if part.fields is None or 'has_ipv6' in part.fields:\n",
+    "        if part.fields is None:\n",
+    "tests/unit/test_vrf_routed.py::test_an_unreadable_address_without_a_route_takes_the_part_reason"
   ]
 ]

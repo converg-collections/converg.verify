@@ -433,6 +433,28 @@ What these captures certify, by parser. Every capture of a declared read in the 
   `vasileft1` in one IOS session (`LI10`); `Et1`, `Lo101`, `Ma0` beside the JSON names in one
   EOS session (`LE1`).
 
+## EOS IPv6 connected route in a VRF, 2026-10-07
+
+Real cEOS 4.32.0F output from eos-01 in `converg-lab`, copied byte for byte into
+`vrf-captures-2026-10-07/` from `lab-cert-2026-09-27/post/` (hashes in that directory's
+`provenance.json`). The change put Loopback101 in `vrf instance CV_A` with `ip address
+10.202.1.1/24` and `ipv6 address 2001:db8:202:1::1/64` (`vr2-a-apply.txt`), read, then enabled
+`ip routing vrf CV_A` and `ipv6 unicast-routing vrf CV_A` (`vr2-b-apply.txt`, 01:11:48 to
+01:11:52 UTC) and read again after 1 second and after 40 seconds. No `%` line in either apply.
+The UTC bracket is the controller clock around each command (`*_timing.tsv` beside the sources).
+
+| File | Device | Command | Platform | UTC read bracket | Source |
+|---|---|---|---|---|---|
+| `vr2-a_0.txt` | eos-01 | `show ipv6 route vrf CV_A connected \| json` | cEOS 4.32.0F | 01:11:47.701182 to 01:11:47.862451 | `post/vr2-a_0.txt` |
+| `vr2-b1_0.txt` | eos-01 | `show ipv6 route vrf CV_A connected \| json` | cEOS 4.32.0F | 01:11:55.628959 to 01:11:55.749930 | `post/vr2-b1_0.txt` |
+| `vr2-b40_0.txt` | eos-01 | `show ipv6 route vrf CV_A connected \| json` | cEOS 4.32.0F | 01:12:39.268221 to 01:12:39.389801 | `post/vr2-b40_0.txt` |
+
+What they certify: `eos_vrf.parse_connected6` route records. With IPv6 routing off the table
+prints `routingDisabled: true` and still lists `2001:db8:202:1::/64` as `connected` via
+Loopback101 (`vr2-a`); with it on, `routingDisabled: false` and the same route (`vr2-b1`,
+`vr2-b40`, byte identical). The registered `vrf.connected6` read keeps the route either way, so
+the `vrf_interface.routed` decoder credits Loopback101 in both.
+
 ## vEOS Vxlan capture, 2026-09-28
 
 Real output from `converg-veos-probe` on the lab host (vEOS-lab 4.36.1F, `4.36.1F-48405728.4361F`),

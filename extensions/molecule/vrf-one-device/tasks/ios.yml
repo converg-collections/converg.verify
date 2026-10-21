@@ -8,9 +8,34 @@
           rd: "{{ vrf_rd }}"
     state: merged
 
+# IOS-XE refuses an address on a member of a VRF with no IPv4 family. A family the
+# module sends must carry a child, so it carries the VRF's route targets.
+- name: Give the VRF its IPv4 family and route targets
+  cisco.ios.ios_vrf_address_family:
+    config:
+      - name: "{{ vrf_name }}"
+        address_families:
+          - afi: ipv4
+            safi: unicast
+            route_target:
+              exports:
+                - rt_value: "{{ vrf_rt_export }}"
+              imports:
+                - rt_value: "{{ vrf_rt_import }}"
+    state: merged
+
 - name: Put the loopback interface into the VRF
   cisco.ios.ios_vrf_interfaces:
     config:
       - name: "{{ vrf_loopback }}"
         vrf_name: "{{ vrf_name }}"
+    state: merged
+
+# The join removes the interface's addresses, so the address is set after it.
+- name: Give the loopback its address in the VRF
+  cisco.ios.ios_l3_interfaces:
+    config:
+      - name: "{{ vrf_loopback }}"
+        ipv4:
+          - address: "{{ vrf_loopback_address }}"
     state: merged

@@ -13,8 +13,8 @@ lab captures of 2026-09-28 (tests/unit/fixtures/CAPTURE-NOTES.md):
   cEOS 4.32.0F (before the VRF exists, before and after `ip routing vrf`, and
   with the member shut), including the missing-table form;
 - `show ipv6 route vrf NAME connected | json` (`parse_connected6`): certified on
-  cEOS 4.32.0F for the missing-table form and an empty table only; no capture
-  prints an IPv6 connected route yet.
+  cEOS 4.32.0F for the missing-table form, an empty table, and a connected route
+  with IPv6 routing off and on (the 2026-10-07 captures).
 
 Every parser completes the whole JSON: duplicate object keys, a missing field the
 record needs or a wrong type is a PackError naming it. Keys the parser does not
@@ -353,8 +353,9 @@ def parse_connected6(raw: str) -> Mapping[str, dict] | c.ParseResult:
 
     Same shape and rules as `parse_connected`, for IPv6 prefixes. Certified on cEOS
     4.32.0F for the missing-table form (`IPv6 Routing table for VRF NAME does not
-    exist.`, before the VRF exists) and for an empty table (after `vrf instance`). No capture prints an IPv6
-    connected route yet, so a route record is uncertified until one does.
+    exist.`, before the VRF exists), for an empty table (after `vrf instance`), and for
+    a connected route record: `2001:db8:202:1::/64` via Loopback101 is listed with
+    IPv6 routing off and on (`vrf-captures-2026-10-07/vr2-*`).
     """
     return _connected(raw, _CONNECTED6_WHERE, 6)
 
@@ -455,19 +456,35 @@ def parse_interface_evidence(raw):
     return f.interface_evidence(parse_interfaces(raw))
 
 
+def parse_connected_evidence(raw):
+    return f.eos_connected_evidence(parse_connected(raw))
+
+
+def parse_connected6_evidence(raw):
+    return f.eos_connected_evidence(parse_connected6(raw))
+
+
 TABLE = c.Read(f.TABLE_READ, category.EMPTY, 'show vrf | json', parse_table_evidence, True, enumerates=True,
                key_domain=category.CATEGORY.key_domain, schema=category.validate_table)
 MEMBERS_READ = c.Read(f.INTERFACES_READ, category.EMPTY, 'show ip interface | json', parse_interface_evidence, True,
                       enumerates=True,
                       key_domain=category.INTERFACE_CATEGORY.key_domain, schema=category.validate_interfaces)
+# Parameterised by the VRF the sealed vrf_interface intent names; held by the vrf binding.
+CONNECTED_READS = tuple(
+    c.Read(read_id, category.EMPTY, command, parse, True, enumerates=False, key_domain=f.prefix_key,
+           schema=f.connected_schema(version), parameters=('vrf',), domains={'vrf': f.vrf_parameter},
+           sources={'vrf': 'attribute:vrf'})
+    for read_id, command, parse, version in (
+        (f.CONNECTED_READ, 'show ip route vrf {vrf} connected | json', parse_connected_evidence, 4),
+        (f.CONNECTED6_READ, 'show ipv6 route vrf {vrf} connected | json', parse_connected6_evidence, 6)))
 GLOBAL_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_global', category.CATEGORY)
 LEGACY_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf', category.CATEGORY)
 BINDING = c.Binding(
-    'vrf', PLATFORM.platform, (TABLE, MEMBERS_READ),
+    'vrf', PLATFORM.platform, (TABLE, MEMBERS_READ, *CONNECTED_READS),
     category.admissions(category.CATEGORY, ('present', 'rd'), f.TABLE_READ),
     {a.action: a for a in (GLOBAL_ADAPTER, LEGACY_ADAPTER)})
 INTERFACE_BINDING = c.Binding(
     'vrf_interface', PLATFORM.platform,
-    (MEMBERS_READ,), category.admissions(category.INTERFACE_CATEGORY, ('vrf',), 'platform.interfaces'), {},
-    kind_reads={kind.name: (f.INTERFACES_READ,) for kind in category.INTERFACE_CATEGORY.kinds})
+    (MEMBERS_READ, *CONNECTED_READS), category.INTERFACE_ADMISSIONS, {},
+    kind_reads={name: (f.INTERFACES_READ,) for name in (*category.MEMBERSHIP_KINDS, category.ROUTED)})
 INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)

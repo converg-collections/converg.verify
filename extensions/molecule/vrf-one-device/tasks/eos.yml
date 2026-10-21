@@ -14,3 +14,12 @@
     interfaces:
       - "{{ vrf_loopback }}"
     state: present
+
+# The join removes the interface's addresses, so the address is set after it.
+- name: Give the loopback its address in the VRF
+  arista.eos.eos_l3_interfaces:
+    config:
+      - name: "{{ vrf_loopback }}"
+        ipv4:
+          - address: "{{ vrf_loopback_address }}"
+    state: merged

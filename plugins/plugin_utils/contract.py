@@ -296,10 +296,15 @@ class FactRecord:
     # A sentence a person can act on, for an unreadable field whose cause the decoder
     # knows only by joining reads, so no single parser part can carry it.
     unreadable_text: Mapping[str, str] = field(default_factory=dict)
+    # Unreadable fields whose inputs are fixed configuration: no later read can change them.
+    terminal: frozenset[str] = frozenset()
 
     def __post_init__(self):
         if set(self.unreadable_reasons) - self.unreadable:
             raise ValueError("reason key must be unreadable")
+        if not set(self.terminal) <= set(self.unreadable):
+            raise ValueError("a terminal field must be unreadable")
+        object.__setattr__(self, "terminal", frozenset(self.terminal))
         if any(not isinstance(reason, str) or reason not in UNREADABLE_REASONS for reason in self.unreadable_reasons.values()):
             raise ValueError("unknown unreadable reason")
         if set(self.unreadable_text) - set(self.unreadable_reasons):

@@ -53,9 +53,12 @@ AUDIT = {
     **{(O, 'advertisement.' + kind, DEFAULT_BGP): True for kind in ADVERTISEMENTS},  # cluster LIST of every object
     **{(I, 'vrf.table', cell): True for cell in VRF_CELLS},  # every VRF with every address family
     (I, 'vrf.ip_interface', ()): True,  # every interface with its VRF
+    (I, 'vrf.ip_interface6', ()): True,  # every interface with IPv6 enabled; one missing holds no IPv6 address
     (I, 'vrf.interfaces', ()): True,  # every interface a VRF holds; one missing is in the default VRF
     (E, 'vrf.table', ()): True,  # every VRF
     (E, 'vrf.interfaces', ()): True,  # every routed interface with its VRF
+    # One VRF's connected routes; they list no interface, so a missing member is not absence.
+    **{(platform, read, ()): False for platform in (I, E) for read in ('vrf.connected', 'vrf.connected6')},
 }
 # Shared platform reads never enumerate: the registry refuses one that does.
 SHARED = {(I, 'platform.clock'), (I, 'platform.interfaces'), (E, 'platform.clock'), (E, 'platform.interfaces'),

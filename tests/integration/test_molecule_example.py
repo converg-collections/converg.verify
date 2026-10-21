@@ -237,13 +237,38 @@ VRF_READS = {
     "show vrf | json": OLD + "LE3__eos__003__LE3-01-show-vrf-json.txt",
     "show ip interface": OLD + "LI4__ios__018__LI4-a-16-show-ip-interface.txt",
     "show ip interface | json": OLD + "LE1__eos__072__LE1-14-show-ip-interface-json.txt",
+    "show ipv6 interface": OLD + "LI4__ios__019__LI4-a-17-show-ipv6-interface.txt",
     "show running-config | section ^interface": NEW + "interfaces-ios.txt",
     "show running-config section ^interface": NEW + "interfaces-eos.txt",
+    "show ip route vrf CV_A connected": OLD + "LI1__ios__024__LI1-08-show-ip-route-vrf-cv-a-connected.txt",
+    "show ipv6 route vrf CV_A connected": OLD + "ios-pre__ios__014__LI0-11-show-ipv6-route-vrf-cv-a-connected.txt",
+    "show ip route vrf CV_A connected | json": OLD + "LE1__eos__064__LE1-06-show-ip-route-vrf-cv-a-connected-json.txt",
+    "show ipv6 route vrf CV_A connected | json": OLD + "LE1__eos__073__LE1-15-show-ipv6-route-vrf-cv-a-connected-json.txt",
 }
+# IOS-XE values are the ones the IOS captures were taken with (LI1 and LI4); EOS uses the
+# shipped values (LE1).
 VRF_PLATFORMS = {
-    "ios": {"ansible_network_os": "cisco.ios.ios", "vrf_rd": "65001:101"},
+    "ios": {"ansible_network_os": "cisco.ios.ios", "vrf_rd": "65001:101", "vrf_loopback_address": "10.201.1.1/24",
+            "vrf_rt_export": "65001:101", "vrf_rt_import": "65001:102"},
     "eos": {"ansible_network_os": "arista.eos.eos", "vrf_rd": "65002:101"},
 }
+
+
+def address_module_stubs(collections: Path) -> None:
+    """converg has no adapter for the address modules: stub them with the vendor argspec."""
+    for namespace, vendor in (("cisco", "ios"), ("arista", "eos")):
+        relative = f"plugins/module_utils/network/{vendor}/argspec/l3_interfaces/l3_interfaces.py"
+        destination = collections / namespace / vendor / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(VENDOR_COLLECTIONS / namespace / vendor / relative, destination)
+        argspec = f"ansible_collections.{namespace}.{vendor}.{relative[:-3].replace('/', '.')}"
+        (collections / namespace / vendor / f"plugins/modules/{vendor}_l3_interfaces.py").write_text(
+            "from ansible.module_utils.basic import AnsibleModule\n"
+            f"from {argspec} import L3_interfacesArgs\n"
+            "def main():\n"
+            "    module = AnsibleModule(argument_spec=L3_interfacesArgs.argument_spec, supports_check_mode=True)\n"
+            "    module.exit_json(changed=True)\n"
+            "if __name__ == '__main__':\n    main()\n")
 
 
 def run_vrf(tmp_path, vendor, reads):
@@ -251,6 +276,7 @@ def run_vrf(tmp_path, vendor, reads):
     environment = next(replay)
     try:
         environment.environment["CONVERG_VRF_CAPTURES"] = json.dumps(reads)
+        address_module_stubs(tmp_path / "collections/ansible_collections")
         tree = tmp_path / "molecule"
         shutil.copytree(EXAMPLE, tree)
         inventory = replay_inventory(tree, "vrf_device", {"router-01": VRF_PLATFORMS[vendor]})
@@ -268,9 +294,28 @@ def run_vrf(tmp_path, vendor, reads):
         replay.close()
 
 
+# The lines the README quotes, measured here through the role on the committed captures.
+VRF_PASS = {
+    "ios": "converg PASS: 5 obligations met on 1 device; scope: ",
+    "eos": "converg PASS: 3 obligations met on 1 device; scope: ",
+}
+VRF_UNCLAIMED = "1 unclaimed task, 0 unclaimed leaves on 1 device"
+VRF_FAIL = "converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: condition_unmet (vrf: default)"
+
+
+def test_the_vrf_readme_quotes_the_measured_lines():
+    readme = " ".join((EXAMPLE / "README.md").read_text().split())
+    section = readme[readme.index("## One device: vrf-one-device"):readme.index("## Two devices: bgp-neighbor")]
+    for vendor in ("ios", "eos"):
+        assert f"`{VRF_PASS[vendor]}...`" in section, vendor
+    assert f"`{VRF_UNCLAIMED.split(',')[0]}`" in section
+    assert f"`{VRF_FAIL}`" in section
+
+
 VRF_ACTIONS = {
-    "ios": ["cisco.ios.ios_vrf_global", "cisco.ios.ios_vrf_interfaces"],
-    "eos": ["arista.eos.eos_vrf_global", "arista.eos.eos_vrf"],
+    "ios": ["cisco.ios.ios_vrf_global", "cisco.ios.ios_vrf_address_family", "cisco.ios.ios_vrf_interfaces",
+            "cisco.ios.ios_l3_interfaces"],
+    "eos": ["arista.eos.eos_vrf_global", "arista.eos.eos_vrf", "arista.eos.eos_l3_interfaces"],
 }
 
 
@@ -279,7 +324,7 @@ def test_vrf_one_device_passes_on_each_platform(tmp_path, vendor):
     result = run_vrf(tmp_path, vendor, VRF_READS)
     assert result.step.process.returncode == 0, result.step.output
     assert result.verdict["status"] == "PASS", result.verdict
-    # The include is a structural record. Only this platform's two vendor tasks ran.
+    # The include is a structural record. Only this platform's vendor tasks ran.
     device_tasks = [task for task in result.tasks
                     if task["host"] == "router-01" and not task["action"].startswith("converg.verify.")]
     assert [task["action"] for task in device_tasks] == ["ansible.builtin.include_tasks", *VRF_ACTIONS[vendor]]
@@ -287,11 +332,17 @@ def test_vrf_one_device_passes_on_each_platform(tmp_path, vendor):
     other = "eos" if vendor == "ios" else "ios"
     assert not any(f".{other}." in task["action"] for task in result.tasks)
     kinds = sorted(item["kind"] for item in result.evidence["obligations"])
-    print(f"{vendor}: {result.verdict['summary'][:120]} obligations {kinds}")
-    assert kinds
+    assert kinds == sorted(["vrf.present", "vrf_interface.member", "vrf_interface.routed",
+                            *(["vrf_af.active", "vrf_af.route_targets"] if vendor == "ios" else [])]), kinds
+    assert VRF_PASS[vendor] in result.step.output and VRF_UNCLAIMED in result.step.output, result.step.output
+    # The address task is recorded and unclaimed: converg reads no address module.
+    address = [task for task in device_tasks if task["action"].endswith("_l3_interfaces")]
+    assert len(address) == 1
     assert all(finding["status"] == "met" for finding in result.evidence["findings"])
 
 
+# The loopback outside the VRF fails membership, and its connected-route claim ends on the first
+# read because its configured VRF is not the claimed one.
 def test_vrf_one_device_fails_when_the_loopback_is_not_in_the_vrf(tmp_path):
     # The VRF exists with the asked route distinguisher and no interfaces, and the
     # loopback's configuration has no VRF line: the device left it in the default VRF.
@@ -300,7 +351,15 @@ def test_vrf_one_device_fails_when_the_loopback_is_not_in_the_vrf(tmp_path):
     result = run_vrf(tmp_path, "ios", reads)
     assert result.step.process.returncode == 2, result.step.output
     assert result.verdict["status"] == "FAIL"
-    assert result.verdict["failure_codes"] == ["STATE_MISMATCH"], result.verdict
-    failed = [item for item in result.evidence["findings"] if item["status"] != "met"]
-    print("fail:", failed)
-    assert failed
+    assert sorted(result.verdict["failure_codes"]) == ["EVIDENCE_UNAVAILABLE", "STATE_MISMATCH"], result.verdict
+    assert max(len(item["rounds"]) for item in result.evidence["observations"]) == 1
+    details = [item["detail"] for item in result.evidence["findings"] if item["status"] != "met"]
+    assert any("condition_unmet (vrf: default)" in detail for detail in details), details
+    kinds = {item["obligation_id"]: item["kind"] for item in result.evidence["obligations"]}
+    failed = {kinds[item["obligation_id"]]: item["code"] for item in result.evidence["findings"]
+              if item["status"] != "met"}
+    # vr1-a, the capture of the VRF with no members, also prints no route targets.
+    assert failed == {"vrf_interface.member": "STATE_MISMATCH", "vrf_interface.routed": "EVIDENCE_UNAVAILABLE",
+                      "vrf_af.route_targets": "STATE_MISMATCH"}, failed
+    assert VRF_FAIL in result.step.output
+    assert 'Loopback101 vrf differs from the expressed value; observed vrf: "default"' in details

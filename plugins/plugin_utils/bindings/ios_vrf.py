@@ -1345,8 +1345,20 @@ def parse_interface_evidence(raw):
     return f.interface_evidence(parse_ip_interface(raw))
 
 
+def parse_ipv6_interface_evidence(raw):
+    return f.ipv6_interface_evidence(parse_ipv6_interface(raw))
+
+
 def parse_membership_evidence(raw):
     return f.interface_evidence(parse_interfaces(raw))
+
+
+def parse_connected_evidence(raw):
+    return f.ios_connected_evidence(parse_connected(raw))
+
+
+def parse_connected6_evidence(raw):
+    return f.ios_connected_evidence(parse_connected6(raw))
 
 
 TABLE_READS = tuple(c.Read(f.TABLE_READ, cell, 'show vrf detail', parse_table_evidence, True, enumerates=True,
@@ -1354,15 +1366,27 @@ TABLE_READS = tuple(c.Read(f.TABLE_READ, cell, 'show vrf detail', parse_table_ev
                     for cell in (category.EMPTY, *category.AF_CELLS))
 IP_READ = c.Read(f.IP_INTERFACE_READ, category.EMPTY, 'show ip interface', parse_interface_evidence, True, enumerates=True,
                  key_domain=category.INTERFACE_CATEGORY.key_domain, schema=category.validate_interfaces)
+# Every interface with IPv6 enabled; an interface it omits holds no IPv6 address.
+IP6_READ = c.Read(f.IP_INTERFACE6_READ, category.EMPTY, 'show ipv6 interface', parse_ipv6_interface_evidence, True,
+                  enumerates=True, key_domain=category.INTERFACE_CATEGORY.key_domain,
+                  schema=category.validate_interfaces)
 MEMBERS_READ = c.Read(f.INTERFACES_READ, category.EMPTY, 'show ip vrf interfaces', parse_membership_evidence, True,
                       enumerates=True,
                       key_domain=category.INTERFACE_CATEGORY.key_domain, schema=category.validate_interfaces)
+# Parameterised by the VRF the sealed vrf_interface intent names; held by the vrf binding.
+CONNECTED_READS = tuple(
+    c.Read(read_id, category.EMPTY, command, parse, True, enumerates=False, key_domain=f.prefix_key,
+           schema=f.connected_schema(version), parameters=('vrf',), domains={'vrf': f.vrf_parameter},
+           sources={'vrf': 'attribute:vrf'})
+    for read_id, command, parse, version in (
+        (f.CONNECTED_READ, 'show ip route vrf {vrf} connected', parse_connected_evidence, 4),
+        (f.CONNECTED6_READ, 'show ipv6 route vrf {vrf} connected', parse_connected6_evidence, 6)))
 GLOBAL_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_global', category.CATEGORY)
 LEGACY_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf', category.CATEGORY)
 AF_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_address_family', category.AF_CATEGORY)
 INTERFACE_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_interfaces', category.INTERFACE_CATEGORY)
 BINDING = c.Binding(
-    'vrf', PLATFORM.platform, (*TABLE_READS, MEMBERS_READ, IP_READ),
+    'vrf', PLATFORM.platform, (*TABLE_READS, MEMBERS_READ, IP_READ, IP6_READ, *CONNECTED_READS),
     category.admissions(category.CATEGORY, ('present', 'rd', 'description', 'vpn_id', 'cli_format'), f.TABLE_READ),
     {a.action: a for a in (GLOBAL_ADAPTER, LEGACY_ADAPTER)})
 AF_BINDING = c.Binding(
@@ -1372,7 +1396,8 @@ AF_BINDING = c.Binding(
 AF = SimpleNamespace(__name__=__name__ + '.af', BINDING=AF_BINDING)
 INTERFACE_BINDING = c.Binding(
     'vrf_interface', PLATFORM.platform,
-    (IP_READ,), category.admissions(category.INTERFACE_CATEGORY, ('vrf',), 'platform.interfaces'),
+    (IP_READ, IP6_READ, *CONNECTED_READS), category.INTERFACE_ADMISSIONS,
     {INTERFACE_ADAPTER.action: INTERFACE_ADAPTER},
-    kind_reads={kind.name: (f.IP_INTERFACE_READ,) for kind in category.INTERFACE_CATEGORY.kinds})
+    kind_reads={**{name: (f.IP_INTERFACE_READ,) for name in category.MEMBERSHIP_KINDS},
+                category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)})
 INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)

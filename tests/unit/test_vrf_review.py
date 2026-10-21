@@ -167,8 +167,9 @@ def test_ios_associated_interfaces_respect_vendor_gate(top_name, enabled, expect
     if enabled:
         args['associated_interfaces'] = ['Loopback102']
     p = plan('ios', 'vrf', args)
-    members = [o for o in p.obligations if o.category == 'vrf_interface']
+    members = [o for o in p.obligations if o.kind == 'vrf_interface.member']
     assert len(members) == expected
+    assert len([o for o in p.obligations if o.kind == 'vrf_interface.routed']) == expected
     leaf = next(i for i in p.coverage if i['path'] == 'vrfs[0].associated_interfaces[0]')
     assert leaf['disposition'] == ('verified' if expected else 'unclaimed')
     if not expected:

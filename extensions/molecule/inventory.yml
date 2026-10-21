@@ -46,10 +46,15 @@ all:
           ansible_network_os: arista.eos.eos
           ansible_become: true
           ansible_become_method: ansible.netcommon.enable
-          # The VRF change: the VRF, its route distinguisher, and the loopback to put in it.
+          # The VRF change: the VRF, its route distinguisher, the loopback to put in it, and
+          # the loopback's address in the VRF. IOS-XE also gives the VRF its IPv4 family
+          # with these route targets; EOS does not use them.
           vrf_name: CV_A
           vrf_rd: "65002:101"
           vrf_loopback: Loopback101
+          vrf_loopback_address: 10.202.1.1/24
+          vrf_rt_export: "65002:101"
+          vrf_rt_import: "65002:102"
     # converg's verification role runs here.
     controller:
       hosts:

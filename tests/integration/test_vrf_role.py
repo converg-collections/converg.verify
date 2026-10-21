@@ -34,11 +34,13 @@ CASES = [
     ('eos-present', 'eos', 'vrf_global', global_args('eos', 'CV_A'), 'PASS'),
     ('eos-absent', 'eos', 'vrf_global', global_args('eos', 'CV_Z'), 'FAIL'),
     ('ios-member', 'ios', 'vrf_interfaces', {'config': [{'name': 'lo101', 'vrf_name': 'CV_A'}], 'state': 'merged'}, 'PASS'),
-    ('ios-wrong-member', 'ios', 'vrf_interfaces', {'config': [{'name': 'Loopback101', 'vrf_name': 'CV_B'}], 'state': 'merged'}, 'FAIL'),
+    # A wrong member ends after one round: its configured VRF is not the claimed one. Only
+    # CV_A's connected tables were captured, so it names an interface held outside CV_A.
+    ('ios-wrong-member', 'ios', 'vrf_interfaces', {'config': [{'name': 'Loopback102', 'vrf_name': 'CV_A'}], 'state': 'merged'}, 'FAIL'),
     ('ios-default', 'ios', 'vrf_interfaces', {'config': [{'name': 'GigabitEthernet2'}], 'state': 'replaced'}, 'PASS'),
     ('eos-member', 'eos', 'vrf', {'name': 'CV_A', 'interfaces': ['Loopback101'], 'state': 'present'}, 'PASS'),
     ('eos-default', 'eos', 'vrf', {'name': 'default', 'interfaces': ['Ethernet1'], 'state': 'present'}, 'PASS'),
-    ('eos-wrong-member', 'eos', 'vrf', {'name': 'CV_B', 'interfaces': ['Loopback101'], 'state': 'present'}, 'FAIL'),
+    ('eos-wrong-member', 'eos', 'vrf', {'name': 'CV_A', 'interfaces': ['Ethernet1'], 'state': 'present'}, 'FAIL'),
     ('af-active', 'ios', 'vrf_address_family', af_args(), 'PASS'),
     ('af-inactive', 'ios', 'vrf_address_family', af_args(afi='ipv6'), 'FAIL'),
     ('af-targets', 'ios', 'vrf_address_family', af_args(route_target={'both_options': [{'rt_value': '65000:9'}]}), 'FAIL'),
@@ -79,14 +81,20 @@ def vrf_replay(tmp_path):
         yield replay
 
 
-@pytest.mark.parametrize('name,vendor,module,args,status', CASES, ids=[case[0] for case in CASES])
+@pytest.mark.parametrize('name,vendor,module,args,status', CASES,
+                         ids=[case[0] if isinstance(case, tuple) else case.id for case in CASES])
 def test_vrf_captures_through_real_role(vrf_replay, name, vendor, module, args, status):
     paths = {'show vrf detail': IOS_TABLE, 'show vrf | json': EOS_TABLE,
         'show ip interface': OLD + 'LI4__ios__018__LI4-a-16-show-ip-interface.txt',
         'show ip interface | json': OLD + 'LE1__eos__072__LE1-14-show-ip-interface-json.txt',
+        'show ipv6 interface': OLD + 'LI4__ios__019__LI4-a-17-show-ipv6-interface.txt',
         'show running-config | section ^interface': NEW + 'interfaces-ios.txt',
-        'show running-config section ^interface': NEW + 'interfaces-eos.txt'}
-    if name.endswith('default'):
+        'show running-config section ^interface': NEW + 'interfaces-eos.txt',
+        'show ip route vrf CV_A connected': OLD + 'LI1__ios__024__LI1-08-show-ip-route-vrf-cv-a-connected.txt',
+        'show ipv6 route vrf CV_A connected': OLD + 'ios-pre__ios__014__LI0-11-show-ipv6-route-vrf-cv-a-connected.txt',
+        'show ip route vrf CV_A connected | json': OLD + 'LE1__eos__064__LE1-06-show-ip-route-vrf-cv-a-connected-json.txt',
+        'show ipv6 route vrf CV_A connected | json': OLD + 'LE1__eos__073__LE1-15-show-ipv6-route-vrf-cv-a-connected-json.txt'}
+    if name.endswith('default') or name == 'eos-wrong-member':
         command = 'show running-config | section ^interface' if vendor == 'ios' else 'show running-config section ^interface'
         paths[command] = NEW + f'default-interfaces-{vendor}.txt'
     if name == 'af-maps':
@@ -97,18 +105,26 @@ def test_vrf_captures_through_real_role(vrf_replay, name, vendor, module, args, 
         fqcn = f"{'cisco' if vendor == 'ios' else 'arista'}.{vendor}.{vendor}_{module}"
         playbook[0]['tasks'] = [{'name': name, fqcn: args}]
 
-    run = run_playbook(vrf_replay, vendor=vendor, scenario=name, transform=transform, preservation=True)
+    run = run_playbook(vrf_replay, vendor=vendor, scenario=name, transform=transform, preservation=True, timeout=120)
     published = json.loads((run.root / 'published.json').read_text())
     assert published['status'] == status, run.output
     assert run.process.returncode == (0 if status == 'PASS' else 2), run.output
     if status == 'FAIL':
-        assert published['failure_codes'] == ['STATE_MISMATCH'], published
+        expected = ['EVIDENCE_UNAVAILABLE', 'STATE_MISMATCH'] if name.endswith('wrong-member') else ['STATE_MISMATCH']
+        assert sorted(published['failure_codes']) == expected, published
     assert published == json.loads((run.run / 'verdict.json').read_text())
     artifact = run.root / 'evidence' / published['artifact']['filename']
     assert hashlib.sha256(artifact.read_bytes()).hexdigest() == published['artifact']['body_sha256']
     evidence = json.loads(artifact.read_text())
     assert evidence['result']['status'] == status
     assert evidence['obligations'] and evidence['observations']
+    if name.endswith('wrong-member'):
+        # The routed claim ends on the first round: the interface's configured VRF is not CV_A.
+        assert max(len(item['rounds']) for item in evidence['observations']) == 1
+        held = 'CV_B' if vendor == 'ios' else 'default'
+        routed = [item['detail'] for item in evidence['findings'] if 'connected_prefix_present' in item['detail']]
+        assert len(routed) == 1 and f'condition_unmet (vrf: {held})' in routed[0], routed
+        assert routed[0].endswith('no later read can change this'), routed
     assert not any(item['status'] == 'HEALTHY_AT_READ' and item['category'] in ('vrf', 'vrf_af')
                    for item in evidence['preservation']['findings'])
     calls = [json.loads(line) for line in (run.root / 'rpc.jsonl').read_text().splitlines()]

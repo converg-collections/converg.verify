@@ -485,6 +485,22 @@ def interface_evidence(parsed):
     return c.ParseResult(records, tuple(parts))
 
 
+def ipv6_interface_evidence(parsed):
+    """Project whether each interface holds a global IPv6 address of its own.
+
+    The read lists only interfaces with IPv6 enabled, so an interface it omits has none.
+    An unnumbered interface borrows another's address and has none of its own.
+    """
+    records = {key: {'key': key, 'present': True, 'has_ipv6': source.get('has_ipv6') is True}
+               for key, source in parsed.items()}
+    parts = []
+    for part in getattr(parsed, 'unreadable', ()):
+        if part.fields is None or 'has_ipv6' in part.fields:
+            fields = None if part.fields is None else frozenset({'has_ipv6'})
+            parts.append(c.Unreadable(part.key, fields, part.reason, part.text, part.closes))
+    return c.ParseResult(records, tuple(parts))
+
+
 from typing import ClassVar
 
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
@@ -498,6 +514,69 @@ IOS, EOS = 'cisco.ios.ios', 'arista.eos.eos'
 AF_CELLS, CATEGORIES = category.AF_CELLS, category.CATEGORIES
 vrf_key = category.CATEGORY.key_domain
 interface_key = category.INTERFACE_CATEGORY.key_domain
+
+
+def vrf_parameter(value):
+    """A VRF name as one command token for the connected reads; never the `all` keyword."""
+    return vrf_key(value) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != 'all'
+
+
+# The connected reads, projected to one shape on both platforms: the VRF the device
+# printed, whether its table exists, and each route's type and canonical interface. A
+# route whose interface could not be read keeps no interface; its part names the one
+# vrf_interface field it can decide.
+CONNECTED_FIELD = 'connected_prefix_present'
+_ROUTE_TYPES = frozenset({'connected', 'local'})
+
+
+def _connected_parts(parsed):
+    return tuple(c.Unreadable(part.key, None if part.fields is None else frozenset({CONNECTED_FIELD}),
+                              part.reason, part.text, part.closes, part.detail)
+                 for part in getattr(parsed, 'unreadable', ()))
+
+
+def _connected_value(vrf, table_exists, routes):
+    return {'vrf': vrf, 'table_exists': table_exists,
+            'routes': {prefix: {key: route[key] for key in ('type', 'interface') if key in route}
+                       for prefix, route in routes.items()}}
+
+
+def ios_connected_evidence(parsed):
+    value = getattr(parsed, 'value', parsed)
+    projected = _connected_value(value['vrf'], value['table_exists'], value['routes'])
+    parts = _connected_parts(parsed)
+    return c.ParseResult(projected, parts) if parts else projected
+
+
+def eos_connected_evidence(parsed):
+    value = getattr(parsed, 'value', parsed)
+    if len(value) != 1:
+        raise PackError(f'a connected read printed {len(value)} VRFs; the read names one VRF')
+    (name, table), = value.items()
+    projected = _connected_value(name, table['table_exists'], table['routes'])
+    parts = _connected_parts(parsed)
+    return c.ParseResult(projected, parts) if parts else projected
+
+
+def connected_schema(version):
+    """The typed evidence schema of one family's connected read."""
+    def validate(value):
+        if not isinstance(value, Mapping) or set(value) != {'vrf', 'table_exists', 'routes'}:
+            raise ValueError('connected read value has undeclared or missing fields')
+        if not vrf_key(value['vrf']) or not isinstance(value['table_exists'], bool):
+            raise ValueError('connected read value has an invalid VRF or table flag')
+        if not isinstance(value['routes'], Mapping) or (value['routes'] and not value['table_exists']):
+            raise ValueError('connected read routes must be a mapping in an existing table')
+        for prefix_text, route in value['routes'].items():
+            if not prefix_key(prefix_text) or ip_network(prefix_text).version != version:
+                raise ValueError('connected route prefix is not a canonical prefix of its family')
+            if not isinstance(route, Mapping) or not {'type'} <= set(route) <= {'type', 'interface'}:
+                raise ValueError('connected route has undeclared or missing fields')
+            if route['type'] not in _ROUTE_TYPES:
+                raise ValueError('connected route has an invalid type')
+            if 'interface' in route and not interface_key(route['interface']):
+                raise ValueError('connected route has an invalid interface')
+    return validate
 
 
 class VrfAdapter:

@@ -65,9 +65,17 @@ INTERFACE_FIELDS = (
     c.FactField('vrf', c.Role.CONFIG, vrf_key, True),
     c.FactField('ipv4', c.Role.CONFIG, text, True),
     c.FactField('has_ipv4', c.Role.CONFIG, boolean, True),
+    c.FactField('has_ipv6', c.Role.CONFIG, boolean, True),
     c.FactField('protocol', c.Role.STATE, text, True),
     c.FactField('raw_protocol', c.Role.CONFIG, text, True),
+    c.FactField('connected_prefix_present', c.Role.STATE, boolean, True),
 )
+MEMBERSHIP_KINDS = ('vrf_interface.member', 'vrf_interface.in_default')
+ROUTED = 'vrf_interface.routed'
+CONNECTED_READS = ('vrf.connected', 'vrf.connected6')
+ADDRESS_READS = ('vrf.interfaces', 'vrf.ip_interface')
+ADDRESS6_READ = 'vrf.ip_interface6'
+ROUTED_FIELD = 'connected_prefix_present'
 
 
 def _attribute(name, domain, kind=c.Kind.SCALAR, defaults=()):
@@ -103,6 +111,8 @@ def rows_for(item):
         'vrf_af.maps': {'import_map', 'import_limit', 'export_map', 'global_export_map', 'export_limit', 'import_form'},
         'vrf_interface.member': {'vrf'}, 'vrf_interface.in_default': {'vrf'},
     }
+    if item.kind == ROUTED:
+        return routed_rows(item, expected, mode)
     allowed = kinds.get(item.kind, set())
     if (item.kind == 'vrf.present' and expected.get('present') is not True
             or item.kind == 'vrf.rd_unset' and expected != {'rd': None}
@@ -139,6 +149,31 @@ def rows_for(item):
     return tuple(result)
 
 
+def routed_rows(item, expected, mode):
+    """A claimed member of a named VRF has a connected route in that VRF, once it settles.
+
+    The decoder sets the field for a member of the VRF by four rules, in order:
+    1. a connected or local route in either family of the VRF names the interface: True;
+    2. no route, and the interface holds an address converg can see (IPv4, or IPv6 on
+       IOS-XE): False, so the claim keeps sampling while a route can still appear;
+    3. no route and no address converg can see: unreadable and terminal. IOS-XE and EOS
+       both remove an interface's addresses when it joins a VRF, and converg cannot tell
+       that from an interface that was never addressed, so the text names the fix;
+    4. an address field that is itself unreadable: the part's reason, terminal.
+    The row holds only for the claimed VRF. For an interface in any other VRF the condition
+    on its configured vrf is unmet, which no later read can change.
+    """
+    vrf = expected.get('vrf')
+    if mode is not None or set(expected) != {'vrf'} or vrf == 'default' or not vrf_key(vrf):
+        raise ValueError('VRF expectation disagrees with its claim kind')
+    expectation = c.Conditional(((c.FieldIn('vrf', frozenset({vrf})), c.Equals(True)),))
+    return (c.Row(item.subject, ROUTED_FIELD, expectation, c.Polarity.ASSERTED, 'stable', 'points',
+                  'vrf.connected / connected route', 'CONVERGENCE_TIMEOUT',
+                  f'{item.peer} is addressed but no connected route in VRF {vrf} names it yet',
+                  missing_detail=f'{item.peer} is not configured on the device, so no connected route can name it',
+                  missing_code='CONVERGENCE_TIMEOUT'),)
+
+
 def omega(intents):
     result = []
     for intent in intents:
@@ -158,8 +193,11 @@ def omega(intents):
             maps = {k: v for k, v in values.items() if k.endswith(('_map', '_limit')) or k == 'import_form'}
             if maps:
                 groups.append(('vrf_af.maps', maps))
+        elif values['vrf'] == 'default':
+            groups.append(('vrf_interface.in_default', values))
         else:
-            groups.append(('vrf_interface.in_default' if values['vrf'] == 'default' else 'vrf_interface.member', values))
+            groups.append(('vrf_interface.member', values))
+            groups.append((ROUTED, {'vrf': values['vrf']}))
         for kind, expected in groups:
             identity = repr((intent.device, intent.cell.dimensions, intent.peer, kind)).encode()
             item = Obligation(hashlib.sha256(identity).hexdigest()[:16], intent.device, kind, intent.peer,
@@ -196,26 +234,99 @@ def decode_af(device, values, cell, *, unreadable):
 
 
 def decode_interface(device, values, cell, *, unreadable):
+    """One record per interface the configuration or address read prints, in one shape.
+
+    With connected instances sealed, every record also says whether a sealed connected
+    route names it (routed_rows gives the rules for a member of a sealed VRF).
+    """
     blocks = values.get('platform.interfaces', {})
     operational = values.get('vrf.ip_interface', values.get('vrf.interfaces', {}))
+    six = values.get(ADDRESS6_READ)
+    references = [reference for reference, read in values.reads.items() if read.read_id in CONNECTED_READS]
+    tables = _connected_tables(values, unreadable, references) if references else None
     records = []
     for key in sorted(set(blocks) | set(operational)):
         record = {'key': key, 'present': True, **operational.get(key, {})}
         record.pop('vrf', None)
-        gaps = set()
+        reasons = {}
         if key in blocks:
             record['vrf'] = blocks[key]['vrf_forwarding'] or 'default'
         else:
-            gaps.add('vrf')
+            reasons['vrf'] = 'field_unreadable'
         for part in unreadable.get('platform.interfaces', ()):
             if part.key in ('', key) and (part.fields is None or 'vrf_forwarding' in part.fields):
-                gaps.add('vrf')
-        for rid in ('vrf.interfaces', 'vrf.ip_interface'):
+                reasons.setdefault('vrf', part.reason)
+        for rid in ADDRESS_READS:
             for part in unreadable.get(rid, ()):
                 if part.key in ('', key):
-                    gaps.update({'protocol', 'ipv4', 'has_ipv4'} if part.fields is None else part.fields)
-        records.append(c.FactRecord(c.SubjectKey(device, cell, key), INTERFACE_FIELDS, record, frozenset(gaps)))
+                    for name in ({'protocol', 'ipv4', 'has_ipv4'} if part.fields is None else part.fields):
+                        reasons.setdefault(name, part.reason)
+        if six is not None:
+            record['has_ipv6'] = six.get(key, {}).get('has_ipv6', False)
+            for part in unreadable.get(ADDRESS6_READ, ()):
+                if part.key in ('', key) and (part.fields is None or 'has_ipv6' in part.fields):
+                    reasons.setdefault('has_ipv6', part.reason)
+        for name in reasons:
+            record.pop(name, None)
+        texts, terminal = {}, set()
+        if tables is not None:
+            value, reason, text, final = _routed(key, record, reasons, tables)
+            if reason is None:
+                record[ROUTED_FIELD] = value
+            else:
+                reasons[ROUTED_FIELD] = reason
+                texts.update({ROUTED_FIELD: text} if text else {})
+                terminal.update({ROUTED_FIELD} if final else ())
+        records.append(c.FactRecord(c.SubjectKey(device, cell, key), INTERFACE_FIELDS, record,
+                                    frozenset(reasons), reasons, texts, terminal=frozenset(terminal)))
     return c.FamilyFacts(tuple(records))
+
+
+def _connected_tables(values, unreadable, references):
+    """Per sealed VRF: the interfaces a connected route names, the tables read, and the parts."""
+    tables = {}
+    for reference in references:
+        requested = values.reads[reference].parameters['vrf']
+        value = values.instances[reference]
+        if value['vrf'] != requested:
+            raise ValueError(f"{values.reads[reference].read_id} printed VRF {value['vrf']} "
+                             f"for the sealed parameter {requested}")
+        entry = tables.setdefault(requested, {'credited': set(), 'tables': 0, 'parts': []})
+        if value['table_exists']:
+            entry['tables'] += 1
+            # A route whose interface is an unreadable part has no interface: it credits nobody.
+            entry['credited'].update(route['interface'] for route in value['routes'].values() if 'interface' in route)
+        entry['parts'].extend(unreadable.instances.get(reference, ()))
+    return tables
+
+
+def _routed(key, record, reasons, tables):
+    """(value, reason, text, terminal) for the routed field; a reason leaves it unreadable.
+
+    Outside the sealed VRFs (or with membership unknown) the value says only whether a
+    sealed route names the interface: the row's condition on vrf decides the claim.
+    """
+    entry = tables.get(record.get('vrf'))
+    if entry is None:
+        return any(key in other['credited'] for other in tables.values()), None, None, False
+    visible = any(record.get(name) is True for name in ('has_ipv4', 'has_ipv6'))
+    unread = sorted(name for name in ('ipv4', 'has_ipv4', 'has_ipv6') if name in reasons)
+    if key in entry['credited']:
+        return True, None, None, False
+    if entry['parts']:
+        # A route on an unreadable interface may name this one: unreadable, never False.
+        return None, entry['parts'][0].reason, None, False
+    if visible:
+        return False, None, None, False
+    if unread:
+        return None, reasons[unread[0]], None, True
+    # The finding prints this after the core's own words, within evidence_text.MAX_MESSAGE.
+    text = (f'{key} holds no address converg can see: never set, or removed by the VRF join (IOS-XE and '
+            'EOS both remove it); set the address after the interface joins the VRF')
+    if not entry['tables']:
+        text += (f"; VRF {record['vrf']} has no IPv4 or IPv6 routing table, so no member can hold an "
+                 'address or route')
+    return None, 'field_unreadable', text, True
 
 
 def describe_vrf(cell):
@@ -254,7 +365,8 @@ AF_CATEGORY = c.Category(
     c.PreservationSpec(c.Health('present', c.Equals(True)), None, preserve_af))
 INTERFACE_CATEGORY = c.Category(
     'vrf_interface', (), INTERFACE_ATTRIBUTES, INTERFACE_FIELDS,
-    tuple(c.ClaimKind(k, ('platform.interfaces',)) for k in ('vrf_interface.member', 'vrf_interface.in_default')),
+    (*(c.ClaimKind(k, ('platform.interfaces',)) for k in MEMBERSHIP_KINDS),
+     c.ClaimKind(ROUTED, ('platform.interfaces', *CONNECTED_READS), True)),
     omega, rows_for, decode_interface, lambda cell: 'VRF interface membership', interface_key,
     c.PreservationSpec(c.Health('protocol', c.Equals('up')), None, preserve_interface))
 AF = SimpleNamespace(CATEGORY=AF_CATEGORY)
@@ -265,6 +377,19 @@ CATEGORIES = {cat.name: cat for cat in (CATEGORY, AF_CATEGORY, INTERFACE_CATEGOR
 def admissions(category, names, read):
     return tuple(c.Admission(name, name, 'The operational capture prints this field.',
                              'tests/unit/test_vrf_categories.py', f'{read} / {name}') for name in names)
+
+
+# The catalogue prints this beside the vrf attribute, whose named-VRF claims derive routed.
+ROUTED_CATALOGUE = (
+    'a member of a named VRF also claims vrf_interface.routed: a connected route in the VRF names it. '
+    'converg judges it for a member it can see an address for, or that a connected route in the VRF '
+    'already names; an addressed member without a route is CONVERGENCE_TIMEOUT at the observation '
+    'deadline; a member with no address converg can see is a terminal EVIDENCE_UNAVAILABLE that gives '
+    "the reason and the fix, because IOS-XE and EOS both remove an interface's addresses when it joins "
+    'a VRF; IPv6 addresses are read on IOS-XE only')
+INTERFACE_ADMISSIONS = (c.Admission(
+    'vrf', 'vrf', 'The operational capture prints this field.', 'tests/unit/test_vrf_categories.py',
+    f'platform.interfaces / vrf; {ROUTED_CATALOGUE}'),)
 
 
 def validate_records(value, fields, key_domain):

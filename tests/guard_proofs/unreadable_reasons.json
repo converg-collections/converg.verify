@@ -16,8 +16,8 @@
   [
     "evaluate-row-generic-reason",
     "plugins/plugin_utils/engine.py",
-    "return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(row.field))",
-    "return RowOutcome(RowStatus.UNKNOWN, \"field_unreadable\")",
+    "return RowOutcome(RowStatus.UNKNOWN, fact.reason_for(row.field), terminal=row.field in fact.terminal)",
+    "return RowOutcome(RowStatus.UNKNOWN, \"field_unreadable\", terminal=row.field in fact.terminal)",
     "tests/unit/test_unreadable_reasons.py::test_part_reasoned_row_and_readable_neighbor"
   ],
   [

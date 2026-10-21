@@ -243,8 +243,10 @@ def test_legacy_aggregate_inherits_common_rd_and_interfaces(vendor, collection):
 def test_legacy_associated_interfaces_claim_each_listed_member(vendor):
     record = task(vendor, 'vrf', {'name': 'CV_A', 'associated_interfaces': ['lo101'], 'state': 'present'})
     plan = planning.build_plan([record], HOSTVARS)
-    members = [item for item in plan.obligations if item.category == 'vrf_interface']
+    members = [item for item in plan.obligations if item.kind == 'vrf_interface.member']
     assert len(members) == 1 and members[0].peer == 'Loopback101' and members[0].expected == {'vrf': 'CV_A'}
+    routed = [item for item in plan.obligations if item.kind == 'vrf_interface.routed']
+    assert [(item.peer, dict(item.expected)) for item in routed] == [('Loopback101', {'vrf': 'CV_A'})]
     leaf = next(item for item in plan.coverage if item['path'] == 'associated_interfaces[0]')
     assert leaf['disposition'] == 'verified'
 
@@ -253,7 +255,8 @@ def test_legacy_associated_interfaces_claim_each_listed_member(vendor):
 def test_missing_target_gap_names_only_its_written_entry():
     args = {'config': [{'name': 'lo101'}, {'name': 'lo102', 'vrf_name': 'CV_B'}], 'state': 'merged'}
     plan = planning.build_plan([task('ios', 'vrf_interfaces', args)], HOSTVARS)
-    assert len(plan.obligations) == 1 and plan.obligations[0].peer == 'Loopback102'
+    assert [(item.kind, item.peer) for item in plan.obligations] == [
+        ('vrf_interface.member', 'Loopback102'), ('vrf_interface.routed', 'Loopback102')]
     by_path = {item['path']: item for item in plan.coverage}
     assert by_path['config[0].name']['disposition'] == 'unclaimed'
     assert by_path['config[0].name']['reason'] == 'no_admission_for_leaf'

@@ -55,6 +55,9 @@ IOS-XE device, set `ansible_network_os: cisco.ios.ios` and remove the two
 | `vrf_name` | `CV_A` | the VRF the change creates |
 | `vrf_rd` | `65002:101` | its route distinguisher |
 | `vrf_loopback` | `Loopback101` | the loopback interface the change puts in the VRF |
+| `vrf_loopback_address` | `10.202.1.1/24` | the loopback's address in the VRF |
+| `vrf_rt_export` | `65002:101` | the route target the VRF exports (IOS-XE only) |
+| `vrf_rt_import` | `65002:102` | the route target the VRF imports (IOS-XE only) |
 
 ### The two-device BGP change
 
@@ -76,23 +79,44 @@ Use the AS each router already runs. The change adds a neighbor with
 molecule test -s vrf-one-device
 ```
 
-The change creates the VRF with its route distinguisher and puts the loopback
-interface in it. On IOS-XE it uses `cisco.ios.ios_vrf_global` and
-`cisco.ios.ios_vrf_interfaces`. On EOS it uses `arista.eos.eos_vrf_global` and
-`arista.eos.eos_vrf`. The device's `ansible_network_os` picks the task file, so
-only that platform's tasks run.
+The change creates the VRF with its route distinguisher, puts the loopback
+interface in it, and then gives the loopback its address. On IOS-XE it uses
+`cisco.ios.ios_vrf_global`, `cisco.ios.ios_vrf_address_family`,
+`cisco.ios.ios_vrf_interfaces` and `cisco.ios.ios_l3_interfaces`. On EOS it uses
+`arista.eos.eos_vrf_global`, `arista.eos.eos_vrf` and
+`arista.eos.eos_l3_interfaces`. The device's `ansible_network_os` picks the task
+file, so only that platform's tasks run.
+
+IOS-XE refuses an address on a member of a VRF that has no IPv4 family. So the
+IOS-XE tasks give the VRF an IPv4 family with the route targets in
+`vrf_rt_export` and `vrf_rt_import`. The module sends nothing for a family with
+no settings, so the family needs the route targets.
+
+Both IOS-XE and EOS remove an interface's addresses when it joins a VRF. So the
+example sets the address after the interface joins the VRF.
 
 Prepare removes the VRF and the loopback if an earlier run left them, then
 creates the loopback outside any VRF. Cleanup removes both.
 
-converg reads the device after the change. It proves two things: the VRF exists
-with the route distinguisher you asked for, and the loopback interface is in that
-VRF. Converge prints `converg PASS: 2 obligations met on 1 device; scope: ...`
-and the evidence line. Idempotence runs converge again and prints PASS again.
-Verify checks the evidence of the last run. `molecule test` exits 0.
+converg reads the device after the change. On IOS-XE it proves five things: the
+VRF exists with the route distinguisher you asked for, its IPv4 family is active,
+the family has the route targets you asked for, the loopback is in the VRF, and a
+connected route in the VRF names the loopback. On EOS it proves three things: the
+VRF with its route distinguisher, the loopback in the VRF, and the connected
+route. Converge prints
+`converg PASS: 5 obligations met on 1 device; scope: ...` on IOS-XE, or
+`converg PASS: 3 obligations met on 1 device; scope: ...` on EOS, and then the
+evidence line. The scope also says `1 unclaimed task`: converg does not read the
+address module. The connected route shows that the address took effect inside
+the VRF. Idempotence runs converge again and prints PASS again. Verify checks
+the evidence of the last run. `molecule test` exits 0.
 
-If the loopback stays out of the VRF on the device, converge prints
-`converg FAIL: STATE_MISMATCH` and names the interface and the VRF it is in.
+If the loopback stays out of the VRF on the device, converge fails after the
+first read and prints
+`converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: condition_unmet (vrf: default)`.
+converg does not judge the connected route of an interface outside the VRF. The
+evidence file also has a `STATE_MISMATCH` for the membership, with the VRF the
+interface is in.
 
 ## Two devices: bgp-neighbor
 

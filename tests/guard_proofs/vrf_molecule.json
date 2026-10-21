@@ -1,0 +1,30 @@
+[
+  [
+    "vrf-readme-quotes-the-measured-pass",
+    "extensions/molecule/README.md",
+    "`converg PASS: 5 obligations met on 1 device; scope: ...` on IOS-XE",
+    "`converg PASS: 4 obligations met on 1 device; scope: ...` on IOS-XE",
+    "tests/integration/test_molecule_example.py::test_the_vrf_readme_quotes_the_measured_lines"
+  ],
+  [
+    "vrf-readme-quotes-the-measured-fail",
+    "extensions/molecule/README.md",
+    "connected_prefix_present: condition_unmet (vrf: default)`.",
+    "connected_prefix_present: condition_unmet`.",
+    "tests/integration/test_molecule_example.py::test_the_vrf_readme_quotes_the_measured_lines"
+  ],
+  [
+    "vrf-example-address-after-join",
+    "extensions/molecule/vrf-one-device/tasks/ios.yml",
+    "- name: Put the loopback interface into the VRF\n  cisco.ios.ios_vrf_interfaces:\n    config:\n      - name: \"{{ vrf_loopback }}\"\n        vrf_name: \"{{ vrf_name }}\"\n    state: merged\n\n# The join removes the interface's addresses, so the address is set after it.\n- name: Give the loopback its address in the VRF\n  cisco.ios.ios_l3_interfaces:\n    config:\n      - name: \"{{ vrf_loopback }}\"\n        ipv4:\n          - address: \"{{ vrf_loopback_address }}\"\n    state: merged\n",
+    "# The join removes the interface's addresses, so the address is set after it.\n- name: Give the loopback its address in the VRF\n  cisco.ios.ios_l3_interfaces:\n    config:\n      - name: \"{{ vrf_loopback }}\"\n        ipv4:\n          - address: \"{{ vrf_loopback_address }}\"\n    state: merged\n\n- name: Put the loopback interface into the VRF\n  cisco.ios.ios_vrf_interfaces:\n    config:\n      - name: \"{{ vrf_loopback }}\"\n        vrf_name: \"{{ vrf_name }}\"\n    state: merged\n",
+    "tests/integration/test_molecule_example.py::test_vrf_one_device_passes_on_each_platform[ios]"
+  ],
+  [
+    "vrf-example-ios-family",
+    "extensions/molecule/vrf-one-device/tasks/ios.yml",
+    "# IOS-XE refuses an address on a member of a VRF with no IPv4 family. A family the\n# module sends must carry a child, so it carries the VRF's route targets.\n- name: Give the VRF its IPv4 family and route targets\n  cisco.ios.ios_vrf_address_family:\n    config:\n      - name: \"{{ vrf_name }}\"\n        address_families:\n          - afi: ipv4\n            safi: unicast\n            route_target:\n              exports:\n                - rt_value: \"{{ vrf_rt_export }}\"\n              imports:\n                - rt_value: \"{{ vrf_rt_import }}\"\n    state: merged\n\n",
+    "",
+    "tests/integration/test_molecule_example.py::test_vrf_one_device_passes_on_each_platform[ios]"
+  ]
+]

@@ -1,0 +1,51 @@
+[
+  [
+    "record-terminal-must-be-unreadable",
+    "plugins/plugin_utils/contract.py",
+    "        if not set(self.terminal) <= set(self.unreadable):\n            raise ValueError(\"a terminal field must be unreadable\")\n",
+    "",
+    "tests/unit/test_record_terminal.py::test_a_terminal_name_must_be_unreadable"
+  ],
+  [
+    "record-terminal-row",
+    "plugins/plugin_utils/engine.py",
+    "fact.reason_for(row.field), terminal=row.field in fact.terminal)",
+    "fact.reason_for(row.field))",
+    "tests/unit/test_record_terminal.py::test_a_terminal_unreadable_record_ends_the_claim_after_one_round"
+  ],
+  [
+    "record-terminal-field-value",
+    "plugins/plugin_utils/engine.py",
+    "fact.reason_for(name), terminal=name in fact.terminal)",
+    "fact.reason_for(name))",
+    "tests/unit/test_record_terminal.py::test_an_unreadable_field_carries_its_terminal_flag[True]"
+  ],
+  [
+    "condition-unmet-terminal",
+    "plugins/plugin_utils/engine.py",
+    "return RowOutcome(RowStatus.UNKNOWN, \"condition_unmet\", observed, terminal=True)",
+    "return RowOutcome(RowStatus.UNKNOWN, \"condition_unmet\", observed)",
+    "tests/unit/test_record_terminal.py::test_an_unmet_configuration_condition_is_terminal_and_names_the_observed_value"
+  ],
+  [
+    "condition-unmet-config-only",
+    "plugins/plugin_utils/engine.py",
+    "name not in fact.values or fact.field(name).role is not Role.CONFIG for name in names):",
+    "name not in fact.values for name in names):",
+    "tests/unit/test_record_terminal.py::test_a_condition_that_could_change_keeps_sampling[values0-expected0]"
+  ],
+  [
+    "condition-unmet-observed-only",
+    "plugins/plugin_utils/engine.py",
+    "name not in fact.values or fact.field(name).role is not Role.CONFIG for name in names):",
+    "fact.field(name).role is not Role.CONFIG for name in names):",
+    "tests/unit/test_record_terminal.py::test_a_condition_that_could_change_keeps_sampling[values1-expected1]"
+  ],
+  [
+    "condition-unmet-detail-printed",
+    "plugins/plugin_utils/verdict.py",
+    "                if outcome.reason == \"condition_unmet\" and outcome.detail:\n                    reason = f\"condition_unmet ({outcome.detail})\"\n",
+    "",
+    "tests/unit/test_record_terminal.py::test_an_unmet_configuration_condition_is_terminal_and_names_the_observed_value"
+  ]
+]
