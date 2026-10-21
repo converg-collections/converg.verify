@@ -26,12 +26,15 @@ def captured(monkeypatch, group, numbers, *, key='10.100.255.2/GigabitEthernet5'
         captured_names=names, preservation=True, interval=0.1, required=3)
     from ansible_collections.converg.verify.plugins.plugin_utils import categories
     from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories.ospf import _scope_cell
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
     from test_record_age_history import FIELDS, decode, rows
 
+    # The scope text names the cell, as the product category's does, so replay finds this cell
+    # among the several OSPF cells the bindings declare.
     category = replace(categories.get('ospf'), fields=FIELDS, decode=decode, rows=rows,
                        preservation=c.PreservationSpec(c.Health('state', c.Equals('FULL')), 'uptime',
-                                                       lambda cell, count: 'OSPF adjacency'))
+                                                       lambda cell, count: 'OSPF adjacency' + _scope_cell(cell)))
     monkeypatch.setitem(categories.REGISTRY, 'ospf', category)
     plan.reads = [read for read in plan.reads if read.read_id == 'ospf.neighbor']
     observed = [record for record in observed if record.read == plan.reads[0].read]

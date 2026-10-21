@@ -210,8 +210,9 @@ def test_real_vendor_validation_and_written_projection(platform, module):
     assert not adapter.unclaimed_reasons(fields).leaf_reasons
 
 
-@pytest.mark.parametrize('protocol,process', [('ipv6', 1), ('ipv4', 2)])
-def test_other_cells_are_named_unclaimed(protocol, process):
+@pytest.mark.parametrize('protocol,process,command', [
+    ('ipv6', 1, 'show ipv6 ospf interface'), ('ipv4', 2, 'show ip ospf 2 interface')])
+def test_other_cells_are_named_unclaimed(protocol, process, command):
     from ansible_collections.converg.verify.plugins.plugin_utils import classify
     args = interface_args(IOS, area=True)
     af = args['config'][0]['address_family'][0]
@@ -219,12 +220,15 @@ def test_other_cells_are_named_unclaimed(protocol, process):
     adapter = adapter_for(IOS)
     task = CapturedTask(sequence=1, host='ios-01', action=adapter.action, fields=adapter.extract(args))
     result = classify.classify(task, planning.network_hosts(HOSTVARS))
+    assert result.availability_reason is None
+    plan = planning.build_plan([task.to_dict()], HOSTVARS, preservation_enabled=False)
+    assert not plan.problems and plan.obligations
+    assert command in {read.command for read in plan.reads}
+    # An OSPFv3 cell in another process has no read yet.
+    af['process']['id'] = 2
+    task = CapturedTask(sequence=1, host='ios-01', action=adapter.action, fields=adapter.extract(args))
     if protocol == 'ipv6':
-        assert result.availability_reason == 'no_reader_for_cell'
-    else:
-        plan = planning.build_plan([task.to_dict()], HOSTVARS, preservation_enabled=False)
-        assert not plan.problems and plan.obligations
-        assert 'show ip ospf 2 interface' in {read.command for read in plan.reads}
+        assert classify.classify(task, planning.network_hosts(HOSTVARS)).availability_reason == 'no_reader_for_cell'
 
 
 def test_passive_marker_damage_stays_a_named_part():

@@ -2,6 +2,7 @@
 """Neutral OSPF field vocabulary shared by the vendor OSPF parsers."""
 from __future__ import annotations
 
+import ipaddress
 from collections.abc import Iterable, Mapping
 from types import MappingProxyType
 from typing import Any
@@ -25,6 +26,10 @@ STATES = ospf.STATES
 ROLES = ospf.ROLES
 NETWORK_TYPES = ospf.NETWORK_TYPES
 NO_ROUTER = "0.0.0.0"
+# EOS prints its one OSPFv3 instance under the instList key "0", and the
+# eos_ospfv3 module takes no process id, so every EOS OSPFv3 cell names process
+# "0". IOS OSPFv3 cells keep the task's process id.
+EOS_OSPFV3_INSTANCE = "0"
 TEMPLATE_CELL = c.Cell.from_dict({'vrf': '{vrf}', 'protocol': 'ospfv2', 'process': '{process}'})
 
 
@@ -133,6 +138,38 @@ def counter(raw: Any, where: str, field: str) -> int:
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
         raise PackError(f"{where} has an invalid {field} {raw!r}")
     return raw
+
+
+def link_local(raw: Any, where: str, field: str) -> str:
+    """Return an IPv6 link-local address in its compressed lower-case form, or refuse it.
+
+    OSPFv3 prints link-local addresses, IOS in upper case and EOS in lower case. A
+    zone suffix, a global address or any other text is refused.
+    """
+    try:
+        address = ipaddress.IPv6Address(raw) if isinstance(raw, str) and raw.isascii() else None
+    except ValueError:
+        address = None
+    if address is None or not address.is_link_local or address.scope_id is not None:
+        raise PackError(f"{where} has an invalid {field} {raw!r}")
+    return address.compressed
+
+
+def elected_role(own: str, dr: str, bdr: str) -> str | None:
+    """Derive a router's role on a segment from the DR and BDR router ids.
+
+    OSPFv3 names the elected routers by router id on both vendors and prints no
+    role word for a neighbor, so the role of `own` (a router id) is derived. With
+    no DR elected the role is None, which selects the strict FULL expectation,
+    never the 2-Way allowance.
+    """
+    if dr == NO_ROUTER:
+        return None
+    if own == dr:
+        return "DR"
+    if own == bdr:
+        return "BDR"
+    return "DROTHER"
 
 
 def neighbor_key(router_id: str, interface: str) -> str:
@@ -269,6 +306,11 @@ class OspfAdapter:
 
     @property
     def claimed_fields(self):
+        if self.module == 'ospfv3':
+            # The router id and area rows read the OSPFv3 process, which is not
+            # certified yet (capture O5c). Passive interfaces need a capture of a
+            # passive OSPFv3 interface (O5e). Every leaf is named no_reader_for_leaf.
+            return ('state',)
         if self.module == 'ospfv2':
             base = 'config.processes[]'
             passive = (('passive_interface', 'passive_interfaces.interface.name[]', 'passive_interfaces.interface.set_interface')
@@ -295,7 +337,10 @@ class OspfAdapter:
             )
             try:
                 key = 'process' if name == 'process' else canonical(self.platform, name)
-                if not ospf.integer(process) or not 1 <= process <= 65535:
+                if not self.ios and protocol == 'ospfv3':
+                    if process != EOS_OSPFV3_INSTANCE:
+                        raise ValueError('process')
+                elif not ospf.integer(process) or not 1 <= process <= 65535:
                     raise ValueError('process')
                 if not ospf._text(vrf):
                     raise ValueError('vrf')
@@ -341,8 +386,16 @@ class OspfAdapter:
                     if 'area' in values and values.get('passive') is not True:
                         values['adjacency'] = True
                     if values:
-                        entry(config.get('name'), process.get('id', 1), 'default',
-                              'ospfv2' if af.get('afi') == 'ipv4' else 'ospfv3', values, paths)
+                        protocol = 'ospfv2' if af.get('afi') == 'ipv4' else 'ospfv3'
+                        instance = process.get('id', 1) if self.ios or protocol == 'ospfv2' else EOS_OSPFV3_INSTANCE
+                        entry(config.get('name'), instance, 'default', protocol, values, paths)
+        elif self.module == 'ospfv3':
+            # No OSPFv3 process leaf has a certified reader yet, so no intent is
+            # derived. eos_ospfv3 fails inside the module on a process without vrf
+            # (KeyError 'vrf'), so that process is named invalid.
+            for index, process in enumerate((args.get('config') or {}).get('processes') or []):
+                if not self.ios and isinstance(process, Mapping) and process.get('vrf') is None:
+                    result['invalid'].append(f'config.processes[{index}].vrf')
         else:
             for index, process in enumerate((args.get('config') or {}).get('processes') or []):
                 base = f'config.processes[{index}]'
@@ -391,6 +444,21 @@ class OspfAdapter:
 
     def invalid_fields(self, fields):
         return tuple(fields.get('invalid', ())) + tuple(fields.get('alias_conflicts', ()))
+
+    def withhold_invalid(self, fields):
+        """Return the fields unchanged: they never hold a value that failed validation.
+
+        Arguments rebuilt from a task cannot see the device secrets a module masks
+        while it runs, so the callback stores rebuilt fields only through this rule.
+        It may pass the fields through because `extract` stores a value only after
+        `entry()` validates it: a canonical interface name, an integer process id or
+        the EOS OSPFv3 instance "0", a safe-text VRF, and the category domain of each
+        field value. An invalid value is dropped and only its option path is named
+        in `invalid`; it is never stored. `shape`, `leaf_paths`, `claimed` and
+        `invalid` hold option paths only. A change that stores a raw argument value
+        anywhere in the fields breaks this rule and must withhold that value here.
+        """
+        return fields
 
     def supports(self, fields):
         return fields.get('state') in self.states and not self.invalid_fields(fields)

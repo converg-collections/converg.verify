@@ -10,6 +10,10 @@ Certified shapes, all from cEOS 4.32.0F captures in tests/unit/fixtures:
 - `show ip ospf interface | json`: broadcast interfaces in state `dr`,
   `backupDr` and `drOther`, and a loopback, which EOS prints as a broadcast
   interface in state `dr`.
+- `show ipv6 ospf neighbor | json` and `show ipv6 ospf interface | json` (OSPFv3,
+  instance 0, one full adjacency on a broadcast link), read by their own parsers,
+  `parse_neighbor_v3` and `parse_interface_v3`, and the interface answer of a
+  device with no OSPFv3 process, `{"vrfs": {}}`.
 The cell is (vrf, instance); the JSON nests entries under vrfs.<vrf>.instList.<id>.
 
 Both parsers return a ParseResult. A role, state or network type word no capture
@@ -343,10 +347,174 @@ def parse_process_vrf(raw: str) -> ParseResult:
     return c.ParseResult({**parsed.value, 'vrf': vrf, 'process_id': process}, parsed.unreadable)
 
 
+# OSPFv3. EOS prints one OSPFv3 instance, key "0", per VRF; the cell's process is
+# that key (ospf_fields.EOS_OSPFV3_INSTANCE). Only the default VRF is read.
+_V3_MISSING = ("the device returned no OSPFv3 instance in the default VRF; "
+               "EOS prints the same when no OSPFv3 process runs")
+
+
+def _v3_instance(raw, where):
+    """Return the default VRF's OSPFv3 instance, or None when the answer holds none.
+
+    The answer must hold exactly one VRF section, the default VRF, and exactly
+    one instance, instance 0; any other shape is refused by name. An empty VRF map
+    or instance map is the device's answer without an OSPFv3 process.
+    """
+    try:
+        payload = json.loads(raw, object_pairs_hook=_unique_object)
+    except (TypeError, ValueError) as error:
+        raise PackError(f"{where}: the device did not return valid JSON") from error
+    except PackError as error:
+        raise PackError(f"{where}: {error}") from error
+    vrfs = payload.get("vrfs") if isinstance(payload, dict) else None
+    if not isinstance(vrfs, dict):
+        raise PackError(f"{where}: the JSON has no VRF map")
+    if not vrfs:
+        return None
+    if set(vrfs) != {"default"}:
+        raise PackError(f"{where}: the JSON must hold exactly one VRF section, the default VRF")
+    section = vrfs["default"]
+    instances = section.get("instList") if isinstance(section, dict) else None
+    if not isinstance(instances, dict):
+        raise PackError(f"{where}: the JSON has no OSPFv3 instance map")
+    if not instances:
+        return None
+    if set(instances) != {f.EOS_OSPFV3_INSTANCE}:
+        raise PackError(f"{where}: the OSPFv3 instance must be instance {f.EOS_OSPFV3_INSTANCE}")
+    instance = instances[f.EOS_OSPFV3_INSTANCE]
+    if not isinstance(instance, dict):
+        raise PackError(f"{where}: instance {f.EOS_OSPFV3_INSTANCE} is not an object")
+    return instance
+
+
+def _v3_missing() -> ParseResult:
+    return c.ParseResult({}, (c.Unreadable("", None, "cell_not_readable", _V3_MISSING,
+                                           "an OSPFv3 process read (capture O5c), which decides presence"),))
+
+
+def parse_neighbor_v3(raw: str) -> ParseResult:
+    """Parse `show ipv6 ospf neighbor | json` for the default VRF's OSPFv3 instance.
+
+    EOS has no detail form for OSPFv3 (`% Invalid input`). Entries are under
+    ospf3NeighborEntries and are keyed `<router id>/<interface>` as on OSPFv2. EOS
+    prints no drState, no neighbor address and no state change count, so the
+    record carries no address and no state_changes, and the neighbor's role is
+    derived from its own routerId against the designatedRouter and
+    backupDesignatedRouter router ids printed in the same entry. The area is the
+    entry's areaId. An empty VRF map is the whole-cell part cell_not_readable; that
+    answer is captured for the interface read only (O5d), and this read treats it
+    the same way.
+    """
+    instance = _v3_instance(raw, _NEIGHBOR_WHERE)
+    if instance is None:
+        return _v3_missing()
+    entries = _field(instance, "ospf3NeighborEntries", _NEIGHBOR_WHERE)
+    if not isinstance(entries, list):
+        raise PackError(f"{_NEIGHBOR_WHERE}: ospf3NeighborEntries is not a list")
+    found: dict[str, dict] = {}
+    parts = []
+    for entry in entries:
+        key, record, unread = _neighbor_v3(entry)
+        if key in found:
+            raise f.duplicate_neighbor(record["router_id"], record["interface"], _NEIGHBOR_WHERE)
+        found[key] = record
+        parts.extend(unread)
+    return f.result(found, parts)
+
+
+def _neighbor_v3(entry: Any) -> tuple[str, dict, list]:
+    router_id = f.ipv4(_field(entry, "routerId", _NEIGHBOR_WHERE), _NEIGHBOR_WHERE, "neighbor router id")
+    where = f"{_NEIGHBOR_WHERE} neighbor {router_id}"
+    interface = _text(entry, "interfaceName", where)
+    key = f.neighbor_key(router_id, interface)
+    record = f.Record(key)
+    details = _field(entry, "details", where)
+    raw_area = _field(entry, "areaId", where)
+    dr = f.ipv4(_field(entry, "designatedRouter", where), where, "designatedRouter")
+    bdr = f.ipv4(_field(entry, "backupDesignatedRouter", where), where, "backupDesignatedRouter")
+    raw_state = _field(entry, "adjacencyState", where)
+    priority = entry.get("priority")
+    return key, record.values({
+        "router_id": router_id,
+        "interface": interface,
+        "area": f.area(raw_area, where),
+        "raw_area": raw_area,
+        "state": record.state(raw_state, where, _STATE_ALIASES),
+        "raw_state": raw_state,
+        "neighbor_role": f.elected_role(router_id, dr, bdr),
+        "raw_role": None,
+        "priority": None if priority is None else f.counter(priority, where, "priority"),
+        "dr_address": dr,
+        "bdr_address": bdr,
+        "uptime": _uptime(_field(details, "stateTime", f"{where} details"), where),
+    }, where), record.parts
+
+
+def parse_interface_v3(raw: str) -> ParseResult:
+    """Parse `show ipv6 ospf interface | json` for the default VRF's OSPFv3 instance.
+
+    Interfaces are under `indices`, not `interfaces`. The address is the
+    link-local interfaceAddress; OSPFv3 prints no mask, so prefix_length is None.
+    EOS prints no router id of its own in either OSPFv3 read, so the local role is
+    the device's state word and is not checked against the DR and BDR ids. Each
+    entry names its VRF, which must be the section's. An empty VRF map is the
+    whole-cell part cell_not_readable (captured with no OSPFv3 process).
+    """
+    instance = _v3_instance(raw, _INTERFACE_WHERE)
+    if instance is None:
+        return _v3_missing()
+    indices = _field(instance, "indices", _INTERFACE_WHERE)
+    if not isinstance(indices, dict):
+        raise PackError(f"{_INTERFACE_WHERE}: indices is not an object")
+    records, parts = {}, []
+    for name, data in indices.items():
+        records[name], unread = _interface_v3(name, data)
+        parts.extend(unread)
+    return f.result(records, parts)
+
+
+def _interface_v3(name: str, data: Any) -> tuple[dict, list]:
+    where = f"{_INTERFACE_WHERE} interface {name}"
+    record = f.Record(name)
+    if _field(data, "vrf", where) != "default":
+        raise PackError(f"{where} names VRF {data['vrf']!r} inside the default VRF section")
+    raw_state = _text(data, "state", where)
+    raw_area = _field(data, "area", where)
+    priority, cost = data.get("priority"), data.get("cost")
+    passive = data.get("passive")
+    if passive is not None and not isinstance(passive, bool):
+        raise PackError(f"{where} has an invalid passive {passive!r}")
+    network = _text(data, "interfaceType", where)
+    return record.values({
+        "interface": name,
+        "area": f.area(raw_area, where),
+        "raw_area": raw_area,
+        "local_role": record.word(raw_state, _LOCAL_ROLES, where, "interface state", ("local_role",)),
+        "raw_local_state": raw_state,
+        "address": f.link_local(_field(data, "interfaceAddress", where), where, "interfaceAddress"),
+        "prefix_length": None,
+        "process": f.EOS_OSPFV3_INSTANCE,
+        "router_id": None,
+        "network_type": record.word(network, _NETWORK_TYPES, where, "network type", ("network_type",)),
+        "raw_network_type": network,
+        "passive": passive,
+        "priority": None if priority is None else f.counter(priority, where, "priority"),
+        "cost": None if cost is None else f.counter(cost, where, "cost"),
+        "dr_router_id": _optional_ipv4(data, "designatedRouter", where),
+        "bdr_router_id": _optional_ipv4(data, "backupDesignatedRouter", where),
+        "neighbor_count": f.counter(_field(data, "neighborCount", where), where, "neighborCount"),
+        "adjacent_count": None,
+        "adjacent_neighbors": None,
+        "line_status": None,
+        "line_protocol": None,
+    }, where), record.parts
+
+
 from functools import partial
 
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import ospf
 
+OSPFV3_CELL = c.Cell.from_dict({'vrf': 'default', 'protocol': 'ospfv3', 'process': f.EOS_OSPFV3_INSTANCE})
 READS = (
     c.Read(f.INTERFACE_READ, ospf.CELL, 'show ip ospf interface | json', parse_interface,
            True, enumerates=True, key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
@@ -367,10 +535,17 @@ READS = (
            True, enumerates=True,
            parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
            key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
+    # OSPFv3 instance 0 in the default VRF. No OSPFv3 process read is captured (O5c).
+    c.Read(f.INTERFACE_READ, OSPFV3_CELL, 'show ipv6 ospf interface | json', parse_interface_v3,
+           True, enumerates=True, key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
+    c.Read(f.NEIGHBOR_READ, OSPFV3_CELL, 'show ipv6 ospf neighbor | json', parse_neighbor_v3,
+           True, (), availability_reason='uncertified_clock_basis', enumerates=True,
+           key_domain=f.ospf_key, schema=partial(f.schema, f.NEIGHBOR_READ)),
 )
 ADAPTERS = {adapter.action: adapter for adapter in (
     f.OspfAdapter(PLATFORM.platform, 'ospfv2'),
     f.OspfAdapter(PLATFORM.platform, 'ospf_interfaces'),
+    f.OspfAdapter(PLATFORM.platform, 'ospfv3'),
 )}
 ADMISSIONS = tuple(
     c.Admission(name, 'state' if name == 'adjacency' else name,

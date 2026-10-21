@@ -1,0 +1,39 @@
+{
+    "vrfs": {
+        "default": {
+            "instList": {
+                "0": {
+                    "indices": {
+                        "Ethernet2": {
+                            "vrf": "default",
+                            "state": "dr",
+                            "priority": 1,
+                            "cost": 10,
+                            "neighborCount": 1,
+                            "passive": false,
+                            "designatedRouter": "10.100.255.2",
+                            "backupDesignatedRouter": "10.100.255.1",
+                            "helloInterval": 10,
+                            "deadInterval": 40,
+                            "retransmitInterval": 5,
+                            "transmitDelay": 1,
+                            "options": {
+                                "ipv6": true,
+                                "nonStubArea": true,
+                                "multicastForwarding": false,
+                                "nssa": false,
+                                "activeRouter": true,
+                                "demandCircuit": false,
+                                "addressFamily": false
+                            },
+                            "area": "0.0.0.0",
+                            "interfaceAddress": "fe80::a8c1:abff:fe5d:2832",
+                            "interfaceType": "broadcast",
+                            "bfdState": "default"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

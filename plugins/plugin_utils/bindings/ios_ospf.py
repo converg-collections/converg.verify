@@ -10,7 +10,11 @@ Certified shapes, all from IOS-XE 17.06.05 captures in tests/unit/fixtures:
   and the empty output.
 - `show ip ospf interface`: broadcast interfaces in states DR, BDR and DROTHER,
   with and without a BDR, and a loopback block (network type LOOPBACK, no state).
-Both parsers return a ParseResult. A record whose key the header rule read in
+- `show ipv6 ospf neighbor detail` and `show ipv6 ospf interface` (OSPFv3, process 1,
+  one FULL adjacency on a broadcast link, and the empty output of a device with no
+  OSPFv3 process), read by their own parsers, `parse_neighbor_detail_v3` and
+  `parse_interface_v3`.
+The OSPFv2 parsers return a ParseResult. A record whose key the header rule read in
 full, but one of whose lines or words is not certified, keeps its readable
 fields, and the fields it could not read become an unreadable part on its key:
 an unknown word (reason unknown_word) or a line that opens like a line the
@@ -435,15 +439,13 @@ def _neighbor_role(address: str, dr: str, bdr: str) -> str | None:
     (point-to-point, or before election) the role is not determined and is None,
     which selects the strict FULL expectation, never the 2-Way allowance.
     """
-    if dr == f.NO_ROUTER:
-        return None
-    if address == dr:
-        return "DR"
-    if address == bdr:
-        return "BDR"
-    return "DROTHER"
+    return f.elected_role(address, dr, bdr)
 
 
+# Certification evidence for the grains: OSPFv2 `ios_ospf_neighbor_detail_full.txt`
+# and the OSPFv3 `ios_ospfv3_neighbor_detail.txt` (00:00:42) for grain 1; OSPFv2
+# `ios_ospf_neighbor_detail_1d.txt` and `_4d.txt` for grain 3600. No OSPFv3 capture
+# prints the NdHHh form yet; OSPFv3 prints the uptime line as OSPFv2 does.
 UPTIME = c.WitnessSource(
     "uptime", c.WitnessKind.DURATION, "ios_duration",
     certified=(
@@ -661,6 +663,300 @@ def _passive(hello_due: re.Match | None) -> bool | None:
     return False if hello_due is not None else None
 
 
+# OSPFv3 (`show ipv6 ospf ...`). The block bodies share most lines with OSPFv2;
+# the differences are named on each claim below.
+_V3_NEIGHBOR_WHERE = f"{PLATFORM.pack_name} {f.NEIGHBOR_READ}"
+_V3_INTERFACE_WHERE = f"{PLATFORM.pack_name} {f.INTERFACE_READ}"
+_V3_EMPTY = "empty output: IOS prints nothing for a missing OSPFv3 process"
+_V3_HEADER = re.compile(r"OSPFv3 Router with ID \((?P<router_id>[^()\s]+)\) \(Process ID (?P<process>\d+)\)")
+_N3_START = re.compile(r"Neighbor (?P<router_id>\S+)")
+_N3_LINK = re.compile(
+    r"Neighbor: interface-id \d+, link-local address (?P<address>[^\s,]+)"
+)
+# The start line has no interface address, and a body line opens `Neighbor:`.
+_N3_START_LINE = _claim("neighbor start", r"Neighbor\b(?! priority\b| is up\b|:)", None)
+_N3_LINK_LINE = _claim("neighbor link-local address", r"Neighbor:", _N3_LINK, ("address",))
+_V3_HEADER_LINE = _claim("OSPFv3 process header", r"OSPFv3\b", None)
+_N3_LINES = (
+    _N3_START_LINE, _N3_LINK_LINE, _N_AREA_LINE, _N_STATE_LINE, _N_ROLES_LINE, _N_UP_LINE,
+    _V3_HEADER_LINE,
+    _claim("retransmission scan time", r"Last retransmission scan time\b", _N_TAIL),
+    _claim("link state retransmission", r"Link State retransmission\b", _N_TRAILER),
+)
+
+_I3_LINK = re.compile(
+    r"Link Local Address (?P<address>[^\s,]+), Interface ID \d+ \(ios-if-index\)"
+)
+_I3_AREA = re.compile(
+    r"Area (?P<area>[^\s,]+), Process ID (?P<process>\d+), Instance ID \d+, "
+    r"Router ID (?P<router_id>\S+)"
+)
+_I3_NETWORK = re.compile(r"Network Type (?P<network_type>\S+), Cost: (?P<cost>\d+)")
+_I3_DR = re.compile(
+    r"Designated Router \(ID\) (?P<router_id>\S+), local address (?P<address>[^\s,]+)"
+)
+_I3_BDR = re.compile(
+    r"Backup Designated router \(ID\) (?P<router_id>\S+), local address (?P<address>[^\s,]+)"
+)
+# The fields the network type governs. The area and process line is read in every
+# block, because it places the record in its cell.
+_SHAPED_V3 = (
+    "address", "local_role", "raw_local_state", "priority", "dr_router_id", "bdr_router_id",
+    "neighbor_count", "adjacent_count", "adjacent_neighbors",
+)
+_I3_LINK_LINE = _claim("link local address", r"Link Local Address\b", _I3_LINK, ("address",))
+# The area and process line carries the process id that places the record in its
+# cell, so a damaged copy refuses the read rather than leaving a record unplaced.
+_I3_AREA_LINE = _claim("area and process", r"Area\b", _I3_AREA)
+_I3_NETWORK_LINE = _claim("network type and cost", r"Network Type\b", _I3_NETWORK,
+                          ("network_type", "raw_network_type", "cost", *_SHAPED_V3))
+_I3_DR_LINE = _claim("designated router", r"Designated Router\b", _I3_DR,
+                     ("dr_router_id", "local_role", "adjacent_neighbors"))
+_I3_BDR_LINE = _claim("backup designated router", r"Backup Designated router\b", _I3_BDR,
+                      ("bdr_router_id", "local_role", "adjacent_neighbors"))
+# OSPFv2 lines never belong in an OSPFv3 block.
+_I3_FOREIGN = (
+    _claim("internet address", r"Internet Address\b", None),
+    _claim("process and router id", r"Process ID\b", None),
+)
+_I3_LINES = (
+    _I_START_LINE, _I3_LINK_LINE, _I3_AREA_LINE, _I3_NETWORK_LINE, _I_STATE_LINE, _I3_DR_LINE,
+    _I3_BDR_LINE, _I_COUNTS_LINE, _I_ADJACENT_LINE, _I_TAIL_LINE, *_I3_FOREIGN,
+)
+_NETWORK_TYPES_V3 = {"BROADCAST": "broadcast"}
+
+
+def _v3_empty() -> ParseResult:
+    return ParseResult({}, (c.Unreadable("", None, "cell_not_readable", _V3_EMPTY,
+                                         "an OSPFv3 process read (capture O5c), which decides presence"),))
+
+
+def parse_neighbor_detail_v3(raw: str, *, process: str = "1") -> ParseResult:
+    """Parse `show ipv6 ospf neighbor detail` for the OSPFv3 process `process`.
+
+    The output opens with one header, `OSPFv3 Router with ID (<id>) (Process ID N)`,
+    whose process id must equal the cell's, or the read is refused: the command
+    names no process. A second header (a second process, no capture shows it) is
+    refused. The block grammar is the OSPFv2 one with three differences: the start
+    line is `Neighbor <router id>` with no address, the neighbor's address is the
+    link-local address on its own `Neighbor:` line, and DR and BDR are router ids,
+    so the neighbor's role is derived from its router id. Records are keyed
+    `<router id>/<interface>`.
+
+    Empty output is what IOS prints when no OSPFv3 process runs (capture), not zero
+    neighbors, so it is the whole-cell part cell_not_readable: no OSPFv3 process
+    read exists yet to decide presence. A header with no block after it reads as
+    zero neighbors; no capture shows that shape.
+    """
+    lines = _v3_lines(raw, _V3_NEIGHBOR_WHERE)
+    if lines is None:
+        return _v3_empty()
+    header, body = _v3_header(lines, _V3_NEIGHBOR_WHERE)
+    if header["process"] != process:
+        raise PackError(f"{_V3_NEIGHBOR_WHERE}: the OSPFv3 process id differs from the cell process {process}")
+    f.ipv4(header["router_id"], _V3_NEIGHBOR_WHERE, "router id")
+    found: dict[str, dict] = {}
+    parts = []
+    for start, block in _blocks("\n".join(body), _N3_START, indented_start=False, where=_V3_NEIGHBOR_WHERE):
+        key, record, unread = _neighbor_v3(start, block)
+        if key in found:
+            raise f.duplicate_neighbor(record["router_id"], record["interface"], _V3_NEIGHBOR_WHERE)
+        found[key] = record
+        parts.extend(unread)
+    return f.result(found, parts)
+
+
+def parse_interface_v3(raw: str) -> ParseResult:
+    """Parse `show ipv6 ospf interface` into records keyed by interface name.
+
+    Each block prints `Area A, Process ID N, Instance ID I, Router ID R`; the record
+    carries the process id, and the decoder drops records of another process. The
+    address is the link-local address; OSPFv3 prints no prefix length, so it is
+    None. DR and BDR lines name router ids with the elected router's link-local
+    address. Only the BROADCAST network type is captured; any other type reads
+    only the block's identity, as on OSPFv2. The passive marker of an OSPFv3
+    interface is not captured (O5e), so passive is None and no line sets it.
+
+    Empty output is the whole-cell part cell_not_readable, as for the neighbor read.
+    """
+    lines = _v3_lines(raw, _V3_INTERFACE_WHERE)
+    if lines is None:
+        return _v3_empty()
+    interfaces: dict[str, dict] = {}
+    parts = []
+    for start, block in _blocks("\n".join(lines), _I_START, indented_start=True, where=_V3_INTERFACE_WHERE):
+        record, unread = _interface_v3(start, block)
+        if record["interface"] in interfaces:
+            raise PackError(f"{_V3_INTERFACE_WHERE}: duplicate interface {record['interface']}")
+        interfaces[record["interface"]] = record
+        parts.extend(unread)
+    return f.result(interfaces, parts)
+
+
+def _v3_lines(raw, where):
+    """Return the output's lines, or None for the empty output of a missing process."""
+    if not isinstance(raw, str):
+        raise PackError(f"{where}: the output is not text")
+    if not raw.strip():
+        return None
+    return raw.splitlines()
+
+
+def _v3_header(lines, where) -> tuple[re.Match, list[str]]:
+    """Return the one process header, which opens the output, and the lines after it."""
+    index = next(number for number, line in enumerate(lines) if line.strip())
+    first = lines[index].strip()
+    if _V3_HEADER_LINE.prefix.match(first) is None:
+        raise PackError(f"{where} has no OSPFv3 process header")
+    body = lines[index + 1:]
+    if any(_V3_HEADER_LINE.prefix.match(line.strip()) for line in body):
+        raise PackError(f"{where} prints more than one OSPFv3 process header")
+    header = _V3_HEADER.fullmatch(first)
+    if header is None:
+        raise PackError(f"{where} has a malformed OSPFv3 process header {first!r}")
+    return header, body
+
+
+def _neighbor_v3(start: re.Match, lines: list[str]) -> tuple[str, dict, list]:
+    router_id = f.ipv4(start["router_id"], _V3_NEIGHBOR_WHERE, "neighbor router id")
+    where = f"{_V3_NEIGHBOR_WHERE} neighbor {router_id}"
+    _tail(lines, _N_TAIL, where, trailer=_N_TRAILER)
+    _screen(lines, _N3_LINES, where)
+    located = _one(lines, _N_AREA_LINE, where)
+    key = f.neighbor_key(router_id, located["interface"])
+    record = f.Record(key)
+    link = _one(lines, _N3_LINK_LINE, where, record)
+    status = _one(lines, _N_STATE_LINE, where, record)
+    roles = _one(lines, _N_ROLES_LINE, where, record)
+    up = _one(lines, _N_UP_LINE, where, record)
+
+    address = f.UNREAD if link is f.UNREAD else f.link_local(link["address"], where, "link-local address")
+    state = raw_state = priority = changes = f.UNREAD
+    if status is not f.UNREAD:
+        raw_state, priority, changes = status["state"], int(status["priority"]), int(status["changes"])
+        state = record.state(raw_state, where)
+    dr = bdr = role = raw_role = f.UNREAD
+    if roles is not f.UNREAD:
+        dr = f.ipv4(roles["dr"], where, "DR router id")
+        bdr = f.ipv4(roles["bdr"], where, "BDR router id")
+        role, raw_role = f.elected_role(router_id, dr, bdr), roles.group(0)
+    uptime = f.UNREAD if up is f.UNREAD else _uptime(up, state == "FULL", record)
+    values = record.values({
+        "router_id": router_id,
+        "interface": located["interface"],
+        "address": address,
+        "area": f.area(located["area"], where),
+        "raw_area": located["area"],
+        "state": state,
+        "raw_state": raw_state,
+        "neighbor_role": role,
+        "raw_role": raw_role,
+        "priority": priority,
+        "dr_address": dr,
+        "bdr_address": bdr,
+        "uptime": uptime,
+        "state_changes": changes,
+    }, where)
+    return key, values, record.parts
+
+
+def _interface_v3(start: re.Match, lines: list[str]) -> tuple[dict, list]:
+    name = start["interface"]
+    where = f"{_V3_INTERFACE_WHERE} interface {name}"
+    record = f.Record(name)
+    _screen(lines, (_I_START_LINE, *_I3_FOREIGN), where)
+    placed = _one(lines, _I3_AREA_LINE, where)
+    identity = {
+        "interface": name,
+        "line_status": record.word(start["status"], _LINE_STATUS, where, "line status",
+                                   ("line_status",), _LINE_STATUS_CLOSES),
+        "line_protocol": record.word(start["protocol"], _LINE_PROTOCOL, where, "line protocol",
+                                     ("line_protocol",), _LINE_PROTOCOL_CLOSES),
+        "area": f.area(placed["area"], where),
+        "raw_area": placed["area"],
+        "process": placed["process"],
+        "router_id": f.ipv4(placed["router_id"], where, "router id"),
+        "prefix_length": None,
+        "passive": None,
+    }
+    network = _one(lines, _I3_NETWORK_LINE, where, record)
+    shaped = dict.fromkeys(_I3_NETWORK_LINE.fields, f.UNREAD)
+    if network is f.UNREAD:
+        return record.values({**identity, **shaped}, where), record.parts
+    raw_network = network["network_type"]
+    word = record.word(raw_network, _NETWORK_TYPES_V3, where, "network type",
+                       ("network_type", *_SHAPED_V3), {raw_network: (
+                           f"a capture of an OSPFv3 interface of network type {raw_network!r}, "
+                           "which adds the word to the word table and certifies its block shape")})
+    if word is f.UNREAD:
+        shaped.update(raw_network_type=raw_network, cost=int(network["cost"]))
+        return record.values({**identity, **shaped}, where), record.parts
+    _tail(lines, _I_TAIL, where)
+    _screen(lines, _I3_LINES, where)
+    link = _one(lines, _I3_LINK_LINE, where, record)
+    status = _one(lines, _I_STATE_LINE, where, record)
+    counts = _one(lines, _I_COUNTS_LINE, where)
+    dr = _one(lines, _I3_DR_LINE, where, record, required=False)
+    bdr = _one(lines, _I3_BDR_LINE, where, record, required=False)
+    adjacent, neighbor_count, adjacent_count, readable = _adjacent_v3(lines, counts, where, record)
+
+    local_role = raw_local_state = priority = f.UNREAD
+    if status is not f.UNREAD:
+        raw_local_state, priority = status["state"], int(status["priority"])
+        local_role = record.word(raw_local_state, _LOCAL_ROLES, where, "interface state", ("local_role",))
+    dr_id = _elected_v3(dr, where, "DR")
+    bdr_id = _elected_v3(bdr, where, "BDR")
+    if f.UNREAD not in (local_role, dr_id, bdr_id):
+        f.check_role(local_role, identity["router_id"], dr_id, bdr_id, where, f"State {raw_local_state}")
+    if f.UNREAD not in (dr_id, bdr_id):
+        _check_adjacent_roles(readable, dr_id, bdr_id, where, record)
+    return record.values({
+        **identity,
+        "address": f.UNREAD if link is f.UNREAD else f.link_local(link["address"], where, "link local address"),
+        "raw_network_type": raw_network,
+        "cost": int(network["cost"]),
+        "network_type": word,
+        "local_role": local_role,
+        "raw_local_state": raw_local_state,
+        "priority": priority,
+        "dr_router_id": dr_id,
+        "bdr_router_id": bdr_id,
+        "neighbor_count": neighbor_count,
+        "adjacent_count": adjacent_count,
+        "adjacent_neighbors": adjacent,
+    }, where), record.parts
+
+
+def _adjacent_v3(lines, counts, where, record: f.Record):
+    """Read the adjacency list against the stated counts, as the OSPFv2 block does."""
+    listed = _claimed(lines, _I_ADJACENT_LINE)
+    neighbor_count, adjacent_count = int(counts["count"]), int(counts["adjacent"])
+    if len(listed) != adjacent_count or adjacent_count > neighbor_count:
+        broken = next((item for item in listed if isinstance(item, _Broken)), None)
+        if broken is not None:
+            raise broken.refusal(where)
+        raise PackError(f"{where} lists {len(listed)} adjacent neighbors against a stated "
+                        f"adjacent count of {adjacent_count} of {neighbor_count}")
+    readable = []
+    for item in listed:
+        if isinstance(item, _Broken):
+            item.unread(record)
+        else:
+            readable.append(item)
+    adjacent = tuple(f.ipv4(match["router_id"], where, "adjacent neighbor router id") for match in readable)
+    if len(set(adjacent)) != len(adjacent):
+        raise PackError(f"{where} lists an adjacent neighbor twice")
+    return adjacent, neighbor_count, adjacent_count, readable
+
+
+def _elected_v3(line, where: str, label: str):
+    """Read one OSPFv3 elected router line: its router id, None when absent, or UNREAD."""
+    if line is None or line is f.UNREAD:
+        return line
+    f.link_local(line["address"], where, f"{label} local address")
+    return f.ipv4(line["router_id"], where, f"{label} id")
+
+
 def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> ParseResult:
     """Read an enumerated process, keeping other process and VRF blocks separate."""
     return _parse_process(raw, vrf=vrf, process=process)
@@ -747,6 +1043,7 @@ from functools import partial
 
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import ospf
 
+OSPFV3_CELL = c.Cell.from_dict({'vrf': 'default', 'protocol': 'ospfv3', 'process': '1'})
 READS = (
     c.Read(f.INTERFACE_READ, ospf.CELL, 'show ip ospf interface', parse_interface,
            True, enumerates=True, key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
@@ -767,10 +1064,17 @@ READS = (
            True, enumerates=True,
            parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
            key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
+    # OSPFv3 process 1 in the default VRF. No OSPFv3 process read is captured (O5c).
+    c.Read(f.INTERFACE_READ, OSPFV3_CELL, 'show ipv6 ospf interface', parse_interface_v3,
+           True, enumerates=True, key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
+    c.Read(f.NEIGHBOR_READ, OSPFV3_CELL, 'show ipv6 ospf neighbor detail', parse_neighbor_detail_v3,
+           True, ('uptime',), availability_reason='no_certified_age_witness', enumerates=True,
+           key_domain=f.ospf_key, schema=partial(f.schema, f.NEIGHBOR_READ)),
 )
 ADAPTERS = {adapter.action: adapter for adapter in (
     f.OspfAdapter(PLATFORM.platform, 'ospfv2'),
     f.OspfAdapter(PLATFORM.platform, 'ospf_interfaces'),
+    f.OspfAdapter(PLATFORM.platform, 'ospfv3'),
 )}
 ADMISSIONS = tuple(
     c.Admission(name, 'state' if name == 'adjacency' else name,

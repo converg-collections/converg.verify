@@ -11,6 +11,8 @@ I, E, O = 'cisco.ios.ios', 'arista.eos.eos', 'openshift'
 DEFAULT_BGP = (('afi', 'ipv4'), ('safi', 'unicast'), ('vrf', 'default'))
 OSPF = (('process', '1'), ('protocol', 'ospfv2'), ('vrf', 'default'))
 OSPF_TEMPLATE = (('process', '{process}'), ('protocol', 'ospfv2'), ('vrf', '{vrf}'))
+OSPFV3_IOS = (('process', '1'), ('protocol', 'ospfv3'), ('vrf', 'default'))
+OSPFV3_EOS = (('process', '0'), ('protocol', 'ospfv3'), ('vrf', 'default'))
 V4, V6 = (('afi', 'ipv4'),), (('afi', 'ipv6'),)
 VRF_CELLS = ((),) + tuple((('afi', afi), ('safi', safi)) for afi in ('ipv4', 'ipv6')
                         for safi in ('multicast', 'unicast'))
@@ -36,6 +38,10 @@ AUDIT = {
     (E, 'ospf.interface', OSPF_TEMPLATE): True,  # every interface of the VRF's instances
     (E, 'ospf.neighbor', OSPF_TEMPLATE): True,  # every neighbor of the VRF's instances
     (E, 'ospf.process', OSPF_TEMPLATE): True,  # every process of the VRF
+    (I, 'ospf.interface', OSPFV3_IOS): True,  # every OSPFv3 interface of every process
+    (I, 'ospf.neighbor', OSPFV3_IOS): True,  # every neighbor of the one process the header names
+    (E, 'ospf.interface', OSPFV3_EOS): True,  # every interface of the default VRF's instance 0
+    (E, 'ospf.neighbor', OSPFV3_EOS): True,  # every neighbor of the default VRF's instance 0
     (I, 'acl.list', V4): True, (I, 'acl.list', V6): True,  # every list of the family
     (I, 'acl.config', V4): True, (I, 'acl.config', V6): True,  # every access-list block in the configuration
     (E, 'acl.list', V4): True, (E, 'acl.list', V6): True,

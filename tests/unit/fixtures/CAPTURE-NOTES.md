@@ -1160,3 +1160,54 @@ case where no object read before the change matches the delete. The tests that n
 patch the baseline `default` to carry T04's uid and say so in their docstrings. The tests that
 name hosts in a node selector (`kubernetes.io/hostname In [...]`) edit the recorded definitions
 and returned objects; they are synthetic.
+
+## OSPFv3 captures, 2026-10-07
+
+Nine fixtures, all byte-for-byte copies of raw files under `lab-cert-2026-09-27/post/`. The
+capture helper removed the command echo and the trailing prompt; nothing inside the output was
+edited, including trailing spaces. `ospf_capture_provenance.json` records each file's SHA-256.
+
+Devices: ios-01 (IOS-XE 17.06.05) and eos-01 (cEOS 4.32.0F). Setup (`op3-ios-apply.txt`,
+`op3-eos-apply.txt`, about 01:30 UTC): `router ospfv3 1` with router id 10.100.255.1 and
+`ospfv3 1 ipv6 area 0` on ios-01 GigabitEthernet3; `router ospfv3` with router id 10.100.255.2
+and `ospfv3 ipv6 area 0.0.0.0` on eos-01 Ethernet2. eos-01 is the DR and ios-01 the BDR. The
+`pr5-*` files were read at about 01:07 UTC, before that configuration, with no OSPFv3 process on
+either device.
+
+| File | Device | Command | Source | UTC read bracket |
+|---|---|---|---|---|
+| `ios_ospfv3_neighbor_detail.txt` | ios-01 | `show ipv6 ospf neighbor detail` | `op3-ios_0.txt` | 01:31:08.404470 to 01:31:08.545627 |
+| `ios_ospfv3_interface.txt` | ios-01 | `show ipv6 ospf interface` | `op3-ios_1.txt` | 01:31:08.546227 to 01:31:08.687687 |
+| `ios_ospfv3_neighbor_detail_ospfv3_form.txt` | ios-01 | `show ospfv3 neighbor detail` | `op3-ios_2.txt` | 01:31:08.688209 to 01:31:08.809248 |
+| `ios_ospfv3_neighbor_detail_no_process.txt` | ios-01 | `show ipv6 ospf neighbor detail` | `pr5-ios_4.txt` (0 bytes) | 01:07:44.458396 to 01:07:44.579465 |
+| `ios_ospfv3_interface_no_process.txt` | ios-01 | `show ipv6 ospf interface` | `pr5-ios_5.txt` (0 bytes) | 01:07:44.579980 to 01:07:44.700911 |
+| `eos_ospfv3_neighbor.json` | eos-01 | `show ipv6 ospf neighbor \| json` | `op3x-eos_0.txt` | 01:31:22.598333 to 01:31:22.739882 |
+| `eos_ospfv3_interface.json` | eos-01 | `show ipv6 ospf interface \| json` | `op3-eos_1.txt` | 01:31:12.368648 to 01:31:12.489656 |
+| `eos_ospfv3_interface_no_process.json` | eos-01 | `show ipv6 ospf interface \| json` | `pr5-eos_5.txt` | 01:07:48.952640 to 01:07:49.073747 |
+| `eos_ospfv3_neighbor_ospfv3_form.json` | eos-01 | `show ospfv3 neighbor \| json` | `op3x-eos_2.txt` | 01:31:22.902325 to 01:31:23.023228 |
+
+The brackets come from `op3-ios_timing.tsv`, `op3x-eos_timing.tsv`, `op3-eos_timing.tsv`,
+`pr5-ios_timing.tsv` and `pr5-eos_timing.tsv`.
+
+What these captures certify:
+
+- IOS neighbor detail opens with `OSPFv3 Router with ID (<id>) (Process ID 1)`. Each block
+  starts `Neighbor <router id>` with no address, prints the neighbor's link-local address on a
+  `Neighbor: interface-id N, link-local address ...` line, names the DR and BDR by router id, and
+  prints the uptime as `hh:mm:ss` (grain 1). The `show ospfv3` forms print another header and
+  are not read.
+- IOS interface block for a BROADCAST interface in state BDR: the `Link Local Address ...,
+  Interface ID N (ios-if-index)` line, `Area 0, Process ID 1, Instance ID 0, Router ID ...`,
+  `Network Type BROADCAST, Cost: 1`, and DR and BDR lines with `local address`.
+- IOS prints nothing at all for both reads when no OSPFv3 process runs.
+- EOS has no OSPFv3 detail form: `show ipv6 ospf neighbor detail | json` is `% Invalid input`
+  (`op3-eos_0.txt`, `pr5-eos_4.txt`). The brief form lists entries under
+  `vrfs.default.instList.0.ospf3NeighborEntries` with `adjacencyState` `full`, the DR and BDR
+  router ids, `areaId` and `details.stateTime`, and no `drState`, `interfaceAddress` or
+  `numberOfStateChanges`. The interface form keys interfaces under `indices`, with a link-local
+  `interfaceAddress`, `interfaceType` `broadcast`, state `dr` and `passive` false.
+- EOS answers the interface read with `{"vrfs": {}}` when no OSPFv3 process runs.
+
+Not captured: an OSPFv3 process read on either platform (O5c), the EOS neighbor read with no
+OSPFv3 process (O5d), a passive OSPFv3 interface (O5e), any other network type, the `NdHHh`
+uptime form for OSPFv3, a second OSPFv3 process, and OSPFv3 in a VRF.

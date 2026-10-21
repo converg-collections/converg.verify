@@ -266,6 +266,19 @@ ATTRIBUTES = tuple(c.Attribute(name, c.Kind.SCALAR,
 )
 
 
+def _scope_cell(cell):
+    """Name the cell in the preservation scope, so a stored scope resolves to one cell.
+
+    The scope text is how replay finds a run's preservation cell, and every OSPF
+    cell would otherwise print the same words. The default OSPFv2 cell keeps its
+    original wording, which stored evidence already carries.
+    """
+    if cell == CELL:
+        return ''
+    values = cell.to_dict()
+    return f" for {values['protocol']} process {values['process']} in {values['vrf']} VRF"
+
+
 def omega(intents):
     items = []
     for intent in intents:
@@ -297,7 +310,8 @@ CATEGORY = c.Category(
     preservation=c.PreservationSpec(c.Health('state', c.Conditional((
         (c.FieldIn('pair_role', {'DROTHER/DROTHER'}), c.OneOf({'FULL', '2WAY'})),
         (None, c.Equals('FULL'))))), 'uptime',
-        lambda cell, count=None: (('OSPF neighbors' if count is None else f'{count} OSPF neighbors') + ' present at read'),
+        lambda cell, count=None: (('OSPF neighbors' if count is None else f'{count} OSPF neighbors') + ' present at read'
+                                  + _scope_cell(cell)),
         population=(c.FieldIn('kind', {'adjacency'}),)),
 )
 

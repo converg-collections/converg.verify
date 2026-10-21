@@ -94,5 +94,68 @@
     "command": "show ip ospf neighbor detail vrf all | json",
     "device": "eos-01",
     "captured": "2026-10-07"
+  },
+  "ios_ospfv3_neighbor_detail.txt": {
+    "source": "post/op3-ios_0.txt",
+    "sha256": "7c8b5e80cc52d031f85ea9771994f9c69525a12ef060b920dd52f9fb4c2ce90e",
+    "command": "show ipv6 ospf neighbor detail",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "ios_ospfv3_interface.txt": {
+    "source": "post/op3-ios_1.txt",
+    "sha256": "898bae8784062d27f83b5339e628dd69ffdb8e51b6ac37b15e4f61b1083ae110",
+    "command": "show ipv6 ospf interface",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "ios_ospfv3_neighbor_detail_ospfv3_form.txt": {
+    "source": "post/op3-ios_2.txt",
+    "sha256": "2fd5a64d7e0d90cf7254b9f61f09c7a7633d82c5e290b17e5ef88be16d4e408d",
+    "command": "show ospfv3 neighbor detail",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "ios_ospfv3_neighbor_detail_no_process.txt": {
+    "source": "post/pr5-ios_4.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "command": "show ipv6 ospf neighbor detail",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "ios_ospfv3_interface_no_process.txt": {
+    "source": "post/pr5-ios_5.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "command": "show ipv6 ospf interface",
+    "device": "ios-01",
+    "captured": "2026-10-07"
+  },
+  "eos_ospfv3_neighbor.json": {
+    "source": "post/op3x-eos_0.txt",
+    "sha256": "f7e3152af922226f73e9a4cec6ef143dd2f42d307d381725fe5d343ad35f4774",
+    "command": "show ipv6 ospf neighbor | json",
+    "device": "eos-01",
+    "captured": "2026-10-07"
+  },
+  "eos_ospfv3_interface.json": {
+    "source": "post/op3-eos_1.txt",
+    "sha256": "9159eb063efb5175140ea9115b5deaffdc38aefd10fee708fb963f5af1528315",
+    "command": "show ipv6 ospf interface | json",
+    "device": "eos-01",
+    "captured": "2026-10-07"
+  },
+  "eos_ospfv3_interface_no_process.json": {
+    "source": "post/pr5-eos_5.txt",
+    "sha256": "0e29a1fe555e15780a20daf5204ab48fc4aad11fcfdd7b640ec314cec0fb2f8d",
+    "command": "show ipv6 ospf interface | json",
+    "device": "eos-01",
+    "captured": "2026-10-07"
+  },
+  "eos_ospfv3_neighbor_ospfv3_form.json": {
+    "source": "post/op3x-eos_2.txt",
+    "sha256": "f964f45d1907c2f5c8f3c186f2d4c496e520fa432563723d7c0f24e873b29618",
+    "command": "show ospfv3 neighbor | json",
+    "device": "eos-01",
+    "captured": "2026-10-07"
   }
 }

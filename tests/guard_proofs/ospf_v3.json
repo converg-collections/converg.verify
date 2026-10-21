@@ -1,0 +1,135 @@
+[
+  [
+    "ospfv3-ios-header-process",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "    if header[\"process\"] != process:\n        raise PackError(f\"{_V3_NEIGHBOR_WHERE}: the OSPFv3 process id differs from the cell process {process}\")\n",
+    "",
+    "tests/unit/test_ospf_v3.py::test_ios_header_process_must_be_the_cell_process"
+  ],
+  [
+    "ospfv3-ios-second-header",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "if any(_V3_HEADER_LINE.prefix.match(line.strip()) for line in body):",
+    "if False:",
+    "tests/unit/test_ospf_v3.py::test_ios_second_process_header_is_refused"
+  ],
+  [
+    "ospfv3-ios-empty-is-cell-part",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "    if not raw.strip():\n        return None\n",
+    "    if False:\n        return None\n",
+    "tests/unit/test_ospf_v3.py::test_ios_empty_output_is_whole_cell_unreadable"
+  ],
+  [
+    "ospfv3-ios-foreign-lines",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "_screen(lines, (_I_START_LINE, *_I3_FOREIGN), where)",
+    "_screen(lines, (_I_START_LINE,), where)",
+    "tests/unit/test_ospf_v3.py::test_ospfv3_parsers_refuse_other_shapes"
+  ],
+  [
+    "ospfv3-ios-interface-role-check",
+    "plugins/plugin_utils/bindings/ios_ospf.py",
+    "        f.check_role(local_role, identity[\"router_id\"], dr_id, bdr_id, where, f\"State {raw_local_state}\")\n",
+    "        pass\n",
+    "tests/unit/test_ospf_v3.py::test_ios_interface_role_disagreement_is_refused"
+  ],
+  [
+    "ospfv3-eos-neighbor-entries",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "entries = _field(instance, \"ospf3NeighborEntries\", _NEIGHBOR_WHERE)",
+    "entries = _field(instance, \"ospfNeighborEntries\", _NEIGHBOR_WHERE)",
+    "tests/unit/test_ospf_v3.py::test_eos_neighbor_capture_meaning"
+  ],
+  [
+    "ospfv3-eos-indices",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "indices = _field(instance, \"indices\", _INTERFACE_WHERE)",
+    "indices = _field(instance, \"interfaces\", _INTERFACE_WHERE)",
+    "tests/unit/test_ospf_v3.py::test_eos_interface_capture_meaning"
+  ],
+  [
+    "ospfv3-eos-empty-vrfs-cell-part",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "    if not vrfs:\n        return None\n",
+    "",
+    "tests/unit/test_ospf_v3.py::test_eos_empty_vrf_map_is_whole_cell_unreadable"
+  ],
+  [
+    "ospfv3-eos-two-vrfs",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "if set(vrfs) != {\"default\"}:",
+    "if \"default\" not in vrfs:",
+    "tests/unit/test_ospf_v3.py::test_eos_two_vrf_answer_is_refused"
+  ],
+  [
+    "ospfv3-eos-instance-zero",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "if set(instances) != {f.EOS_OSPFV3_INSTANCE}:",
+    "if f.EOS_OSPFV3_INSTANCE not in instances:",
+    "tests/unit/test_ospf_v3.py::test_eos_second_instance_is_refused"
+  ],
+  [
+    "ospfv3-eos-interface-vrf",
+    "plugins/plugin_utils/bindings/eos_ospf.py",
+    "if _field(data, \"vrf\", where) != \"default\":",
+    "if False:",
+    "tests/unit/test_ospf_v3.py::test_eos_interface_vrf_must_match_its_section"
+  ],
+  [
+    "ospfv3-role-from-router-ids",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "    if own == dr:\n        return \"DR\"\n    if own == bdr:\n        return \"BDR\"\n",
+    "    if own == dr:\n        return \"BDR\"\n    if own == bdr:\n        return \"DR\"\n",
+    "tests/unit/test_ospf_v3.py::test_neighbor_role_comes_from_the_router_ids"
+  ],
+  [
+    "ospfv3-link-local-only",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "if address is None or not address.is_link_local or address.scope_id is not None:",
+    "if address is None:",
+    "tests/unit/test_ospf_v3.py::test_link_local_domain"
+  ],
+  [
+    "ospfv3-eos-instance-mapping",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "instance = process.get('id', 1) if self.ios or protocol == 'ospfv2' else EOS_OSPFV3_INSTANCE",
+    "instance = process.get('id', 1)",
+    "tests/unit/test_ospf_v3.py::test_ipv6_interface_entry_plans_the_ospfv3_reads"
+  ],
+  [
+    "ospfv3-eos-process-without-vrf",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "if not self.ios and isinstance(process, Mapping) and process.get('vrf') is None:",
+    "if False:",
+    "tests/unit/test_ospf_v3.py::test_eos_ospfv3_without_vrf_is_invalid"
+  ],
+  [
+    "ospfv3-adapter-claims-no-process-leaf",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "            return ('state',)\n",
+    "            return ('state', 'config.processes[].router_id')\n",
+    "tests/unit/test_ospf_v3.py::test_ospfv3_vaulted_router_id_is_not_a_claimed_leaf"
+  ],
+  [
+    "ospfv3-scope-names-cell",
+    "plugins/plugin_utils/categories/ospf.py",
+    "    return f\" for {values['protocol']} process {values['process']} in {values['vrf']} VRF\"",
+    "    return ''",
+    "tests/unit/test_ospf_v3.py::test_preservation_scope_resolves_to_its_own_cell"
+  ],
+  [
+    "ospf-withhold-invalid-declared",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "    def withhold_invalid(self, fields):",
+    "    def _withhold_invalid_unused(self, fields):",
+    "tests/unit/test_ospf_capture_arguments.py::test_rebuilt_valid_arguments_are_claimed_and_verified"
+  ],
+  [
+    "ospf-entry-validates-before-storing",
+    "plugins/plugin_utils/bindings/ospf_fields.py",
+    "            try:\n                key = 'process' if name == 'process' else canonical(self.platform, name)\n",
+    "            result['entries'].append({'key': name, 'cell': {'vrf': vrf, 'protocol': protocol, 'process': str(process)}, 'values': values})\n            try:\n                key = 'process' if name == 'process' else canonical(self.platform, name)\n",
+    "tests/unit/test_ospf_capture_arguments.py::test_rebuilt_invalid_text_values_are_never_stored"
+  ]
+]

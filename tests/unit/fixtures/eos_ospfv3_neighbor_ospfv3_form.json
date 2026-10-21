@@ -1,0 +1,38 @@
+{
+    "vrfs": {
+        "default": {
+            "addressFamily": {
+                "ipv6": {
+                    "instanceId": 0,
+                    "ospf3NeighborEntries": [
+                        {
+                            "routerId": "10.100.255.1",
+                            "priority": 1,
+                            "adjacencyState": "full",
+                            "designatedRouter": "10.100.255.2",
+                            "backupDesignatedRouter": "10.100.255.1",
+                            "options": {
+                                "doNotUseInRouteCalc": true,
+                                "externalRoutingCapability": true,
+                                "multicastCapability": false,
+                                "nssaCapability": false,
+                                "activeRouter": true,
+                                "demandCircuitsSupport": false,
+                                "addressFamily": false
+                            },
+                            "areaId": "0.0.0.0",
+                            "interfaceName": "Ethernet2",
+                            "inactivity": 1791336715.93901,
+                            "details": {
+                                "bfdState": "adminDown",
+                                "bfdRequestSent": false,
+                                "stateTime": 1791336654.939033,
+                                "grNumAttempts": 0
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}
