@@ -20,20 +20,20 @@ ansible:
     backend: ansible-playbook
     args:
       ansible_playbook:
-        - --inventory=../inventory.yml
+        - --inventory=inventory.yml
   playbooks:
     create: ../shared/create.yml
-    prepare: prepare.yml
-    converge: converge.yml
+    prepare: ../vrf-one-device/prepare.yml
+    converge: ../vrf-one-device/converge.yml
     verify: ../shared/verify.yml
-    cleanup: cleanup.yml
+    cleanup: ../vrf-one-device/cleanup.yml
     destroy: ../shared/destroy.yml
 verifier:
   name: ansible
   env:
     ANSIBLE_CALLBACKS_ENABLED: ansible.builtin.default
 scenario:
-  name: vrf-one-device
+  name: vrf-ios-xe
   test_sequence:
     - create
     - prepare

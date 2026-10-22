@@ -1,0 +1,682 @@
+{
+  "plan": {
+    "coverage": [
+      {
+        "action": "ansible.builtin.include_tasks",
+        "device": "router-01",
+        "disposition": "irrelevant",
+        "path": null,
+        "reason": null,
+        "sequence": 1
+      },
+      {
+        "action": "arista.eos.eos_vrf_global",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": null,
+        "reason": null,
+        "sequence": 2
+      },
+      {
+        "action": "arista.eos.eos_vrf_global",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].name",
+        "reason": null,
+        "sequence": 2
+      },
+      {
+        "action": "arista.eos.eos_vrf_global",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].rd",
+        "reason": null,
+        "sequence": 2
+      },
+      {
+        "action": "arista.eos.eos_vrf_global",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "state",
+        "reason": null,
+        "sequence": 2
+      },
+      {
+        "action": "arista.eos.eos_l3_interfaces",
+        "device": "router-01",
+        "disposition": "unclaimed",
+        "path": null,
+        "reason": "no_adapter_for_action",
+        "sequence": 3
+      },
+      {
+        "action": "arista.eos.eos_vrf",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": null,
+        "reason": null,
+        "sequence": 4
+      },
+      {
+        "action": "arista.eos.eos_vrf",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "interfaces[0]",
+        "reason": null,
+        "sequence": 4
+      },
+      {
+        "action": "arista.eos.eos_vrf",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "name",
+        "reason": null,
+        "sequence": 4
+      },
+      {
+        "action": "arista.eos.eos_vrf",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "state",
+        "reason": null,
+        "sequence": 4
+      },
+      {
+        "action": "ansible.builtin.validate_argument_spec",
+        "device": "localhost",
+        "disposition": "irrelevant",
+        "path": null,
+        "reason": null,
+        "sequence": 5
+      }
+    ],
+    "devices": [
+      "router-01"
+    ],
+    "digest": "5046a8bf07e2697e395f0715e581ef3ae4687bdbf1390508695fb2add0376fc6",
+    "intents": [
+      {
+        "assertions": [
+          {
+            "attribute": "present",
+            "polarity": "asserted",
+            "value": true
+          },
+          {
+            "attribute": "rd",
+            "polarity": "asserted",
+            "value": "65002:101"
+          }
+        ],
+        "category": "vrf",
+        "platform": "arista.eos.eos",
+        "sources": [
+          2,
+          4
+        ],
+        "subject": {
+          "cell": {},
+          "device": "router-01",
+          "key": "CV_A"
+        }
+      },
+      {
+        "assertions": [
+          {
+            "attribute": "vrf",
+            "polarity": "asserted",
+            "value": "CV_A"
+          }
+        ],
+        "category": "vrf_interface",
+        "platform": "arista.eos.eos",
+        "sources": [
+          4
+        ],
+        "subject": {
+          "cell": {},
+          "device": "router-01",
+          "key": "Loopback101"
+        }
+      }
+    ],
+    "obligations": [
+      {
+        "category": "vrf",
+        "cell": {},
+        "device": "router-01",
+        "expected": {
+          "present": true,
+          "rd": "65002:101"
+        },
+        "kind": "vrf.present",
+        "obligation_id": "a26a667922a9b4d9",
+        "peer": "CV_A",
+        "reads": [
+          "ca99d60ac7950f04"
+        ],
+        "required_samples": null,
+        "rows": [
+          {
+            "ceiling": "point",
+            "detail": "CV_A present differs from the expressed value; the subject must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      true
+                    ],
+                    "field": "being_deleted"
+                  },
+                  {
+                    "kind": "one_of",
+                    "values": []
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "kind": "equals",
+                    "value": true
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "present",
+            "human_read": "vrf.table / present",
+            "missing_detail": "CV_A is absent from vrf.table",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "CV_A"
+            },
+            "temporal": "point",
+            "witness": null
+          },
+          {
+            "ceiling": "point",
+            "detail": "CV_A rd differs from the expressed value; the subject must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      true
+                    ],
+                    "field": "being_deleted"
+                  },
+                  {
+                    "kind": "one_of",
+                    "values": []
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "kind": "equals",
+                    "value": "65002:101"
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "rd",
+            "human_read": "vrf.table / rd",
+            "missing_detail": "CV_A is absent from vrf.table",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "CV_A"
+            },
+            "temporal": "point",
+            "witness": null
+          }
+        ]
+      },
+      {
+        "category": "vrf_interface",
+        "cell": {},
+        "device": "router-01",
+        "expected": {
+          "vrf": "CV_A"
+        },
+        "kind": "vrf_interface.member",
+        "obligation_id": "e53aa28ad98efc3a",
+        "peer": "Loopback101",
+        "reads": [
+          "e81b4988158c1c19",
+          "1b5631d96043dbdf"
+        ],
+        "required_samples": null,
+        "rows": [
+          {
+            "ceiling": "point",
+            "detail": "Loopback101 vrf differs from the expressed value",
+            "expected": {
+              "kind": "equals",
+              "value": "CV_A"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "vrf",
+            "human_read": "platform.interfaces / vrf",
+            "missing_detail": "Loopback101 is absent from platform.interfaces",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "Loopback101"
+            },
+            "temporal": "point",
+            "witness": null
+          }
+        ]
+      },
+      {
+        "category": "vrf_interface",
+        "cell": {},
+        "device": "router-01",
+        "expected": {
+          "vrf": "CV_A"
+        },
+        "kind": "vrf_interface.routed",
+        "obligation_id": "91f36e705b8d3573",
+        "peer": "Loopback101",
+        "reads": [
+          "e81b4988158c1c19",
+          "3baf8da380ffe675",
+          "5faaed44c9b5d201",
+          "1b5631d96043dbdf"
+        ],
+        "required_samples": 3,
+        "rows": [
+          {
+            "ceiling": "points",
+            "detail": "Loopback101 is addressed but no connected route in VRF CV_A names it yet",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      "CV_A"
+                    ],
+                    "field": "vrf"
+                  },
+                  {
+                    "kind": "equals",
+                    "value": true
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "CONVERGENCE_TIMEOUT",
+            "field": "connected_prefix_present",
+            "human_read": "vrf.connected / connected route",
+            "missing_detail": "Loopback101 is not configured on the device, so no connected route can name it",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "Loopback101"
+            },
+            "temporal": "stable",
+            "witness": null
+          }
+        ]
+      }
+    ],
+    "observation_started_at": 1478388.336865408,
+    "packs": {
+      "router-01": "arista.eos.eos"
+    },
+    "preservation": {
+      "enabled": true,
+      "excluded": {
+        "router-01": [
+          "CV_A",
+          "Loopback101"
+        ]
+      },
+      "started_monotonic": 1478360.95835518,
+      "subjects": [
+        {
+          "cell": {},
+          "device": "router-01",
+          "key": "CV_A"
+        },
+        {
+          "cell": {},
+          "device": "router-01",
+          "key": "Loopback101"
+        }
+      ]
+    },
+    "problems": [],
+    "reads": [
+      {
+        "cell": {},
+        "command": "show vrf | json",
+        "device": "router-01",
+        "parameters": {},
+        "platform": "arista.eos.eos",
+        "read": "ca99d60ac7950f04",
+        "read_id": "vrf.table"
+      },
+      {
+        "cell": {},
+        "command": "show running-config section ^interface",
+        "device": "router-01",
+        "parameters": {},
+        "platform": "arista.eos.eos",
+        "read": "e81b4988158c1c19",
+        "read_id": "platform.interfaces"
+      },
+      {
+        "cell": {},
+        "command": "show ip interface | json",
+        "device": "router-01",
+        "parameters": {},
+        "platform": "arista.eos.eos",
+        "read": "1b5631d96043dbdf",
+        "read_id": "vrf.interfaces"
+      },
+      {
+        "cell": {},
+        "command": "show ip route vrf CV_A connected | json",
+        "device": "router-01",
+        "parameters": {
+          "vrf": "CV_A"
+        },
+        "platform": "arista.eos.eos",
+        "read": "3baf8da380ffe675",
+        "read_id": "vrf.connected"
+      },
+      {
+        "cell": {},
+        "command": "show ipv6 route vrf CV_A connected | json",
+        "device": "router-01",
+        "parameters": {
+          "vrf": "CV_A"
+        },
+        "platform": "arista.eos.eos",
+        "read": "5faaed44c9b5d201",
+        "read_id": "vrf.connected6"
+      }
+    ],
+    "run_id": "4edd975c3e6208a7c0540dce04093cdb",
+    "sampling_policy": {
+      "acquisition_budget": 115.0,
+      "clock_drift_bound_ppm": 100,
+      "clock_skew_bound_seconds": 1.0,
+      "deadline": 120.0,
+      "initial_delay": 5.0,
+      "interval": 5.0,
+      "overall_horizon": 150.0,
+      "read_timeout": 30.0,
+      "required_samples": 3
+    }
+  },
+  "fragments": [
+    {
+      "device": "router-01",
+      "observations": [
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.eos",
+          "pack_version": "0.1.0",
+          "read": "ca99d60ac7950f04",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-10-21T21:35:22.285112Z",
+                "read_ended_monotonic": 1478395.881748959,
+                "read_started_at": "2026-10-21T21:35:19.743159Z",
+                "read_started_monotonic": 1478393.339746636
+              },
+              "value": {
+                "address_families": {},
+                "vrfs": {
+                  "CV_A": {
+                    "key": "CV_A",
+                    "members": [
+                      "Loopback101"
+                    ],
+                    "present": true,
+                    "rd": "65002:101",
+                    "routing_ipv4": "down",
+                    "routing_ipv6": "down",
+                    "state": "up"
+                  },
+                  "default": {
+                    "key": "default",
+                    "members": [
+                      "Ethernet1",
+                      "Loopback0",
+                      "Management0"
+                    ],
+                    "present": true,
+                    "rd": null,
+                    "routing_ipv4": "up",
+                    "routing_ipv6": "down",
+                    "state": "up"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.eos",
+          "pack_version": "0.1.0",
+          "read": "e81b4988158c1c19",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-10-21T21:35:22.600740Z",
+                "read_ended_monotonic": 1478396.197375719,
+                "read_started_at": "2026-10-21T21:35:22.285547Z",
+                "read_started_monotonic": 1478395.882152586
+              },
+              "value": {
+                "Ethernet1": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Ethernet2": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Ethernet3": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Ethernet4": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Loopback0": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Loopback101": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": "CV_A"
+                },
+                "Management0": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                }
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.eos",
+          "pack_version": "0.1.0",
+          "read": "1b5631d96043dbdf",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-10-21T21:35:22.857720Z",
+                "read_ended_monotonic": 1478396.454353337,
+                "read_started_at": "2026-10-21T21:35:22.601243Z",
+                "read_started_monotonic": 1478396.197846503
+              },
+              "value": {
+                "Ethernet1": {
+                  "has_ipv4": true,
+                  "ipv4": "10.100.0.2/30",
+                  "key": "Ethernet1",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "Loopback0": {
+                  "has_ipv4": true,
+                  "ipv4": "10.100.255.2/32",
+                  "key": "Loopback0",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "Loopback101": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "key": "Loopback101",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "Management0": {
+                  "has_ipv4": true,
+                  "ipv4": "172.30.32.12/24",
+                  "key": "Management0",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.eos",
+          "pack_version": "0.1.0",
+          "read": "3baf8da380ffe675",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-10-21T21:35:23.103164Z",
+                "read_ended_monotonic": 1478396.699797966,
+                "read_started_at": "2026-10-21T21:35:22.857915Z",
+                "read_started_monotonic": 1478396.454521331
+              },
+              "value": {
+                "routes": {},
+                "table_exists": true,
+                "vrf": "CV_A"
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.eos",
+          "pack_version": "0.1.0",
+          "read": "5faaed44c9b5d201",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-10-21T21:35:23.387244Z",
+                "read_ended_monotonic": 1478396.983883023,
+                "read_started_at": "2026-10-21T21:35:23.103321Z",
+                "read_started_monotonic": 1478396.699926542
+              },
+              "value": {
+                "routes": {},
+                "table_exists": true,
+                "vrf": "CV_A"
+              }
+            }
+          ]
+        }
+      ],
+      "plan_digest": "5046a8bf07e2697e395f0715e581ef3ae4687bdbf1390508695fb2add0376fc6"
+    }
+  ]
+}

@@ -1233,3 +1233,29 @@ What these captures certify:
 Not captured: an OSPFv3 process read on either platform (O5c), the EOS neighbor read with no
 OSPFv3 process (O5d), a passive OSPFv3 interface (O5e), any other network type, the `NdHHh`
 uptime form for OSPFv3, a second OSPFv3 process, and OSPFv3 in a VRF.
+
+## molecule-2026-10-21
+
+From the live Molecule run of 2026-10-21 (21:10 to 21:47 UTC) against the lab ios-01 (IOS-XE)
+and eos-01 (EOS), with the collection built from `39a5952`, ansible-core 2.20.8, cisco.ios 11.4.2
+and arista.eos 12.2.0. Nothing was edited.
+
+- `bgp_neighbor_tasks.jsonl`: the four vendor task records from the first converge run of the
+  shipped `bgp-neighbor` scenario (run `44558871cdd5bc0ae305bdf5b14c6c1c`), copied line for line
+  from its `tasks.jsonl`. Each task ran on its own platform's router and was skipped by `when`
+  on the other one, with its templated arguments unrendered.
+- `swapped_order_eos.json` and `swapped_order_ios.json`: the status, failure codes, failed
+  findings, summary, scope, preservation and run ID from the swapped-order evidence files.
+  The address was set before the VRF join. EOS run `4edd975c3e6208a7c0540dce04093cdb`
+  and IOS-XE run `5e3cbc1397c093444dc63daed52a4001` each failed with
+  `EVIDENCE_UNAVAILABLE`. Each field is copied unchanged from its evidence file in
+  `/tmp/mol-live-1/swapped/molecule/vrf-one-device/converg-artifacts/`.
+- `ios_af_before.json`: the `before` array returned by cisco.ios 11.4.2 on the
+  second diagnostic converge. It equals `after`. The source is the
+  `Give the VRF its IPv4 family and route targets` result in the live run's
+  `03-diag-ios-converge2.log`. The local vendor harness reads this array without
+  changing it. It replaces device I/O, then runs the real module and config class.
+- `swapped_replay_eos.json` and `swapped_replay_ios.json`: the full sealed plan
+  and observation fragment from the same swapped-order runs. Each document is
+  unchanged. The local replay rebuilds the decision and its public projection,
+  including the unreadable-field explanation added after the failed finding.

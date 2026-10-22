@@ -20,8 +20,10 @@
             route_target:
               exports:
                 - rt_value: "{{ vrf_rt_export }}"
+                  stitching: false
               imports:
                 - rt_value: "{{ vrf_rt_import }}"
+                  stitching: false
     state: merged
 
 - name: Put the loopback interface into the VRF

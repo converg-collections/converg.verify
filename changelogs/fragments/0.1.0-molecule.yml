@@ -14,5 +14,5 @@ minor_changes:
   - By default the evidence check fails unless the checked run's verdict is PASS, and it
     returns the verdict as ``converg_result`` on a final match. With ``require=MATCH`` it
     checks the files only.
-  - The collection ships a Molecule example in ``extensions/molecule`` with a one-device
-    VRF scenario and two two-device BGP scenarios.
+  - The collection ships a Molecule example in ``extensions/molecule`` with one-device
+    VRF scenarios for IOS-XE and EOS, and two two-device BGP scenarios.

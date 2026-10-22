@@ -234,9 +234,11 @@ def test_long_failure_keeps_full_scope_and_reestablished_warning():
     decision, _, _ = integrated(seconds=5)
     decision = replace(decision, status="FAIL", codes=["INTEGRITY_FAILED"],
                        summary="INTEGRITY_FAILED: " + "long diagnostic " * 100)
-    assert len(decision.summary) == 1024
+    assert len(decision.summary) <= 1024
     assert "1 re-established during the change window" in decision.summary
-    assert decision.summary.endswith("; scope: " + verdict.scope_text(decision.scope))
+    # The diagnostic cannot be shown whole, so it is cut at a word and the scope stays whole.
+    assert decision.summary.endswith(" ... (the full text is in the evidence file); scope: "
+                                     + verdict.scope_text(decision.scope))
     verdict.validate_scope(decision.scope, decision.summary, decision.preservation, "FAIL")
 
 

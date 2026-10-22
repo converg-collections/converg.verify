@@ -7,7 +7,7 @@ import tarfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-SCENARIOS = ("bgp-neighbor", "bgp-hidden-failure", "vrf-one-device")
+SCENARIOS = ("bgp-neighbor", "bgp-hidden-failure", "vrf-ios-xe", "vrf-eos")
 RUN_OUTPUT = (".converg", "converg-artifacts", "ansible-job.log")
 
 
@@ -45,9 +45,12 @@ def test_tarball_ships_sanity_policy_without_development_files(tmp_path):
         assert all(
             name in ("docs", "docs/docsite") or name.startswith("docs/docsite/") for name in docs
         ), f"only docs/docsite may ship from docs: {docs}"
-        for example in ("extensions/molecule/README.md", "extensions/molecule/bgp-neighbor/molecule.yml",
-                        "extensions/molecule/vrf-one-device/molecule.yml",
-                        "extensions/molecule/shared/verify.yml"):
+        examples = ["extensions/molecule/README.md", "extensions/molecule/shared/verify.yml",
+                    "extensions/molecule/vrf-ios-xe/inventory.yml", "extensions/molecule/vrf-eos/inventory.yml"]
+        examples += [f"extensions/molecule/{scenario}/molecule.yml" for scenario in SCENARIOS]
+        examples += [f"extensions/molecule/vrf-one-device/{name}.yml"
+                     for name in ("converge", "prepare", "cleanup", "tasks/ios", "tasks/eos")]
+        for example in examples:
             assert example in names, f"the Molecule example must ship: {example}"
 
 

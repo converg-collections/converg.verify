@@ -1,29 +1,29 @@
 [
   [
-    "summary-first-clause-survives",
+    "summary-cause-keeps-a-budget",
     "plugins/plugin_utils/verdict.py",
-    "head = base.split(\";\", 1)[0][:SUMMARY_HEAD_LIMIT]",
-    "head = \"\"",
+    "if budget >= SUMMARY_HEAD_LIMIT + len(SUMMARY_CUT_MARKER):",
+    "if budget >= 0:",
     "tests/unit/test_summary_bound.py::test_code_survives_a_long_preservation_scope"
   ],
   [
-    "summary-detail-gives-way-first",
+    "summary-keeps-the-cause-before-scope",
     "plugins/plugin_utils/verdict.py",
-    "if len(head) + len(full) <= SUMMARY_LIMIT:\n        return base[:SUMMARY_LIMIT - len(full)] + full",
-    "if False:\n        return base[:SUMMARY_LIMIT - len(full)] + full",
-    "tests/unit/test_summary_bound.py::test_verdict_detail_gives_way_before_any_scope_clause"
+    "tails = [suffix(elided, dropped, named) for elided, dropped, named in steps]",
+    "base = base.split(\";\", 1)[0][:SUMMARY_HEAD_LIMIT]\n    tails = [suffix(elided, dropped, named) for elided, dropped, named in steps]",
+    "tests/unit/test_summary_bound.py::test_the_swapped_order_line_keeps_the_cause_and_its_fix"
   ],
   [
     "summary-elides-fewest-clauses",
     "plugins/plugin_utils/verdict.py",
-    "if len(head) + len(text) <= SUMMARY_LIMIT:\n            return head + text",
-    "if False:\n            return head + text",
+    "if len(base) + len(text) <= SUMMARY_LIMIT:\n            return base + text",
+    "if len(base) + len(text) <= SUMMARY_LIMIT - 100:\n            return base + text",
     "tests/unit/test_summary_bound.py::test_twenty_categories_keep_the_code_and_name_the_elision"
   ],
   [
     "summary-validator-recomputes",
     "plugins/plugin_utils/verdict.py",
-    "summary != bounded_summary(summary.split(\"; scope: \", 1)[0], scope, report)",
+    "not _summary_matches(summary, scope, report)",
     "not summary.endswith(\"; scope: \" + scope_text(scope))",
     "tests/unit/test_summary_bound.py::test_validator_recomputes_the_bounded_summary"
   ],
@@ -82,5 +82,40 @@
     "or not 0 <= elide <= self.count:",
     "or False:",
     "tests/unit/test_summary_bound.py::test_elision_drops_whole_listing_clauses_before_outcomes"
+  ],
+  [
+    "summary-never-cuts-inside-a-word",
+    "plugins/plugin_utils/verdict.py",
+    "while end and not base[end].isspace():",
+    "while False:",
+    "tests/unit/test_summary_bound.py::test_a_cause_too_long_to_show_whole_is_cut_at_a_word_beside_the_full_scope"
+  ],
+  [
+    "summary-cut-points-to-full-evidence",
+    "plugins/plugin_utils/verdict.py",
+    "return base[:end].rstrip() + SUMMARY_CUT_MARKER",
+    "return base[:end].rstrip()",
+    "tests/unit/test_summary_bound.py::test_a_cause_too_long_to_show_whole_is_cut_at_a_word_beside_the_full_scope"
+  ],
+  [
+    "summary-cut-recomputes-its-scope",
+    "plugins/plugin_utils/verdict.py",
+    "return bounded_summary(head, scope, report, evidence_notice=evidence_notice)",
+    "return head + text",
+    "tests/unit/test_summary_bound.py::test_a_cut_keeps_whole_words_and_recomputes_with_a_large_scope"
+  ],
+  [
+    "summary-cause-outranks-unclaimed-names",
+    "plugins/plugin_utils/verdict.py",
+    "steps += [(clauses.count, 0, named) for named in range(UNCLAIMED_NAMED - 1, -1, -1)]",
+    "steps += []",
+    "tests/unit/test_summary_bound.py::test_a_long_cause_outranks_the_unclaimed_names"
+  ],
+  [
+    "summary-cut-scope-points-to-full-evidence",
+    "plugins/plugin_utils/verdict.py",
+    "text += SUMMARY_CUT_MARKER",
+    "text += \"\"",
+    "tests/unit/test_summary_bound.py::test_the_swapped_order_line_keeps_the_cause_and_its_fix"
   ]
 ]

@@ -1,0 +1,9 @@
+[
+  [
+    "ios-family-task-is-idempotent",
+    "extensions/molecule/vrf-one-device/tasks/ios.yml",
+    "                - rt_value: \"{{ vrf_rt_export }}\"\n                  stitching: false",
+    "                - rt_value: \"{{ vrf_rt_export }}\"",
+    "tests/unit/test_molecule_vrf_idempotence.py::test_the_shipped_ios_family_task_is_idempotent"
+  ]
+]

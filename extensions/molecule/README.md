@@ -5,7 +5,10 @@ Each scenario makes one change with the vendor modules, then runs the converg
 verification role in the same playbook. converg reads the devices after the
 change and prints a PASS or a FAIL with an evidence file.
 
-- `vrf-one-device`: one device. A clean VRF change ends in a PASS.
+- `vrf-ios-xe`: one IOS-XE device. A clean VRF change ends in a PASS, with
+  idempotence checked on the second run.
+- `vrf-eos`: one EOS device. A clean VRF change runs converge twice, with a PASS
+  for each run.
 - `bgp-neighbor`: two devices. A clean BGP change ends in a PASS.
 - `bgp-hidden-failure`: two devices. A vendor task fails, `ignore_errors` hides
   the failure from Ansible, and converg ends the run in a FAIL.
@@ -15,6 +18,13 @@ change and prints a PASS or a FAIL with an evidence file.
 The example ships with the collection. After
 `ansible-galaxy collection install converg.verify`, it is in
 `<collections path>/ansible_collections/converg/verify/extensions/molecule/`.
+
+Install into a path Ansible searches. If you use a custom collection path,
+export it before running Molecule. Include the path holding the vendor collections:
+
+```sh
+export ANSIBLE_COLLECTIONS_PATH="/path/to/collections:$HOME/.ansible/collections"
+```
 
 Copy the `extensions` directory to a working directory and run Molecule there,
 so the files Molecule and converg write stay out of the installed collection:
@@ -30,25 +40,51 @@ cd converg-example
 - Molecule.
 - The `converg.verify` collection, with `ansible.netcommon`, `cisco.ios` and
   `arista.eos`.
-- For `vrf-one-device`: one IOS-XE or EOS device.
+- For `vrf-ios-xe`: one IOS-XE device.
+- For `vrf-eos`: one EOS device.
 - For the two BGP scenarios: one IOS-XE device and one EOS device, with a routed
   link between them.
 - On EOS, enable must not ask for a password.
 
+Run Molecule from the environment that has ansible-core 2.19 to 2.21.
+Molecule uses the first `ansible` on PATH. Activate that environment and check
+the version before running a scenario:
+
+```sh
+. /path/to/venv/bin/activate
+ansible --version
+molecule --version
+```
+
+The live run picked system ansible-core 2.18 when the environment was not first
+on PATH. That version cannot run this collection.
+
+Molecule 26.10 can print this message at the start of each run:
+
+```text
+CRITICAL 'molecule/default/molecule.yml' glob failed.  Exiting.
+```
+
+This example has named scenarios and no default scenario. In the live run,
+Molecule continued with the selected scenario after this harmless message.
+Use the command's final exit code to check whether the scenario passed.
+
 ## Edit inventory.yml
 
-`inventory.yml` holds the devices and the values each change uses. Replace every
-value marked `replace`: the address, port, user and password of each device.
-Keep real passwords out of the file. Use your vault.
+`vrf-ios-xe/inventory.yml` holds the IOS-XE device and its VRF values.
+`vrf-eos/inventory.yml` holds the EOS device and its VRF values. Each VRF
+inventory targets only its platform. The top-level `inventory.yml` holds the
+two BGP devices. Replace every value marked `replace`: the address, port, user
+and password of each device. Keep real passwords out of the file. Use your vault.
 
 The example connects with `host_key_checking` turned off, in each
 `molecule.yml`. Remove that line for devices whose keys you already know.
 
 ### The one-device VRF change
 
-The host is `router-01`, in the group `vrf_device`. It is set up for EOS. For an
-IOS-XE device, set `ansible_network_os: cisco.ios.ios` and remove the two
-`ansible_become` lines.
+Each VRF inventory names its host `router-01`, in the group `vrf_device`.
+The IOS-XE inventory uses `ansible_network_os: cisco.ios.ios`. The EOS inventory
+uses `ansible_network_os: arista.eos.eos` and enables privileged mode.
 
 | Variable | Example value | What it is |
 | --- | --- | --- |
@@ -73,43 +109,83 @@ values peer the two routers over the link between them.
 Use the AS each router already runs. The change adds a neighbor with
 `state: merged`, so every other BGP setting stays as it is.
 
-## One device: vrf-one-device
+## One IOS-XE device: vrf-ios-xe
 
 ```sh
-molecule test -s vrf-one-device
+molecule test -s vrf-ios-xe
 ```
 
 The change creates the VRF with its route distinguisher, puts the loopback
-interface in it, and then gives the loopback its address. On IOS-XE it uses
+interface in it, and then gives the loopback its address. It uses
 `cisco.ios.ios_vrf_global`, `cisco.ios.ios_vrf_address_family`,
-`cisco.ios.ios_vrf_interfaces` and `cisco.ios.ios_l3_interfaces`. On EOS it uses
-`arista.eos.eos_vrf_global`, `arista.eos.eos_vrf` and
-`arista.eos.eos_l3_interfaces`. The device's `ansible_network_os` picks the task
-file, so only that platform's tasks run.
+`cisco.ios.ios_vrf_interfaces` and `cisco.ios.ios_l3_interfaces`.
 
 IOS-XE refuses an address on a member of a VRF that has no IPv4 family. So the
 IOS-XE tasks give the VRF an IPv4 family with the route targets in
 `vrf_rt_export` and `vrf_rt_import`. The module sends nothing for a family with
 no settings, so the family needs the route targets.
 
-Both IOS-XE and EOS remove an interface's addresses when it joins a VRF. So the
-example sets the address after the interface joins the VRF.
-
 Prepare removes the VRF and the loopback if an earlier run left them, then
 creates the loopback outside any VRF. Cleanup removes both.
+IOS-XE removes an interface's addresses when it joins a VRF, so the address
+task runs after the join.
 
-converg reads the device after the change. On IOS-XE it proves five things: the
+converg reads the device after the change. It proves five things: the
 VRF exists with the route distinguisher you asked for, its IPv4 family is active,
 the family has the route targets you asked for, the loopback is in the VRF, and a
-connected route in the VRF names the loopback. On EOS it proves three things: the
-VRF with its route distinguisher, the loopback in the VRF, and the connected
-route. Converge prints
-`converg PASS: 5 obligations met on 1 device; scope: ...` on IOS-XE, or
-`converg PASS: 3 obligations met on 1 device; scope: ...` on EOS, and then the
-evidence line. The scope also says `1 unclaimed task`: converg does not read the
+connected route in the VRF names the loopback. The replay prints
+`converg PASS: 5 obligations met on 1 device; scope: ...` on IOS-XE, followed by
+the evidence line. The scope also says `1 unclaimed task`: converg does not read the
 address module. The connected route shows that the address took effect inside
-the VRF. Idempotence runs converge again and prints PASS again. Verify checks
-the evidence of the last run. `molecule test` exits 0.
+the VRF. The scope also reports `2 unclaimed leaves`: the explicit
+`stitching: false` settings on the route targets. The same five obligations
+remain verified. converg does not claim to verify stitching.
+
+The IOS-XE task sets `stitching: false` so the requested route targets match the
+vendor module's parsed state. With cisco.ios 11.4.2 and 11.6.0, the module sends
+no commands on the captured second-run state. A missing route target still
+causes a change. The test sequence keeps idempotence after converge. That step
+runs converge again, and converg verifies a new run with its own run id.
+Verify checks the second run and prints `MATCH: converg PASS` in the replay.
+This scenario still needs a live Molecule rerun.
+
+## One EOS device: vrf-eos
+
+```sh
+molecule test -s vrf-eos
+```
+
+The change creates the VRF with its route distinguisher, puts the loopback
+interface in it, and then gives the loopback its address. It uses
+`arista.eos.eos_vrf_global`, `arista.eos.eos_vrf` and
+`arista.eos.eos_l3_interfaces`. Prepare removes the VRF and loopback left by an
+earlier run, then creates the loopback outside any VRF. Cleanup removes both.
+EOS removes an interface's addresses when it joins a VRF, so the address task
+runs after the join.
+
+converg proves three things: the VRF with its route distinguisher, the loopback
+in the VRF, and a connected route in the VRF that names the loopback. The replay
+prints `converg PASS: 3 obligations met on 1 device; scope: ...`, followed by
+the evidence line. The scope says `1 unclaimed task`: converg does not read the
+address module. The connected route shows that the address took effect inside
+the VRF.
+
+arista.eos 12.2.0 and 12.3.0 have a vendor bug: they resend
+`interface loopback101` and `vrf CV_A` on every run because the module's parser
+misses the VRF membership in this device's `show vrf` output. Local runs against
+the captured cEOS 4.32.0F output reproduce this. The live run also recorded the
+repeated commands with 12.2.0.
+
+This is why the EOS test sequence runs converge twice and has no idempotence
+step. Molecule accepts the vendor module's reported change on the second run.
+converg verifies that run under a new run id. Verify checks the second run and
+prints `MATCH: converg PASS` in the replay. The scenario still fails if either
+converge run fails or verify rejects the evidence. It needs a live Molecule rerun.
+
+Both VRF scenarios use the existing playbooks and task files in
+`vrf-one-device/`. That directory holds shared files and is no longer a scenario.
+
+## VRF failure cases
 
 If the loopback stays out of the VRF on the device, converge fails after the
 first read and prints
@@ -117,6 +193,26 @@ first read and prints
 converg does not judge the connected route of an interface outside the VRF. The
 evidence file also has a `STATE_MISMATCH` for the membership, with the VRF the
 interface is in.
+
+### Address set before the VRF join
+
+If the address task runs before the join, the join removes the address.
+converg cannot tell that from an address that was never set. Both platforms
+name the cause and the fix: set the address after the interface joins the VRF.
+These verdicts replay the saved 2026-10-21 runs. Their scopes differ because
+IOS-XE also verifies the address family. The evidence file keeps the full scope.
+
+EOS:
+
+```text
+converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: unreadable (field_unreadable); evidence needed from vrf.connected / connected route to evaluate conditional on router-01; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF; no later read can change this; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF); scope: 1/1 obligations proven for VRFs on the device; 1/2 obligations proven for VRF interface membership; on 1 device (evidence: read); and 7 more scope clauses (see scope.preservation); 1 unclaimed task, 0 unclaimed leaves on 1 device; unclaimed: task 3 arista.eos.eos_l3_interfaces on router-01 (no_adapter_for_action) ... (the full text is in the evidence file)
+```
+
+IOS-XE:
+
+```text
+converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: unreadable (field_unreadable); evidence needed from vrf.connected / connected route to evaluate conditional on router-01; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF; no later read can change this; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF); scope: 1/1 obligations proven for VRFs on the device; and 2 more domains (see scope.intent.domains); on 1 device (evidence: read); and 8 more scope clauses (see scope.preservation); 1 unclaimed task, 0 unclaimed leaves on 1 device; the unclaimed entries are named in the evidence scope ... (the full text is in the evidence file)
+```
 
 ## Two devices: bgp-neighbor
 
@@ -127,8 +223,9 @@ molecule test -s bgp-neighbor
 What you see, step by step:
 
 1. create and destroy do nothing. The devices already exist.
-2. prepare removes the example neighbors if an earlier run left them. It runs
-   outside the capture scope, so converg prints one line:
+2. prepare removes the example neighbors if an earlier run left them. Create,
+   prepare, cleanup and destroy run outside the capture scope. Each prints a
+   line with its playbook name. For prepare:
    `converg: prepare.yml ran outside the capture scope (CONVERG_CAPTURE_PLAYBOOKS=converge.yml); its tasks were not verified.`
 3. converge adds one neighbor on each router and runs the verification role. It
    prints `converg PASS: 6 obligations met on 2 devices; scope: ...` and then the
@@ -136,10 +233,18 @@ What you see, step by step:
 4. idempotence runs converge again. The vendor modules change nothing. converg
    verifies the network again, under a new run id, and prints PASS again.
 5. verify checks the evidence of the last run and requires PASS. The task
-   reports `MATCH` and the PASS.
+   prints `MATCH: converg PASS` at default verbosity.
 6. cleanup removes the example neighbors.
 
 `molecule test` exits 0.
+
+The first converge prints this verdict and scope in the local replay:
+
+```text
+converg PASS: 6 obligations met on 2 devices; scope: 6/6 obligations proven for transcript intent in ipv4 unicast (default vrf) on 2 devices (evidence: certified interval, read, sampled reads); preservation evaluated for sessions present at read outside transcript intent in ipv4 unicast (default vrf); deletions not covered on eos-01, ios-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices; 0 unclaimed tasks, 0 unclaimed leaves on 0 devices
+```
+
+The role also prints the evidence head after the scope.
 
 ## Two devices: bgp-hidden-failure
 
@@ -153,7 +258,7 @@ configuration. `ignore_errors: true` hides that failure from Ansible's summary.
 converg reads the captured result and fails the run:
 
 ```text
-converg FAIL: AUTOMATION_FAILED: task <n> 'Ask EOS for a second BGP AS and ignore the failure' (arista.eos.eos_bgp_global) failed on eos-01. ignore_errors hid the failure from Ansible's summary.
+converg FAIL: AUTOMATION_FAILED: task <n> 'Ask EOS for a second BGP AS and ignore the failure' (arista.eos.eos_bgp_global) failed on eos-01. ignore_errors hid the failure from Ansible's summary.; scope: ...
 ```
 
 The converge step fails with exit 2. Molecule skips verify, runs cleanup and
@@ -168,7 +273,8 @@ verify does not run. Verify never sees a FAIL run followed by a later PASS run i
 the same test: the FAIL is caught at converge.
 
 Verify checks the last witnessed run. That is the run named by the last
-evidence line in `ansible-job.log`, after idempotence the second converge run.
+evidence line in `ansible-job.log`. For `vrf-ios-xe` and `bgp-neighbor`, this is
+the run made by idempotence. For `vrf-eos`, it is the second converge step.
 The check fails unless that run's files are the bytes converg recorded and its
 verdict is PASS. It refuses when a newer run never reached a verdict, or reached
 one without a line in the log.

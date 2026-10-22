@@ -27,12 +27,31 @@ execution, including loop items and delegated executions.
 
 The closed availability reasons are `no_adapter_for_action`,
 `no_admission_for_leaf`, `unsupported_state`, `no_pack_for_platform`,
-`no_reader_for_platform`, `no_reader_for_cell`, `no_reader_for_leaf`,
-`no_reader_for_mode`, `mode_required`, `wrong_interface_type`,
+`no_reader_for_platform`, `no_reader_for_cell`, `no_certified_enumeration`,
+`no_reader_for_leaf`, `no_reader_for_mode`, `mode_required`, `wrong_interface_type`,
 `no_reader_for_protocol`, `uncertified_read`, `unparsed_line_argument`,
 `host_unresolved`, `host_not_declared`, `arguments_withheld`,
-`no_subject_in_scope`, `no_platform_default`, and `vaulted_value`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
+`no_subject_in_scope`, `no_platform_default`, `vaulted_value`,
+`written_leaf_and_alias_checks_skipped_non_mapping`, and
+`written_leaf_and_alias_checks_skipped_template`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
 availability reasons.
+
+`no_certified_enumeration` names a task whose state asks converg to prove that
+something is absent, in a cell where the platform's read does not list every
+subject. A read that does not list everything cannot show that a subject is gone.
+
+`written_leaf_and_alias_checks_skipped_non_mapping` names a task whose arguments
+in the playbook were not a mapping, for example one `{{ variable }}` that holds
+all of them. converg cannot tell which leaves the task wrote, or whether an alias
+and its canonical name were given different values.
+
+`written_leaf_and_alias_checks_skipped_template` names a task whose arguments
+still held template text that was never rendered, for example a task that failed
+before its arguments were rendered. converg cannot run the same two checks. For
+these two reasons, an unclaimed task's own entry takes the reason; a verified or
+blocking task gets a second task entry with it. A task skipped by `when` also never
+renders its arguments, but it configured nothing: it stays `irrelevant` and has no
+unclaimed entry, whatever its arguments look like.
 
 `vaulted_value` names a value that came from an inline vault variable. converg
 does not store vault values, so a claimed value from one makes the task

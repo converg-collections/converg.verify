@@ -398,7 +398,9 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
         records.append(leaf)
     if unspellable and disposition == "verified":
         base.update(disposition="unclaimed", reason="no_admission_for_leaf")
-    if skipped in {"non_mapping", "template"}:
+    # A task skipped by `when` never renders its arguments and configures nothing, so the
+    # written-leaf checks it could not run leave no gap.
+    if skipped in {"non_mapping", "template"} and disposition != "irrelevant":
         skip_reason = f"written_leaf_and_alias_checks_skipped_{skipped}"
         if base["disposition"] == "unclaimed":
             base["reason"] = skip_reason

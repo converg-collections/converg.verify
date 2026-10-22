@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - Keep a failure's cause and fix text ahead of scope listings in the public summary.
+    Cut an overlong cause only between words and point to the full evidence file.

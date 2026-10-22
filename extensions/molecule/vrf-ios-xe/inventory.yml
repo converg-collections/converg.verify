@@ -1,0 +1,28 @@
+---
+# Replace each value marked "replace". Keep real passwords in your vault.
+all:
+  children:
+    vrf_device:
+      vars:
+        ansible_connection: ansible.netcommon.network_cli
+        ansible_command_timeout: 90
+      hosts:
+        router-01:
+          ansible_host: 192.0.2.21  # replace
+          ansible_port: 22  # replace
+          ansible_user: admin  # replace
+          ansible_password: change-me  # replace, or use your vault
+          ansible_network_os: cisco.ios.ios
+          # The VRF, its route distinguisher, the loopback, and its address in the VRF.
+          vrf_name: CV_A
+          vrf_rd: "65002:101"
+          vrf_loopback: Loopback101
+          vrf_loopback_address: 10.202.1.1/24
+          vrf_rt_export: "65002:101"
+          vrf_rt_import: "65002:102"
+    # converg's verification role runs here.
+    controller:
+      hosts:
+        localhost:
+          ansible_connection: local
+          ansible_python_interpreter: "{{ ansible_playbook_python }}"

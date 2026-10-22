@@ -13,3 +13,8 @@
         capture_dir: "{{ scenario_dir }}/.converg"
         artifact_dir: "{{ scenario_dir }}/converg-artifacts"
         line: "{{ lookup('ansible.builtin.file', scenario_dir ~ '/ansible-job.log') }}"
+      register: converg_checked
+
+    - name: Show the evidence check and verdict
+      ansible.builtin.debug:
+        msg: "{{ converg_checked.converg_check }}: converg {{ converg_checked.converg_status }}"

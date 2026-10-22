@@ -60,9 +60,10 @@ CODE_PRECEDENCE = (
     "PRESERVATION_REFUTED",
 )
 KNOWN_CODES = frozenset(CODE_PRECEDENCE)
-# The evidence line limit, and the longest first clause a summary keeps when the scope needs room.
+# The line limit and the budget for a cause that cannot fit beside even the smallest scope.
 SUMMARY_LIMIT = 1024
 SUMMARY_HEAD_LIMIT = 256
+SUMMARY_CUT_MARKER = " ... (the full text is in the evidence file)"
 # The most unclaimed entries the summary names; the evidence scope lists them all.
 UNCLAIMED_NAMED = 5
 
@@ -266,13 +267,13 @@ def _unclaimed_entry(item: dict) -> str:
     return entry
 
 
-def bounded_summary(base: str, scope: dict, report: dict | None) -> str:
+def bounded_summary(base: str, scope: dict, report: dict | None, *, evidence_notice: bool = True) -> str:
     """Join a verdict text and its scope within the evidence line limit.
 
     The verdict and `validate_scope` both call this, so the stored summary is always its own
-    recomputation. When the line is too long, the verdict detail after its first clause gives
-    way first, then whole preservation clauses (named by a count), then named unclaimed entries
-    (still counted), then whole intent domains. The leading code and first clause always survive.
+    recomputation. The cause stays whole if possible. Whole preservation clauses give way
+    first, then named unclaimed entries, then whole intent domains. Each omission is named.
+    If the cause cannot fit even then, cut it at a word and point to the evidence file.
     """
     from ansible_collections.converg.verify.plugins.plugin_utils import preservation
 
@@ -286,23 +287,33 @@ def bounded_summary(base: str, scope: dict, report: dict | None) -> str:
         if dropped:
             domain = "; ".join([*descriptions[:len(descriptions) - dropped],
                                 f"and {counted(dropped, 'more domain')} (see scope.intent.domains)"])
-        return "; scope: " + _scope_text(scope, domain, clauses.render(elided), named)
+        text = "; scope: " + _scope_text(scope, domain, clauses.render(elided), named)
+        if evidence_notice and (elided or dropped or named < len(scope["unclaimed"])):
+            text += SUMMARY_CUT_MARKER
+        return text
 
-    full = suffix(0)
-    if len(base) + len(full) <= SUMMARY_LIMIT:
-        return base + full
-    head = base.split(";", 1)[0][:SUMMARY_HEAD_LIMIT]
-    if len(head) + len(full) <= SUMMARY_LIMIT:
-        return base[:SUMMARY_LIMIT - len(full)] + full
-    steps = [(elided, 0, UNCLAIMED_NAMED) for elided in range(1, clauses.count + 1)]
+    steps = [(elided, 0, UNCLAIMED_NAMED) for elided in range(clauses.count + 1)]
     steps += [(clauses.count, 0, named) for named in range(UNCLAIMED_NAMED - 1, -1, -1)]
     steps += [(clauses.count, dropped, 0) for dropped in range(1, len(descriptions) + 1)]
-    text = full
-    for elided, dropped, named in steps:
-        text = suffix(elided, dropped, named)
-        if len(head) + len(text) <= SUMMARY_LIMIT:
-            return head + text
-    return head[:max(0, SUMMARY_LIMIT - len(text))] + text
+    tails = [suffix(elided, dropped, named) for elided, dropped, named in steps]
+    for text in tails:
+        if len(base) + len(text) <= SUMMARY_LIMIT:
+            return base + text
+    for text in tails:
+        budget = SUMMARY_LIMIT - len(text)
+        if budget >= SUMMARY_HEAD_LIMIT + len(SUMMARY_CUT_MARKER):
+            break
+    head = _cut_summary_words(base, budget)
+    # A long word can leave spare room. Choose the scope again from the actual head,
+    # so checking stored evidence produces exactly the line that was written.
+    return bounded_summary(head, scope, report, evidence_notice=evidence_notice)
+
+
+def _cut_summary_words(base: str, budget: int) -> str:
+    end = max(0, budget - len(SUMMARY_CUT_MARKER))
+    while end and not base[end].isspace():
+        end -= 1
+    return base[:end].rstrip() + SUMMARY_CUT_MARKER
 
 
 def unclaimed_leaf_text(records: list[dict]) -> str:
@@ -351,8 +362,18 @@ def validate_scope(scope: object, summary: object, report: dict | None, status: 
     if status == "PASS" and (not intent["obligations"]
                              or intent["proven"] != intent["obligations"]):
         raise ValueError("every intent obligation must be proven")
-    if not isinstance(summary, str) or summary != bounded_summary(summary.split("; scope: ", 1)[0], scope, report):
+    if not isinstance(summary, str) or not _summary_matches(summary, scope, report):
         raise ValueError("summary must display the verdict scope")
+
+
+def _summary_matches(summary: str, scope: dict, report: dict | None) -> bool:
+    base = summary.split("; scope: ", 1)[0]
+    if summary == bounded_summary(base, scope, report):
+        return True
+    # Older evidence named omitted scope clauses without the evidence-file notice.
+    # Check its complete scope rendering too; never accept a missing or edited scope.
+    return (SUMMARY_CUT_MARKER not in summary
+            and summary == bounded_summary(base, scope, report, evidence_notice=False))
 
 
 def decide(

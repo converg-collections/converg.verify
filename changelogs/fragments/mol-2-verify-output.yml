@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - The Molecule verify playbook prints the evidence check and verdict at default
+    verbosity. The example README quotes the replayed results and capture scope.

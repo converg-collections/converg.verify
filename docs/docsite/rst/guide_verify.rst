@@ -209,7 +209,7 @@ Test with Molecule
 ------------------
 
 Molecule runs a scenario as a sequence of steps. Each step is a separate
-``ansible-playbook`` run. converg fits into two of them:
+``ansible-playbook`` run. converg uses these steps:
 
 - converge runs the change and the ``converg.verify.run`` role, in one playbook
   or in a playbook that converge imports. converg verifies the change there. A
@@ -221,6 +221,23 @@ Molecule runs a scenario as a sequence of steps. Each step is a separate
 - idempotence runs converge again. That is a second verified run, with its own
   run id, spool and evidence file. After idempotence, verify checks that second
   run.
+
+The shipped ``vrf-ios-xe`` scenario targets one IOS-XE device and keeps
+idempotence in its test sequence. The shipped ``vrf-eos`` scenario targets one
+EOS device and runs converge twice, with no idempotence step. arista.eos 12.2.0
+and 12.3.0 resend ``interface loopback101`` and ``vrf CV_A`` on every run because
+the module's parser misses the VRF membership in this device's ``show vrf``
+output. Running converge twice lets converg verify the second run under a new
+run id without Molecule failing on the vendor module's reported change.
+Verify checks that second run. Either converge run still stops the scenario
+if converg reports FAIL.
+
+Edit the inventory inside the chosen VRF scenario's directory, then run one of:
+
+.. code-block:: console
+
+  $ molecule test -s vrf-ios-xe
+  $ molecule test -s vrf-eos
 
 An earlier FAIL run followed by a later PASS run is caught at converge, not in
 verify. Molecule skips verify after a failed converge, then runs cleanup and

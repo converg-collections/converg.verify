@@ -31,30 +31,6 @@ all:
           bgp_local_as: "65002"
           bgp_peer_address: 10.100.0.1
           bgp_peer_as: "65001"
-    # One device, for the vrf-one-device scenario. EOS or IOS-XE.
-    vrf_device:
-      vars:
-        ansible_connection: ansible.netcommon.network_cli
-        ansible_command_timeout: 90
-      hosts:
-        router-01:
-          ansible_host: 192.0.2.21  # replace
-          ansible_port: 22  # replace
-          ansible_user: admin  # replace
-          ansible_password: change-me  # replace, or use your vault
-          # For an IOS-XE device, set cisco.ios.ios here and remove the two become lines.
-          ansible_network_os: arista.eos.eos
-          ansible_become: true
-          ansible_become_method: ansible.netcommon.enable
-          # The VRF change: the VRF, its route distinguisher, the loopback to put in it, and
-          # the loopback's address in the VRF. IOS-XE also gives the VRF its IPv4 family
-          # with these route targets; EOS does not use them.
-          vrf_name: CV_A
-          vrf_rd: "65002:101"
-          vrf_loopback: Loopback101
-          vrf_loopback_address: 10.202.1.1/24
-          vrf_rt_export: "65002:101"
-          vrf_rt_import: "65002:102"
     # converg's verification role runs here.
     controller:
       hosts:

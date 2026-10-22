@@ -1,0 +1,323 @@
+{
+ "failed_findings": [
+  {
+   "code": "EVIDENCE_UNAVAILABLE",
+   "detail": "Loopback101 / connected_prefix_present: unreadable (field_unreadable); evidence needed from vrf.connected / connected route to evaluate conditional on router-01; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF; no later read can change this",
+   "device": "router-01",
+   "evidence_basis": "none",
+   "evidence_scope": "none",
+   "obligation_id": "91f36e705b8d3573",
+   "status": "failed"
+  }
+ ],
+ "failure_codes": [
+  "EVIDENCE_UNAVAILABLE"
+ ],
+ "preservation": {
+  "cells": [
+   {
+    "device": "router-01",
+    "population": "present_at_read"
+   },
+   {
+    "device": "router-01",
+    "population": "present_at_read"
+   }
+  ],
+  "claim_class": "preservation",
+  "context": {
+   "enabled": true,
+   "excluded": {
+    "router-01": [
+     "CV_A",
+     "Loopback101"
+    ]
+   },
+   "started_monotonic": 1478360.95835518,
+   "subjects": [
+    {
+     "cell": {},
+     "device": "router-01",
+     "key": "CV_A"
+    },
+    {
+     "cell": {},
+     "device": "router-01",
+     "key": "Loopback101"
+    }
+   ]
+  },
+  "counts": {
+   "healthy_at_read": 3,
+   "preserved": 0,
+   "reestablished": 0,
+   "refuted": 0,
+   "unknown": 3
+  },
+  "enabled": true,
+  "findings": [
+   {
+    "category": "vrf_interface",
+    "claim": "healthy_at_read",
+    "claim_class": "preservation",
+    "detail": "The subject meets the health rule (protocol 'up') at the final read. Health across the change window is not claimed: no age witness is available.",
+    "device": "router-01",
+    "evidence": {
+     "age": null,
+     "age_bounds_seconds": null,
+     "clock_drift_bound_ppm": 100,
+     "clock_skew_bound_seconds": 1.0,
+     "counter": null,
+     "fields": {
+      "protocol": "up"
+     },
+     "read_timing": {
+      "read_ended_at": "2026-10-21T21:35:22.600740Z",
+      "read_ended_monotonic": 1478396.197375719,
+      "read_started_at": "2026-10-21T21:35:22.285547Z",
+      "read_started_monotonic": 1478395.882152586
+     },
+     "started_monotonic": 1478360.95835518,
+     "state": "up",
+     "window_bounds_seconds": [
+      34.92379740602337,
+      35.239020538982004
+     ]
+    },
+    "evidence_scope": "point",
+    "exclusion_reason": null,
+    "healthy_at_start": "UNKNOWN",
+    "in_scope": true,
+    "peer": "Ethernet1",
+    "status": "HEALTHY_AT_READ"
+   },
+   {
+    "category": "vrf_interface",
+    "claim": "healthy_before_implies_healthy_after",
+    "claim_class": "preservation",
+    "detail": "No certified age witness covers this session; preservation is unknown.",
+    "device": "router-01",
+    "evidence": {
+     "age": null,
+     "age_bounds_seconds": null,
+     "clock_drift_bound_ppm": 100,
+     "clock_skew_bound_seconds": 1.0,
+     "counter": null,
+     "fields": {},
+     "read_timing": {
+      "read_ended_at": "2026-10-21T21:35:22.600740Z",
+      "read_ended_monotonic": 1478396.197375719,
+      "read_started_at": "2026-10-21T21:35:22.285547Z",
+      "read_started_monotonic": 1478395.882152586
+     },
+     "started_monotonic": 1478360.95835518,
+     "state": null,
+     "window_bounds_seconds": null
+    },
+    "evidence_scope": "none",
+    "exclusion_reason": "no_certified_age_witness",
+    "healthy_at_start": "UNKNOWN",
+    "in_scope": false,
+    "peer": "Ethernet2",
+    "status": "UNKNOWN"
+   },
+   {
+    "category": "vrf_interface",
+    "claim": "healthy_before_implies_healthy_after",
+    "claim_class": "preservation",
+    "detail": "No certified age witness covers this session; preservation is unknown.",
+    "device": "router-01",
+    "evidence": {
+     "age": null,
+     "age_bounds_seconds": null,
+     "clock_drift_bound_ppm": 100,
+     "clock_skew_bound_seconds": 1.0,
+     "counter": null,
+     "fields": {},
+     "read_timing": {
+      "read_ended_at": "2026-10-21T21:35:22.600740Z",
+      "read_ended_monotonic": 1478396.197375719,
+      "read_started_at": "2026-10-21T21:35:22.285547Z",
+      "read_started_monotonic": 1478395.882152586
+     },
+     "started_monotonic": 1478360.95835518,
+     "state": null,
+     "window_bounds_seconds": null
+    },
+    "evidence_scope": "none",
+    "exclusion_reason": "no_certified_age_witness",
+    "healthy_at_start": "UNKNOWN",
+    "in_scope": false,
+    "peer": "Ethernet3",
+    "status": "UNKNOWN"
+   },
+   {
+    "category": "vrf_interface",
+    "claim": "healthy_before_implies_healthy_after",
+    "claim_class": "preservation",
+    "detail": "No certified age witness covers this session; preservation is unknown.",
+    "device": "router-01",
+    "evidence": {
+     "age": null,
+     "age_bounds_seconds": null,
+     "clock_drift_bound_ppm": 100,
+     "clock_skew_bound_seconds": 1.0,
+     "counter": null,
+     "fields": {},
+     "read_timing": {
+      "read_ended_at": "2026-10-21T21:35:22.600740Z",
+      "read_ended_monotonic": 1478396.197375719,
+      "read_started_at": "2026-10-21T21:35:22.285547Z",
+      "read_started_monotonic": 1478395.882152586
+     },
+     "started_monotonic": 1478360.95835518,
+     "state": null,
+     "window_bounds_seconds": null
+    },
+    "evidence_scope": "none",
+    "exclusion_reason": "no_certified_age_witness",
+    "healthy_at_start": "UNKNOWN",
+    "in_scope": false,
+    "peer": "Ethernet4",
+    "status": "UNKNOWN"
+   },
+   {
+    "category": "vrf_interface",
+    "claim": "healthy_at_read",
+    "claim_class": "preservation",
+    "detail": "The subject meets the health rule (protocol 'up') at the final read. Health across the change window is not claimed: no age witness is available.",
+    "device": "router-01",
+    "evidence": {
+     "age": null,
+     "age_bounds_seconds": null,
+     "clock_drift_bound_ppm": 100,
+     "clock_skew_bound_seconds": 1.0,
+     "counter": null,
+     "fields": {
+      "protocol": "up"
+     },
+     "read_timing": {
+      "read_ended_at": "2026-10-21T21:35:22.600740Z",
+      "read_ended_monotonic": 1478396.197375719,
+      "read_started_at": "2026-10-21T21:35:22.285547Z",
+      "read_started_monotonic": 1478395.882152586
+     },
+     "started_monotonic": 1478360.95835518,
+     "state": "up",
+     "window_bounds_seconds": [
+      34.92379740602337,
+      35.239020538982004
+     ]
+    },
+    "evidence_scope": "point",
+    "exclusion_reason": null,
+    "healthy_at_start": "UNKNOWN",
+    "in_scope": true,
+    "peer": "Loopback0",
+    "status": "HEALTHY_AT_READ"
+   },
+   {
+    "category": "vrf_interface",
+    "claim": "healthy_at_read",
+    "claim_class": "preservation",
+    "detail": "The subject meets the health rule (protocol 'up') at the final read. Health across the change window is not claimed: no age witness is available.",
+    "device": "router-01",
+    "evidence": {
+     "age": null,
+     "age_bounds_seconds": null,
+     "clock_drift_bound_ppm": 100,
+     "clock_skew_bound_seconds": 1.0,
+     "counter": null,
+     "fields": {
+      "protocol": "up"
+     },
+     "read_timing": {
+      "read_ended_at": "2026-10-21T21:35:22.600740Z",
+      "read_ended_monotonic": 1478396.197375719,
+      "read_started_at": "2026-10-21T21:35:22.285547Z",
+      "read_started_monotonic": 1478395.882152586
+     },
+     "started_monotonic": 1478360.95835518,
+     "state": "up",
+     "window_bounds_seconds": [
+      34.92379740602337,
+      35.239020538982004
+     ]
+    },
+    "evidence_scope": "point",
+    "exclusion_reason": null,
+    "healthy_at_start": "UNKNOWN",
+    "in_scope": true,
+    "peer": "Management0",
+    "status": "HEALTHY_AT_READ"
+   }
+  ],
+  "open": [
+   {
+    "closing_evidence": "Add the converg.verify.baseline play before the first change.",
+    "detail": "deletions not covered on router-01: no baseline; add the converg.verify.baseline play before the first change",
+    "reason": "deleted_out_of_band"
+   },
+   {
+    "closing_evidence": "Reads covering the other cells and their neighbour key sets.",
+    "detail": "Every cell outside default VRF, IPv4 unicast is open, including IPv6, VPNv4, EVPN and other VRFs.",
+    "reason": "unread_cells"
+   },
+   {
+    "closing_evidence": "Routing-domain evidence; no finite distance bounds the domain.",
+    "detail": "Effects on untouched devices across the routing domain are open.",
+    "reason": "untouched_devices"
+   }
+  ],
+  "policy": "preservation_unknown_nonblocking",
+  "scope": "VRFs outside intent in the device; VRF interfaces outside intent; vrf makes no endpoint claim because its health rule is presence only"
+ },
+ "run_id": "4edd975c3e6208a7c0540dce04093cdb",
+ "scope": {
+  "intent": {
+   "devices": [
+    "router-01"
+   ],
+   "domain": "1/1 obligations proven for VRFs on the device; 1/2 obligations proven for VRF interface membership",
+   "domains": [
+    {
+     "category": "vrf",
+     "cell": {},
+     "obligations": 1,
+     "proven": 1
+    },
+    {
+     "category": "vrf_interface",
+     "cell": {},
+     "obligations": 2,
+     "proven": 1
+    }
+   ],
+   "evidence_scopes": [
+    "point"
+   ],
+   "obligations": [
+    "a26a667922a9b4d9",
+    "e53aa28ad98efc3a",
+    "91f36e705b8d3573"
+   ],
+   "proven": [
+    "a26a667922a9b4d9",
+    "e53aa28ad98efc3a"
+   ]
+  },
+  "preservation": "preservation evaluated for VRFs outside intent in the device; VRF interfaces outside intent; vrf makes no endpoint claim because its health rule is presence only; 3 healthy at the final read (no certified window witness; health across the change window not claimed); 3 not proven (no certified age witness); deletions not covered on router-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices",
+  "unclaimed": [
+   {
+    "action": "arista.eos.eos_l3_interfaces",
+    "device": "router-01",
+    "disposition": "unclaimed",
+    "path": null,
+    "reason": "no_adapter_for_action",
+    "sequence": 3
+   }
+  ]
+ },
+ "status": "FAIL",
+ "summary": "EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: unreadable (field_unreadable); evidence needed from vrf.connected / connected route to evaluate conditional on router-01; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both rem; scope: 1/1 obligations proven for VRFs on the device; 1/2 obligations proven for VRF interface membership; on 1 device (evidence: read); preservation evaluated for VRFs outside intent in the device; VRF interfaces outside intent; vrf makes no endpoint claim because its health rule is presence only; 3 healthy at the final read (no certified window witness; health across the change window not claimed); 3 not proven (no certified age witness); deletions not covered on router-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices; 1 unclaimed task, 0 unclaimed leaves on 1 device; unclaimed: task 3 arista.eos.eos_l3_interfaces on router-01 (no_adapter_for_action)"
+}

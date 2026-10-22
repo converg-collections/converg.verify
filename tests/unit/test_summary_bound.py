@@ -1,6 +1,8 @@
 """The summary keeps its verdict code and a bounded, counted scope at any domain count."""
+import json
 import re
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -20,6 +22,11 @@ from test_contract import declaration
 CELLS = tuple(c.Cell.from_dict({'partition': name}) for name in ('one', 'two', 'three'))
 MARKER = re.compile(r'; and (\d+) more scope clauses? \(see scope\.preservation\)')
 CODE = 'STATE_MISMATCH: ios-01 neighbor 10.100.0.2 / state: expected Established'
+LIVE = Path(__file__).parent / 'fixtures/molecule-2026-10-21'
+FIX = 'set the address after the interface joins the VRF'
+# The fixed text that ends a cut verdict detail.
+CUT_MARKER = ' ... (the full text is in the evidence file)'
+CUT = CUT_MARKER + '; scope: '
 
 
 def register(monkeypatch, count):
@@ -65,11 +72,12 @@ def test_twenty_categories_keep_the_code_and_name_the_elision(monkeypatch):
     assert count > 0
     clauses = preservation.summary_clauses(result)
     assert decision.summary.endswith('; scope: ' + verdict._scope_text(
-        decision.scope, decision.scope['intent']['domain'], clauses.render(count)))
-    assert decision.summary.endswith('0 unclaimed tasks, 0 unclaimed leaves on 0 devices')
-    # The fewest clauses give way: one fewer elision would not fit with the first clause.
+        decision.scope, decision.scope['intent']['domain'], clauses.render(count)) + CUT_MARKER)
+    assert decision.summary.endswith('0 unclaimed tasks, 0 unclaimed leaves on 0 devices' + CUT_MARKER)
+    # The whole verdict text stays, and the fewest clauses give way: one fewer elision would not fit.
+    assert decision.summary.startswith(CODE + '; observed state: Idle; scope: ')
     shorter = verdict._scope_text(decision.scope, decision.scope['intent']['domain'], clauses.render(count - 1))
-    assert len(CODE) + len('; scope: ' + shorter) > verdict.SUMMARY_LIMIT
+    assert len(CODE + '; observed state: Idle') + len('; scope: ' + shorter + CUT_MARKER) > verdict.SUMMARY_LIMIT
     verdict.validate_scope(decision.scope, decision.summary, result, 'FAIL')
 
 
@@ -77,22 +85,28 @@ def test_code_survives_a_long_preservation_scope(monkeypatch):
     result = report_for(monkeypatch, 30)
     assert len(preservation.summary_scope(result)) > 2000
     first = 'EVIDENCE_UNAVAILABLE: ' + 'x' * 200
-    decision = verdict.Verdict('FAIL', first + '; ' + 'later detail ' * 80, codes=['EVIDENCE_UNAVAILABLE'],
-                               preservation=result)
-    assert decision.summary.startswith(first + '; scope: ')
+    base = first + '; ' + 'later detail ' * 80
+    decision = verdict.Verdict('FAIL', base, codes=['EVIDENCE_UNAVAILABLE'], preservation=result)
+    # Too long to show whole: the text is cut at a word, keeps at least the head limit, and says so.
+    assert decision.summary.startswith(first + '; later detail')
+    assert CUT in decision.summary
+    assert len(decision.summary.split('; scope: ', 1)[0]) >= verdict.SUMMARY_HEAD_LIMIT
+    assert_whole_words(decision.summary, base.strip())
     assert len(decision.summary) <= verdict.SUMMARY_LIMIT
     assert elided(decision.summary) > 0
     verdict.validate_scope(decision.scope, decision.summary, result, 'FAIL')
 
 
-def test_verdict_detail_gives_way_before_any_scope_clause():
+def test_a_cause_too_long_to_show_whole_is_cut_at_a_word_beside_the_full_scope():
     result = None
-    decision = verdict.Verdict('FAIL', CODE + '; ' + 'later detail ' * 80, codes=['STATE_MISMATCH'],
-                               preservation=result)
+    base = CODE + '; ' + 'later detail ' * 80
+    decision = verdict.Verdict('FAIL', base, codes=['STATE_MISMATCH'], preservation=result)
     assert decision.summary.startswith(CODE + '; later detail')
-    assert len(decision.summary) == verdict.SUMMARY_LIMIT
+    assert len(decision.summary) <= verdict.SUMMARY_LIMIT
+    assert len(decision.summary) > verdict.SUMMARY_LIMIT - len('detail ')
     assert elided(decision.summary) == 0
-    assert decision.summary.endswith('; scope: ' + verdict.scope_text(decision.scope))
+    assert decision.summary.endswith(CUT + verdict.scope_text(decision.scope))
+    assert_whole_words(decision.summary, base.strip())
     verdict.validate_scope(decision.scope, decision.summary, result, 'FAIL')
 
 
@@ -127,6 +141,77 @@ def test_intent_domains_give_way_last(monkeypatch):
     assert f'and {clauses.count} more scope clauses (see scope.preservation)' in summary
     assert re.search(r'and \d+ more domains \(see scope\.intent\.domains\)', summary)
     assert summary == verdict.bounded_summary(summary.split('; scope: ', 1)[0], scope, result)
+
+
+def swapped(platform):
+    """The swapped-order verdict a live run wrote: the address was set before the VRF join."""
+    live = json.loads((LIVE / f'swapped_order_{platform}.json').read_text())
+    [finding] = live['failed_findings']
+    return live, f"{finding['code']}: {finding['detail']}"
+
+
+def assert_whole_words(summary, base):
+    """The verdict text is whole, or a cut that ends at a word and carries the marker."""
+    head = summary.split('; scope: ', 1)[0]
+    if head == base:
+        return
+    assert head.endswith(CUT_MARKER), head
+    kept = head[:-len(CUT_MARKER)]
+    assert base.startswith(kept) and base[len(kept):][:1] in (' ', ';', ','), head
+
+
+@pytest.mark.parametrize('platform', ['eos', 'ios'])
+def test_the_swapped_order_line_keeps_the_cause_and_its_fix(platform):
+    live, base = swapped(platform)
+    assert FIX in base
+    summary = verdict.bounded_summary(base, live['scope'], live['preservation'])
+    assert summary.startswith(base + '; scope: '), summary
+    assert len(summary) <= verdict.SUMMARY_LIMIT
+    # The scope gave way instead, and says so.
+    assert elided(summary) > 0
+    assert summary.endswith(CUT_MARKER)
+    assert summary == verdict.bounded_summary(summary.split('; scope: ', 1)[0], live['scope'], live['preservation'])
+    verdict.validate_scope(live['scope'], summary, live['preservation'], 'FAIL')
+
+
+def test_both_platforms_show_the_same_explanation():
+    heads = set()
+    for platform in ('eos', 'ios'):
+        live, base = swapped(platform)
+        heads.add(verdict.bounded_summary(base, live['scope'], live['preservation']).split('; scope: ', 1)[0])
+    assert len(heads) == 1
+
+
+@pytest.mark.parametrize('platform', ['eos', 'ios'])
+def test_a_summary_written_before_still_recomputes(platform):
+    live, _ = swapped(platform)
+    verdict.validate_scope(live['scope'], live['summary'], live['preservation'], 'FAIL')
+
+
+def test_a_long_cause_outranks_the_unclaimed_names():
+    cause = CODE + '; ' + ' '.join(f'reason {number} explains the failure in plain words' for number in range(12))
+    coverage = [{'sequence': number, 'device': 'core-switch-in-building-north-room-east-rack-upper',
+                 'action': 'cisco.ios.ios_config', 'path': None, 'disposition': 'unclaimed',
+                 'reason': 'no_adapter_for_action'} for number in range(1, 9)]
+    decision = verdict.Verdict('FAIL', cause, codes=['STATE_MISMATCH'], coverage=coverage)
+    assert len(cause) + len('; scope: ' + verdict.scope_text(decision.scope)) > verdict.SUMMARY_LIMIT
+    assert decision.summary.startswith(cause + '; scope: ')
+    assert len(decision.summary) <= verdict.SUMMARY_LIMIT
+    assert '8 unclaimed tasks, 0 unclaimed leaves on 1 device' in decision.summary
+    assert decision.summary.count('cisco.ios.ios_config') < 5
+    assert decision.summary.endswith(CUT_MARKER)
+    verdict.validate_scope(decision.scope, decision.summary, None, 'FAIL')
+
+
+def test_a_cause_longer_than_the_head_limit_stays_whole(monkeypatch):
+    result = report_for(monkeypatch, 20)
+    cause = 'EVIDENCE_UNAVAILABLE: ' + ' '.join(['the read held no value converg can use'] * 8)
+    assert verdict.SUMMARY_HEAD_LIMIT < len(cause) < verdict.SUMMARY_LIMIT // 2
+    decision = verdict.Verdict('FAIL', cause, codes=['EVIDENCE_UNAVAILABLE'], preservation=result)
+    assert decision.summary.startswith(cause + '; scope: ')
+    assert len(decision.summary) <= verdict.SUMMARY_LIMIT
+    assert elided(decision.summary) > 0
+    verdict.validate_scope(decision.scope, decision.summary, result, 'FAIL')
 
 
 def test_phrases_group_only_when_category_and_count_match():
@@ -165,3 +250,16 @@ def test_elision_drops_whole_listing_clauses_before_outcomes():
     for invalid in (-1, 7, True):
         with pytest.raises(ValueError, match='invalid preservation scope elision'):
             clauses.render(invalid)
+
+
+@pytest.mark.parametrize('base', [
+    'EVIDENCE_UNAVAILABLE: ' + 'identifier' * 300,
+    'EVIDENCE_UNAVAILABLE: ' + 'word boundary; ' * 100,
+])
+def test_a_cut_keeps_whole_words_and_recomputes_with_a_large_scope(monkeypatch, base):
+    result = report_for(monkeypatch, 30)
+    decision = verdict.Verdict('FAIL', base, codes=['EVIDENCE_UNAVAILABLE'], preservation=result)
+    assert decision.summary.startswith('EVIDENCE_UNAVAILABLE:')
+    assert_whole_words(decision.summary, base.strip())
+    assert len(decision.summary) <= verdict.SUMMARY_LIMIT
+    verdict.validate_scope(decision.scope, decision.summary, result, 'FAIL')

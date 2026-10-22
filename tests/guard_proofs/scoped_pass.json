@@ -58,7 +58,7 @@
   [
     "summary-must-show-scope",
     "plugins/plugin_utils/verdict.py",
-    "if not isinstance(summary, str) or summary != bounded_summary(summary.split(\"; scope: \", 1)[0], scope, report):",
+    "if not isinstance(summary, str) or not _summary_matches(summary, scope, report):",
     "if False:",
     "tests/unit/test_scoped_pass.py::test_enforce_rejects_scope_or_warning_removal"
   ],
@@ -128,8 +128,8 @@
   [
     "summary-preserves-scope-budget",
     "plugins/plugin_utils/verdict.py",
-    "return base[:SUMMARY_LIMIT - len(full)] + full",
-    "return base + full",
+    "head = _cut_summary_words(base, budget)",
+    "return base + text",
     "tests/unit/test_scoped_pass.py::test_long_failure_keeps_full_scope_and_reestablished_warning"
   ],
   [

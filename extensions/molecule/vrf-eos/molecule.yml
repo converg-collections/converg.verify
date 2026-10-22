@@ -1,0 +1,45 @@
+---
+prerun: false
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: default
+platforms:
+  - name: router-01
+ansible:
+  cfg:
+    defaults:
+      host_key_checking: false
+  env:
+    ANSIBLE_CALLBACKS_ENABLED: converg.verify.capture
+    CONVERG_CAPTURE_PLAYBOOKS: converge.yml
+    ANSIBLE_LOG_PATH: ./ansible-job.log
+    ANSIBLE_NOCOLOR: "1"
+  executor:
+    backend: ansible-playbook
+    args:
+      ansible_playbook:
+        - --inventory=inventory.yml
+  playbooks:
+    create: ../shared/create.yml
+    prepare: ../vrf-one-device/prepare.yml
+    converge: ../vrf-one-device/converge.yml
+    verify: ../shared/verify.yml
+    cleanup: ../vrf-one-device/cleanup.yml
+    destroy: ../shared/destroy.yml
+verifier:
+  name: ansible
+  env:
+    ANSIBLE_CALLBACKS_ENABLED: ansible.builtin.default
+scenario:
+  name: vrf-eos
+  test_sequence:
+    - create
+    - prepare
+    - converge
+    # eos_vrf repeats the VRF join commands. Verify a second converge run.
+    - converge
+    - verify
+    - cleanup
+    - destroy

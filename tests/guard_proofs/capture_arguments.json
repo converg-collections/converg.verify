@@ -110,5 +110,12 @@
     "            text = str(value)\n            if text:",
     "            text = str(value)\n            if True:",
     "tests/unit/test_capture_arguments.py::test_empty_vault_values_hide_nothing"
+  ],
+  [
+    "skipped-task-gains-no-unclaimed-entry",
+    "plugins/plugin_utils/classify.py",
+    "    if skipped in {\"non_mapping\", \"template\"} and disposition != \"irrelevant\":",
+    "    if skipped in {\"non_mapping\", \"template\"}:",
+    "tests/unit/test_capture_arguments.py::test_tasks_skipped_by_when_carry_no_unclaimed_coverage"
   ]
 ]

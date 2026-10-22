@@ -437,3 +437,13 @@ def test_evaluator_cannot_shrink_its_obligation_input(monkeypatch, failure):
     assert decision.codes == ["INTEGRITY_FAILED"]
     assert decision.scope["intent"]["obligations"] == [good.obligation_id, bad.obligation_id]
     assert items == [good, bad]
+
+
+def test_the_reference_names_every_closed_availability_reason():
+    from pathlib import Path
+
+    from ansible_collections.converg.verify.plugins.plugin_utils import coverage
+
+    reference = Path(__file__).parents[2] / "docs/reference/scoped-pass-coverage.md"
+    text = " ".join(reference.read_text().split())
+    assert [reason for reason in sorted(coverage.AVAILABILITY_REASONS) if f"`{reason}`" not in text] == []

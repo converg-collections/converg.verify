@@ -60,7 +60,7 @@ def test_five_entries_are_named_and_the_rest_counted():
                       for sequence in range(2, 7))
     assert decision.summary.endswith(
         "6 unclaimed tasks, 0 unclaimed leaves on 1 device; "
-        f"unclaimed: {named}, and 1 more; {FULL_LIST}")
+        f"unclaimed: {named}, and 1 more; {FULL_LIST}" + verdict.SUMMARY_CUT_MARKER)
     assert "task 7 " not in decision.summary
     assert decision.scope["unclaimed"] == coverage
 

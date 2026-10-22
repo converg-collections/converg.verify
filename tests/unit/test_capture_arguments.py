@@ -11,6 +11,7 @@ import json
 import sys
 import types
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 
 import ansible.release
@@ -507,6 +508,60 @@ def test_skipped_checks_do_not_replace_automation_failure_coverage(callback):
     assert cov[0]["disposition"] == "blocking"
     assert all(item["disposition"] == "blocking" for item in cov if item["path"] is not None)
     assert sum(item["disposition"] == "unclaimed" for item in cov) == 1
+
+
+MOLECULE_LIVE = Path(__file__).parent / "fixtures/molecule-2026-10-21"
+BGP_PAIR = {"ios-01": {"ansible_network_os": "cisco.ios.ios"},
+            "eos-01": {"ansible_network_os": "arista.eos.eos"}, "localhost": {}}
+
+
+def test_tasks_skipped_by_when_carry_no_unclaimed_coverage():
+    """The bgp-neighbor capture: each vendor task ran on its own platform and was skipped on the other.
+
+    The skipped tasks never rendered their templated arguments, so their written-leaf checks
+    were skipped. That does not matter: a skipped task configured nothing.
+    """
+    tasks = [json.loads(line) for line in (MOLECULE_LIVE / "bgp_neighbor_tasks.jsonl").read_text().splitlines()]
+    skipped = [task for task in tasks if task["skipped"]]
+    assert [(task["sequence"], task["host"]) for task in skipped] == [(1, "eos-01"), (3, "ios-01")]
+    assert all(task["fields"]["checks_skip_reason"] == "template" for task in skipped)
+    plan = planning.build_plan(tasks, BGP_PAIR, preservation_enabled=False)
+    for task in skipped:
+        assert [item for item in plan.coverage if item["sequence"] == task["sequence"]] == [
+            {"sequence": task["sequence"], "device": task["host"], "action": task["action"], "path": None,
+             "disposition": "irrelevant", "reason": None}]
+    assert [item for item in plan.coverage if item["disposition"] == "unclaimed"] == []
+    assert {item["disposition"] for item in plan.coverage} == {"irrelevant", "verified"}
+    assert plan.obligations
+
+
+@pytest.mark.parametrize("raw", [
+    ios_task(),
+    ios_task(neighbor_address=literal("{{ peer_address }}")),
+    "{{ bgp_arguments }}",
+], ids=["literal", "template", "non-mapping"])
+def test_a_skipped_task_is_irrelevant_whatever_its_arguments(callback, raw):
+    callback.v2_runner_on_skipped(make_result(IOS, raw, {"changed": False, "skipped": True,
+                                                         "skip_reason": "Conditional result was False"}))
+    record = records()[0]
+    assert record["skipped"] is True
+    result, cov = _coverage(record)
+    assert result.klass == classify.SKIPPED
+    assert cov == [{"sequence": record["sequence"], "device": "device-01", "action": IOS, "path": None,
+                    "disposition": "irrelevant", "reason": None}]
+
+
+def test_a_failed_task_with_template_arguments_still_blocks(callback):
+    failed_args = ios_task()
+    failed_args["config"]["as_number"] = literal("{{ no_such_var }}")
+    callback.v2_runner_on_failed(make_result(IOS, {**failed_args, **INTERNAL}, dict(UNRENDERED_RESULT)),
+                                 ignore_errors=True)
+    result, cov = _coverage(records()[0])
+    assert result.klass == classify.AUTOMATION_FAILED
+    assert cov[0]["disposition"] == "blocking"
+    # The task tried to run, so the checks it skipped stay named beside the failure.
+    assert [item["reason"] for item in cov if item["disposition"] == "unclaimed"] == [
+        "written_leaf_and_alias_checks_skipped_template"]
 
 
 @pytest.fixture(params=[False, True], ids=["date-in-alias", "date-in-canonical"])

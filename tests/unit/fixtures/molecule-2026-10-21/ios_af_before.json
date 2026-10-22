@@ -1,0 +1,38 @@
+[
+  {
+    "address_families": [
+      {
+        "afi": "ipv4",
+        "route_target": {
+          "exports": [
+            {
+              "rt_value": "65002:101",
+              "stitching": false
+            }
+          ],
+          "imports": [
+            {
+              "rt_value": "65002:102",
+              "stitching": false
+            }
+          ]
+        },
+        "safi": "unicast"
+      }
+    ],
+    "name": "CV_A"
+  },
+  {
+    "address_families": [
+      {
+        "afi": "ipv4",
+        "safi": "unicast"
+      },
+      {
+        "afi": "ipv6",
+        "safi": "unicast"
+      }
+    ],
+    "name": "clab-mgmt"
+  }
+]
