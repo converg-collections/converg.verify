@@ -432,6 +432,32 @@ What these captures certify, by parser. Every capture of a declared read in the 
 - Interface names: `Gi1`, `Lo101`, `vl1` beside `GigabitEthernet1`, `Loopback101`,
   `vasileft1` in one IOS session (`LI10`); `Et1`, `Lo101`, `Ma0` beside the JSON names in one
   EOS session (`LE1`).
+- `ios_vrf.parse_config` and `eos_vrf.parse_config` (`vrf.config`): the five configuration
+  captures in the wide form (`show running-config vrf CV_A` in `LI5-c-01` and `LI6-01`,
+  `show running-config vrf` in `LI8-0` and `LI8-1`, `show running-config section vrf` in
+  `LE2-04`). They print the VRF definition blocks verbatim, so they certify the block grammar
+  and these line forms: IOS `vrf definition NAME`, `description TEXT`, `rd X:Y`, VRF-level
+  `route-target export X:Y` (`LI6-01`, `LI8-0`, `LI8-1`), `address-family ipv4`,
+  `address-family ipv6`, family-level `route-target export X:Y` and `route-target import X:Y`
+  and `import ipv4 unicast map NAME` (`LI5-c-01`, `LI6-01`), `exit-address-family` and the
+  ` !` separators; EOS `vrf instance NAME` and `description TEXT` (`LE2-04`). They also print
+  member interface blocks, `ip route vrf` lines and the `Building configuration...` header, which
+  the parsers drop. The narrow commands the read sends (`show running-config | section ^vrf
+  definition`, `show running-config section ^vrf instance`) are not captured yet (lab capture
+  V5).
+
+SYNTHETIC inputs for `vrf.config`, in `vrf_config/` with `provenance.json` (source file,
+both SHA-256 values, every line added or replaced). They are test inputs, not device output,
+and retire no capture:
+
+- `ios_planted.txt`: `LI8-0` (`...-iread-06-show-running-config-vrf.txt`) with CV_A's
+  description replaced by `PLANTED3`, `ip ospf message-digest-key 1 md5 PLANTED1` and
+  `standby 1 authentication PLANTED5` added to the Loopback101 block, `vpn id PLANTED4:1` and
+  `future-vrf-option r7Qz2Kp9Lx4W` added to CV_B, and a `router bgp 65000` block with
+  `neighbor 10.9.9.9 password 7 PLANTED2` added before `end`. The A1 planted-secret input.
+- `eos_planted.txt`: `LE2-04` with the same plants: CV_A's description replaced, the two
+  unknown lines added to CV_A, the two interface lines added to Loopback101, and a
+  `router bgp 65000` block appended.
 
 ## EOS IPv6 connected route in a VRF, 2026-10-07
 

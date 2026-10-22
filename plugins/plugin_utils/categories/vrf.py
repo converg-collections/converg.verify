@@ -9,6 +9,9 @@ from types import SimpleNamespace
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils import interfaces, packs
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
+    vrf_config as config_schema,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
 
@@ -41,12 +44,94 @@ def integer(value):
     return value is None or isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+# The vrf.config projection (A1): every key a VRF definition or address-family block can
+# set, with its grammar. A key the device did not print is absent and reads as its default:
+# False for a flag, None for a value, the empty set for route targets. Keys follow the
+# module leaf they mirror, one key per leaf; the four route-target sets are named for the
+# direction. Only `key` and `present` are always stored.
+
+def _grammar(name):
+    return config_schema.GRAMMARS[name]
+
+
+def _digest(value):
+    return config_schema.is_description_digest(value)
+
+
+def _number(value):
+    return type(value) is int and 0 <= value <= 0xFFFFFFFF  # pylint: disable=unidiomatic-typecheck
+
+
+def _flag(value):
+    return value is True
+
+
+def _targets(value):
+    check = _grammar('config_target')
+    return (isinstance(value, (list, tuple)) and all(check(item) for item in value)
+            and list(value) == sorted(set(value)))
+
+
+def _source_vrf(value):
+    return vrf_key(value) and _grammar('config_name')(value)
+
+
+CONFIG_SETS = ('configured_rt_export', 'configured_rt_import',
+               'configured_rt_export_stitching', 'configured_rt_import_stitching')
+_NAME, _IPV4 = _grammar('config_name'), _grammar('config_ipv4')
+VRF_CONFIG = {
+    'rd': _grammar('config_rd'), 'description_digest': _digest, 'vpn_id': _grammar('config_vpn_id'),
+    'vnet_tag': _number, 'ipv4_multicast_multitopology': _flag, 'ipv6_multicast_multitopology': _flag,
+    **dict.fromkeys(CONFIG_SETS, _targets),
+}
+AF_CONFIG = {
+    **dict.fromkeys(CONFIG_SETS, _targets),
+    'bgp_next_hop_loopback': _number, 'export_map': _NAME, 'import_map': _NAME,
+    'export_ipv4_unicast_prefix': _number, 'export_ipv4_unicast_map': _NAME, 'export_ipv4_unicast_allow_evpn': _flag,
+    'export_ipv4_multicast_prefix': _number, 'export_ipv4_multicast_map': _NAME,
+    'import_config_ipv4_unicast_limit': _number, 'import_config_ipv4_unicast_map': _NAME,
+    'import_config_ipv4_unicast_allow_evpn': _flag,
+    'import_config_ipv4_multicast_prefix': _number, 'import_config_ipv4_multicast_map': _NAME,
+    'inter_as_hybrid': config_schema.inter_as_hybrid,
+    'mdt': config_schema.mdt,
+    'protection_local_prefixes': _flag, 'route_replicate_recursion_policy_destination': _flag,
+    'route_replicate': config_schema.route_replicate,
+
+}
+
+
+VRF_CONFIG_NAMES = frozenset(VRF_CONFIG) - {'rd', 'vpn_id'}
+AF_CONFIG_NAMES = frozenset(AF_CONFIG) - {'import_map', 'export_map'}
+# Scalar projections of the structured values give each written leaf its own row.
+AF_CONFIG_LEAVES = {f'mdt_{path.replace("/", "_")}': (('mdt', *path.split('/')), domain)
+                    for path, domain in config_schema.MDT_PATHS.items()}
+AF_CONFIG_LEAVES.update({
+    'inter_as_hybrid_csc_next_hop': (('inter_as_hybrid', 'csc', 'next_hop'), config_schema.ipv4),
+    'inter_as_hybrid_next_hop': (('inter_as_hybrid', 'next_hop'), config_schema.ipv4),
+})
+AF_CONFIG_NAMES |= frozenset(AF_CONFIG_LEAVES)
+
+
+def config_domain(name, domain):
+    if name in CONFIG_SETS:
+        return lambda value: strings(value) and all(config_schema.extended(v) for v in value)
+    if domain in (_flag, config_schema.flag):
+        return boolean
+    return lambda value: value is None or domain(value)
+
+
+VRF_CONFIG_DOMAINS = {name: config_domain(name, VRF_CONFIG[name]) for name in sorted(VRF_CONFIG_NAMES)}
+AF_CONFIG_DOMAINS = {name: config_domain(name, domain) for name, domain in AF_CONFIG.items()
+                     if name in AF_CONFIG_NAMES}
+AF_CONFIG_DOMAINS.update({name: config_domain(name, domain) for name, (_path, domain) in AF_CONFIG_LEAVES.items()})
+
 VRF_FIELDS = (
     c.FactField('key', c.Role.KEY, vrf_key),
     c.FactField('present', c.Role.CONFIG, boolean),
     *(c.FactField(name, c.Role.CONFIG, text, True) for name in ('rd', 'description', 'vpn_id', 'cli_format')),
     c.FactField('being_deleted', c.Role.CONFIG, boolean, True),
     c.FactField('members', c.Role.CONFIG, strings, True),
+    *(c.FactField(name, c.Role.CONFIG, domain, True) for name, domain in VRF_CONFIG_DOMAINS.items()),
     *(c.FactField(name, c.Role.STATE, text, True) for name in ('state', 'routing_ipv4', 'routing_ipv6')),
 )
 AF_FIELDS = (
@@ -59,6 +144,8 @@ AF_FIELDS = (
       ('import_map', 'export_map', 'global_export_map', 'import_form', 'export_form')),
     *(c.FactField(name, c.Role.CONFIG, integer, True) for name in ('import_limit', 'export_limit')),
 )
+AF_FIELDS += tuple(c.FactField(name, c.Role.CONFIG, domain, True) for name, domain in AF_CONFIG_DOMAINS.items())
+
 INTERFACE_FIELDS = (
     c.FactField('key', c.Role.KEY, interface_key),
     c.FactField('present', c.Role.CONFIG, boolean),
@@ -97,6 +184,13 @@ AF_ATTRIBUTES = (
     *(_attribute(name, text) for name in ('import_map', 'export_map', 'global_export_map', 'import_form')),
     *(_attribute(name, integer) for name in ('import_limit', 'export_limit')),
 )
+VRF_ATTRIBUTES += tuple(_attribute(name, domain, c.Kind.SET if name in CONFIG_SETS else c.Kind.SCALAR)
+                        for name, domain in VRF_CONFIG_DOMAINS.items())
+AF_ATTRIBUTES += tuple(_attribute(name, domain, c.Kind.SET if name in CONFIG_SETS else c.Kind.SCALAR)
+                       for name, domain in AF_CONFIG_DOMAINS.items() if name not in {'mdt', 'inter_as_hybrid', 'route_replicate'})
+# Comparison belongs to the route-target write, even if a later write names no target.
+AF_ATTRIBUTES += (_attribute('configured_rt_comparison',
+                             lambda value: strings(value) and bool(value) and set(value) <= {'exact', 'contains'}, c.Kind.SET),)
 INTERFACE_ATTRIBUTES = (_attribute('vrf', vrf_key),)
 
 
@@ -106,6 +200,7 @@ def rows_for(item):
     mode = expected.pop('comparison', None)
     kinds = {
         'vrf.present': {'present', 'rd', 'description', 'vpn_id', 'cli_format'},
+        'vrf.configured': VRF_CONFIG_NAMES, 'vrf_af.configured': AF_CONFIG_NAMES,
         'vrf.rd_unset': {'rd'}, 'vrf_af.active': {'active'},
         'vrf_af.route_targets': {'rt_export', 'rt_import'},
         'vrf_af.maps': {'import_map', 'import_limit', 'export_map', 'global_export_map', 'export_limit', 'import_form'},
@@ -119,7 +214,7 @@ def rows_for(item):
             or item.kind == 'vrf_af.active' and expected != {'active': True}
             or item.kind == 'vrf_interface.in_default' and expected != {'vrf': 'default'}
             or item.kind == 'vrf_interface.member' and expected.get('vrf') in (None, 'default')
-            or mode is not None and item.kind != 'vrf_af.route_targets'):
+            or mode is not None and item.kind not in ('vrf_af.route_targets', 'vrf.configured', 'vrf_af.configured')):
         raise ValueError('VRF expectation disagrees with its claim kind')
     if not set(expected) <= allowed:
         raise ValueError('VRF expectation has undeclared fields')
@@ -127,12 +222,14 @@ def rows_for(item):
         if not CATEGORIES[item.category].attribute(name).domain(value):
             raise ValueError('VRF expectation has an invalid value')
         expectation = c.Equals(value)
-        if name in ('rt_export', 'rt_import'):
+        if name in ('rt_export', 'rt_import', *CONFIG_SETS):
             if mode not in ('exact', 'contains'):
                 raise ValueError('route target comparison is missing')
             expectation = c.OrderedEquals(tuple(value)) if mode == 'exact' else c.OrderedSubsequence(tuple(value))
         read = 'platform.interfaces' if item.category == 'vrf_interface' else 'vrf.table'
-        detail = f'{item.peer} {name} differs from the expressed value'
+        human_read = 'vrf.config' if item.kind in ('vrf.configured', 'vrf_af.configured') else read
+        label = name.replace('_', ' ') if human_read == 'vrf.config' and len(name) >= 32 else name
+        detail = f'{item.peer} {label} differs from the expressed value'
         if item.kind == 'vrf_af.active':
             detail = f'VRF {item.peer} address family is inactive; the module sends nothing for an address family without children'
         if name == 'cli_format':
@@ -142,7 +239,7 @@ def rows_for(item):
                                          (None, expectation)))
             detail += '; the subject must not be being deleted'
         result.append(c.Row(item.subject, name, expectation, c.Polarity.ASSERTED, 'point', 'point',
-                            f'{read} / {name}', detail=detail,
+                            f'{human_read} / {label}', detail=detail,
                             missing_detail=f'{item.peer} is absent from {read}'))
     if not result:
         raise ValueError('VRF obligation has no expectations')
@@ -174,23 +271,42 @@ def routed_rows(item, expected, mode):
                   missing_code='CONVERGENCE_TIMEOUT'),)
 
 
+def configured_group(groups, kind, values, names, state):
+    configured = {key: sorted(value) if key in CONFIG_SETS else value for key, value in values.items() if key in names}
+    if configured:
+        if any(key in CONFIG_SETS for key in configured):
+            configured['comparison'] = 'exact' if state == 'replaced' else 'contains'
+        groups.append((kind, configured))
+
+
 def omega(intents):
     result = []
     for intent in intents:
         values = {a.attribute: a.value for a in intent.assertions}
         groups = []
         if intent.category == 'vrf':
-            present = {'present': True, **{k: v for k, v in values.items() if k != 'present' and v is not None}}
+            present = {'present': True, **{k: v for k, v in values.items() if k != 'present' and k not in VRF_CONFIG_NAMES and v is not None}}
             groups.append(('vrf.present', present))
+            configured_group(groups, 'vrf.configured', values, VRF_CONFIG_NAMES, intent.state)
             if 'rd' in values and values['rd'] is None:
                 groups.append(('vrf.rd_unset', {'rd': None}))
         elif intent.category == 'vrf_af':
+            configured = {k: v for k, v in values.items() if k in AF_CONFIG_NAMES}
+            comparison = ('exact' if 'exact' in values.get('configured_rt_comparison',
+                          ('exact' if intent.state == 'replaced' else 'contains',)) else 'contains')
+            if comparison == 'contains':
+                for direction in ('export', 'import'):
+                    name = 'configured_rt_' + direction
+                    if name in configured:
+                        values['rt_' + direction] = configured.pop(name)
+            configured_group(groups, 'vrf_af.configured', configured, AF_CONFIG_NAMES,
+                             'replaced' if comparison == 'exact' else 'merged')
             if 'active' in values:
                 groups.append(('vrf_af.active', {'active': values['active']}))
             targets = {k: sorted(v) for k, v in values.items() if k.startswith('rt_')}
             if targets:
-                groups.append(('vrf_af.route_targets', {**targets, 'comparison': 'exact' if intent.state == 'replaced' else 'contains'}))
-            maps = {k: v for k, v in values.items() if k.endswith(('_map', '_limit')) or k == 'import_form'}
+                groups.append(('vrf_af.route_targets', {**targets, 'comparison': 'contains'}))
+            maps = {k: v for k, v in values.items() if k not in AF_CONFIG_NAMES and (k.endswith(('_map', '_limit')) or k == 'import_form')}
             if maps:
                 groups.append(('vrf_af.maps', maps))
         elif values['vrf'] == 'default':
@@ -206,13 +322,55 @@ def omega(intents):
     return result
 
 
+def _config_record(key, record, values, family, unreadable, gaps):
+    names = VRF_CONFIG_NAMES if family is None else AF_CONFIG_NAMES
+    domains = VRF_CONFIG_DOMAINS if family is None else AF_CONFIG_DOMAINS
+    texts, terminal = {}, set()
+    if 'vrf.config' not in values:
+        return record, gaps, texts, terminal
+    config = values['vrf.config']
+    if set(config['vrfs']) - set(values['vrf.table']['vrfs']):
+        raise ValueError('VRF configuration has no operational subject')
+    block = config['vrfs'].get(key) if family is None else config['address_families'].get(key, {}).get(family)
+    record = dict(record)
+    if block is None:
+        message = (f'no VRF definition block was printed for {key}; the old CLI format has none, '
+                   'and the section filter may differ on this software')
+        for name in names:
+            gaps[name] = 'cell_not_readable'
+            texts[name] = message
+            terminal.add(name)
+    else:
+        for name in names:
+            value = block.get(name)
+            if name in AF_CONFIG_LEAVES and family is not None:
+                value = block
+                for segment in AF_CONFIG_LEAVES[name][0]:
+                    value = value.get(segment) if isinstance(value, Mapping) else None
+            if value is None:
+                value = [] if name in CONFIG_SETS else False if domains[name] is boolean else None
+            record[name] = value
+    for part in unreadable.get('vrf.config', ()):
+        if part.key in ('', key):
+            for name in names if part.fields is None else names & part.fields:
+                gaps[name] = part.reason
+                terminal.add(name)
+    for name in gaps:
+        record.pop(name, None)
+    return record, gaps, texts, terminal
+
+
 def decode_vrf(device, values, cell, *, unreadable):
     records = []
+    if 'vrf.config' in values and set(values['vrf.config']['vrfs']) - set(values['vrf.table']['vrfs']):
+        raise ValueError('VRF configuration has no operational subject')
     for key, record in values['vrf.table']['vrfs'].items():
         if key == 'default':
             continue
         gaps = {'cli_format': 'cell_not_readable'} if record.get('cli_format') is None else {}
-        records.append(c.FactRecord(c.SubjectKey(device, cell, key), VRF_FIELDS, record, frozenset(gaps), gaps))
+        record, gaps, texts, terminal = _config_record(key, record, values, None, unreadable, gaps)
+        records.append(c.FactRecord(c.SubjectKey(device, cell, key), VRF_FIELDS, record, frozenset(gaps), gaps,
+                                    texts, terminal=frozenset(terminal)))
     return c.FamilyFacts(tuple(records))
 
 
@@ -229,7 +387,9 @@ def decode_af(device, values, cell, *, unreadable):
             gaps = {field.name: 'cell_not_readable' for field in AF_FIELDS if field.name not in record}
         else:
             record = {**record, 'being_deleted': record['being_deleted'] or parent.get('being_deleted', False)}
-        records.append(c.FactRecord(c.SubjectKey(device, cell, key), AF_FIELDS, record, frozenset(gaps), gaps))
+        record, gaps, texts, terminal = _config_record(key, record, values, family, unreadable, gaps)
+        records.append(c.FactRecord(c.SubjectKey(device, cell, key), AF_FIELDS, record, frozenset(gaps), gaps,
+                                    texts, terminal=frozenset(terminal)))
     return c.FamilyFacts(tuple(records))
 
 
@@ -337,7 +497,7 @@ def describe_af(cell):
     dims = cell.to_dict()
     return (f"VRF address families in {dims['afi']} {dims['safi']}; "
             "effective route targets, including VRF-level targets the family inherits; "
-            "the family's own configuration is not read")
+            "the family's own route targets and configuration are read from the VRF definition")
 
 
 def preserve_vrf(cell, count=None):
@@ -355,12 +515,14 @@ def preserve_interface(cell, count=None):
 
 CATEGORY = c.Category(
     'vrf', (), VRF_ATTRIBUTES, VRF_FIELDS,
-    tuple(c.ClaimKind(k, ('vrf.table',)) for k in ('vrf.present', 'vrf.rd_unset')),
+    (*(c.ClaimKind(k, ('vrf.table',)) for k in ('vrf.present', 'vrf.rd_unset')),
+     c.ClaimKind('vrf.configured', ('vrf.table', 'vrf.config'))),
     omega, rows_for, decode_vrf, describe_vrf, vrf_key,
     c.PreservationSpec(c.Health('present', c.Equals(True)), None, preserve_vrf), creatable=True)
 AF_CATEGORY = c.Category(
     'vrf_af', ('afi', 'safi'), AF_ATTRIBUTES, AF_FIELDS,
-    tuple(c.ClaimKind(k, ('vrf.table',)) for k in ('vrf_af.active', 'vrf_af.route_targets', 'vrf_af.maps')),
+    (*(c.ClaimKind(k, ('vrf.table',)) for k in ('vrf_af.active', 'vrf_af.route_targets', 'vrf_af.maps')),
+     c.ClaimKind('vrf_af.configured', ('vrf.table', 'vrf.config'))),
     omega, rows_for, decode_af, describe_af, vrf_key,
     c.PreservationSpec(c.Health('present', c.Equals(True)), None, preserve_af))
 INTERFACE_CATEGORY = c.Category(
@@ -377,6 +539,21 @@ CATEGORIES = {cat.name: cat for cat in (CATEGORY, AF_CATEGORY, INTERFACE_CATEGOR
 def admissions(category, names, read):
     return tuple(c.Admission(name, name, 'The operational capture prints this field.',
                              'tests/unit/test_vrf_categories.py', f'{read} / {name}') for name in names)
+
+
+def config_admissions(category, names=None):
+    if names is None:
+        names = (VRF_CONFIG_NAMES if category.name == 'vrf' else
+                 (AF_CONFIG_NAMES - {'mdt', 'inter_as_hybrid', 'route_replicate'}) | {'configured_rt_comparison'})
+    description = 'The VRF definition projection prints this field.'
+    if category.name == 'vrf_af':
+        description += (" Replaced compares the family's own route targets exactly when the task names targets; "
+                        "an unnamed direction is compared with the empty set.")
+    return tuple(c.Admission(name, 'configured_rt_export' if name == 'configured_rt_comparison' else name,
+                             ('The write state selects the route-target comparison.'
+                              if name == 'configured_rt_comparison' else description),
+                             'tests/unit/test_vrf_config_claims.py', f'vrf.config / {name}')
+                 for name in sorted(names))
 
 
 # The catalogue prints this beside the vrf attribute, whose named-VRF claims derive routed.
@@ -424,3 +601,33 @@ def validate_table(value):
 
 def validate_interfaces(value):
     validate_records(value, INTERFACE_FIELDS, INTERFACE_CATEGORY.key_domain)
+
+
+def _config_records(value, keys, label):
+    if not isinstance(value, Mapping):
+        raise ValueError(f'VRF configuration {label} must be a mapping')  # noqa: TRY004
+    for key, record in value.items():
+        if not vrf_key(key) or not isinstance(record, Mapping) or record.get('key') != key:
+            raise ValueError(f'VRF configuration {label} has an invalid key or shape')
+        if record.get('present') is not True or not set(record) - {'key', 'present'} <= set(keys):
+            raise ValueError(f'VRF configuration {label} has undeclared or missing fields')
+        for name, child in record.items():
+            if name not in ('key', 'present') and not keys[name](child):
+                raise ValueError(f'VRF configuration {label} has a value outside its grammar')
+
+
+def validate_config(value):
+    """The typed schema of the vrf.config read on both platforms; EOS has no families."""
+    if not isinstance(value, Mapping) or set(value) != {'vrfs', 'address_families'}:
+        raise ValueError('VRF configuration has an invalid shape')
+    _config_records(value['vrfs'], VRF_CONFIG, 'record')
+    if not isinstance(value['address_families'], Mapping):
+        raise ValueError('VRF configuration families must be a mapping')  # noqa: TRY004
+    names = {' '.join(cell.to_dict()[k] for k in ('afi', 'safi')) for cell in AF_CELLS}
+    for key, families in value['address_families'].items():
+        if key not in value['vrfs'] or not isinstance(families, Mapping):
+            raise ValueError('VRF configuration family has no parent')
+        if not set(families) <= names:
+            raise ValueError('VRF configuration family is outside the admitted cells')
+        for record in families.values():
+            _config_records({key: record}, AF_CONFIG, 'family')

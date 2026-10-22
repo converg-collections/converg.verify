@@ -56,6 +56,9 @@
   "arista.eos.eos/platform.interfaces": [
     "unmodelled_kind"
   ],
+  "arista.eos.eos/vrf.config": [
+    "unmodelled_kind"
+  ],
   "arista.eos.eos/vrf.connected": [
     "uncertified_name"
   ],
@@ -132,6 +135,9 @@
     "unplaceable_line"
   ],
   "cisco.ios.ios/platform.interfaces": [
+    "unmodelled_kind"
+  ],
+  "cisco.ios.ios/vrf.config": [
     "unmodelled_kind"
   ],
   "cisco.ios.ios/vrf.connected": [

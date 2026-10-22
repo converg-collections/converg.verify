@@ -1,5 +1,6 @@
 ---
 minor_changes:
+  - VRF definitions and address families are verified from configuration and the operational table; replaced route targets are compared exactly.
   - The capture callback records every task the playbook runs into a private run spool.
     Argument values are stored only for fields that a converg adapter claims.
   - The run role seals the capture, reads each affected device over its own connection,

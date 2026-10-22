@@ -232,6 +232,13 @@ run id without Molecule failing on the vendor module's reported change.
 Verify checks that second run. Either converge run still stops the scenario
 if converg reports FAIL.
 
+The current IOS-XE replay prints
+``converg PASS: 5 obligations met on 1 device; scope: ...``.
+Its scope says ``1 unclaimed task, 0 unclaimed leaves on 1 device``.
+The address module is the unclaimed task. The explicit ``stitching: false``
+settings select ordinary route targets and are covered by the existing
+route-target claim. These lines still need live confirmation.
+
 Edit the inventory inside the chosen VRF scenario's directory, then run one of:
 
 .. code-block:: console

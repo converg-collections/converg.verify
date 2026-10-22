@@ -1,8 +1,6 @@
 """The summary keeps its verdict code and a bounded, counted scope at any domain count."""
-import json
 import re
 from dataclasses import replace
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -18,11 +16,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from read_fixtures import preservation_evaluate
 from test_contract import declaration
+from test_molecule_live_replay import replay
 
 CELLS = tuple(c.Cell.from_dict({'partition': name}) for name in ('one', 'two', 'three'))
 MARKER = re.compile(r'; and (\d+) more scope clauses? \(see scope\.preservation\)')
 CODE = 'STATE_MISMATCH: ios-01 neighbor 10.100.0.2 / state: expected Established'
-LIVE = Path(__file__).parent / 'fixtures/molecule-2026-10-21'
 FIX = 'set the address after the interface joins the VRF'
 # The fixed text that ends a cut verdict detail.
 CUT_MARKER = ' ... (the full text is in the evidence file)'
@@ -143,11 +141,11 @@ def test_intent_domains_give_way_last(monkeypatch):
     assert summary == verdict.bounded_summary(summary.split('; scope: ', 1)[0], scope, result)
 
 
-def swapped(platform):
-    """The swapped-order verdict a live run wrote: the address was set before the VRF join."""
-    live = json.loads((LIVE / f'swapped_order_{platform}.json').read_text())
-    [finding] = live['failed_findings']
-    return live, f"{finding['code']}: {finding['detail']}"
+def swapped(platform, tmp_path):
+    """Decide the live observations with the current rules and scope descriptions."""
+    decision = replay(platform, tmp_path)
+    [finding] = [finding for finding in decision.findings if finding.status == 'failed']
+    return decision, f'{finding.code}: {finding.detail}'
 
 
 def assert_whole_words(summary, base):
@@ -161,31 +159,43 @@ def assert_whole_words(summary, base):
 
 
 @pytest.mark.parametrize('platform', ['eos', 'ios'])
-def test_the_swapped_order_line_keeps_the_cause_and_its_fix(platform):
-    live, base = swapped(platform)
+def test_the_swapped_order_line_keeps_the_cause_and_its_fix(platform, tmp_path):
+    decision, base = swapped(platform, tmp_path)
     assert FIX in base
-    summary = verdict.bounded_summary(base, live['scope'], live['preservation'])
+    summary = verdict.bounded_summary(base, decision.scope, decision.preservation)
     assert summary.startswith(base + '; scope: '), summary
     assert len(summary) <= verdict.SUMMARY_LIMIT
     # The scope gave way instead, and says so.
     assert elided(summary) > 0
     assert summary.endswith(CUT_MARKER)
-    assert summary == verdict.bounded_summary(summary.split('; scope: ', 1)[0], live['scope'], live['preservation'])
-    verdict.validate_scope(live['scope'], summary, live['preservation'], 'FAIL')
+    assert summary == verdict.bounded_summary(summary.split('; scope: ', 1)[0], decision.scope, decision.preservation)
+    verdict.validate_scope(decision.scope, summary, decision.preservation, 'FAIL')
 
 
-def test_both_platforms_show_the_same_explanation():
+def test_both_platforms_show_the_same_explanation(tmp_path):
     heads = set()
     for platform in ('eos', 'ios'):
-        live, base = swapped(platform)
-        heads.add(verdict.bounded_summary(base, live['scope'], live['preservation']).split('; scope: ', 1)[0])
+        decision, base = swapped(platform, tmp_path)
+        heads.add(verdict.bounded_summary(base, decision.scope, decision.preservation).split('; scope: ', 1)[0])
     assert len(heads) == 1
 
 
 @pytest.mark.parametrize('platform', ['eos', 'ios'])
-def test_a_summary_written_before_still_recomputes(platform):
-    live, _ = swapped(platform)
-    verdict.validate_scope(live['scope'], live['summary'], live['preservation'], 'FAIL')
+def test_a_summary_written_before_still_recomputes(platform, tmp_path):
+    decision, _ = swapped(platform, tmp_path)
+    base = decision.summary.split('; scope: ', 1)[0]
+    # The legacy format omits the notice, while retaining the current scope and cause.
+    legacy = verdict.bounded_summary(base, decision.scope, decision.preservation, evidence_notice=False)
+    assert decision.summary.endswith(CUT_MARKER)
+    assert CUT_MARKER not in legacy and legacy != decision.summary
+    assert legacy.startswith(base + '; scope: ')
+    assert FIX in legacy and elided(legacy) > 0
+    assert len(legacy) <= verdict.SUMMARY_LIMIT
+    assert legacy == verdict.bounded_summary(
+        legacy.split('; scope: ', 1)[0], decision.scope, decision.preservation, evidence_notice=False)
+    verdict.validate_scope(decision.scope, legacy, decision.preservation, 'FAIL')
+    with pytest.raises(ValueError, match='summary must display the verdict scope'):
+        verdict.validate_scope(decision.scope, legacy + ' edited', decision.preservation, 'FAIL')
 
 
 def test_a_long_cause_outranks_the_unclaimed_names():

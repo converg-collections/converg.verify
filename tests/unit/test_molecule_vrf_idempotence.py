@@ -69,9 +69,13 @@ def test_the_task_form_keeps_the_same_verified_intent():
     after = planning.build_plan([task('ios', 'vrf_address_family', params)], HOSTVARS)
     assert after.obligations == before.obligations
     assert {item.kind for item in after.obligations} == {'vrf_af.active', 'vrf_af.route_targets'}
-    gaps = [item for item in after.coverage if item['disposition'] == 'unclaimed']
-    assert {item['path'] for item in gaps} == {
+    assert not [item for item in after.coverage if item['disposition'] == 'unclaimed']
+    stitching = [item for item in after.coverage if (item['path'] or '').endswith('.stitching')]
+    assert len(stitching) == 2
+    assert {item['path'] for item in stitching} == {
         'config[0].address_families[0].route_target.exports[0].stitching',
         'config[0].address_families[0].route_target.imports[0].stitching',
     }
-    assert all(item['reason'] == 'no_reader_for_leaf' for item in gaps)
+    # Explicit false selects ordinary targets, which the merged task already verifies.
+    assert all(item['disposition'] == 'verified' and item['reason'] is None for item in stitching)
+    assert [item for item in after.coverage if item not in stitching] == before.coverage

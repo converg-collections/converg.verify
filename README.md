@@ -56,6 +56,11 @@ VRF join commands. Both verify the second run and await a live Molecule rerun.
 The [Molecule example](extensions/molecule/README.md) states the commands,
 results and limits.
 
+The current IOS-XE replay prints
+`converg PASS: 5 obligations met on 1 device; scope: ...`.
+Its scope says `1 unclaimed task, 0 unclaimed leaves on 1 device`.
+The address module is the unclaimed task. These lines still need live confirmation.
+
 ACLs, OSPF, and EtherChannel with LACP still await their full live proof on both
 vendors. OpenShift route advertisement awaits its live cluster and provider
 proof. These services are implemented and have local tests; their live proof

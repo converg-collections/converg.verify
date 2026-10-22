@@ -321,7 +321,7 @@ VRF_PASS = {
     "eos": "converg PASS: 3 obligations met on 1 device; scope: ",
 }
 VRF_UNCLAIMED = {
-    "ios": "1 unclaimed task, 2 unclaimed leaves on 1 device",
+    "ios": "1 unclaimed task, 0 unclaimed leaves on 1 device",
     "eos": "1 unclaimed task, 0 unclaimed leaves on 1 device",
 }
 VRF_FAIL = "converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: condition_unmet (vrf: default)"
@@ -335,6 +335,10 @@ def test_the_vrf_readme_quotes_the_measured_lines():
         assert f"`{VRF_PASS[vendor]}...`" in platform_section, vendor
     assert "`1 unclaimed task`" in section
     assert f"`{VRF_FAIL}`" in section
+    for path in (EXAMPLE / "README.md", REPO / "README.md", REPO / "docs/docsite/rst/guide_verify.rst"):
+        text = " ".join(path.read_text().split())
+        assert VRF_PASS["ios"] + "..." in text, path
+        assert VRF_UNCLAIMED["ios"] in text, path
 
 
 VRF_ACTIONS = {
@@ -381,6 +385,9 @@ def test_vrf_one_device_passes_on_each_platform(tmp_path, vendor):
     # The address task is recorded and unclaimed: converg reads no address module.
     address = [task for task in device_tasks if task["action"].endswith("_l3_interfaces")]
     assert len(address) == 1
+    assert result.evidence["result"]["scope"]["unclaimed"] == [{
+        "action": VRF_ACTIONS[vendor][-1], "device": "router-01", "disposition": "unclaimed",
+        "path": None, "reason": "no_adapter_for_action", "sequence": address[0]["sequence"]}]
     assert all(finding["status"] == "met" for finding in result.evidence["findings"])
 
 

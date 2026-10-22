@@ -1,0 +1,56 @@
+[
+  {
+    "fixture": "eos_planted.txt",
+    "synthetic": true,
+    "purpose": "planted secrets in and around the VRF block",
+    "source": "vrf-captures-2026-09-28/LE2__eos__062__LE2-04-show-running-config-section-vrf.txt",
+    "command": "show running-config section vrf",
+    "source_sha256": "a872f1e74bd8c14d82943f1a132ef28d1e0a51aa05f4835f0dc806f50a0585a2",
+    "fixture_sha256": "680837b979861bf5a883cd03781ba18bde90cffa9bb12ea8cef9df98d5f20887",
+    "lines_added": [
+      "   vpn id PLANTED4:1",
+      "   future-vrf-option r7Qz2Kp9Lx4W",
+      "   ip ospf message-digest-key 1 md5 PLANTED1",
+      "   standby 1 authentication PLANTED5",
+      "router bgp 65000",
+      "   vrf CV_A",
+      "      neighbor 10.9.9.9 password 7 PLANTED2"
+    ],
+    "lines_replaced": [
+      {
+        "line": "   description converg vrf lane",
+        "with": [
+          "   description PLANTED3"
+        ]
+      }
+    ]
+  },
+  {
+    "fixture": "ios_planted.txt",
+    "synthetic": true,
+    "purpose": "planted secrets in and around the VRF blocks",
+    "source": "vrf-captures-2026-09-28/LI8-0__ios__008__ios_vrf_address_family-replaced-CV_A-iread-06-show-running-config-vrf.txt",
+    "command": "show running-config vrf",
+    "source_sha256": "34c425a6c7e95be0a099bac18b6667d1bebd8b869bf66daa56a8c56764ecde42",
+    "fixture_sha256": "aedb15db8d58b6d961620c5ebb5b31c24142592fdb889d3260a7a4373db06e23",
+    "lines_added": [
+      " ip ospf message-digest-key 1 md5 PLANTED1",
+      " standby 1 authentication PLANTED5",
+      " vpn id PLANTED4:1",
+      " future-vrf-option r7Qz2Kp9Lx4W",
+      "router bgp 65000",
+      " address-family ipv4 vrf CV_A",
+      "  neighbor 10.9.9.9 password 7 PLANTED2",
+      " exit-address-family",
+      "!"
+    ],
+    "lines_replaced": [
+      {
+        "line": " description converg vrf lane",
+        "with": [
+          " description PLANTED3"
+        ]
+      }
+    ]
+  }
+]

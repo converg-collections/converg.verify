@@ -426,6 +426,62 @@ def _route(data: Any, where: str, prefix: str, parts: list) -> dict:
     return record
 
 
+# show running-config section ^vrf instance
+
+_CONFIG_WHERE = f"{PLATFORM.pack_name} {f.CONFIG_READ}"
+_CONFIG_HEADER = re.compile(r"vrf instance (?P<name>\S+)")
+# The arista.eos vrf_global rendering template's two lines, each one slot of the VRF.
+_CONFIG_FORMS = (
+    (re.compile(r"description (?P<v>.+)"), "description_digest", f.description_digest),
+    (re.compile(r"rd (?P<v>\S+)"), "rd", f.config_rd),
+)
+
+
+def _config_line(record: dict, text: str) -> dict | None:
+    """The key one modelled line sets, or None for a line no form places or a refused value."""
+    for pattern, key, convert in _CONFIG_FORMS:
+        match = pattern.fullmatch(text)
+        if match is None:
+            continue
+        try:
+            return None if key in record else {key: convert(match["v"])}
+        except f.FieldFormError:
+            return None
+    return None
+
+
+def parse_config(raw: str) -> Mapping[str, dict] | c.ParseResult:
+    """Parse the `vrf instance` blocks of the configuration into the stored projection.
+
+    The command is `show running-config section ^vrf instance`. It cannot print a
+    credential: the anchored section filter selects `vrf instance` blocks, which hold no
+    credential line in the EOS grammar, and the projection drops every line its grammar
+    does not model. The unanchored `section vrf` form (the 2026-09-28 capture) also prints
+    interface and `ip routing vrf` lines; they are dropped unread.
+
+    Returns `vrfs` keyed by VRF name, each record holding `key`, `present` and only the
+    keys its lines set: `description_digest` (the digest of the description, never the
+    text) and `rd`. `address_families` is empty: EOS has no family block here. Lines are
+    indented three spaces; any other line inside a block, a value outside its grammar or a
+    second line for one slot is a part on the VRF (`vrf_fields.config_part`). The refusals
+    are those of `vrf_fields.config_blocks`. No block at all is an empty, complete read.
+    """
+    vrfs: dict[str, dict] = {}
+    parts: list[c.Unreadable] = []
+    for block, name, body in f.config_blocks(raw, _CONFIG_WHERE, ("vrf", "instance"), _CONFIG_HEADER):
+        record = {"key": name, "present": True}
+        for number, indent, text in body:
+            if text == "!":
+                continue
+            values = _config_line(record, text) if indent == 3 else None
+            if values is None:
+                parts.append(f.config_part(name, block, number, fields=category.VRF_CONFIG_NAMES))
+            else:
+                record.update(values)
+        vrfs[name] = record
+    return f.result({"vrfs": vrfs, "address_families": {}}, parts)
+
+
 # What each read is, for the declarations that register them.
 
 PARSERS = {
@@ -433,6 +489,7 @@ PARSERS = {
     f.INTERFACES_READ: parse_interfaces,
     f.CONNECTED_READ: parse_connected,
     f.CONNECTED6_READ: parse_connected6,
+    f.CONFIG_READ: parse_config,
 }
 # The key space of each read's parts (contract.Read.key_domain).
 KEY_DOMAINS = {
@@ -440,6 +497,13 @@ KEY_DOMAINS = {
     f.INTERFACES_READ: f.interface_key,
     f.CONNECTED_READ: f.prefix_key,
     f.CONNECTED6_READ: f.prefix_key,
+    f.CONFIG_READ: f.vrf_key,
+}
+# The captures each parser passes on byte for byte, for the reads whose certification is
+# not stated above. `vrf.config`: the unanchored `section vrf` form, whose `vrf instance`
+# block is printed verbatim; the anchored framing is uncertified until lab capture V5.
+CERTIFIED = {
+    f.CONFIG_READ: ("vrf-captures-2026-09-28/LE2__eos__062__LE2-04-show-running-config-section-vrf.txt",),
 }
 
 
@@ -464,6 +528,13 @@ def parse_connected6_evidence(raw):
     return f.eos_connected_evidence(parse_connected6(raw))
 
 
+def parse_config_evidence(raw):
+    """The configuration projection, checked against its schema before it is returned."""
+    parsed = parse_config(raw)
+    category.validate_config(getattr(parsed, 'value', parsed))
+    return parsed
+
+
 TABLE = c.Read(f.TABLE_READ, category.EMPTY, 'show vrf | json', parse_table_evidence, True, enumerates=True,
                key_domain=category.CATEGORY.key_domain, schema=category.validate_table)
 MEMBERS_READ = c.Read(f.INTERFACES_READ, category.EMPTY, 'show ip interface | json', parse_interface_evidence, True,
@@ -477,11 +548,18 @@ CONNECTED_READS = tuple(
     for read_id, command, parse, version in (
         (f.CONNECTED_READ, 'show ip route vrf {vrf} connected | json', parse_connected_evidence, 4),
         (f.CONNECTED6_READ, 'show ipv6 route vrf {vrf} connected | json', parse_connected6_evidence, 6)))
+# The `vrf instance` blocks; EOS has no family block, so the empty cell only.
+CONFIG_READ = c.Read(f.CONFIG_READ, category.EMPTY, 'show running-config section ^vrf instance', parse_config_evidence,
+                     True, enumerates=True, key_domain=category.CATEGORY.key_domain, schema=category.validate_config)
+# Forms printed in the committed configuration captures. Narrow framing awaits a capture.
+CERTIFIED_FORMS = {'vrf.description_digest'}
+
 GLOBAL_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_global', category.CATEGORY)
 LEGACY_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf', category.CATEGORY)
 BINDING = c.Binding(
-    'vrf', PLATFORM.platform, (TABLE, MEMBERS_READ, *CONNECTED_READS),
-    category.admissions(category.CATEGORY, ('present', 'rd'), f.TABLE_READ),
+    'vrf', PLATFORM.platform, (TABLE, CONFIG_READ, MEMBERS_READ, *CONNECTED_READS),
+    (*category.admissions(category.CATEGORY, ('present', 'rd'), f.TABLE_READ),
+     *category.config_admissions(category.CATEGORY, {'description_digest'})),
     {a.action: a for a in (GLOBAL_ADAPTER, LEGACY_ADAPTER)})
 INTERFACE_BINDING = c.Binding(
     'vrf_interface', PLATFORM.platform,

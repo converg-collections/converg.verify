@@ -67,7 +67,11 @@ def af_args(**fields):
 def captures(vendor):
     # A named member also claims a connected route: CV_A's IPv4 table with Loopback101's
     # routes, and its IPv6 table (absent on IOS, empty on EOS).
-    return {'show vrf detail': (OLD / IOS_TABLE).read_text(),
+    return {'show running-config | section ^vrf definition':
+                (OLD / 'LI6__ios__003__LI6-01-show-running-config-vrf-cv-a.txt').read_text(),
+            'show running-config section ^vrf instance':
+                (OLD / 'LE2__eos__062__LE2-04-show-running-config-section-vrf.txt').read_text(),
+            'show vrf detail': (OLD / IOS_TABLE).read_text(),
             'show vrf | json': (OLD / EOS_TABLE).read_text(),
             'show ip interface': (OLD / IOS_IP).read_text(),
             'show ip interface | json': (OLD / EOS_IP).read_text(),
@@ -169,7 +173,7 @@ def test_af_active_cells(monkeypatch, tmp_path, afi, safi, status):
     assert result.status == status, result.summary
 
 
-@pytest.mark.parametrize('state,status', [('merged', 'PASS'), ('replaced', 'PASS')])
+@pytest.mark.parametrize('state,status', [('merged', 'PASS'), ('replaced', 'FAIL')])
 def test_route_targets_list_expectation(monkeypatch, tmp_path, state, status):
     args = af_args(route_target={'exports': [{'rt_value': '65001:101'}]})
     args['state'] = state
@@ -189,6 +193,13 @@ def test_coexisting_export_maps_and_import_limit(monkeypatch, tmp_path):
     raw['show vrf detail'] = (NEW / 'vr1-d_0.txt').read_text()
     _, _, result, _ = run_actions(monkeypatch, tmp_path, task('ios', 'vrf_address_family', args), raw)
     assert result.status == 'PASS', result.summary
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_vrf
+    fields = ios_vrf.parse_table_evidence(raw['show vrf detail']).value['address_families']['CV_A']['ipv4 unicast']
+    assert fields['export_map'] == 'CV_EXP'
+    assert fields['global_export_map'] == 'CV_EXP2'
+    assert fields['import_map'] == 'CV_MAP2'
+    assert fields['import_limit'] == 1000
+    assert fields['export_limit'] == 1000
 
 
 @pytest.mark.parametrize('vendor', ['ios', 'eos'])
@@ -220,12 +231,20 @@ def test_table_schema_checks_types_and_fields():
             read.schema(damaged)
 
 
-def test_af_reads_are_shared_objects_and_config_is_not_registered():
+def test_af_reads_are_shared_objects_and_config_is_registered_once_per_cell():
     owner = bindings.get('vrf', 'cisco.ios.ios')
     consumer = bindings.get('vrf_af', 'cisco.ios.ios')
     for read in consumer.reads:
         assert any(read is other for other in owner.reads)
-    assert all(read.read_id != 'vrf.config' for binding in bindings.declared() for read in binding.reads)
+    config = [read for read in owner.reads if read.read_id == 'vrf.config']
+    assert [read.cell for read in config] == [c.Cell(), *(read.cell for read in consumer.reads
+                                                          if read.read_id == 'vrf.config')]
+    assert len(config) == 5 and len({read.command for read in config}) == 1
+    eos = [read for read in bindings.get('vrf', 'arista.eos.eos').reads if read.read_id == 'vrf.config']
+    assert [read.cell for read in eos] == [c.Cell()]
+    assert {(binding.category, binding.platform) for binding in bindings.declared()
+            if any(read.read_id == 'vrf.config' for read in binding.reads)} == {
+        ('vrf', 'cisco.ios.ios'), ('vrf_af', 'cisco.ios.ios'), ('vrf', 'arista.eos.eos')}
     assert categories.get('vrf').preservation.health == c.Health('present', c.Equals(True))
 
 
@@ -279,7 +298,9 @@ def test_vrf_shared_read_never_stores_planted_secrets(monkeypatch, tmp_path, cap
 def test_replaced_without_rd_checks_the_empty_slot(monkeypatch, tmp_path):
     args = global_args('eos')
     args['state'] = 'replaced'
-    plan, _, result, _ = run_actions(monkeypatch, tmp_path, task('eos', 'vrf_global', args), captures('eos'))
+    raw = captures('eos')
+    raw['show running-config section ^vrf instance'] = 'vrf instance CV_A\n'
+    plan, _, result, _ = run_actions(monkeypatch, tmp_path, task('eos', 'vrf_global', args), raw)
     assert result.status == 'PASS', result.summary
     assert any(item.kind == 'vrf.rd_unset' and item.expected == {'rd': None} for item in plan.obligations)
 

@@ -17,7 +17,7 @@ from test_vrf_categories import (  # noqa: F401
 )
 
 EFFECTIVE = ("effective route targets, including VRF-level targets the family inherits; "
-             "the family's own configuration is not read")
+             "the family's own route targets and configuration are read from the VRF definition")
 DELETING = (OLD / 'LI7del__ios__006__LI7del-r001-1-show-vrf-detail.txt').read_text()
 GONE = (OLD / 'LI7del__ios__064__LI7del-r030-1-show-vrf-detail.txt').read_text()
 INHERITED = (OLD / 'LI6__ios__002__LI6-00-show-vrf-detail-cv-a.txt').read_text()
@@ -73,16 +73,17 @@ def test_deleting_survivor_refutes_preservation(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize('with_targets', [False, True])
-def test_replaced_targets_need_configuration_reader(monkeypatch, tmp_path, with_targets):
+def test_replaced_targets_use_configuration_reader(monkeypatch, tmp_path, with_targets):
     args = af_args(**({'route_target': {'exports': [{'rt_value': '65000:1'}]}} if with_targets else {}))
     args['state'] = 'replaced'
     args['config'][0]['address_families'][0]['afi'] = 'ipv6'
     p, _, result, _ = run(monkeypatch, tmp_path, 'vrf_address_family', args, INHERITED)
     assert not any(o.kind == 'vrf_af.route_targets' for o in p.obligations)
-    assert result.status == 'PASS', result.summary
+    assert result.status == ('FAIL' if with_targets else 'PASS'), result.summary
+    assert any(o.kind == 'vrf_af.configured' for o in p.obligations) is with_targets
     leaves = [i for i in p.coverage if '.route_target.' in (i['path'] or '')]
-    assert all(i['disposition'] == 'unclaimed' and i['reason'] == 'no_reader_for_mode' for i in leaves)
-    assert 'vrf.config' in ios_vrf.AF_ADAPTER.state_reasons['replaced']
+    assert all(i['disposition'] == 'verified' for i in leaves)
+    assert 'replaced' not in ios_vrf.AF_ADAPTER.state_reasons
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason='Needs shared contract support: fixed proven row detail')

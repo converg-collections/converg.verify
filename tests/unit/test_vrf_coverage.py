@@ -87,6 +87,43 @@ def sample(leaf, module):
     return 'CV_MAP'
 
 
+# This oracle follows the captured forms and the installed module's rendered commands.
+# It is independent of the adapter's claim list and certification switch.
+AF_OPERATIONAL = {'name', 'address_families/afi', 'address_families/safi',
+                  'address_families/export/map', 'address_families/import_config/map',
+                  'address_families/route_target/export', 'address_families/route_target/import_config',
+                  'address_families/route_target/exports/rt_value', 'address_families/route_target/imports/rt_value'}
+AF_TEMPLATE = {
+    'inter_as_hybrid/csc/next_hop', 'inter_as_hybrid/next_hop',
+    'mdt/auto_discovery/ingress_replication/inter_as/mdt_hello_enable',
+    'mdt/auto_discovery/ingress_replication/mdt_hello_enable', 'mdt/auto_discovery/mldp',
+    'mdt/auto_discovery/pim/inter_as/mdt_hello_enable',
+    'mdt/auto_discovery/pim/inter_as/pim_tlv_announce/mdt_hello_enable',
+    'mdt/auto_discovery/pim/mdt_hello_enable', 'mdt/auto_discovery/pim/pim_tlv_announce/mdt_hello_enable',
+    'mdt/auto_discovery/receiver_site', 'mdt/data/ingress_replication/immediate_switch',
+    'mdt/data/list/access_list_name', 'mdt/data/threshold', 'mdt/data/mpls/mldp', 'mdt/direct',
+    'mdt/log_reuse', 'mdt/mode/gre', 'mdt/overlay/bgp/shared_tree_prune_delay',
+    'mdt/overlay/bgp/source_tree_prune_delay', 'mdt/overlay/use_bgp/set',
+    'mdt/partitioned/ingress_replication', 'mdt/partitioned/mldp/p2mp', 'mdt/strict_rpf/interface',
+    'protection/local_prefixes', 'route_replicate/recursion_policy/destination',
+}
+
+
+def expected_leaf(key, path):
+    if key == 'ios/vrf_address_family':
+        if path in AF_OPERATIONAL:
+            return None
+        return 'uncertified_read' if path.removeprefix('address_families/') in AF_TEMPLATE else 'no_admission_for_leaf'
+    if key == 'ios/vrf_global':
+        if path in {'vrfs/name', 'vrfs/rd', 'vrfs/description', 'vrfs/vpn/id', 'vrfs/route_target/exports'}:
+            return None
+        if path in {'vrfs/vnet/tag', 'vrfs/ipv4/multicast/multitopology', 'vrfs/ipv6/multicast/multitopology',
+                    'vrfs/route_target/imports'}:
+            return 'uncertified_read'
+        return 'no_admission_for_leaf'
+    return None
+
+
 @pytest.mark.parametrize('key,leaf', LEAVES, ids=[key + '/' + row[0] for key, row in LEAVES])
 def test_every_written_leaf_is_accounted_for(key, leaf):
     vendor, module = key.split('/')
@@ -108,12 +145,10 @@ def test_every_written_leaf_is_accounted_for(key, leaf):
     coverage = classify.coverage_for(CapturedTask(**record), classified)
     found = [c for c in coverage if c['path'] == paths[0]]
     assert len(found) == 1
-    normalized = re.sub(r'\[\d+\]', '[]', paths[0])
-    if normalized in adapter.claimed_fields:
-        assert found[0]['disposition'] == 'verified', (leaf, found, classified)
-    else:
-        assert found[0]['disposition'] == 'unclaimed' and found[0]['reason'] == 'no_reader_for_leaf'
-        assert adapter.unclaimed_read == 'vrf.config'
+    expected = expected_leaf(key, leaf[0])
+    assert found[0]['disposition'] == ('verified' if expected is None else 'unclaimed'), (leaf, found, classified)
+    assert found[0]['reason'] == expected, (leaf, found, classified)
+
 
 
 @pytest.mark.parametrize('vendor,module', [('ios', 'vrf_global'), ('ios', 'vrf_address_family'),
@@ -147,7 +182,7 @@ def test_stitching_is_not_claimed_as_an_ordinary_target():
     plan = planning.build_plan([record], HOSTVARS)
     assert {item.kind for item in plan.obligations} == {'vrf_af.active'}
     leaves = [item for item in plan.coverage if item['path'] and '.route_target.' in item['path']]
-    assert len(leaves) == 2 and all(item['reason'] == 'no_reader_for_leaf' for item in leaves)
+    assert len(leaves) == 2 and all(item['reason'] == 'uncertified_read' for item in leaves)
 
 
 def test_ios_legacy_raw_non_mapping_is_withheld():
@@ -158,11 +193,13 @@ def test_ios_legacy_raw_non_mapping_is_withheld():
 
 def test_import_slot_conflict_is_withheld_and_export_slots_are_independent():
     args = af_args(import_config={'map': 'A', 'ipv4': {'unicast': {'map': 'B'}}})
-    assert not planning.build_plan([task('ios', 'vrf_address_family', args)], HOSTVARS).obligations
+    plan = planning.build_plan([task('ios', 'vrf_address_family', args)], HOSTVARS)
+    assert next(item for item in plan.obligations if item.kind == 'vrf_af.maps').expected == {'import_map': 'A', 'import_form': 'plain'}
+    assert next(item for item in plan.coverage if item['path'] and '.ipv4.' in item['path'])['reason'] == 'no_admission_for_leaf'
     args = af_args(export={'map': 'A', 'ipv4': {'unicast': {'map': 'B'}}})
     plan = planning.build_plan([task('ios', 'vrf_address_family', args)], HOSTVARS)
     maps = next(item for item in plan.obligations if item.kind == 'vrf_af.maps')
-    assert maps.expected == {'export_map': 'A', 'global_export_map': 'B'}
+    assert maps.expected == {'export_map': 'A'}
     assert f.vrf_key('CV_A')
 
 

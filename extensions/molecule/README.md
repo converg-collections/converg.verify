@@ -135,11 +135,12 @@ VRF exists with the route distinguisher you asked for, its IPv4 family is active
 the family has the route targets you asked for, the loopback is in the VRF, and a
 connected route in the VRF names the loopback. The replay prints
 `converg PASS: 5 obligations met on 1 device; scope: ...` on IOS-XE, followed by
-the evidence line. The scope also says `1 unclaimed task`: converg does not read the
+the evidence line. The scope says
+`1 unclaimed task, 0 unclaimed leaves on 1 device`: converg does not read the
 address module. The connected route shows that the address took effect inside
-the VRF. The scope also reports `2 unclaimed leaves`: the explicit
-`stitching: false` settings on the route targets. The same five obligations
-remain verified. converg does not claim to verify stitching.
+the VRF. The explicit `stitching: false` settings select ordinary route targets
+and are covered by the existing route-target claim. These printed lines still
+need live confirmation.
 
 The IOS-XE task sets `stitching: false` so the requested route targets match the
 vendor module's parsed state. With cisco.ios 11.4.2 and 11.6.0, the module sends
@@ -199,8 +200,9 @@ interface is in.
 If the address task runs before the join, the join removes the address.
 converg cannot tell that from an address that was never set. Both platforms
 name the cause and the fix: set the address after the interface joins the VRF.
-These verdicts replay the saved 2026-10-21 runs. Their scopes differ because
-IOS-XE also verifies the address family. The evidence file keeps the full scope.
+These lines use current code to replay the device observations saved on
+2026-10-21. Their scopes differ because IOS-XE also verifies the address family.
+The evidence file keeps the full scope. These lines still need live confirmation.
 
 EOS:
 

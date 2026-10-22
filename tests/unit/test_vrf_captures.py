@@ -38,12 +38,14 @@ PARSERS = {
     "-show-ip-route-vrf-cv-a-connected-json": eos_vrf.parse_connected,
     "-show-ip-route-vrf-all-connected-json": eos_vrf.parse_connected,
     "-show-ipv6-route-vrf-cv-a-connected-json": eos_vrf.parse_connected6,
+    # The wide configuration forms: VRF definition blocks verbatim, other blocks dropped.
+    "-show-running-config-vrf-cv-a": ios_vrf.parse_config,
+    "-show-running-config-vrf": ios_vrf.parse_config,
+    "-show-running-config-section-vrf": eos_vrf.parse_config,
 }
-# Captures that are not a parser's read: configuration reads for the future
-# `vrf.config` parser, text reads that certify interface abbreviations, module results and
-# the configuration transcript.
-NOT_PARSED = ("-show-running-config", "-show-ip-interface-brief", "LE1-02-show-vrf.txt",
-              ".result.json", "config-log.txt")
+# Captures that are not a parser's read: text reads that certify interface abbreviations,
+# module results and the configuration transcript.
+NOT_PARSED = ("-show-ip-interface-brief", "LE1-02-show-vrf.txt", ".result.json", "config-log.txt")
 
 
 def capture(name: str) -> str:

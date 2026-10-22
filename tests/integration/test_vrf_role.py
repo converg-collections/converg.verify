@@ -43,7 +43,8 @@ CASES = [
     ('eos-wrong-member', 'eos', 'vrf', {'name': 'CV_A', 'interfaces': ['Ethernet1'], 'state': 'present'}, 'FAIL'),
     ('af-active', 'ios', 'vrf_address_family', af_args(), 'PASS'),
     ('af-inactive', 'ios', 'vrf_address_family', af_args(afi='ipv6'), 'FAIL'),
-    ('af-targets', 'ios', 'vrf_address_family', af_args(route_target={'both_options': [{'rt_value': '65000:9'}]}), 'FAIL'),
+    ('af-targets', 'ios', 'vrf_address_family', af_args(route_target={'exports': [{'rt_value': '65000:9'}]}), 'FAIL'),
+    ('af-targets-unrendered', 'ios', 'vrf_address_family', af_args(route_target={'both_options': [{'rt_value': '65000:9'}]}), 'PASS'),
     ('af-maps', 'ios', 'vrf_address_family', af_args(import_config={'ipv4': {'unicast': {'map': 'CV_MAP2', 'limit': 1000}}},
        export={'map': 'CV_EXP', 'ipv4': {'unicast': {'map': 'CV_EXP2', 'prefix': 1000}}}), 'PASS'),
     ('ios-legacy', 'ios', 'vrf', {'name': 'CV_A', 'rd': '65001:101', 'state': 'present'}, 'PASS'),
@@ -118,6 +119,10 @@ def test_vrf_captures_through_real_role(vrf_replay, name, vendor, module, args, 
     evidence = json.loads(artifact.read_text())
     assert evidence['result']['status'] == status
     assert evidence['obligations'] and evidence['observations']
+    if name == 'af-targets-unrendered':
+        assert [(item['path'], item['reason']) for item in published['scope']['unclaimed']] == [
+            ('config[0].address_families[0].route_target.both_options[0].rt_value', 'no_admission_for_leaf')]
+        assert [item['kind'] for item in evidence['obligations']] == ['vrf_af.active']
     if name.endswith('wrong-member'):
         # The routed claim ends on the first round: the interface's configured VRF is not CV_A.
         assert max(len(item['rounds']) for item in evidence['observations']) == 1

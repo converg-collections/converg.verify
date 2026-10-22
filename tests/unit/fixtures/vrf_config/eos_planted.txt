@@ -1,0 +1,12 @@
+vrf instance CV_A
+   description PLANTED3
+   vpn id PLANTED4:1
+   future-vrf-option r7Qz2Kp9Lx4W
+interface Loopback101
+   vrf CV_A
+   ip ospf message-digest-key 1 md5 PLANTED1
+   standby 1 authentication PLANTED5
+ip routing vrf CV_A
+router bgp 65000
+   vrf CV_A
+      neighbor 10.9.9.9 password 7 PLANTED2

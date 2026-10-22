@@ -126,13 +126,6 @@
     "tests/unit/test_vrf_review.py::test_legacy_default_definition_is_unclaimed[eos]"
   ],
   [
-    "vrf-replaced-rt-reader",
-    "plugins/plugin_utils/bindings/vrf_fields.py",
-    "            if output['state'] == 'replaced':",
-    "            if False:",
-    "tests/unit/test_vrf_review.py::test_replaced_targets_need_configuration_reader[True]"
-  ],
-  [
     "vrf-import-form",
     "plugins/plugin_utils/bindings/vrf_fields.py",
     "values['import_form'] = 'for_family' if named is not None else 'plain'",

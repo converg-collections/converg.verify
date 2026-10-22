@@ -65,6 +65,8 @@ CONNECTED6_READ = "vrf.connected6"
 # pattern. Both ids are provisional until the reads are registered.
 IP_INTERFACE_READ = "vrf.ip_interface"
 IP_INTERFACE6_READ = "vrf.ip_interface6"
+# The VRF definition blocks of the configuration, projected at parse (`config_blocks`).
+CONFIG_READ = "vrf.config"
 
 
 class FieldFormError(ValueError):
@@ -501,6 +503,131 @@ def ipv6_interface_evidence(parsed):
     return c.ParseResult(records, tuple(parts))
 
 
+# The vrf.config read. Configuration text never leaves these helpers and the two
+# parse_config parsers: no line, line fragment or block text is stored, digested, put in
+# a part, an error or a finding. A value is stored only through a grammar below, and a
+# PackError or part names line and block numbers only. VRF definition blocks are numbered
+# from 1 in the order printed; lines are numbered from 1 over the whole output.
+CONFIG_CLOSES = "a capture that prints the line, added to the grammar"
+_FOREIGN = object()
+_NAME_TOKEN = re.compile(r"[^\s|\"'{}]{1,63}")
+_VPN_ID = re.compile(r"[0-9A-Fa-f]{1,6}:[0-9A-Fa-f]{1,8}")
+_DECIMAL = re.compile(r"0|[1-9][0-9]{0,9}")
+
+
+def config_part(key: str, block: int, line: int, *, fields=None) -> c.Unreadable:
+    """The part for a line of VRF `key`'s block that no grammar here places.
+
+    It names the VRF and leaves every configuration field of the VRF and of its
+    families unread; its text is fixed and carries numbers only.
+    """
+    return c.Unreadable(key, CONFIG_PART_FIELDS if fields is None else fields, UNMODELLED_KIND,
+                        f"a VRF definition line this parser does not model, block {block} line {line}",
+                        CONFIG_CLOSES)
+
+
+def config_blocks(raw: object, where: str, opens: tuple[str, str], header: re.Pattern):
+    """Split the output into VRF definition blocks, dropping every other block unread.
+
+    Returns `(block, name, body)` per VRF block, body `(line, indent, text)` per
+    indented line. An unindented line opens a block; one whose first two words are
+    `opens` must be `header` with a VRF name, or the read is refused. `!` at the
+    left margin closes the open block. An indented line with no open block refuses
+    the read: the section framing differs from the one this parser models. Every
+    message names numbers only.
+    """
+    if not isinstance(raw, str):
+        raise PackError(f"{where}: line 0, block 0: the output is not text")
+    blocks, seen, current, count = [], {}, None, 0
+    for number, line in enumerate(raw.splitlines(), 1):
+        text = line.strip()
+        if not text:
+            continue
+        if not line[:1].isspace():
+            if text == "!":
+                current = None
+                continue
+            if tuple(text.split()[:2]) != opens:
+                if text in ('Building configuration...', 'end') or re.fullmatch(r'Current configuration\s*:\s*\d+ bytes', text):
+                    current = None
+                    continue
+                if not text.startswith(('interface ', 'router ', 'line ', 'ip route ', 'ipv6 route ',
+                                        'ip routing ', 'ip access-list ', 'ipv6 access-list ')):
+                    raise PackError(f"{where}: line {number} is outside any VRF definition block")
+                current = _FOREIGN
+                continue
+            count += 1
+            match = header.fullmatch(text)
+            if match is None or not vrf_key(match["name"]):
+                raise PackError(f"{where}: line {number} opens VRF definition block {count} "
+                                "with a name this parser cannot read")
+            name = match["name"]
+            if name in seen:
+                raise PackError(f"{where}: VRF definition block {count} repeats block {seen[name]}")
+            seen[name] = count
+            current = []
+            blocks.append((count, name, current))
+            continue
+        if current is None:
+            raise PackError(f"{where}: line {number} is outside any VRF definition block")
+        if current is not _FOREIGN:
+            current.append((number, len(line) - len(line.lstrip()), text))
+    return blocks
+
+
+def config_name(text: str) -> str:
+    """A route-map, access-list or tag name: one token of at most 63 characters."""
+    if _NAME_TOKEN.fullmatch(text) is None or not text.isprintable():
+        raise FieldFormError("a name is outside its grammar")
+    return text
+
+
+def config_number(text: str) -> int:
+    """A decimal number of at most 32 bits; the argspec gives no narrower range."""
+    if _DECIMAL.fullmatch(text) is None or int(text) > _FOUR_BYTE:
+        raise FieldFormError("a number is outside its grammar")
+    return int(text)
+
+
+def config_vpn_id(text: str) -> str:
+    """A VPN id, `OUI:index` in hexadecimal, as printed."""
+    if _VPN_ID.fullmatch(text) is None:
+        raise FieldFormError("a VPN id is outside its grammar")
+    return text
+
+
+def config_ipv4(text: str) -> str:
+    """An IPv4 address in canonical dotted form."""
+    if not _dotted(text):
+        raise FieldFormError("an address is outside its grammar")
+    return text
+
+
+def config_target(text: str) -> str:
+    """A route target in canonical form; the refusal names no value."""
+    try:
+        return route_target(text)
+    except FieldFormError:
+        raise FieldFormError("a route target is outside its grammar") from None
+
+
+def config_rd(text: str) -> str:
+    """A route distinguisher in canonical form; the refusal names no value."""
+    try:
+        return route_distinguisher(text)
+    except FieldFormError:
+        raise FieldFormError("a route distinguisher is outside its grammar") from None
+
+
+def description_digest(text: str) -> str:
+    """The stored form of a description: a grouped SHA-256 digest, never the text."""
+    from ansible_collections.converg.verify.plugins.plugin_utils.bindings.acl_fields import (
+        remark_digest,
+    )
+
+    return remark_digest(text)
+
+
 from typing import ClassVar
 
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
@@ -579,6 +706,26 @@ def connected_schema(version):
     return validate
 
 
+CONFIG_VRF_PATHS = {
+    'vnet.tag': 'vnet_tag', 'ipv4.multicast.multitopology': 'ipv4_multicast_multitopology',
+    'ipv6.multicast.multitopology': 'ipv6_multicast_multitopology',
+}
+CONFIG_AF_PATHS = {
+    '.'.join(path): name for name, (path, _domain) in category.AF_CONFIG_LEAVES.items()
+    if name not in {'mdt_data_ingress_replication_number', 'mdt_data_list_access_list_number',
+                    'mdt_default_ingress_replication', 'mdt_mtu', 'mdt_overlay_use_bgp_spt_only'}
+}
+CONFIG_AF_PATHS.update({'protection.local_prefixes': 'protection_local_prefixes',
+                        'route_replicate.recursion_policy.destination': 'route_replicate_recursion_policy_destination'})
+CONFIG_PART_FIELDS = frozenset(category.VRF_CONFIG_NAMES | category.AF_CONFIG_NAMES)
+
+
+def nested_value(value, path):
+    for name in path.split('.'):
+        value = value.get(name) if isinstance(value, Mapping) else None
+    return value
+
+
 class VrfAdapter:
     """Project only expressed operational claims; keep every written coverage leaf."""
 
@@ -600,13 +747,9 @@ class VrfAdapter:
             self.argspec_module = __name__
             self.argspec_class = 'LegacyIosArgs' if platform == IOS else 'LegacyEosArgs'
         self.state_reasons = dict(self.state_reasons)
-        if module == 'vrf_address_family':
-            self.state_reasons['replaced'] = ('Exact family route targets need vrf.config; the operational read includes inherited targets.')
         if self.legacy and platform == IOS:
             self.state_reasons['present'] = ('Listed interfaces have membership claims; removal of unlisted members needs absence claims.')
         self.claimed_fields = self._claimed_fields()
-        # Names the missing read without retaining any argument value.
-        self.unclaimed_read = 'vrf.config'
 
     def _claimed_fields(self):
         if self.module == 'vrf_interfaces':
@@ -617,6 +760,8 @@ class VrfAdapter:
             paths += [f'{prefix}.route_target.{key}' for key in ('export', 'import_config', 'both')]
             paths += [f'{prefix}.route_target.{key}[].rt_value' for key in ('exports', 'imports', 'both_options')]
             paths += [f'{prefix}.{way}.map' for way in ('import_config', 'export')]
+            paths += [f'{prefix}.route_target.{key}[].stitching' for key in ('exports', 'imports')]
+            paths += [f'{prefix}.{path}' for path in CONFIG_AF_PATHS]
             paths += [f'{prefix}.{way}.ipv4.{safi}.map' for way in ('import_config', 'export')
                       for safi in ('unicast', 'multicast')]
             paths += [f'{prefix}.export.ipv4.{safi}.prefix' for safi in ('unicast', 'multicast')]
@@ -630,7 +775,9 @@ class VrfAdapter:
             return ('state', *fields, *(f'{prefix}.{p}' for p in fields), f'{prefix}.state')
         prefix = 'config.vrfs[]' if self.platform == IOS else 'config[]'
         return tuple(['state', f'{prefix}.name', f'{prefix}.rd'] +
-                     ([f'{prefix}.description', f'{prefix}.vpn.id'] if self.platform == IOS else []))
+                     ([f'{prefix}.description', f'{prefix}.vpn.id', *(f'{prefix}.{path}' for path in CONFIG_VRF_PATHS),
+                       f'{prefix}.route_target.exports[]', f'{prefix}.route_target.imports[]']
+                      if self.platform == IOS else [f'{prefix}.description']))
 
     def extract(self, args, written=None):
         shape, leaves = coverage_paths(args, frozenset(), written)
@@ -684,12 +831,14 @@ class VrfAdapter:
                 if self.module == 'vrf_global' and self.platform == IOS:
                     values['cli_format'] = 'new'
                 for field in ('rd', 'description'):
-                    if entry.get(field) is not None and (field != 'description' or self.platform == IOS):
+                    if entry.get(field) is not None and (field != 'description' or self.legacy and self.platform == IOS):
                         values[field] = vrf_fields.route_distinguisher(entry[field]) if field == 'rd' else entry[field]
                         if not isinstance(values[field], str):
                             raise ValueError('invalid text')
                 if self.platform == IOS and isinstance(entry.get('vpn'), Mapping) and entry['vpn'].get('id') is not None:
                     values['vpn_id'] = entry['vpn']['id']
+                if self.module == 'vrf_global':
+                    self._global_config(output, entry, entry_index, values)
                 if not (self.legacy and name == 'default'):
                     output['entries'].append({'category': 'vrf', 'key': name, 'cell': {}, 'values': values})
                 if self.legacy:
@@ -736,33 +885,9 @@ class VrfAdapter:
             if c.Cell.from_dict(cell) not in AF_CELLS:
                 raise ValueError('invalid address family')
             values = {'active': True}
-            targets = family.get('route_target') or {}
-            for way, names in (('rt_export', ('export', 'exports', 'both', 'both_options')),
-                               ('rt_import', ('import_config', 'imports', 'both', 'both_options'))):
-                found = []
-                for key in names:
-                    raw = targets.get(key)
-                    if raw is None:
-                        continue
-                    for target_index, item in enumerate(raw if isinstance(raw, list) else [raw]):
-                        if isinstance(item, Mapping):
-                            if item.get('stitching') is True:
-                                # The operational table cannot distinguish stitching targets.
-                                for path in output['leaf_paths']:
-                                    if path.startswith(f'{prefix}.route_target.{key}[{target_index}].'):
-                                        output['gaps'][path] = 'no_reader_for_leaf'
-                                continue
-                            item = item.get('rt_value')
-                        found.append(vrf_fields.route_target(item))
-                if found:
-                    values[way] = sorted(set(found))
-            if output['state'] == 'replaced':
-                values.pop('rt_export', None)
-                values.pop('rt_import', None)
-                output['gaps'].update({path: 'no_reader_for_mode' for path in output['leaf_paths']
-                                       if path.startswith(f'{prefix}.route_target.')})
+            self._family_config(output, family, prefix, values)
             imp = family.get('import_config') or {}
-            nested = (imp.get(afi) or {}).get(safi) or {}
+            nested = {}
             plain, named = imp.get('map'), nested.get('map')
             if plain is not None and named is not None and plain != named:
                 raise ValueError('conflicting import slot')
@@ -775,7 +900,7 @@ class VrfAdapter:
             exp = family.get('export') or {}
             if exp.get('map') is not None:
                 values['export_map'] = exp['map']
-            nested = (exp.get(afi) or {}).get(safi) or {}
+            nested = {}
             if nested.get('map') is not None:
                 values['global_export_map'] = nested['map']
             if nested.get('prefix') is not None:
@@ -784,8 +909,114 @@ class VrfAdapter:
                 for way in ('import_config', 'export'):
                     root = f'{prefix}.{way}.'
                     if path.startswith(root) and '.ipv4.' in path and not path.startswith(f'{root}{afi}.{safi}.'):
-                        output['gaps'][path] = 'no_reader_for_leaf'
+                        output['gaps'][path] = 'no_admission_for_leaf'
             output['entries'].append({'category': 'vrf_af', 'key': name, 'cell': cell, 'values': values})
+
+    def _certified_forms(self):
+        from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
+            eos_vrf,
+            ios_vrf,
+        )
+        return (ios_vrf if self.platform == IOS else eos_vrf).CERTIFIED_FORMS
+
+    def _config_value(self, output, prefix, field, value, values, paths):
+        form = ('vrf_af.' if self.module == 'vrf_address_family' else 'vrf.') + field
+        if form in self._certified_forms():
+            values[field] = value
+        else:
+            for path in output['leaf_paths']:
+                if any(path == prefix + '.' + leaf or path.startswith(prefix + '.' + leaf + '[') for leaf in paths):
+                    output['gaps'][path] = 'uncertified_read'
+
+    def _global_config(self, output, entry, index, values):
+        prefix = f'config.vrfs[{index}]' if self.platform == IOS else f'config[{index}]'
+        if entry.get('description') is not None:
+            self._config_value(output, prefix, 'description_digest', description_digest(entry['description']), values, ['description'])
+        elif output['state'] == 'replaced':
+            self._config_value(output, prefix, 'description_digest', None, values, [])
+        if output['state'] == 'replaced':
+            values.setdefault('rd', None)
+        if self.platform != IOS:
+            return
+        for path, field in CONFIG_VRF_PATHS.items():
+            value = nested_value(entry, path)
+            if value is not None:
+                self._config_value(output, prefix, field, value, values, [path])
+        targets = entry.get('route_target') or {}
+        for direction, key in (('export', 'exports'), ('import', 'imports')):
+            raw = targets.get(key)
+            if raw is not None or output['state'] == 'replaced':
+                found = sorted({route_target(value) for value in raw or ()})
+                self._config_value(output, prefix, 'configured_rt_' + direction, found, values, ['route_target.' + key])
+
+    def _family_config(self, output, family, prefix, values):
+        for path, field in CONFIG_AF_PATHS.items():
+            value = nested_value(family, path)
+            if value is not None:
+                self._config_value(output, prefix, field, value, values, [path])
+        targets = family.get('route_target') or {}
+        ordinary, ordinary_paths, stitched_directions = {}, {}, set()
+        triggered = False
+        for direction, names in (('export', ('export', 'exports')), ('import', ('import_config', 'imports'))):
+            found, stitched = [], []
+            paths, stitch_paths = [], []
+            if targets.get(names[1]) is not None and targets.get(names[0]) is not None:
+                output['gaps'][prefix + '.route_target.' + names[0]] = 'no_admission_for_leaf'
+            for key in names[1:] if targets.get(names[1]) is not None else names[:1]:
+                raw = targets.get(key)
+                if raw is None:
+                    continue
+                if raw == []:
+                    triggered = True
+                for index, item in enumerate(raw if isinstance(raw, list) else [raw]):
+                    path = 'route_target.' + key + (f'[{index}]' if isinstance(raw, list) and isinstance(item, Mapping) else '')
+                    if isinstance(item, Mapping):
+                        if item.get('rt_value') is None:
+                            for leaf in output['leaf_paths']:
+                                if leaf.startswith(prefix + '.' + path + '.'):
+                                    output['gaps'][leaf] = 'no_admission_for_leaf'
+                            continue
+                        triggered = True
+                        if item.get('stitching') is True:
+                            stitched.append(route_target(item['rt_value']))
+                            stitch_paths.extend([path + '.rt_value', path + '.stitching'])
+                            continue
+                        paths.extend([path + '.rt_value', path + '.stitching'])
+                        item = item['rt_value']
+                    else:
+                        triggered = True
+                        paths.append(path)
+                    found.append(route_target(item))
+            ordinary_paths[direction] = paths
+            if found:
+                ordinary[direction] = sorted(set(found))
+            if stitched:
+                stitched_directions.add(direction)
+                self._config_value(output, prefix, 'configured_rt_' + direction + '_stitching',
+                                   sorted(set(stitched)), values, stitch_paths)
+        if triggered and output['state'] == 'replaced':
+            for direction in {'export', 'import'} - stitched_directions:
+                self._config_value(output, prefix, 'configured_rt_' + direction + '_stitching', [], values, [])
+        # An omitted or empty route_target mapping does not clear either direction.
+        if ordinary or triggered and output['state'] == 'replaced':
+            for direction in ('export', 'import'):
+                if direction in ordinary or output['state'] == 'replaced':
+                    if output['state'] == 'replaced':
+                        self._config_value(output, prefix, 'configured_rt_' + direction, ordinary.get(direction, []),
+                                           values, ordinary_paths[direction])
+                    else:
+                        values['configured_rt_' + direction] = ordinary[direction]
+            values['configured_rt_comparison'] = ['exact' if output['state'] == 'replaced' else 'contains']
+        # Unsupported leaves stay unclaimed even when other fields in this family render.
+        for path in output['leaf_paths']:
+            if path.startswith(prefix + '.'):
+                relative = re.sub(r'\[\d+\]', '[]', path[len(prefix) + 1:])
+                supported = {*CONFIG_AF_PATHS, 'afi', 'safi', 'export.map', 'import_config.map',
+                             'route_target.export', 'route_target.import_config',
+                             'route_target.exports[].rt_value', 'route_target.exports[].stitching',
+                             'route_target.imports[].rt_value', 'route_target.imports[].stitching'}
+                if relative not in supported:
+                    output['gaps'][path] = 'no_admission_for_leaf'
 
     def invalid_fields(self, fields):
         return tuple(fields.get('invalid', ())) + tuple(fields.get('alias_conflicts', ()))
@@ -800,12 +1031,23 @@ class VrfAdapter:
     def to_assertions(self, device, fields, binding):
         from ansible_collections.converg.verify.plugins.plugin_utils import bindings
         state = 'merged' if fields['state'] == 'present' else fields['state']
+        resets = None if self.legacy or self.module == 'vrf_interfaces' else frozenset()
+        if self.module == 'vrf_global' and self.platform == IOS:
+            resets = frozenset({'description', 'vpn_id'})
+            resets |= frozenset(field for field in CONFIG_VRF_PATHS.values() if 'vrf.' + field in self._certified_forms())
+        if self.module == 'vrf_address_family':
+            # Replacement removes plain maps, even when it leaves route targets alone.
+            # Their operational slots can also hold nested forms, so no empty default is claimed.
+            resets = frozenset({'import_map', 'export_map', 'import_form'})
+            resets |= frozenset(field for field in CONFIG_AF_PATHS.values() if 'vrf_af.' + field in self._certified_forms())
         return [engine.assert_named(CATEGORIES[e['category']], bindings.get(e['category'], self.platform),
-                                    c.SubjectKey(device, c.Cell.from_dict(e['cell']), e['key']), e['values'], state)
+                                    c.SubjectKey(device, c.Cell.from_dict(e['cell']), e['key']), e['values'], state,
+                                    resets=resets)
                 for e in fields['entries']]
 
     def unclaimed_reasons(self, fields):
-        gaps = {path: 'no_reader_for_leaf' for path in fields.get('leaf_paths', ())
+        reason = 'no_admission_for_leaf' if self.module in ('vrf_global', 'vrf_address_family') else 'no_reader_for_leaf'
+        gaps = {path: reason for path in fields.get('leaf_paths', ())
                 if re.sub(r'\[\d+\]', '[]', path) not in self.claimed_fields and path not in ('state', 'purge', 'delay')}
         gaps.update(fields.get('gaps', {}))
         return UnclaimedReasons(None, gaps)

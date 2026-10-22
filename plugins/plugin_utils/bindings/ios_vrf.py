@@ -1310,6 +1310,282 @@ def membership(values: Mapping[str, Mapping],
     return {"members": members, "undetermined": frozenset(undetermined)}
 
 
+# show running-config | section ^vrf definition
+#
+# The line forms are those of the cisco.ios rendering templates for vrf_global and
+# vrf_address_family (11.4.2), spelled as the templates' own fact parsers read them back.
+# `CERTIFIED` names the captures that print each certified form; every other form is
+# parsed the same way and stays template-only until a capture prints it.
+
+_CONFIG_WHERE = f"{PLATFORM.pack_name} {f.CONFIG_READ}"
+_CONFIG_HEADER = re.compile(r"vrf definition (?P<name>\S+)")
+_CONFIG_FAMILY = re.compile(r"address-family (?P<afi>ipv4|ipv6)(?: (?P<safi>unicast|multicast))?")
+_CONFIG_TARGET = re.compile(r"route-target (?P<way>export|import|both) (?P<value>\S+)(?P<stitching> stitching)?")
+# (pattern, ((key, converter), ...)): each named group of the pattern, in order, gives one
+# key through its converter; a key paired with None is set to True when the line matches.
+_VRF_FORMS = (
+    (re.compile(r"description (?P<v>.+)"), (("description_digest", f.description_digest),)),
+    (re.compile(r"rd (?P<v>\S+)"), (("rd", f.config_rd),)),
+    (re.compile(r"vpn id (?P<v>\S+)"), (("vpn_id", f.config_vpn_id),)),
+    (re.compile(r"vnet tag (?P<v>\S+)"), (("vnet_tag", f.config_number),)),
+    *((re.compile(re.escape(f"{afi} multicast multitopology")), ((f"{afi}_multicast_multitopology", None),))
+      for afi in ("ipv4", "ipv6")),
+)
+_MDT_FLAGS = {
+    "auto-discovery ingress-replication inter-as mdt-hello-enable":
+        "auto_discovery_ingress_replication_inter_as_mdt_hello_enable",
+    "auto-discovery ingress-replication mdt-hello-enable": "auto_discovery_ingress_replication_mdt_hello_enable",
+    "auto-discovery mldp": "auto_discovery_mldp",
+    "auto-discovery pim inter-as mdt-hello-enable": "auto_discovery_pim_inter_as_mdt_hello_enable",
+    "auto-discovery pim inter-as pim-tlv-announce mdt-hello-enable":
+        "auto_discovery_pim_inter_as_pim_tlv_announce_mdt_hello_enable",
+    "auto-discovery pim mdt-hello-enable": "auto_discovery_pim_mdt_hello_enable",
+    "auto-discovery pim pim-tlv-announce mdt-hello-enable": "auto_discovery_pim_pim_tlv_announce_mdt_hello_enable",
+    "auto-discovery receiver-site": "auto_discovery_receiver_site",
+    "data ingress-replication immediate-switch": "data_ingress_replication_immediate_switch",
+    "default ingress-replication": "default_ingress_replication",
+    "direct": "direct",
+    "log-reuse": "log_reuse",
+    "mode gre": "mode_gre",
+    "overlay use-bgp": "overlay_use_bgp_set",
+    "overlay use-bgp spt-only": "overlay_use_bgp_spt_only",
+    "partitioned ingress-replication": "partitioned_ingress_replication",
+    "partitioned mldp p2mp": "partitioned_mldp_p2mp",
+    "strict-rpf interface": "strict_rpf_interface",
+}
+_MDT_NUMBERS = {
+    "data threshold": "data_threshold",
+    "data mpls mldp": "data_mpls_mldp",
+    "mtu": "mtu",
+    "overlay bgp shared-tree-prune-delay": "overlay_bgp_shared_tree_prune_delay",
+    "overlay bgp source-tree-prune-delay": "overlay_bgp_source_tree_prune_delay",
+}
+# The protocols of `route-replicate from [vrf NAME] unicast PROTOCOL [ARGUMENT] route-map NAME`,
+# with the key and converter of the protocol's argument.
+_REPLICATE = {
+    "all": None, "connected": None, "mobile": None, "odr": None, "rip": None, "static": None,
+    "bgp": ("as_number", f.config_number), "eigrp": ("as_number", f.config_number),
+    "isis": ("iso_tag", f.config_name), "ospf": ("process_id", f.config_number),
+}
+_REPLICATE_LINE = re.compile(
+    r"route-replicate from (?:vrf (?P<vrf>\S+) )?unicast (?P<protocol>[a-z]+)(?: (?P<argument>\S+))? "
+    r"route-map (?P<map>\S+)")
+
+
+def _vrf_name(text: str) -> str:
+    if not f.vrf_key(text):
+        raise f.FieldFormError("a VRF name is outside its grammar")
+    return f.config_name(text)
+
+
+_AF_FORMS = (
+    (re.compile(r"bgp next-hop Loopback ?(?P<v>\S+)"), (("bgp_next_hop_loopback", f.config_number),)),
+    (re.compile(r"export map (?P<v>\S+)"), (("export_map", f.config_name),)),
+    (re.compile(r"import map (?P<v>\S+)"), (("import_map", f.config_name),)),
+    (re.compile(r"export ipv4 unicast (?P<p>\S+) map (?P<m>\S+)(?P<e> allow-evpn)?"),
+     (("export_ipv4_unicast_prefix", f.config_number), ("export_ipv4_unicast_map", f.config_name),
+      ("export_ipv4_unicast_allow_evpn", None))),
+    (re.compile(r"export ipv4 multicast (?P<p>\S+) map (?P<m>\S+)"),
+     (("export_ipv4_multicast_prefix", f.config_number), ("export_ipv4_multicast_map", f.config_name))),
+    (re.compile(r"import ipv4 unicast(?: (?P<p>[0-9]\S*))? map (?P<m>\S+)(?P<e> allow-evpn)?"),
+     (("import_config_ipv4_unicast_limit", f.config_number), ("import_config_ipv4_unicast_map", f.config_name),
+      ("import_config_ipv4_unicast_allow_evpn", None))),
+    (re.compile(r"import ipv4 multicast(?: (?P<p>[0-9]\S*))? map (?P<m>\S+)"),
+     (("import_config_ipv4_multicast_prefix", f.config_number), ("import_config_ipv4_multicast_map", f.config_name))),
+    (re.compile(r"inter-as-hybrid csc next-hop (?P<v>\S+)"), (("inter_as_hybrid_csc_next_hop", f.config_ipv4),)),
+    (re.compile(r"inter-as-hybrid next-hop (?P<v>\S+)"), (("inter_as_hybrid_next_hop", f.config_ipv4),)),
+    *((re.compile(re.escape(f"mdt {words}")), ((f"mdt_{key}", None),)) for words, key in _MDT_FLAGS.items()),
+    *((re.compile(re.escape(f"mdt {words}") + r" (?P<v>\S+)"), ((f"mdt_{key}", f.config_number),))
+      for words, key in _MDT_NUMBERS.items()),
+    (re.compile(r"mdt data ingress-replication (?P<n>[0-9]\S*)(?P<s> immediate-switch)?"),
+     (("mdt_data_ingress_replication_number", f.config_number),
+      ("mdt_data_ingress_replication_immediate_switch", None))),
+    (re.compile(r"mdt data list (?P<n>[0-9]\S*)"), (("mdt_data_list_access_list_number", f.config_number),)),
+    (re.compile(r"mdt data list (?P<v>[^0-9\s]\S*)"), (("mdt_data_list_access_list_name", f.config_name),)),
+    (re.compile(re.escape("protection local-prefixes")), (("protection_local_prefixes", None),)),
+    (re.compile(re.escape("route-replicate recursion-policy destination")),
+     (("route_replicate_recursion_policy_destination", None),)),
+)
+
+
+def _form_values(forms, text: str) -> dict | None:
+    """The keys one modelled line sets, or None when no form matches the line.
+
+    A value outside its grammar raises `vrf_fields.FieldFormError`, whose text names no
+    value. An optional group that did not match sets nothing.
+    """
+    for pattern, keys in forms:
+        match = pattern.fullmatch(text)
+        if match is None:
+            continue
+        groups = match.groups()
+        values = {}
+        for (key, convert), group in zip(keys, groups or (None,)):
+            if convert is None:
+                if not groups or group is not None:
+                    values[key] = True
+            elif group is not None:
+                values[key] = convert(group)
+        return values
+    return None
+
+
+def _replicate_values(text: str) -> dict | None:
+    match = _REPLICATE_LINE.fullmatch(text)
+    if match is None or match["protocol"] not in _REPLICATE:
+        return None
+    argument = _REPLICATE[match["protocol"]]
+    if (argument is None) != (match["argument"] is None):
+        raise f.FieldFormError("a route-replicate line is outside its grammar")
+    values = {"route_map": f.config_name(match["map"])}
+    if argument is not None:
+        values[argument[0]] = argument[1](match["argument"])
+    source = _vrf_name(match["vrf"]) if match["vrf"] is not None else None
+    return {"route_replicate": [{"vrf": source, "unicast": {match["protocol"]: values}}]}
+
+
+class _ConfigBlock:
+    """One `vrf definition` block: the VRF record, its family records and its parts."""
+
+    def __init__(self, name: str, block: int) -> None:
+        self.name, self.block = name, block
+        self.record: dict = {"key": name, "present": True}
+        self.families: dict[str, dict] = {}
+        self.family: dict | None = None
+        self.parts: list[c.Unreadable] = []
+
+    def unread(self, line: int) -> None:
+        self.parts.append(f.config_part(self.name, self.block, line))
+
+    def line(self, number: int, indent: int, text: str) -> None:
+        if indent == 1:
+            self._top(number, text)
+        elif indent == 2 and self.family is not None:
+            self._set(number, self.family, text, _AF_FORMS)
+        else:
+            self.unread(number)
+
+    def _top(self, number: int, text: str) -> None:
+        if text == "!":
+            return
+        if text == "exit-address-family":
+            if self.family is None:
+                self.unread(number)
+            self.family = None
+            return
+        match = _CONFIG_FAMILY.fullmatch(text)
+        if match is not None:
+            if self.family is not None:
+                self.unread(number)
+            key = f"{match['afi']} {match['safi'] or 'unicast'}"
+            if key in self.families:
+                raise PackError(f"{_CONFIG_WHERE}: VRF definition block {self.block} repeats an address "
+                                f"family at line {number}")
+            self.family = self.families[key] = {"key": self.name, "present": True}
+            return
+        if self.family is not None:
+            self.unread(number)
+            return
+        self._set(number, self.record, text, _VRF_FORMS)
+
+    def _set(self, number: int, record: dict, text: str, forms) -> None:
+        try:
+            values = _target_values(text, record)
+            if values is None:
+                values = _form_values(forms, text)
+            if values is None and forms is _AF_FORMS:
+                values = _replicate_values(text)
+        except f.FieldFormError:
+            values = None
+        if values is None or any(_repeats(record, key, value) for key, value in values.items()):
+            self.unread(number)
+            return
+        if "route_replicate" in values:
+            entry = values["route_replicate"][0]
+            held = {item["vrf"]: item for item in record.get("route_replicate", [])}
+            if entry["vrf"] in held:
+                source = held[entry["vrf"]]
+                if set(source["unicast"]) & set(entry["unicast"]):
+                    self.unread(number)
+                    return
+                source["unicast"].update(entry["unicast"])
+            else:
+                held[entry["vrf"]] = entry
+            values["route_replicate"] = sorted(held.values(), key=lambda item: item["vrf"] or "")
+        record.update(values)
+
+    def finish(self, last: int) -> None:
+        if self.family is not None:
+            # A family the output never closed is not known to be complete.
+            self.unread(last)
+
+
+def _repeats(record: dict, key: str, value: object) -> bool:
+    """Whether a line sets a scalar slot an earlier line of the block already set."""
+    return key in record and not isinstance(value, list)
+
+
+def _target_values(text: str, record: dict) -> dict | None:
+    """The route-target sets after one `route-target` line, or None for another line.
+
+    `both` adds the value to both directions; `stitching` targets are their own sets. A
+    value already in its set is a second line for one slot, refused by the caller as a
+    repeated key.
+    """
+    match = _CONFIG_TARGET.fullmatch(text)
+    if match is None:
+        return None
+    value = f.config_target(match["value"])
+    suffix = "_stitching" if match["stitching"] else ""
+    ways = ("export", "import") if match["way"] == "both" else (match["way"],)
+    values = {}
+    for way in ways:
+        key = f"configured_rt_{way}{suffix}"
+        held = record.get(key, [])
+        if value in held:
+            raise f.FieldFormError("a route target is printed twice")
+        values[key] = sorted([*held, value])
+    return values
+
+
+def parse_config(raw: str) -> Mapping[str, dict] | c.ParseResult:
+    """Parse the VRF definition blocks of the configuration into the stored projection.
+
+    The command is `show running-config | section ^vrf definition`. It cannot print a
+    credential: the section filter selects `vrf definition` blocks, which hold no
+    credential line in the IOS grammar, and the projection below drops every line its
+    grammar does not model. The wide `show running-config vrf NAME` form (the 2026-09-28
+    captures) also prints interface and routing blocks; this parser drops them unread, so
+    both framings parse, with or without the `Building configuration...` and `Current
+    configuration` header lines and with `!` separators.
+
+    Returns `vrfs` keyed by VRF name and `address_families` keyed by VRF name then
+    `"afi safi"` (`address-family ipv4` is ipv4 unicast), each record holding only the
+    keys its lines set (`vrf.validate_config` names them). A description is kept as its
+    digest. `route-target both` adds to both directions; a `stitching` target goes to the
+    stitching set of its direction.
+
+    A line inside a block that no form places, a value outside its grammar, or a second
+    line for one slot is a part on the VRF (`vrf_fields.config_part`), and nothing from
+    that line is stored. An indented line outside any block, a block header this parser
+    cannot key, a repeated block name or a repeated family refuses the read with numbers
+    only. No block at all is an empty, complete read.
+    """
+    vrfs: dict[str, dict] = {}
+    families: dict[str, dict] = {}
+    parts: list[c.Unreadable] = []
+    for block, name, body in f.config_blocks(raw, _CONFIG_WHERE, ("vrf", "definition"), _CONFIG_HEADER):
+        state = _ConfigBlock(name, block)
+        last = 0
+        for last, indent, text in body:
+            state.line(last, indent, text)
+        state.finish(last)
+        vrfs[name] = state.record
+        families[name] = {family: category.config_schema.structured(record) for family, record in state.families.items()}
+        parts.extend(state.parts)
+    return f.result({"vrfs": vrfs, "address_families": families}, parts)
+
+
 # What each read is, for the declarations that register them.
 
 PARSERS = {
@@ -1319,6 +1595,7 @@ PARSERS = {
     f.CONNECTED6_READ: parse_connected6,
     f.IP_INTERFACE_READ: parse_ip_interface,
     f.IP_INTERFACE6_READ: parse_ipv6_interface,
+    f.CONFIG_READ: parse_config,
 }
 # The key space of each read's parts (contract.Read.key_domain).
 KEY_DOMAINS = {
@@ -1328,6 +1605,19 @@ KEY_DOMAINS = {
     f.CONNECTED6_READ: f.prefix_key,
     f.IP_INTERFACE_READ: f.interface_key,
     f.IP_INTERFACE6_READ: f.interface_key,
+    f.CONFIG_READ: f.vrf_key,
+}
+# The captures each parser passes on byte for byte, for the reads whose certification is
+# not stated above. `vrf.config`: the wide `show running-config vrf` form, whose VRF
+# definition blocks are printed verbatim; the narrow `section ^vrf definition` framing
+# is uncertified until a capture of it (lab capture V5).
+CERTIFIED = {
+    f.CONFIG_READ: (
+        "vrf-captures-2026-09-28/LI5__ios__007__LI5-c-01-show-running-config-vrf-cv-a.txt",
+        "vrf-captures-2026-09-28/LI6__ios__003__LI6-01-show-running-config-vrf-cv-a.txt",
+        "vrf-captures-2026-09-28/LI8-0__ios__008__ios_vrf_address_family-replaced-CV_A-iread-06-show-running-config-vrf.txt",
+        "vrf-captures-2026-09-28/LI8-1__ios__008__ios_vrf_global-merged-both-rt-iread-06-show-running-config-vrf.txt",
+    ),
 }
 
 
@@ -1361,6 +1651,13 @@ def parse_connected6_evidence(raw):
     return f.ios_connected_evidence(parse_connected6(raw))
 
 
+def parse_config_evidence(raw):
+    """The configuration projection, checked against its schema before it is returned."""
+    parsed = parse_config(raw)
+    category.validate_config(getattr(parsed, 'value', parsed))
+    return parsed
+
+
 TABLE_READS = tuple(c.Read(f.TABLE_READ, cell, 'show vrf detail', parse_table_evidence, True, enumerates=True,
                            key_domain=category.CATEGORY.key_domain, schema=category.validate_table)
                     for cell in (category.EMPTY, *category.AF_CELLS))
@@ -1381,17 +1678,31 @@ CONNECTED_READS = tuple(
     for read_id, command, parse, version in (
         (f.CONNECTED_READ, 'show ip route vrf {vrf} connected', parse_connected_evidence, 4),
         (f.CONNECTED6_READ, 'show ipv6 route vrf {vrf} connected', parse_connected6_evidence, 6)))
+# The VRF definition blocks; one object per cell, all sending one command (baseline.read_set).
+CONFIG_READS = tuple(c.Read(f.CONFIG_READ, cell, 'show running-config | section ^vrf definition', parse_config_evidence,
+                            True, enumerates=True, key_domain=category.CATEGORY.key_domain,
+                            schema=category.validate_config)
+                     for cell in (category.EMPTY, *category.AF_CELLS))
+# Forms printed in the committed configuration captures. Narrow framing awaits a capture.
+CERTIFIED_FORMS = {'vrf.description_digest', 'vrf.configured_rt_export',
+                   'vrf_af.configured_rt_export', 'vrf_af.configured_rt_import',
+                   'vrf_af.import_config_ipv4_unicast_map'}
+
 GLOBAL_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_global', category.CATEGORY)
 LEGACY_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf', category.CATEGORY)
 AF_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_address_family', category.AF_CATEGORY)
 INTERFACE_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_interfaces', category.INTERFACE_CATEGORY)
 BINDING = c.Binding(
-    'vrf', PLATFORM.platform, (*TABLE_READS, MEMBERS_READ, IP_READ, IP6_READ, *CONNECTED_READS),
-    category.admissions(category.CATEGORY, ('present', 'rd', 'description', 'vpn_id', 'cli_format'), f.TABLE_READ),
+    'vrf', PLATFORM.platform, (*TABLE_READS, *CONFIG_READS, MEMBERS_READ, IP_READ, IP6_READ, *CONNECTED_READS),
+    (*category.admissions(category.CATEGORY, ('present', 'rd', 'description', 'vpn_id', 'cli_format'), f.TABLE_READ),
+     *category.config_admissions(category.CATEGORY)),
     {a.action: a for a in (GLOBAL_ADAPTER, LEGACY_ADAPTER)})
 AF_BINDING = c.Binding(
-    'vrf_af', PLATFORM.platform, TABLE_READS[1:],
-    category.admissions(category.AF_CATEGORY, tuple(a.name for a in category.AF_ATTRIBUTES), f.TABLE_READ),
+    'vrf_af', PLATFORM.platform, (*TABLE_READS[1:], *CONFIG_READS[1:]),
+    (*category.admissions(category.AF_CATEGORY,
+                          tuple(a.name for a in category.AF_ATTRIBUTES
+                                if a.name not in category.AF_CONFIG_NAMES | {'configured_rt_comparison'}), f.TABLE_READ),
+     *category.config_admissions(category.AF_CATEGORY)),
     {AF_ADAPTER.action: AF_ADAPTER})
 AF = SimpleNamespace(__name__=__name__ + '.af', BINDING=AF_BINDING)
 INTERFACE_BINDING = c.Binding(

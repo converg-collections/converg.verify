@@ -1,0 +1,229 @@
+[
+  [
+    "vrf-config-raw-block-ios",
+    [
+      "plugins/plugin_utils/bindings/ios_vrf.py",
+      "plugins/plugin_utils/categories/vrf.py"
+    ],
+    [
+      "        vrfs[name] = state.record\n",
+      "    return config_schema.is_description_digest(value)\n"
+    ],
+    [
+      "        vrfs[name] = {**state.record, \"description_digest\": \" \".join(text for _number, _indent, text in body)}\n",
+      "    return isinstance(value, str)\n"
+    ],
+    "tests/unit/test_vrf_config.py::test_planted_secrets_through_observe_publish_enforce[cisco.ios.ios]"
+  ],
+  [
+    "vrf-config-raw-block-eos",
+    [
+      "plugins/plugin_utils/bindings/eos_vrf.py",
+      "plugins/plugin_utils/categories/vrf.py"
+    ],
+    [
+      "        vrfs[name] = record\n",
+      "    return config_schema.is_description_digest(value)\n"
+    ],
+    [
+      "        vrfs[name] = {**record, \"description_digest\": \" \".join(text for _number, _indent, text in body)}\n",
+      "    return isinstance(value, str)\n"
+    ],
+    "tests/unit/test_vrf_config.py::test_planted_secrets_through_observe_publish_enforce[arista.eos.eos]"
+  ],
+  [
+    "vrf-config-keeps-foreign-block",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "                current = _FOREIGN\n",
+    "                current = blocks[-1][2] if blocks else _FOREIGN\n",
+    "tests/unit/test_vrf_config.py::test_planted_secrets_never_reach_the_projection"
+  ],
+  [
+    "vrf-config-keeps-foreign-block-parser",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "                current = _FOREIGN\n",
+    "                current = blocks[-1][2] if blocks else _FOREIGN\n",
+    "tests/unit/test_vrf_config.py::test_each_capture_projects_to_the_typed_value"
+  ],
+  [
+    "vrf-config-part-quotes-line",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "        if values is None or any(_repeats(record, key, value) for key, value in values.items()):\n            self.unread(number)\n",
+    "        if values is None or any(_repeats(record, key, value) for key, value in values.items()):\n            self.parts.append(f.part(self.name, None, f.UNMODELLED_KIND, text, f.CONFIG_CLOSES))\n",
+    "tests/unit/test_vrf_config.py::test_planted_secrets_never_reach_the_projection"
+  ],
+  [
+    "vrf-config-part-quotes-line-parser",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "        if values is None or any(_repeats(record, key, value) for key, value in values.items()):\n            self.unread(number)\n",
+    "        if values is None or any(_repeats(record, key, value) for key, value in values.items()):\n            self.parts.append(f.part(self.name, None, f.UNMODELLED_KIND, text, f.CONFIG_CLOSES))\n",
+    "tests/unit/test_vrf_config.py::test_unplaced_ios_line_is_a_part_with_numbers_only"
+  ],
+  [
+    "vrf-config-description-as-text",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "    (re.compile(r\"description (?P<v>.+)\"), ((\"description_digest\", f.description_digest),)),\n",
+    "    (re.compile(r\"description (?P<v>.+)\"), ((\"description_digest\", str),)),\n",
+    "tests/unit/test_vrf_config.py::test_description_is_stored_as_its_digest_only"
+  ],
+  [
+    "vrf-config-description-as-text-planted",
+    [
+      "plugins/plugin_utils/bindings/ios_vrf.py",
+      "plugins/plugin_utils/categories/vrf.py"
+    ],
+    [
+      "    (re.compile(r\"description (?P<v>.+)\"), ((\"description_digest\", f.description_digest),)),\n",
+      "    return config_schema.is_description_digest(value)\n"
+    ],
+    [
+      "    (re.compile(r\"description (?P<v>.+)\"), ((\"description_digest\", str),)),\n",
+      "    return isinstance(value, str)\n"
+    ],
+    "tests/unit/test_vrf_config.py::test_planted_secrets_never_reach_the_projection"
+  ],
+  [
+    "vrf-config-schema-extra-field",
+    "plugins/plugin_utils/categories/vrf.py",
+    "        if record.get('present') is not True or not set(record) - {'key', 'present'} <= set(keys):\n",
+    "        if record.get('present') is not True:\n",
+    "tests/unit/test_vrf_config.py::test_configuration_schema_refuses_raw_or_mistyped_values"
+  ],
+  [
+    "vrf-config-grammar-skipped",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "                values[key] = convert(group)\n",
+    "                values[key] = group\n",
+    "tests/unit/test_vrf_config.py::test_unplaced_ios_line_is_a_part_with_numbers_only"
+  ],
+  [
+    "vrf-config-grammar-skipped-planted",
+    [
+      "plugins/plugin_utils/bindings/ios_vrf.py",
+      "plugins/plugin_utils/categories/vrf.py"
+    ],
+    [
+      "                values[key] = convert(group)\n",
+      "    'vnet_tag': _number, 'ipv4_multicast_multitopology': _flag,"
+    ],
+    [
+      "                values[key] = group\n",
+      "    'vnet_tag': _number, 'ipv4_multicast_multitopology': _flag, 'vpn_id': str.isprintable,"
+    ],
+    "tests/unit/test_vrf_config.py::test_planted_secrets_never_reach_the_projection"
+  ],
+  [
+    "vrf-config-structural-break-accepted",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "        if current is None:\n            raise PackError(f\"{where}: line {number} is outside any VRF definition block\")\n",
+    "        if current is None:\n            continue\n",
+    "tests/unit/test_vrf_config.py::test_refused_read_names_numbers_only"
+  ],
+  [
+    "vrf-config-baseline-raw",
+    [
+      "plugins/plugin_utils/bindings/ios_vrf.py",
+      "plugins/plugin_utils/categories/vrf.py"
+    ],
+    [
+      "    parsed = parse_config(raw)\n    category.validate_config(getattr(parsed, 'value', parsed))\n",
+      "    return config_schema.is_description_digest(value)\n"
+    ],
+    [
+      "    parsed = parse_config(raw)\n    getattr(parsed, 'value', parsed)['vrfs']['CV_A']['description_digest'] = raw\n",
+      "    return isinstance(value, str)\n"
+    ],
+    "tests/unit/test_vrf_config.py::test_planted_secrets_never_reach_the_baseline_document[cisco.ios.ios]"
+  ],
+  [
+    "vrf-config-enumerates",
+    "plugins/plugin_utils/bindings/eos_vrf.py",
+    "                     True, enumerates=True, key_domain=category.CATEGORY.key_domain, schema=category.validate_config)\n",
+    "                     True, enumerates=False, key_domain=category.CATEGORY.key_domain, schema=category.validate_config)\n",
+    "tests/unit/test_read_enumeration.py::test_every_declared_read_has_its_audited_enumeration"
+  ],
+  [
+    "vrf-config-replaced-rt-contains",
+    "plugins/plugin_utils/categories/vrf.py",
+    "expectation = c.OrderedEquals(tuple(value)) if mode == 'exact' else c.OrderedSubsequence(tuple(value))",
+    "expectation = c.OrderedSubsequence(tuple(value))",
+    "tests/unit/test_vrf_config_claims.py::test_replaced_targets_are_exact"
+  ],
+  [
+    "vrf-config-replaced-rt-empty-dropped",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "if direction in ordinary or output['state'] == 'replaced':",
+    "if direction in ordinary:",
+    "tests/unit/test_vrf_config_claims.py::test_replaced_targets_are_exact"
+  ],
+  [
+    "vrf-config-merged-rt-double-claim",
+    "plugins/plugin_utils/categories/vrf.py",
+    "if comparison == 'contains':",
+    "if False:",
+    "tests/unit/test_vrf_config_claims.py::test_merged_targets_only_use_effective_table"
+  ],
+  [
+    "vrf-config-missing-block-not-unreadable",
+    "plugins/plugin_utils/categories/vrf.py",
+    "            gaps[name] = 'cell_not_readable'\n            texts[name] = message\n            terminal.add(name)",
+    "            record[name] = [] if name in CONFIG_SETS else False if domains[name] is boolean else None",
+    "tests/unit/test_vrf_config_claims.py::test_missing_block_is_terminal_unknown"
+  ],
+  [
+    "vrf-config-uncertified-claimed",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "'vrf_af.import_config_ipv4_unicast_map'}",
+    "'vrf_af.import_config_ipv4_unicast_map', 'vrf.vnet_tag'}",
+    "tests/unit/test_vrf_config_claims.py::test_template_certification_controls_claims"
+  ],
+  [
+    "vrf-config-human-read-unsafe",
+    "plugins/plugin_utils/categories/vrf.py",
+    "human_read = 'vrf.config' if item.kind in ('vrf.configured', 'vrf_af.configured') else read",
+    "human_read = 'show running-config' if item.kind in ('vrf.configured', 'vrf_af.configured') else read",
+    "tests/unit/test_vrf_config_claims.py::test_configuration_rows_safe_and_unsafe_row_refused"
+  ],
+  [
+    "vrf-config-ios-description-reset",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "        elif output['state'] == 'replaced':\n            self._config_value(output, prefix, 'description_digest', None, values, [])",
+    "        elif self.platform == EOS and output['state'] == 'replaced':\n            self._config_value(output, prefix, 'description_digest', None, values, [])",
+    "tests/unit/test_vrf_config_claims.py::test_ios_replaced_retires_earlier_description"
+  ],
+  [
+    "vrf-config-plain-map-reset",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "            resets = frozenset({'import_map', 'export_map', 'import_form'})",
+    "            resets = frozenset()",
+    "tests/unit/test_vrf_config_claims.py::test_replaced_retires_earlier_plain_maps_with_named_default_gaps"
+  ],
+  [
+    "vrf-config-global-operational-reset",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "resets = frozenset({'description', 'vpn_id'})",
+    "resets = frozenset()",
+    "tests/unit/test_vrf_config_claims.py::test_global_replaced_retires_earlier_operational_slots"
+  ],
+  [
+    "vrf-config-certified-global-reset",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "resets |= frozenset(field for field in CONFIG_VRF_PATHS.values() if 'vrf.' + field in self._certified_forms())",
+    "resets |= frozenset()",
+    "tests/unit/test_vrf_config_claims.py::test_future_certified_scalars_retire_on_replacement"
+  ],
+  [
+    "vrf-config-certified-af-reset",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "resets |= frozenset(field for field in CONFIG_AF_PATHS.values() if 'vrf_af.' + field in self._certified_forms())",
+    "resets |= frozenset()",
+    "tests/unit/test_vrf_config_claims.py::test_future_certified_scalars_retire_on_replacement"
+  ],
+  [
+    "vrf-config-long-field-text",
+    "plugins/plugin_utils/categories/vrf.py",
+    "label = name.replace('_', ' ') if human_read == 'vrf.config' and len(name) >= 32 else name",
+    "label = name",
+    "tests/unit/test_vrf_config_claims.py::test_all_candidate_configuration_row_text_is_safe"
+  ]
+]

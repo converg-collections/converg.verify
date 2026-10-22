@@ -14,6 +14,7 @@ EOS = 'arista.eos.eos'
 # Sources: vrf_fields.UnknownInterfacePart/unknown_word and each VRF parser's
 # unmodelled-family/export clauses; lag_fields.UnknownWord/uncertified_member;
 # ospf_fields.Record and ios_ospf._Broken; eos_bgp.parse_summary.
+# vrf_fields.config_part for vrf.config (ios_vrf.parse_config and eos_vrf.parse_config).
 SHARED_FIELDS = MappingProxyType({
     (IOS, 'platform.interfaces'): FIELDS,
     (EOS, 'platform.interfaces'): FIELDS,
@@ -33,12 +34,14 @@ REASONS = MappingProxyType({
     (EOS, 'ospf.interface'): frozenset({'cell_not_readable', 'unknown_word'}),
     (EOS, 'ospf.neighbor'): frozenset({'cell_not_readable', 'unknown_word'}),
     (IOS, 'vrf.table'): frozenset({'uncertified_name', 'unmodelled_kind'}),
+    (IOS, 'vrf.config'): frozenset({'unmodelled_kind'}),
     (IOS, 'vrf.interfaces'): frozenset({'uncertified_name', 'unknown_word'}),
     (IOS, 'vrf.connected'): frozenset({'uncertified_name'}),
     (IOS, 'vrf.connected6'): frozenset({'uncertified_name'}),
     (IOS, 'vrf.ip_interface'): frozenset({'uncertified_name', 'unknown_word'}),
     (IOS, 'vrf.ip_interface6'): frozenset({'uncertified_name', 'unknown_word'}),
     (EOS, 'vrf.table'): frozenset({'uncertified_name', 'unknown_word', 'unmodelled_kind'}),
+    (EOS, 'vrf.config'): frozenset({'unmodelled_kind'}),
     (EOS, 'vrf.interfaces'): frozenset({'uncertified_name', 'unknown_word'}),
     (EOS, 'vrf.connected'): frozenset({'uncertified_name'}),
     (EOS, 'vrf.connected6'): frozenset({'uncertified_name'}),
