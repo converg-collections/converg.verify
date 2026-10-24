@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from ipaddress import ip_address, ip_interface, ip_network
 from types import SimpleNamespace
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
@@ -38,6 +39,49 @@ def boolean(value):
 
 def strings(value):
     return isinstance(value, (list, tuple, frozenset)) and all(isinstance(v, str) for v in value)
+
+
+def ipv4_address(value):
+    if value is None:
+        return True
+    try:
+        return isinstance(value, str) and ip_interface(value).version == 4 and str(ip_interface(value)) == value
+    except ValueError:
+        return False
+
+
+def _address_set(value, version, network=False):
+    if not isinstance(value, (list, tuple, frozenset)):
+        return False
+    parse = ip_network if network else ip_interface
+    try:
+        if not all(isinstance(item, str) and '%' not in item and parse(item).version == version and str(parse(item)) == item
+                   for item in value):
+            return False
+        return isinstance(value, frozenset) or list(value) == sorted(set(value))
+    except ValueError:
+        return False
+
+
+def ipv4_addresses(value):
+    return _address_set(value, 4)
+
+
+def ipv6_addresses(value):
+    return _address_set(value, 6)
+
+
+def ipv6_link_local(value):
+    if value is None:
+        return True
+    try:
+        return isinstance(value, str) and '%' not in value and ip_address(value).version == 6 and str(ip_address(value)) == value
+    except ValueError:
+        return False
+
+
+def ipv6_eui_prefixes(value):
+    return _address_set(value, 6, network=True)
 
 
 def integer(value):
@@ -151,18 +195,27 @@ INTERFACE_FIELDS = (
     c.FactField('present', c.Role.CONFIG, boolean),
     c.FactField('vrf', c.Role.CONFIG, vrf_key, True),
     c.FactField('ipv4', c.Role.CONFIG, text, True),
+    c.FactField('ipv4_secondary', c.Role.CONFIG, ipv4_addresses, True),
+    c.FactField('ipv6_addresses', c.Role.CONFIG, ipv6_addresses, True),
+    c.FactField('ipv6_link_local', c.Role.CONFIG, ipv6_link_local, True),
+    c.FactField('ipv6_eui_prefixes', c.Role.CONFIG, ipv6_eui_prefixes, True),
     c.FactField('has_ipv4', c.Role.CONFIG, boolean, True),
     c.FactField('has_ipv6', c.Role.CONFIG, boolean, True),
     c.FactField('protocol', c.Role.STATE, text, True),
     c.FactField('raw_protocol', c.Role.CONFIG, text, True),
     c.FactField('connected_prefix_present', c.Role.STATE, boolean, True),
+    c.FactField('connected_or_unaddressed', c.Role.STATE, boolean, True),
 )
 MEMBERSHIP_KINDS = ('vrf_interface.member', 'vrf_interface.in_default')
 ROUTED = 'vrf_interface.routed'
+ADDRESS = 'vrf_interface.address'
+ADDRESS_ATTRIBUTES = ('ipv4', 'ipv4_secondary', 'ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes')
+ADDRESS_SETS = ('ipv4_secondary', 'ipv6_addresses', 'ipv6_eui_prefixes')
 CONNECTED_READS = ('vrf.connected', 'vrf.connected6')
 ADDRESS_READS = ('vrf.interfaces', 'vrf.ip_interface')
 ADDRESS6_READ = 'vrf.ip_interface6'
 ROUTED_FIELD = 'connected_prefix_present'
+ROUTED_V2_FIELD = 'connected_or_unaddressed'
 
 
 def _attribute(name, domain, kind=c.Kind.SCALAR, defaults=()):
@@ -191,13 +244,52 @@ AF_ATTRIBUTES += tuple(_attribute(name, domain, c.Kind.SET if name in CONFIG_SET
 # Comparison belongs to the route-target write, even if a later write names no target.
 AF_ATTRIBUTES += (_attribute('configured_rt_comparison',
                              lambda value: strings(value) and bool(value) and set(value) <= {'exact', 'contains'}, c.Kind.SET),)
-INTERFACE_ATTRIBUTES = (_attribute('vrf', vrf_key),)
+
+
+_INTERFACE_DEFAULT_BINDINGS = {}
+
+
+def register_interface_defaults(binding):
+    """The platform declaration supplies its defaults after loading this category."""
+    _INTERFACE_DEFAULT_BINDINGS[binding.platform] = binding
+
+
+class _AddressDefaults(Sequence):
+    """Read platform defaults after bindings have loaded the category."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def _rules(self):
+        return tuple(binding.address_defaults[self.name] for binding in _INTERFACE_DEFAULT_BINDINGS.values()
+                     if self.name in binding.address_defaults)
+
+    def __getitem__(self, index):
+        return self._rules()[index]
+
+    def __len__(self):
+        return len(self._rules())
+
+    def __iter__(self):
+        return iter(self._rules())
+
+
+INTERFACE_ATTRIBUTES = (
+    _attribute('vrf', vrf_key),
+    _attribute('ipv4', ipv4_address, defaults=_AddressDefaults('ipv4')),
+    _attribute('ipv4_secondary', ipv4_addresses, c.Kind.SET, defaults=_AddressDefaults('ipv4_secondary')),
+    _attribute('ipv6_addresses', ipv6_addresses, c.Kind.SET, defaults=_AddressDefaults('ipv6_addresses')),
+    _attribute('ipv6_link_local', ipv6_link_local, defaults=_AddressDefaults('ipv6_link_local')),
+    _attribute('ipv6_eui_prefixes', ipv6_eui_prefixes, c.Kind.SET, defaults=_AddressDefaults('ipv6_eui_prefixes')),
+)
 
 
 def rows_for(item):
     result = []
     expected = dict(item.expected)
     mode = expected.pop('comparison', None)
+    if item.kind == ADDRESS:
+        return address_rows(item, expected, mode)
     kinds = {
         'vrf.present': {'present', 'rd', 'description', 'vpn_id', 'cli_format'},
         'vrf.configured': VRF_CONFIG_NAMES, 'vrf_af.configured': AF_CONFIG_NAMES,
@@ -246,6 +338,27 @@ def rows_for(item):
     return tuple(result)
 
 
+def address_rows(item, expected, mode):
+    if not expected or not set(expected) <= set(ADDRESS_ATTRIBUTES) or mode not in ('exact', 'contains'):
+        raise ValueError('interface address expectation has missing or undeclared fields')
+    result = []
+    for name, value in sorted(expected.items()):
+        if not INTERFACE_CATEGORY.attribute(name).domain(value):
+            raise ValueError('interface address expectation has an invalid value')
+        expectation = c.Equals(value)
+        label = 'value'
+        if name in ADDRESS_SETS:
+            ordered = tuple(sorted(value))
+            expectation = c.OrderedEquals(ordered) if mode == 'exact' else c.OrderedSubsequence(ordered)
+            label = 'set'
+        result.append(c.Row(item.subject, name, expectation, c.Polarity.ASSERTED, 'point', 'point',
+                            f'interface address read / {name}', 'STATE_MISMATCH',
+                            f'{item.peer} {name} differs from the expressed {label}',
+                            missing_detail=f'{item.peer} is absent from the interface address read',
+                            missing_code='STATE_MISMATCH'))
+    return tuple(result)
+
+
 def routed_rows(item, expected, mode):
     """A claimed member of a named VRF has a connected route in that VRF, once it settles.
 
@@ -261,11 +374,16 @@ def routed_rows(item, expected, mode):
     on its configured vrf is unmet, which no later read can change.
     """
     vrf = expected.get('vrf')
+    unaddressed = expected.pop('unaddressed', 'unknown')
+    if unaddressed not in ('unknown', 'holds'):
+        raise ValueError('VRF expectation has an invalid unaddressed variant')
     if mode is not None or set(expected) != {'vrf'} or vrf == 'default' or not vrf_key(vrf):
         raise ValueError('VRF expectation disagrees with its claim kind')
     expectation = c.Conditional(((c.FieldIn('vrf', frozenset({vrf})), c.Equals(True)),))
-    return (c.Row(item.subject, ROUTED_FIELD, expectation, c.Polarity.ASSERTED, 'stable', 'points',
-                  'vrf.connected / connected route', 'CONVERGENCE_TIMEOUT',
+    field = ROUTED_V2_FIELD if unaddressed == 'holds' else ROUTED_FIELD
+    human_read = 'vrf.connected / connected route' + (', or no address to route' if unaddressed == 'holds' else '')
+    return (c.Row(item.subject, field, expectation, c.Polarity.ASSERTED, 'stable', 'points',
+                  human_read, 'CONVERGENCE_TIMEOUT',
                   f'{item.peer} is addressed but no connected route in VRF {vrf} names it yet',
                   missing_detail=f'{item.peer} is not configured on the device, so no connected route can name it',
                   missing_code='CONVERGENCE_TIMEOUT'),)
@@ -309,11 +427,21 @@ def omega(intents):
             maps = {k: v for k, v in values.items() if k not in AF_CONFIG_NAMES and (k.endswith(('_map', '_limit')) or k == 'import_form')}
             if maps:
                 groups.append(('vrf_af.maps', maps))
-        elif values['vrf'] == 'default':
-            groups.append(('vrf_interface.in_default', values))
         else:
-            groups.append(('vrf_interface.member', values))
-            groups.append((ROUTED, {'vrf': values['vrf']}))
+            if 'vrf' in values:
+                member = {'vrf': values['vrf']}
+                if values['vrf'] == 'default':
+                    groups.append(('vrf_interface.in_default', member))
+                else:
+                    groups.append(('vrf_interface.member', member))
+                    routed = {'vrf': values['vrf']}
+                    if any(name in values for name in ADDRESS_ATTRIBUTES):
+                        routed['unaddressed'] = 'holds'
+                    groups.append((ROUTED, routed))
+            addresses = {name: sorted(values[name]) if name in ADDRESS_SETS else values[name]
+                         for name in ADDRESS_ATTRIBUTES if name in values}
+            if addresses:
+                groups.append((ADDRESS, {**addresses, 'comparison': 'exact' if intent.state == 'replaced' else 'contains'}))
         for kind, expected in groups:
             identity = repr((intent.device, intent.cell.dimensions, intent.peer, kind)).encode()
             item = Obligation(hashlib.sha256(identity).hexdigest()[:16], intent.device, kind, intent.peer,
@@ -405,7 +533,7 @@ def decode_interface(device, values, cell, *, unreadable):
     references = [reference for reference, read in values.reads.items() if read.read_id in CONNECTED_READS]
     tables = _connected_tables(values, unreadable, references) if references else None
     records = []
-    for key in sorted(set(blocks) | set(operational)):
+    for key in sorted(set(blocks) | set(operational) | set(six or {})):
         record = {'key': key, 'present': True, **operational.get(key, {})}
         record.pop('vrf', None)
         reasons = {}
@@ -419,13 +547,17 @@ def decode_interface(device, values, cell, *, unreadable):
         for rid in ADDRESS_READS:
             for part in unreadable.get(rid, ()):
                 if part.key in ('', key):
-                    for name in ({'protocol', 'ipv4', 'has_ipv4'} if part.fields is None else part.fields):
+                    for name in ({'protocol', 'ipv4', 'ipv4_secondary', 'has_ipv4'} if part.fields is None else part.fields):
                         reasons.setdefault(name, part.reason)
         if six is not None:
             record['has_ipv6'] = six.get(key, {}).get('has_ipv6', False)
+            record.update({name: six.get(key, {}).get(name, default) for name, default in (
+                ('ipv6_addresses', ()), ('ipv6_link_local', None), ('ipv6_eui_prefixes', ()))})
             for part in unreadable.get(ADDRESS6_READ, ()):
-                if part.key in ('', key) and (part.fields is None or 'has_ipv6' in part.fields):
-                    reasons.setdefault('has_ipv6', part.reason)
+                if part.key in ('', key):
+                    for name in ('has_ipv6', 'ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes'):
+                        if part.fields is None or name in part.fields:
+                            reasons.setdefault(name, part.reason)
         for name in reasons:
             record.pop(name, None)
         texts, terminal = {}, set()
@@ -437,6 +569,13 @@ def decode_interface(device, values, cell, *, unreadable):
                 reasons[ROUTED_FIELD] = reason
                 texts.update({ROUTED_FIELD: text} if text else {})
                 terminal.update({ROUTED_FIELD} if final else ())
+            value, reason, text, final = _routed_v2(key, record, reasons, tables)
+            if reason is None:
+                record[ROUTED_V2_FIELD] = value
+            else:
+                reasons[ROUTED_V2_FIELD] = reason
+                texts.update({ROUTED_V2_FIELD: text} if text else {})
+                terminal.update({ROUTED_V2_FIELD} if final else ())
         records.append(c.FactRecord(c.SubjectKey(device, cell, key), INTERFACE_FIELDS, record,
                                     frozenset(reasons), reasons, texts, terminal=frozenset(terminal)))
     return c.FamilyFacts(tuple(records))
@@ -489,6 +628,20 @@ def _routed(key, record, reasons, tables):
     return None, 'field_unreadable', text, True
 
 
+def _routed_v2(key, record, reasons, tables):
+    """Keep the V1 route and unreadable rules; relax only confirmed address absence."""
+    result = _routed(key, record, reasons, tables)
+    if result[2] is None:
+        return result
+    if 'has_ipv6' not in record:
+        return (None, 'field_unreadable',
+                ('converg does not read IPv6 addresses on this platform yet, so it cannot tell '
+                 'an unaddressed member from one with only an IPv6 address'), True)
+    if record.get('has_ipv4') is False and record.get('has_ipv6') is False:
+        return True, None, None, False
+    return result
+
+
 def describe_vrf(cell):
     return 'VRFs on the device'
 
@@ -528,6 +681,7 @@ AF_CATEGORY = c.Category(
 INTERFACE_CATEGORY = c.Category(
     'vrf_interface', (), INTERFACE_ATTRIBUTES, INTERFACE_FIELDS,
     (*(c.ClaimKind(k, ('platform.interfaces',)) for k in MEMBERSHIP_KINDS),
+     c.ClaimKind(ADDRESS, ('platform.interfaces',)),
      c.ClaimKind(ROUTED, ('platform.interfaces', *CONNECTED_READS), True)),
     omega, rows_for, decode_interface, lambda cell: 'VRF interface membership', interface_key,
     c.PreservationSpec(c.Health('protocol', c.Equals('up')), None, preserve_interface))
@@ -563,10 +717,21 @@ ROUTED_CATALOGUE = (
     'already names; an addressed member without a route is CONVERGENCE_TIMEOUT at the observation '
     'deadline; a member with no address converg can see is a terminal EVIDENCE_UNAVAILABLE that gives '
     "the reason and the fix, because IOS-XE and EOS both remove an interface's addresses when it joins "
-    'a VRF; IPv6 addresses are read on IOS-XE only')
-INTERFACE_ADMISSIONS = (c.Admission(
-    'vrf', 'vrf', 'The operational capture prints this field.', 'tests/unit/test_vrf_categories.py',
-    f'platform.interfaces / vrf; {ROUTED_CATALOGUE}'),)
+    'a VRF; IPv6 addresses are read on IOS-XE only. '
+    'When the play expresses an address slot, the routed claim also holds for a member confirmed '
+    'to have no IPv4 or IPv6 address; the address claim still detects a removed expressed address. '
+    'EOS cannot confirm that absence until its IPv6 address read is available, so this case remains '
+    'terminal EVIDENCE_UNAVAILABLE on EOS')
+
+
+def interface_admissions(reads):
+    return (c.Admission('vrf', 'vrf', 'The operational capture prints this field.', 'tests/unit/test_vrf_categories.py',
+                        f'platform.interfaces / vrf; {ROUTED_CATALOGUE}'),
+            *(c.Admission(name, name, 'The interface address projection prints this slot.',
+                          'tests/unit/test_vrf_address.py',
+                          f'{read} / {name}; '
+                          'replaced checks omitted address slots as empty; live replacement confirmation is pending')
+              for name, read in reads.items()))
 
 
 def validate_records(value, fields, key_domain):

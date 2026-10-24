@@ -2,8 +2,8 @@
   [
     "vrf-scalar-expectation",
     "plugins/plugin_utils/categories/vrf.py",
-    "expectation = c.Equals(value)",
-    "expectation = c.Equals(None)",
+    "expectation = c.Equals(value)\n        if name in",
+    "expectation = c.Equals(None)\n        if name in",
     "tests/unit/test_vrf_categories.py::test_global_prototypes[ios-CV_A-65001:101-PASS]"
   ],
   [
@@ -191,8 +191,8 @@
   [
     "vrf-routed-never-in-default",
     "plugins/plugin_utils/categories/vrf.py",
-    "            groups.append(('vrf_interface.in_default', values))\n",
-    "            groups.append(('vrf_interface.in_default', values))\n            groups.append((ROUTED, {'vrf': values['vrf']}))\n",
+    "                    groups.append(('vrf_interface.in_default', member))\n",
+    "                    groups.append(('vrf_interface.in_default', member))\n                    groups.append((ROUTED, {'vrf': values['vrf']}))\n",
     "tests/unit/test_vrf_routed.py::test_in_default_derives_no_routed_obligation[ios]"
   ],
   [
@@ -389,22 +389,22 @@
   [
     "vrf-routed-kind-reads-ios-address",
     "plugins/plugin_utils/bindings/ios_vrf.py",
-    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)})",
-    "category.ROUTED: (f.IP_INTERFACE6_READ,)})",
+    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)},",
+    "category.ROUTED: (f.IP_INTERFACE6_READ,)},",
     "tests/unit/test_vrf_routed.py::test_routed_times_out_when_the_deadline_ends_on_an_empty_table[ios]"
   ],
   [
     "vrf-routed-kind-reads-ios-ipv6",
     "plugins/plugin_utils/bindings/ios_vrf.py",
-    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)})",
-    "category.ROUTED: (f.IP_INTERFACE_READ,)})",
+    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)},",
+    "category.ROUTED: (f.IP_INTERFACE_READ,)},",
     "tests/unit/test_vrf_routed.py::test_an_ios_ipv6_address_is_an_address[True-CONVERGENCE_TIMEOUT]"
   ],
   [
     "vrf-routed-kind-reads-eos-address",
     "plugins/plugin_utils/bindings/eos_vrf.py",
-    "for name in (*category.MEMBERSHIP_KINDS, category.ROUTED)})",
-    "for name in category.MEMBERSHIP_KINDS})",
+    "for name in (*category.MEMBERSHIP_KINDS, category.ADDRESS, category.ROUTED)},",
+    "for name in (*category.MEMBERSHIP_KINDS, category.ADDRESS)},",
     "tests/unit/test_vrf_routed.py::test_routed_times_out_when_the_deadline_ends_on_an_empty_table[eos]"
   ],
   [
@@ -452,8 +452,36 @@
   [
     "vrf-routed-ipv6-part-mapped",
     "plugins/plugin_utils/bindings/vrf_fields.py",
-    "        if part.fields is None or 'has_ipv6' in part.fields:\n",
+    "        if part.fields is None or part.fields & {'ipv6', 'has_ipv6', 'ipv6_flags', 'link_local'}:\n",
     "        if part.fields is None:\n",
     "tests/unit/test_vrf_routed.py::test_an_unreadable_address_without_a_route_takes_the_part_reason"
+  ],
+  [
+    "vrf-routed-v2-needs-address",
+    "plugins/plugin_utils/categories/vrf.py",
+    "if any(name in values for name in ADDRESS_ATTRIBUTES):",
+    "if True:",
+    "tests/unit/test_vrf_routed.py::test_a_member_with_no_address_ends_at_once_and_names_the_fix[ios]"
+  ],
+  [
+    "vrf-routed-v2-ignores-ipv6-absence",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    if 'has_ipv6' not in record:\n        return (None, 'field_unreadable',\n                ('converg does not read IPv6 addresses on this platform yet, so it cannot tell '\n                 'an unaddressed member from one with only an IPv6 address'), True)",
+    "    if 'has_ipv6' not in record:\n        return True, None, None, False",
+    "tests/unit/test_vrf_routed_v2.py::test_swapped_order_keeps_the_address_claim_and_names_its_loss[eos]"
+  ],
+  [
+    "vrf-routed-v1-unchanged",
+    "plugins/plugin_utils/categories/vrf.py",
+    "field = ROUTED_V2_FIELD if unaddressed == 'holds' else ROUTED_FIELD",
+    "field = ROUTED_V2_FIELD",
+    "tests/unit/test_vrf_routed.py::test_a_member_with_no_address_ends_at_once_and_names_the_fix[ios]"
+  ],
+  [
+    "vrf-routed-route-before-address",
+    "plugins/plugin_utils/categories/vrf.py",
+    "    result = _routed(key, record, reasons, tables)\n    if result[2] is None:",
+    "    if 'has_ipv6' in reasons:\n        return None, reasons['has_ipv6'], None, True\n    result = _routed(key, record, reasons, tables)\n    if result[2] is None:",
+    "tests/unit/test_vrf_routed_v2.py::test_v2_route_precedes_unreadable_addresses"
   ]
 ]

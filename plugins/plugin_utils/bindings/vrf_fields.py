@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from ipaddress import (
     IPv4Address,
     IPv4Network,
@@ -67,6 +68,13 @@ IP_INTERFACE_READ = "vrf.ip_interface"
 IP_INTERFACE6_READ = "vrf.ip_interface6"
 # The VRF definition blocks of the configuration, projected at parse (`config_blocks`).
 CONFIG_READ = "vrf.config"
+
+
+@dataclass(frozen=True, kw_only=True)
+class InterfaceBinding(c.Binding):
+    """Address defaults declared beside the platform's interface admissions."""
+
+    address_defaults: Mapping[str, c.DefaultFill]
 
 
 class FieldFormError(ValueError):
@@ -475,13 +483,15 @@ def interface_evidence(parsed):
         record = {'key': key, 'present': True}
         address = source.get('ipv4', source.get('ipv4_address'))
         record.update(ipv4=address, has_ipv4=address is not None)
+        if 'ipv4_secondary' in source:
+            record['ipv4_secondary'] = tuple(sorted(source['ipv4_secondary']))
         if 'protocol' in source:
             record['protocol'] = source['protocol']
             record['raw_protocol'] = source.get('raw_protocol', source['protocol'])
         records[key] = record
     parts = []
     for part in getattr(parsed, 'unreadable', ()):
-        fields = None if part.fields is None else part.fields & {'protocol', 'raw_protocol', 'ipv4', 'has_ipv4'}
+        fields = None if part.fields is None else part.fields & {'protocol', 'raw_protocol', 'ipv4', 'ipv4_secondary', 'has_ipv4'}
         if fields is None or fields:
             parts.append(c.Unreadable(part.key, fields, part.reason, part.text, part.closes))
     return c.ParseResult(records, tuple(parts))
@@ -493,12 +503,20 @@ def ipv6_interface_evidence(parsed):
     The read lists only interfaces with IPv6 enabled, so an interface it omits has none.
     An unnumbered interface borrows another's address and has none of its own.
     """
-    records = {key: {'key': key, 'present': True, 'has_ipv6': source.get('has_ipv6') is True}
-               for key, source in parsed.items()}
+    records = {}
+    address_fields = frozenset({'has_ipv6', 'ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes'})
+    for key, source in parsed.items():
+        own = source.get('ipv6', ()) if not source.get('unnumbered_from') else ()
+        eui = {str(ip_interface(address).network) for address in own
+               if 'EUI' in source.get('ipv6_flags', {}).get(address, ())}
+        records[key] = {'key': key, 'present': True, 'has_ipv6': source.get('has_ipv6') is True}
+        records[key].update(ipv6_addresses=tuple(sorted(own)), ipv6_link_local=source.get('link_local'),
+                            ipv6_eui_prefixes=tuple(sorted(eui)))
     parts = []
     for part in getattr(parsed, 'unreadable', ()):
-        if part.fields is None or 'has_ipv6' in part.fields:
-            fields = None if part.fields is None else frozenset({'has_ipv6'})
+        if part.fields is None or part.fields & {'ipv6', 'has_ipv6', 'ipv6_flags', 'link_local'}:
+            fields = None if part.fields is None else (address_fields if part.fields & {'ipv6', 'has_ipv6', 'ipv6_flags'}
+                                                       else frozenset({'ipv6_link_local'}))
             parts.append(c.Unreadable(part.key, fields, part.reason, part.text, part.closes))
     return c.ParseResult(records, tuple(parts))
 
@@ -750,6 +768,8 @@ class VrfAdapter:
         if self.legacy and platform == IOS:
             self.state_reasons['present'] = ('Listed interfaces have membership claims; removal of unlisted members needs absence claims.')
         self.claimed_fields = self._claimed_fields()
+        if self.module == 'vrf_interfaces':
+            self.resets = frozenset({'vrf'})
 
     def _claimed_fields(self):
         if self.module == 'vrf_interfaces':
@@ -1031,7 +1051,7 @@ class VrfAdapter:
     def to_assertions(self, device, fields, binding):
         from ansible_collections.converg.verify.plugins.plugin_utils import bindings
         state = 'merged' if fields['state'] == 'present' else fields['state']
-        resets = None if self.legacy or self.module == 'vrf_interfaces' else frozenset()
+        resets = self.resets if self.module == 'vrf_interfaces' else None if self.legacy else frozenset()
         if self.module == 'vrf_global' and self.platform == IOS:
             resets = frozenset({'description', 'vpn_id'})
             resets |= frozenset(field for field in CONFIG_VRF_PATHS.values() if 'vrf.' + field in self._certified_forms())
@@ -1051,6 +1071,169 @@ class VrfAdapter:
                 if re.sub(r'\[\d+\]', '[]', path) not in self.claimed_fields and path not in ('state', 'purge', 'delay')}
         gaps.update(fields.get('gaps', {}))
         return UnclaimedReasons(None, gaps)
+
+
+def _l3_address(raw, version):
+    if not isinstance(raw, str) or _LENGTH.search(raw) is None or '%' in raw:
+        raise FieldFormError('an interface address needs an address and decimal length')
+    try:
+        parsed = ip_interface(raw)
+    except ValueError:
+        raise FieldFormError('an interface address is outside its grammar') from None
+    if parsed.version != version:
+        raise FieldFormError('an interface address has the wrong family')
+    return str(parsed)
+
+
+def l3_ipv4_address(raw):
+    """Canonical IPv4 interface address from a decimal length or a dotted netmask."""
+    if isinstance(raw, str) and ' ' in raw:
+        pieces = raw.split(' ')
+        if len(pieces) != 2:
+            raise FieldFormError('an IPv4 address needs one space before its netmask')
+        address, mask = pieces
+        try:
+            length = _leading_ones(_dotted_value(mask, 'netmask'))
+        except FieldFormError:
+            raise FieldFormError('an IPv4 netmask is outside its grammar') from None
+        if length is None:
+            raise FieldFormError('an IPv4 netmask is not contiguous')
+        return _l3_address(f'{address}/{length}', 4)
+    return _l3_address(raw, 4)
+
+
+def l3_ipv6_address(raw):
+    return _l3_address(raw, 6)
+
+
+def l3_ipv6_link_local(raw):
+    if not isinstance(raw, str) or '%' in raw:
+        raise FieldFormError('a link-local address is outside its grammar')
+    try:
+        value = ip_interface(l3_ipv6_address(raw)).ip if '/' in raw else ip_address(raw)
+    except ValueError:
+        raise FieldFormError('a link-local address is outside its grammar') from None
+    if value.version != 6:
+        raise FieldFormError('a link-local address has the wrong family')
+    return str(value)
+
+
+def l3_eui_prefix(raw):
+    return str(ip_interface(l3_ipv6_address(raw)).network)
+
+
+class L3Adapter(VrfAdapter):
+    """Claim canonical address slots from the L3 resource modules.
+
+    Replacement defaults still need live confirmation on both platforms. Published
+    samples certify secondary and IOS IPv6 forms; EOS IPv6 has no read yet.
+    """
+
+    unclaimed_read = 'platform.interfaces'
+
+    def __init__(self, platform, category):
+        super().__init__(platform, 'l3_interfaces', category)
+        self.resets = frozenset(category_address_names(platform))
+
+    def _claimed_fields(self):
+        fields = ('state', 'config[].name', 'config[].ipv4[].address', 'config[].ipv4[].secondary')
+        if self.platform == IOS:
+            fields += ('config[].ipv6[].address', 'config[].ipv6[].eui', 'config[].ipv6[].link_local')
+        return fields
+
+    def extract(self, args, written=None):
+        shape, leaves = coverage_paths(args, frozenset(), written)
+        state = args.get('state', 'merged')
+        valid_state = isinstance(state, str) and state in self.states | self.state_reasons.keys()
+        output = {'state': state if valid_state else None, 'shape': shape, 'leaf_paths': leaves,
+                  'entries': [], 'invalid': [] if valid_state else ['state'], 'gaps': {}}
+        config = args.get('config', [])
+        if not isinstance(config, (list, tuple)):
+            output['invalid'].append('config')
+            return output
+        for index, entry in enumerate(config):
+            root = f'config[{index}]'
+            if not isinstance(entry, Mapping):
+                output['invalid'].append(root)
+                continue
+            try:
+                name = interfaces.canonical(self.platform, entry.get('name'))
+            except (ValueError, TypeError):
+                output['invalid'].append(root + '.name')
+                continue
+            values = {}
+            for family in ('ipv4', 'ipv6'):
+                listed = entry.get(family) or []
+                if not isinstance(listed, (list, tuple)):
+                    output['invalid'].append(root + '.' + family)
+                    continue
+                for number, item in enumerate(listed):
+                    path = f'{root}.{family}[{number}]'
+                    if not isinstance(item, Mapping):
+                        output['invalid'].append(path)
+                        continue
+                    if item.get('address') is None:
+                        for selector in ('secondary', 'eui', 'link_local'):
+                            if path + '.' + selector in leaves:
+                                output['gaps'][path + '.' + selector] = 'no_admission_for_leaf'
+                        continue
+                    gap = self._address_gap(family, item)
+                    if gap:
+                        for leaf in leaves:
+                            if leaf.startswith(path + '.'):
+                                output['gaps'][leaf] = gap if leaf.endswith(('.address', '.secondary', '.eui', '.link_local')) else 'no_reader_for_leaf'
+                        continue
+                    try:
+                        attribute, value = self._address(family, item)
+                        if attribute in category.ADDRESS_SETS:
+                            values[attribute] = sorted(set(values.get(attribute, ())) | {value})
+                        elif attribute in values:
+                            raise FieldFormError('more than one address names a scalar slot')
+                        else:
+                            values[attribute] = value
+                    except (FieldFormError, TypeError):
+                        output['invalid'].append(path + '.address')
+            output['entries'].append({'category': 'vrf_interface', 'key': name, 'cell': {}, 'values': values})
+        return output
+
+    def _address_gap(self, family, item):
+        if family == 'ipv4':
+            if (isinstance(item['address'], str) and item['address'].lower() == 'dhcp'
+                    or any(item.get(key) is not None for key in ('dhcp', 'dhcp_client', 'dhcp_hostname', 'pool'))):
+                return 'no_admission_for_leaf'
+            if self.platform == EOS and item.get('virtual') is True:
+                return 'no_reader_for_leaf'
+        elif self.platform == EOS or item.get('cga') is True or any((item.get('segment_routing') or {}).values()):
+            return 'no_reader_for_leaf'
+        return None
+
+    @staticmethod
+    def _address(family, item):
+        if family == 'ipv4':
+            return ('ipv4_secondary' if item.get('secondary') is True else 'ipv4', l3_ipv4_address(item['address']))
+        if item.get('eui') is True:
+            return 'ipv6_eui_prefixes', l3_eui_prefix(item['address'])
+        if item.get('link_local') is True:
+            return 'ipv6_link_local', l3_ipv6_link_local(item['address'])
+        return 'ipv6_addresses', l3_ipv6_address(item['address'])
+
+    def to_assertions(self, device, fields, binding):
+        return [engine.assert_named(self.category, binding, c.SubjectKey(device, c.Cell(), entry['key']),
+                                    entry['values'], fields['state'], resets=self.resets) for entry in fields['entries']]
+
+    def withhold_invalid(self, fields):
+        """Return fields unchanged because extract stores only canonical address values.
+
+        Rebuilt arguments can contain unmasked text. An invalid value is dropped and
+        only its option path enters invalid. Shape and leaf_paths hold paths only;
+        running_config is never copied. Storing any raw value breaks this rule and
+        requires withholding it here.
+        """
+        return fields
+
+
+def category_address_names(platform):
+    return category.ADDRESS_ATTRIBUTES if platform == IOS else ('ipv4', 'ipv4_secondary')
 
 
 class LegacyIosArgs:

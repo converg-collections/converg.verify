@@ -264,7 +264,7 @@ VRF_SCENARIOS = {"ios": "vrf-ios-xe", "eos": "vrf-eos"}
 
 
 def address_module_stubs(collections: Path) -> None:
-    """converg has no adapter for the address modules: stub them with the vendor argspec."""
+    """Stand in for device configuration, using each vendor's real address argspec."""
     for namespace, vendor in (("cisco", "ios"), ("arista", "eos")):
         relative = f"plugins/module_utils/network/{vendor}/argspec/l3_interfaces/l3_interfaces.py"
         destination = collections / namespace / vendor / relative
@@ -280,7 +280,7 @@ def address_module_stubs(collections: Path) -> None:
             "if __name__ == '__main__':\n    main()\n")
 
 
-def run_vrf(tmp_path, vendor, reads, *, repeat=False):
+def run_vrf(tmp_path, vendor, reads, *, repeat=False, swapped=False):
     replay = vrf_replay.__wrapped__(tmp_path)
     environment = next(replay)
     try:
@@ -288,6 +288,11 @@ def run_vrf(tmp_path, vendor, reads, *, repeat=False):
         address_module_stubs(tmp_path / "collections/ansible_collections")
         tree = tmp_path / "molecule"
         shutil.copytree(EXAMPLE, tree)
+        if swapped:
+            task_path = tree / 'vrf-one-device/tasks' / f'{vendor}.yml'
+            tasks = yaml.safe_load(task_path.read_text())
+            tasks[-2:] = reversed(tasks[-2:])
+            task_path.write_text(yaml.safe_dump(tasks, sort_keys=False))
         name = VRF_SCENARIOS[vendor]
         inventory = replay_inventory(tree, "vrf_device", {"router-01": VRF_PLATFORMS[vendor]},
                                      source=f"{name}/inventory.yml")
@@ -317,14 +322,18 @@ def run_vrf(tmp_path, vendor, reads, *, repeat=False):
 
 # The lines the README quotes, measured here through the role on the committed captures.
 VRF_PASS = {
-    "ios": "converg PASS: 5 obligations met on 1 device; scope: ",
-    "eos": "converg PASS: 3 obligations met on 1 device; scope: ",
+    "ios": "converg PASS: 6 obligations met on 1 device; scope: ",
+    "eos": "converg PASS: 4 obligations met on 1 device; scope: ",
 }
 VRF_UNCLAIMED = {
-    "ios": "1 unclaimed task, 0 unclaimed leaves on 1 device",
-    "eos": "1 unclaimed task, 0 unclaimed leaves on 1 device",
+    "ios": "0 unclaimed tasks, 0 unclaimed leaves on 0 devices",
+    "eos": "0 unclaimed tasks, 0 unclaimed leaves on 0 devices",
 }
-VRF_FAIL = "converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: condition_unmet (vrf: default)"
+VRF_FAIL = "converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_or_unaddressed: condition_unmet (vrf: default)"
+VRF_SWAPPED = {
+    'ios': 'converg FAIL: STATE_MISMATCH: Loopback101 ipv4 differs from the expressed value; observed ipv4: null',
+    'eos': 'converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_or_unaddressed:',
+}
 
 
 def test_the_vrf_readme_quotes_the_measured_lines():
@@ -333,8 +342,10 @@ def test_the_vrf_readme_quotes_the_measured_lines():
     for vendor in ("ios", "eos"):
         platform_section = section[section.index(f": {VRF_SCENARIOS[vendor]}"):].split("## ", 1)[0]
         assert f"`{VRF_PASS[vendor]}...`" in platform_section, vendor
-    assert "`1 unclaimed task`" in section
+    assert "`0 unclaimed tasks, 0 unclaimed leaves on 0 devices`" in section
     assert f"`{VRF_FAIL}`" in section
+    for prefix in VRF_SWAPPED.values():
+        assert prefix in section
     for path in (EXAMPLE / "README.md", REPO / "README.md", REPO / "docs/docsite/rst/guide_verify.rst"):
         text = " ".join(path.read_text().split())
         assert VRF_PASS["ios"] + "..." in text, path
@@ -379,16 +390,17 @@ def test_vrf_one_device_passes_on_each_platform(tmp_path, vendor):
     other = "eos" if vendor == "ios" else "ios"
     assert not any(f".{other}." in task["action"] for task in result.tasks)
     kinds = sorted(item["kind"] for item in result.evidence["obligations"])
-    assert kinds == sorted(["vrf.present", "vrf_interface.member", "vrf_interface.routed",
+    assert kinds == sorted(["vrf.present", "vrf_interface.member", "vrf_interface.routed", "vrf_interface.address",
                             *(["vrf_af.active", "vrf_af.route_targets"] if vendor == "ios" else [])]), kinds
     assert VRF_PASS[vendor] in result.step.output and VRF_UNCLAIMED[vendor] in result.step.output, result.step.output
-    # The address task is recorded and unclaimed: converg reads no address module.
+    # The address task is captured and its expressed primary address is verified.
     address = [task for task in device_tasks if task["action"].endswith("_l3_interfaces")]
     assert len(address) == 1
-    assert result.evidence["result"]["scope"]["unclaimed"] == [{
-        "action": VRF_ACTIONS[vendor][-1], "device": "router-01", "disposition": "unclaimed",
-        "path": None, "reason": "no_adapter_for_action", "sequence": address[0]["sequence"]}]
+    assert result.evidence["result"]["scope"]["unclaimed"] == []
+    claim = next(item for item in result.evidence['obligations'] if item['kind'] == 'vrf_interface.address')
+    assert claim['expected'] == {'ipv4': '10.201.1.1/24' if vendor == 'ios' else '10.202.1.1/24', 'comparison': 'contains'}
     assert all(finding["status"] == "met" for finding in result.evidence["findings"])
+    print('converg PASS: ' + result.verdict['summary'])
 
 
 # The loopback outside the VRF fails membership, and its connected-route claim ends on the first
@@ -413,6 +425,71 @@ def test_vrf_one_device_fails_when_the_loopback_is_not_in_the_vrf(tmp_path):
                       "vrf_af.route_targets": "STATE_MISMATCH"}, failed
     assert VRF_FAIL in result.step.output
     assert 'Loopback101 vrf differs from the expressed value; observed vrf: "default"' in details
+    print('converg FAIL: ' + result.verdict['summary'])
+
+
+def swapped_vrf_reads(tmp_path, vendor):
+    """SYNTHETIC: captured bare Loopback102 projected onto the example's Loopback101.
+
+    IOS keeps CV_A's active family and targets from the example captures. S1 must
+    replace these combined reads with the whole live swapped state.
+    """
+    fixtures = REPO / 'tests/unit/fixtures'
+    paths = dict(VRF_READS)
+    if vendor == 'ios':
+        source = (fixtures / NEW / 'interfaces-ios-lo102-unaddressed.txt').read_text()
+        block = re.search(r'^interface Loopback102\n.*?(?=^interface |\Z)', source, re.MULTILINE | re.DOTALL).group()
+        block = block.replace('Loopback102', 'Loopback101').replace('CV_B', 'CV_A')
+        config = re.sub(r'^interface Loopback101\n.*?(?=^interface |\Z)', lambda _: block, source, flags=re.MULTILINE | re.DOTALL)
+        config_path = tmp_path / 'swapped-ios-config.txt'
+        config_path.write_text(config)
+        address_path = tmp_path / 'swapped-ios-addresses.txt'
+        addresses = (fixtures / OLD / 'LI4__ios__018__LI4-a-16-show-ip-interface.txt').read_text()
+        block = re.search(r'^Loopback102 is .*?(?=^\S|\Z)', addresses, re.MULTILINE | re.DOTALL).group()
+        block = block.replace('Loopback102', 'Loopback101')
+        addresses = re.sub(r'^Loopback101 is .*?(?=^\S|\Z)', lambda _: block, addresses, flags=re.MULTILINE | re.DOTALL)
+        address_path.write_text(addresses)
+        paths['show running-config | section ^interface'] = str(config_path)
+        paths['show ip interface'] = str(address_path)
+        paths['show ip route vrf CV_A connected'] = OLD + 'LI3__ios__024__LI3-down-08-show-ip-route-vrf-cv-a-connected.txt'
+    else:
+        source = json.loads((fixtures / OLD / 'LE5__eos__016__LE5-14-show-ip-interface-json.txt').read_text())
+        block = json.loads(json.dumps(source['interfaces']['Loopback102']).replace('Loopback102', 'Loopback101').replace('CV_B', 'CV_A'))
+        source['interfaces']['Loopback101'] = block
+        address_path = tmp_path / 'swapped-eos-addresses.json'
+        address_path.write_text(json.dumps(source, indent=2) + '\n')
+        paths['show ip interface | json'] = str(address_path)
+        paths['show ip route vrf CV_A connected | json'] = OLD + 'LE4__eos__022__LE4-down-06-show-ip-route-vrf-cv-a-connected-json.txt'
+    return paths
+
+
+@pytest.mark.parametrize('vendor', ['ios', 'eos'])
+def test_vrf_swapped_order_names_the_lost_address(tmp_path, vendor):
+    result = run_vrf(tmp_path, vendor, swapped_vrf_reads(tmp_path, vendor), swapped=True)
+    assert result.step.process.returncode == 2, result.step.output
+    assert result.verdict['status'] == 'FAIL'
+    expected = ['STATE_MISMATCH'] if vendor == 'ios' else ['EVIDENCE_UNAVAILABLE', 'STATE_MISMATCH']
+    assert sorted(result.verdict['failure_codes']) == expected, result.verdict
+    actions = [item['action'] for item in result.tasks if item['action'] in VRF_ACTIONS[vendor]]
+    assert actions == VRF_ACTIONS[vendor][:-2] + list(reversed(VRF_ACTIONS[vendor][-2:]))
+    obligations = {item['kind']: item for item in result.evidence['obligations']}
+    address = obligations['vrf_interface.address']
+    assert address['expected'] == {'ipv4': '10.201.1.1/24' if vendor == 'ios' else '10.202.1.1/24', 'comparison': 'contains'}
+    finding = next(item for item in result.evidence['findings'] if item['obligation_id'] == address['obligation_id'])
+    assert finding['code'] == 'STATE_MISMATCH'
+    assert 'Loopback101 ipv4 differs from the expressed value; observed ipv4: null' in finding['detail']
+    routed = obligations['vrf_interface.routed']
+    assert routed['expected'] == {'vrf': 'CV_A', 'unaddressed': 'holds'}
+    routed_finding = next(item for item in result.evidence['findings'] if item['obligation_id'] == routed['obligation_id'])
+    assert routed_finding['status'] == ('met' if vendor == 'ios' else 'failed')
+    assert max(len(item['rounds']) for item in result.evidence['observations']) == (3 if vendor == 'ios' else 1)
+    assert result.evidence['result']['scope']['unclaimed'] == []
+    if vendor == 'eos':
+        assert 'converg does not read IPv6 addresses on this platform yet' in routed_finding['detail']
+    measured = 'converg FAIL: ' + result.verdict['summary']
+    print(measured)
+    assert VRF_SWAPPED[vendor] in result.step.output, result.step.output
+    assert measured in (EXAMPLE / 'README.md').read_text(), measured
 
 
 def test_verify_reports_match_and_pass_at_default_verbosity(bgp_neighbor):
@@ -422,8 +499,17 @@ def test_verify_reports_match_and_pass_at_default_verbosity(bgp_neighbor):
     assert '`MATCH: converg PASS`' in (EXAMPLE / 'README.md').read_text()
 
 
-def test_bgp_readme_quotes_the_replayed_pass(bgp_neighbor):
+REPLAY_EVIDENCE = '(evidence: certified interval, read, sampled reads)'
+LIVE_EVIDENCE = '(evidence: certified interval, read)'
+
+
+def test_bgp_readme_quotes_the_live_pass(bgp_neighbor):
+    # The README quotes the live run on real devices. The replayed device output carries one
+    # session row without a certified age, so the replay adds "sampled reads" to the evidence
+    # label. Every other word of the line must match the replay.
     first = LINE.findall(bgp_neighbor.log())[0]
     result = json.loads((bgp_neighbor.directory / '.converg' / first / 'verdict.json').read_text())
     line = 'converg PASS: ' + result['summary']
-    assert line in (EXAMPLE / 'README.md').read_text(), line
+    assert REPLAY_EVIDENCE in line, line
+    live = line.replace(REPLAY_EVIDENCE, LIVE_EVIDENCE)
+    assert live in (EXAMPLE / 'README.md').read_text(), live

@@ -604,11 +604,13 @@ def test_the_ios_ipv6_address_read_projects_typed_evidence():
     read = bindings.declared_read(IOS, 'vrf.ip_interface6')
     assert (read.command, read.enumerates, read.cell, read.parameters) == ('show ipv6 interface', True, c.Cell(), ())
     value = read.parse(IOS_IP6.read_text()).value
-    assert value == {'GigabitEthernet1': {'key': 'GigabitEthernet1', 'present': True, 'has_ipv6': True}}
+    assert value == {'GigabitEthernet1': {'key': 'GigabitEthernet1', 'present': True, 'has_ipv6': True,
+                                        'ipv6_addresses': ('2001:db8::2/64',), 'ipv6_link_local': 'fe80::e00:b8ff:fef6:8f00',
+                                        'ipv6_eui_prefixes': ()}}
     read.schema(json.loads(json.dumps(value)))
     flagged = read.parse(ios_ipv6('Loopback101', 'XYZ'))
     assert [(part.key, part.fields, part.reason) for part in flagged.unreadable] == [
-        ('Loopback101', frozenset({'has_ipv6'}), 'unknown_word')]
+        ('Loopback101', frozenset({'has_ipv6', 'ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes'}), 'unknown_word')]
     assert read.parse(ios_ipv6('Loopback101')).value['Loopback101']['has_ipv6'] is True
     with pytest.raises(ValueError):
         read.schema({'Loopback101': {'key': 'Loopback101', 'present': True, 'has_ipv6': 'yes'}})

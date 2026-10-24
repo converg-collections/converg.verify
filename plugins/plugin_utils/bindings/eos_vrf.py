@@ -556,13 +556,21 @@ CERTIFIED_FORMS = {'vrf.description_digest'}
 
 GLOBAL_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_global', category.CATEGORY)
 LEGACY_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf', category.CATEGORY)
+L3_ADAPTER = f.L3Adapter(PLATFORM.platform, category.INTERFACE_CATEGORY)
 BINDING = c.Binding(
     'vrf', PLATFORM.platform, (TABLE, CONFIG_READ, MEMBERS_READ, *CONNECTED_READS),
     (*category.admissions(category.CATEGORY, ('present', 'rd'), f.TABLE_READ),
      *category.config_admissions(category.CATEGORY, {'description_digest'})),
     {a.action: a for a in (GLOBAL_ADAPTER, LEGACY_ADAPTER)})
-INTERFACE_BINDING = c.Binding(
+ADDRESS_READS = {'ipv4': f.INTERFACES_READ, 'ipv4_secondary': f.INTERFACES_READ}
+ADDRESS_DEFAULTS = {
+    name: c.DefaultFill(PLATFORM.platform, value, 'replaced removes this address slot when the task does not name it.')
+    for name, value in (('ipv4', None), ('ipv4_secondary', ()))
+}
+INTERFACE_BINDING = f.InterfaceBinding(
     'vrf_interface', PLATFORM.platform,
-    (MEMBERS_READ, *CONNECTED_READS), category.INTERFACE_ADMISSIONS, {},
-    kind_reads={name: (f.INTERFACES_READ,) for name in (*category.MEMBERSHIP_KINDS, category.ROUTED)})
+    (MEMBERS_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS), {L3_ADAPTER.action: L3_ADAPTER},
+    kind_reads={name: (f.INTERFACES_READ,) for name in (*category.MEMBERSHIP_KINDS, category.ADDRESS, category.ROUTED)},
+    address_defaults=ADDRESS_DEFAULTS)
+category.register_interface_defaults(INTERFACE_BINDING)
 INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)

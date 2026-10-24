@@ -233,9 +233,9 @@ Verify checks that second run. Either converge run still stops the scenario
 if converg reports FAIL.
 
 The current IOS-XE replay prints
-``converg PASS: 5 obligations met on 1 device; scope: ...``.
-Its scope says ``1 unclaimed task, 0 unclaimed leaves on 1 device``.
-The address module is the unclaimed task. The explicit ``stitching: false``
+``converg PASS: 6 obligations met on 1 device; scope: ...``.
+Its scope says ``0 unclaimed tasks, 0 unclaimed leaves on 0 devices``.
+The address claim checks the loopback's expressed address. The explicit ``stitching: false``
 settings select ordinary route targets and are covered by the existing
 route-target claim. These lines still need live confirmation.
 

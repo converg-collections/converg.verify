@@ -1,4 +1,5 @@
 """The summary keeps its verdict code and a bounded, counted scope at any domain count."""
+import json
 import re
 from dataclasses import replace
 from types import SimpleNamespace
@@ -16,7 +17,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from read_fixtures import preservation_evaluate
 from test_contract import declaration
-from test_molecule_live_replay import replay
+from test_molecule_live_replay import FIXTURES, replay
 
 CELLS = tuple(c.Cell.from_dict({'partition': name}) for name in ('one', 'two', 'three'))
 MARKER = re.compile(r'; and (\d+) more scope clauses? \(see scope\.preservation\)')
@@ -183,7 +184,9 @@ def test_both_platforms_show_the_same_explanation(tmp_path):
 @pytest.mark.parametrize('platform', ['eos', 'ios'])
 def test_a_summary_written_before_still_recomputes(platform, tmp_path):
     decision, _ = swapped(platform, tmp_path)
-    base = decision.summary.split('; scope: ', 1)[0]
+    stored = json.loads((FIXTURES / f'swapped_order_{platform}.json').read_text())
+    (failure,) = stored['failed_findings']
+    base = f"{failure['code']}: {failure['detail']}"
     # The legacy format omits the notice, while retaining the current scope and cause.
     legacy = verdict.bounded_summary(base, decision.scope, decision.preservation, evidence_notice=False)
     assert decision.summary.endswith(CUT_MARKER)

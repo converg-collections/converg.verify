@@ -1285,3 +1285,32 @@ and arista.eos 12.2.0. Nothing was edited.
   and observation fragment from the same swapped-order runs. Each document is
   unchanged. The local replay rebuilds the decision and its public projection,
   including the unreadable-field explanation added after the failed finding.
+
+## Interface address claims
+
+The new fixtures below exercise address removal. SYNTHETIC means a file combines
+existing captured blocks. It is not a new device capture.
+
+| File | Device and version | Command and source | UTC bracket and log | Meaning and remaining capture |
+| --- | --- | --- | --- | --- |
+| `vrf-captures-2026-09-28/LE5__eos__016__LE5-14-show-ip-interface-json.txt` | eos-01, cEOS 4.32.0F-36401836.4320F | `show ip interface \| json`, original LE5-14 bytes | 2026-09-28 02:03:19.423014 to 02:03:19.724946, `LE5-eos.log` | Loopback102 in CV_B holds `0.0.0.0/0` after the join removed `10.202.2.1`. |
+| `vrf-captures-2026-10-07/interfaces-ios-lo102-unaddressed.txt` | SYNTHETIC from ios-01, IOS-XE 17.06.05 | `interfaces-ios.txt` with the Loopback102 block from `LI4__ios__021__LI4-a-running-lo102.txt`, `show running-config interface Loopback102` | Original block: 2026-09-28 01:53:38.324825 to 01:53:38.596221, `LI4-ios.log` | CV_B with `no ip address`. S1, the live example with address before join, must replace this combined interface read. |
+| `vrf-captures-2026-10-07/interfaces-eos-lo102.txt` | SYNTHETIC from eos-01, cEOS 4.32.0F-36401836.4320F | `interfaces-eos.txt` plus the Loopback102 block from `LE5__eos__019__LE5-running-lo102.txt`, `show running-config interfaces Loopback102` | Original block: 2026-09-28 02:03:20.270090 to 02:03:20.541481, `LE5-eos.log` | CV_B without an address. S1 must replace this combined interface read. |
+
+Address tests also use the published samples already attributed above.
+`published_genie_ios_ip_interface.txt` prints the IOS secondary address.
+`published_genie_ios_ipv6_interface.txt` prints global, EUI, tentative and
+link-local forms. `published_nautobot_eos_onboarding.json`, under the key
+`show ip interface | json`, prints two members of `secondaryIpsOrderedList`
+on Ethernet5. No synthetic EOS secondary fixture is needed. V7 must confirm
+populated secondary slots and replacement defaults on the supported devices.
+I6 must confirm additional IOS IPv6 forms. E6 must supply the EOS IPv6 read.
+
+The swapped-order Molecule tests build SYNTHETIC inputs at runtime. The IOS
+interface block above and the LE5-14 EOS address record are copied from
+Loopback102 in CV_B onto Loopback101 in CV_A. The IOS address read uses the
+unaddressed Loopback102 block from LI4-a-16 with the same name change. The
+tests retain CV_A's active family and route targets from the example reads,
+and use the empty connected tables from LI3-down-08 and LE4-down-06.
+These combined reads test the example's task order and verdict. S1 must
+replace them with one complete live read set after the swapped-order run.

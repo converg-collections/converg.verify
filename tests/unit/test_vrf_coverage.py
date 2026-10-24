@@ -75,7 +75,9 @@ def sample(leaf, module):
     if kind == 'int':
         return 1000
     if name == 'name':
-        return 'Loopback101' if module == 'vrf_interfaces' else 'CV_A'
+        return 'Loopback101' if module in ('vrf_interfaces', 'l3_interfaces') else 'CV_A'
+    if module == 'l3_interfaces' and name == 'address':
+        return '2001:db8::1/64' if path.startswith('ipv6/') else '10.1.1.1/24'
     if name == 'vrf_name':
         return 'CV_A'
     if name == 'rd':
@@ -110,6 +112,11 @@ AF_TEMPLATE = {
 
 
 def expected_leaf(key, path):
+    if key.endswith('/l3_interfaces'):
+        claimed = {'name', 'ipv4/address', 'ipv4/secondary'}
+        if key.startswith('ios/'):
+            claimed |= {'ipv6/address', 'ipv6/eui', 'ipv6/link_local'}
+        return None if path in claimed else 'no_reader_for_leaf'
     if key == 'ios/vrf_address_family':
         if path in AF_OPERATIONAL:
             return None
@@ -128,6 +135,8 @@ def expected_leaf(key, path):
 def test_every_written_leaf_is_accounted_for(key, leaf):
     vendor, module = key.split('/')
     base = (af_args() if module == 'vrf_address_family' else
+            {'config': [{'name': 'Loopback101', 'ipv4': [{'address': '10.1.1.1/24'}],
+                         'ipv6': [{'address': '2001:db8::1/64'}]}], 'state': 'merged'} if module == 'l3_interfaces' else
             {'config': [{'name': 'Loopback101', 'vrf_name': 'CV_A'}], 'state': 'merged'} if module == 'vrf_interfaces' else
             global_args(vendor))
     if module == 'vrf_address_family' and '/ipv4/multicast/' in leaf[0]:
@@ -148,6 +157,8 @@ def test_every_written_leaf_is_accounted_for(key, leaf):
     expected = expected_leaf(key, leaf[0])
     assert found[0]['disposition'] == ('verified' if expected is None else 'unclaimed'), (leaf, found, classified)
     assert found[0]['reason'] == expected, (leaf, found, classified)
+    if module == 'l3_interfaces':
+        assert adapter.unclaimed_read == 'platform.interfaces'
 
 
 

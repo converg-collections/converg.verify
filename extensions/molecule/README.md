@@ -34,6 +34,10 @@ cp -r <collections path>/ansible_collections/converg/verify/extensions ./converg
 cd converg-example
 ```
 
+Run every `molecule` command from `converg-example`, the directory that holds
+`molecule/`, and name the scenario with `-s`. From inside a scenario directory,
+Molecule stops with `'molecule/default/molecule.yml' glob failed` and exits nonzero.
+
 ## What you need
 
 - ansible-core 2.19, 2.20 or 2.21 on the controller.
@@ -130,15 +134,15 @@ creates the loopback outside any VRF. Cleanup removes both.
 IOS-XE removes an interface's addresses when it joins a VRF, so the address
 task runs after the join.
 
-converg reads the device after the change. It proves five things: the
+converg reads the device after the change. It proves six things: the
 VRF exists with the route distinguisher you asked for, its IPv4 family is active,
-the family has the route targets you asked for, the loopback is in the VRF, and a
-connected route in the VRF names the loopback. The replay prints
-`converg PASS: 5 obligations met on 1 device; scope: ...` on IOS-XE, followed by
+the family has the route targets you asked for, the loopback is in the VRF, the
+loopback holds the address you asked for, and a connected route in the VRF names
+the loopback. The replay prints
+`converg PASS: 6 obligations met on 1 device; scope: ...` on IOS-XE, followed by
 the evidence line. The scope says
-`1 unclaimed task, 0 unclaimed leaves on 1 device`: converg does not read the
-address module. The connected route shows that the address took effect inside
-the VRF. The explicit `stitching: false` settings select ordinary route targets
+`0 unclaimed tasks, 0 unclaimed leaves on 0 devices`: every task and every leaf
+of this change is claimed. The explicit `stitching: false` settings select ordinary route targets
 and are covered by the existing route-target claim. These printed lines still
 need live confirmation.
 
@@ -164,12 +168,13 @@ earlier run, then creates the loopback outside any VRF. Cleanup removes both.
 EOS removes an interface's addresses when it joins a VRF, so the address task
 runs after the join.
 
-converg proves three things: the VRF with its route distinguisher, the loopback
-in the VRF, and a connected route in the VRF that names the loopback. The replay
-prints `converg PASS: 3 obligations met on 1 device; scope: ...`, followed by
-the evidence line. The scope says `1 unclaimed task`: converg does not read the
-address module. The connected route shows that the address took effect inside
-the VRF.
+converg proves four things: the VRF with its route distinguisher, the loopback
+in the VRF, the loopback's expressed address, and a connected route in the VRF
+that names the loopback. The replay prints
+`converg PASS: 4 obligations met on 1 device; scope: ...`, followed by the
+evidence line. The scope says
+`0 unclaimed tasks, 0 unclaimed leaves on 0 devices`: every task and every leaf
+of this change is claimed. These printed lines still need live confirmation.
 
 arista.eos 12.2.0 and 12.3.0 have a vendor bug: they resend
 `interface loopback101` and `vrf CV_A` on every run because the module's parser
@@ -190,24 +195,50 @@ Both VRF scenarios use the existing playbooks and task files in
 
 If the loopback stays out of the VRF on the device, converge fails after the
 first read and prints
-`converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: condition_unmet (vrf: default)`.
+`converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_or_unaddressed: condition_unmet (vrf: default)`.
 converg does not judge the connected route of an interface outside the VRF. The
 evidence file also has a `STATE_MISMATCH` for the membership, with the VRF the
-interface is in.
+interface is in. This measured line still needs live confirmation.
 
 ### Address set before the VRF join
 
 If the address task runs before the join, the join removes the address.
-converg cannot tell that from an address that was never set. Both platforms
+Current runs still claim that address, so its absence is a `STATE_MISMATCH`.
+On IOS-XE, the routed claim holds when both address reads confirm there is
+nothing to route. EOS cannot confirm this until converg reads its IPv6
+addresses, so its routed claim also reports `EVIDENCE_UNAVAILABLE`.
+
+The following lines were measured on captures with the synthetic inputs
+described in `tests/unit/fixtures/CAPTURE-NOTES.md`. They need live
+confirmation from capture S1.
+
+IOS-XE:
+
+```text
+converg FAIL: STATE_MISMATCH: Loopback101 ipv4 differs from the expressed value; observed ipv4: null; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF); scope: 1/1 obligations proven for VRFs on the device; 2/2 obligations proven for VRF address families in ipv4 unicast; effective route targets, including VRF-level targets the family inherits; the family's own route targets and configuration are read from the VRF definition; 2/3 obligations proven for VRF interface membership; on 1 device (evidence: read, sampled reads); and 6 more scope clauses (see scope.preservation); 8 healthy at the final read (no certified window witness; health across the change window not claimed); 2 not proven (no certified age witness); 0 unclaimed tasks, 0 unclaimed leaves on 0 devices ... (the full text is in the evidence file)
+```
+
+EOS:
+
+```text
+converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_or_unaddressed: unreadable (field_unreadable); evidence needed from vrf.connected / connected route, or no address to route to evaluate conditional on router-01; converg does not read IPv6 addresses on this platform yet, so it cannot tell an unaddressed member from one with only an IPv6 address; no later read can change this; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF); vrf_interface on router-01: Loopback101 connected_or_unaddressed ... (the full text is in the evidence file); scope: 1/1 obligations proven for VRFs on the device; and 1 more domain (see scope.intent.domains); on 1 device (evidence: read); and 6 more scope clauses (see scope.preservation); 0 unclaimed tasks, 0 unclaimed leaves on 0 devices ... (the full text is in the evidence file)
+```
+
+#### Historical plans
+
+The stored plans from 2026-10-21 did not claim the address. Their routed row
+cannot tell a removed address from one that was never set. Both platforms
 name the cause and the fix: set the address after the interface joins the VRF.
-These lines use current code to replay the device observations saved on
-2026-10-21. Their scopes differ because IOS-XE also verifies the address family.
+These historical plans replay with current code and retain their original
+findings. EOS now also decodes the missing IPv6 read for the newer routed
+variant. That extra context changes where its summary is cut. Their scopes
+differ because IOS-XE also verifies the address family.
 The evidence file keeps the full scope. These lines still need live confirmation.
 
 EOS:
 
 ```text
-converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: unreadable (field_unreadable); evidence needed from vrf.connected / connected route to evaluate conditional on router-01; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF; no later read can change this; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF); scope: 1/1 obligations proven for VRFs on the device; 1/2 obligations proven for VRF interface membership; on 1 device (evidence: read); and 7 more scope clauses (see scope.preservation); 1 unclaimed task, 0 unclaimed leaves on 1 device; unclaimed: task 3 arista.eos.eos_l3_interfaces on router-01 (no_adapter_for_action) ... (the full text is in the evidence file)
+converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: unreadable (field_unreadable); evidence needed from vrf.connected / connected route to evaluate conditional on router-01; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF; no later read can change this; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the ... (the full text is in the evidence file); scope: 1/1 obligations proven for VRFs on the device; 1/2 obligations proven for VRF interface membership; on 1 device (evidence: read); and 7 more scope clauses (see scope.preservation); 1 unclaimed task, 0 unclaimed leaves on 1 device; the unclaimed entries are named in the evidence scope ... (the full text is in the evidence file)
 ```
 
 IOS-XE:
@@ -240,10 +271,10 @@ What you see, step by step:
 
 `molecule test` exits 0.
 
-The first converge prints this verdict and scope in the local replay:
+The first converge prints this verdict and scope (measured live on 2026-10-23, Cisco c8000v and Arista cEOS):
 
 ```text
-converg PASS: 6 obligations met on 2 devices; scope: 6/6 obligations proven for transcript intent in ipv4 unicast (default vrf) on 2 devices (evidence: certified interval, read, sampled reads); preservation evaluated for sessions present at read outside transcript intent in ipv4 unicast (default vrf); deletions not covered on eos-01, ios-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices; 0 unclaimed tasks, 0 unclaimed leaves on 0 devices
+converg PASS: 6 obligations met on 2 devices; scope: 6/6 obligations proven for transcript intent in ipv4 unicast (default vrf) on 2 devices (evidence: certified interval, read); preservation evaluated for sessions present at read outside transcript intent in ipv4 unicast (default vrf); deletions not covered on eos-01, ios-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices; 0 unclaimed tasks, 0 unclaimed leaves on 0 devices
 ```
 
 The role also prints the evidence head after the scope.

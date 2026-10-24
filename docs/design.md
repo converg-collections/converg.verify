@@ -81,10 +81,14 @@ Ansible network resource modules:
 | Service | IOS-XE modules | EOS modules |
 | --- | --- | --- |
 | BGP | `ios_bgp_global`, `ios_bgp_address_family` | `eos_bgp_global`, `eos_bgp_address_family` |
-| VRF | `ios_vrf`, `ios_vrf_global`, `ios_vrf_address_family`, `ios_vrf_interfaces` | `eos_vrf`, `eos_vrf_global` |
+| VRF | `ios_vrf`, `ios_vrf_global`, `ios_vrf_address_family`, `ios_vrf_interfaces`, `ios_l3_interfaces` | `eos_vrf`, `eos_vrf_global`, `eos_l3_interfaces` |
 | ACLs | `ios_acls`, `ios_acl_interfaces` | `eos_acls`, `eos_acl_interfaces` |
 | OSPF | `ios_ospfv2`, `ios_ospfv3`, `ios_ospf_interfaces` | `eos_ospfv2`, `eos_ospfv3`, `eos_ospf_interfaces` |
 | EtherChannel and LACP | `ios_lag_interfaces`, `ios_lacp`, `ios_lacp_interfaces` | `eos_lag_interfaces`, `eos_lacp`, `eos_lacp_interfaces` |
+
+The L3 interface modules contribute address leaves as a second intake of the VRF
+interface claims (2026-10-23). IOS-XE admits IPv4 and IPv6 address slots; EOS admits
+IPv4 address slots while its IPv6 read is pending.
 
 The module list was checked against `cisco.ios` 11.4.2 and `arista.eos` 12.2.0. Within
 a service, the target is what these modules express. The bar for each service is a live

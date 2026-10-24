@@ -1692,6 +1692,7 @@ GLOBAL_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_global', category.CATEGORY
 LEGACY_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf', category.CATEGORY)
 AF_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_address_family', category.AF_CATEGORY)
 INTERFACE_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_interfaces', category.INTERFACE_CATEGORY)
+L3_ADAPTER = f.L3Adapter(PLATFORM.platform, category.INTERFACE_CATEGORY)
 BINDING = c.Binding(
     'vrf', PLATFORM.platform, (*TABLE_READS, *CONFIG_READS, MEMBERS_READ, IP_READ, IP6_READ, *CONNECTED_READS),
     (*category.admissions(category.CATEGORY, ('present', 'rd', 'description', 'vpn_id', 'cli_format'), f.TABLE_READ),
@@ -1705,10 +1706,21 @@ AF_BINDING = c.Binding(
      *category.config_admissions(category.AF_CATEGORY)),
     {AF_ADAPTER.action: AF_ADAPTER})
 AF = SimpleNamespace(__name__=__name__ + '.af', BINDING=AF_BINDING)
-INTERFACE_BINDING = c.Binding(
+ADDRESS_READS = {'ipv4': f.IP_INTERFACE_READ, 'ipv4_secondary': f.IP_INTERFACE_READ,
+                 'ipv6_addresses': f.IP_INTERFACE6_READ, 'ipv6_link_local': f.IP_INTERFACE6_READ,
+                 'ipv6_eui_prefixes': f.IP_INTERFACE6_READ}
+ADDRESS_DEFAULTS = {
+    name: c.DefaultFill(PLATFORM.platform, value, 'replaced removes this address slot when the task does not name it.')
+    for name, value in (('ipv4', None), ('ipv4_secondary', ()), ('ipv6_addresses', ()),
+                        ('ipv6_link_local', None), ('ipv6_eui_prefixes', ()))
+}
+INTERFACE_BINDING = f.InterfaceBinding(
     'vrf_interface', PLATFORM.platform,
-    (IP_READ, IP6_READ, *CONNECTED_READS), category.INTERFACE_ADMISSIONS,
-    {INTERFACE_ADAPTER.action: INTERFACE_ADAPTER},
+    (IP_READ, IP6_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS),
+    {adapter.action: adapter for adapter in (INTERFACE_ADAPTER, L3_ADAPTER)},
     kind_reads={**{name: (f.IP_INTERFACE_READ,) for name in category.MEMBERSHIP_KINDS},
-                category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)})
+                category.ADDRESS: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ),
+                category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)},
+    address_defaults=ADDRESS_DEFAULTS)
+category.register_interface_defaults(INTERFACE_BINDING)
 INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)

@@ -44,9 +44,17 @@ def replay(platform, tmp_path):
 @pytest.mark.parametrize('platform', ['eos', 'ios'])
 def test_readme_quotes_the_swapped_order_replay(platform, tmp_path):
     line = 'converg FAIL: ' + replay(platform, tmp_path).summary
+    print(line)
     assert line in README.read_text(), line
 
 
 def test_swapped_order_replays_keep_the_same_explanation(tmp_path):
-    assert (replay('eos', tmp_path).summary.split('; scope: ', 1)[0]
-            == replay('ios', tmp_path).summary.split('; scope: ', 1)[0])
+    causes = []
+    for platform in ('eos', 'ios'):
+        decision = replay(platform, tmp_path)
+        (failure,) = [finding for finding in decision.findings if finding.status == 'failed']
+        cause = f'{failure.code}: {failure.detail}'
+        assert decision.summary.startswith(cause + '; ')
+        causes.append(cause)
+    # Extra decoded fields can add context, but the judged V1 failure stays unchanged.
+    assert causes[0] == causes[1]

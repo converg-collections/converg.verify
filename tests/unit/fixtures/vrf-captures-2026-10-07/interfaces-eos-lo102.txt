@@ -1,0 +1,4 @@
+interface Loopback101
+   vrf CV_A
+interface Loopback102
+   vrf CV_B

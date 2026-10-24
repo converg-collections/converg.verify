@@ -1,0 +1,93 @@
+[
+  [
+    "vrf-join-resets-addresses",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "resets = self.resets if self.module == 'vrf_interfaces' else None if self.legacy else frozenset()",
+    "resets = None if self.legacy or self.module == 'vrf_interfaces' else frozenset()",
+    "tests/unit/test_vrf_address.py::test_address_and_join_compose_without_resetting_each_other"
+  ],
+  [
+    "vrf-address-resets-none",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "self.resets = frozenset(category_address_names(platform))",
+    "self.resets = None",
+    "tests/unit/test_vrf_address.py::test_address_and_join_compose_without_resetting_each_other"
+  ],
+  [
+    "vrf-family-replaced-keeps-route-targets",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "        return [engine.assert_named(CATEGORIES[e['category']], bindings.get(e['category'], self.platform),",
+    "        if self.module == 'vrf_address_family':\n            resets = None\n        return [engine.assert_named(CATEGORIES[e['category']], bindings.get(e['category'], self.platform),",
+    "tests/unit/test_vrf_address.py::test_replaced_family_without_targets_keeps_earlier_route_target_claim"
+  ],
+  [
+    "vrf-address-primary-last-writer",
+    "plugins/plugin_utils/categories/vrf.py",
+    "_attribute('ipv4', ipv4_address, defaults=_AddressDefaults('ipv4'))",
+    "_attribute('ipv4', ipv4_address, c.Kind.SET, defaults=_AddressDefaults('ipv4'))",
+    "tests/unit/test_vrf_address.py::test_two_address_tasks_keep_last_primary_and_union_secondaries"
+  ],
+  [
+    "vrf-address-secondary-selector",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "'ipv4_secondary' if item.get('secondary') is True else 'ipv4'",
+    "'ipv4'",
+    "tests/unit/test_vrf_address.py::test_primary_mask_and_secondary_select_their_slots"
+  ],
+  [
+    "vrf-address-mask-form",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "    if isinstance(raw, str) and ' ' in raw:\n",
+    "    if False:\n",
+    "tests/unit/test_vrf_address.py::test_primary_mask_and_secondary_select_their_slots"
+  ],
+  [
+    "vrf-address-dhcp-not-claimed",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "                return 'no_admission_for_leaf'\n            if self.platform == EOS and item.get('virtual') is True:",
+    "                item['address'] = '10.1.1.1/24'\n                return None\n            if self.platform == EOS and item.get('virtual') is True:",
+    "tests/unit/test_vrf_address.py::test_unsupported_address_forms_are_named_leaf_gaps"
+  ],
+  [
+    "vrf-address-running-config-stored",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "            output['entries'].append({'category': 'vrf_interface', 'key': name, 'cell': {}, 'values': values})\n        return output",
+    "            output['entries'].append({'category': 'vrf_interface', 'key': name, 'cell': {}, 'values': values})\n        output['raw'] = args.get('running_config')\n        return output",
+    "tests/unit/test_vrf_address_capture.py::test_running_config_never_reaches_any_stored_surface"
+  ],
+  [
+    "vrf-address-eos-ipv6-asserted",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "elif self.platform == EOS or item.get('cga') is True",
+    "elif item.get('cga') is True",
+    "tests/unit/test_vrf_address.py::test_eos_cannot_assert_ipv6_before_its_read_exists"
+  ],
+  [
+    "vrf-address-default-rows",
+    "plugins/plugin_utils/categories/vrf.py",
+    "_attribute('ipv4_secondary', ipv4_addresses, c.Kind.SET, defaults=_AddressDefaults('ipv4_secondary'))",
+    "_attribute('ipv4_secondary', ipv4_addresses, c.Kind.SET)",
+    "tests/unit/test_vrf_address.py::test_replaced_claim_checks_empty_default_slots"
+  ],
+  [
+    "vrf-address-exact-under-replaced",
+    "plugins/plugin_utils/categories/vrf.py",
+    "groups.append((ADDRESS, {**addresses, 'comparison': 'exact' if intent.state == 'replaced' else 'contains'}))",
+    "groups.append((ADDRESS, {**addresses, 'comparison': 'contains'}))",
+    "tests/unit/test_vrf_address.py::test_replaced_empty_secondary_refutes_a_device_secondary"
+  ],
+  [
+    "vrf-address-ipv6-parts",
+    "plugins/plugin_utils/bindings/vrf_fields.py",
+    "part.fields & {'ipv6', 'has_ipv6', 'ipv6_flags', 'link_local'}",
+    "part.fields & {'link_local'}",
+    "tests/unit/test_vrf_address.py::test_projection_parts_name_each_address_slot"
+  ],
+  [
+    "vrf-address-survives-join",
+    "plugins/plugin_utils/engine.py",
+    "        named = {a.attribute for a in item.assertions}\n        for assertion in () if deleting else item.assertions:",
+    "        named = {a.attribute for a in item.assertions}\n        if category.name == 'vrf_interface' and 'vrf' in named:\n            values = {name: value for name, value in values.items() if not name.startswith('ipv')}\n        for assertion in () if deleting else item.assertions:",
+    "tests/unit/test_vrf_routed_v2.py::test_swapped_order_keeps_the_address_claim_and_names_its_loss[ios]"
+  ]
+]

@@ -1,16 +1,16 @@
 [
   [
-    "vrf-readme-quotes-the-measured-pass",
+    "vrf-readme-six-obligations",
     "extensions/molecule/README.md",
+    "`converg PASS: 6 obligations met on 1 device; scope: ...` on IOS-XE",
     "`converg PASS: 5 obligations met on 1 device; scope: ...` on IOS-XE",
-    "`converg PASS: 4 obligations met on 1 device; scope: ...` on IOS-XE",
     "tests/integration/test_molecule_example.py::test_the_vrf_readme_quotes_the_measured_lines"
   ],
   [
     "vrf-readme-quotes-the-measured-fail",
     "extensions/molecule/README.md",
-    "connected_prefix_present: condition_unmet (vrf: default)`.",
-    "connected_prefix_present: condition_unmet`.",
+    "connected_or_unaddressed: condition_unmet (vrf: default)`.",
+    "connected_or_unaddressed: condition_unmet`.",
     "tests/integration/test_molecule_example.py::test_the_vrf_readme_quotes_the_measured_lines"
   ],
   [
@@ -26,5 +26,12 @@
     "# IOS-XE refuses an address on a member of a VRF with no IPv4 family. A family the\n# module sends must carry a child, so it carries the VRF's route targets.\n- name: Give the VRF its IPv4 family and route targets\n  cisco.ios.ios_vrf_address_family:\n    config:\n      - name: \"{{ vrf_name }}\"\n        address_families:\n          - afi: ipv4\n            safi: unicast\n            route_target:\n              exports:\n                - rt_value: \"{{ vrf_rt_export }}\"\n                  stitching: false\n              imports:\n                - rt_value: \"{{ vrf_rt_import }}\"\n                  stitching: false\n    state: merged\n\n",
     "",
     "tests/integration/test_molecule_example.py::test_vrf_one_device_passes_on_each_platform[ios]"
+  ],
+  [
+    "vrf-readme-swapped-line",
+    "extensions/molecule/README.md",
+    "converg FAIL: STATE_MISMATCH: Loopback101 ipv4 differs from the expressed value; observed ipv4: null",
+    "converg FAIL: STATE_MISMATCH: Loopback101 differs from the expressed value; observed value: null",
+    "tests/integration/test_molecule_example.py::test_the_vrf_readme_quotes_the_measured_lines"
   ]
 ]
