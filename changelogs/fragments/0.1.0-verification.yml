@@ -20,3 +20,4 @@ minor_changes:
     to turn it off.
   - BGP global modules support replaced state with configuration-backed absence
     claims for unnamed neighbors and, on EOS, unnamed VRF blocks.
+    The catalogue lists unclaimed reset attributes.

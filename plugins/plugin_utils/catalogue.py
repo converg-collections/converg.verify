@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Print admitted attributes, claim kinds and resource states with the evidence each can reach."""
+"""Print coverage, claim kinds and resource states from their declarations."""
 from ansible_collections.converg.verify.plugins.plugin_utils import adapters, bindings
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import get, names
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import STATE_SEMANTICS
@@ -51,6 +51,19 @@ def state_lines(name, binding):
     return lines
 
 
+def unclaimed_reset_lines(category, binding):
+    """Reset attributes without an admission have no claimed evidence."""
+    attributes = {attribute.name for attribute in category.attributes}
+    admitted = {admission.attribute for admission in binding.admissions}
+    lines = []
+    for action, adapter in sorted(binding.adapters.items()):
+        resets = set(getattr(adapter, "resets", ()) or ())
+        resets.update(getattr(adapter, "process_resets", ()) or ())
+        for attribute in sorted((attributes & resets) - admitted):
+            lines.append(f"{category.name} | {binding.platform} | {action} | {attribute} | unclaimed")
+    return lines
+
+
 def render(name):
     category = get(name)
     lines = ["category | platform | attribute | evidence ceiling | human read"]
@@ -58,6 +71,11 @@ def render(name):
         for admission in binding.admissions:
             lines.append(f"{name} | {binding.platform} | {admission.attribute} | "
                          f"{admission_ceiling(category, binding, admission)} | {admission.human_read}")
+    reset_rows = [line for binding in bindings.for_category(name)
+                  for line in unclaimed_reset_lines(category, binding)]
+    if reset_rows:
+        lines.append("category | platform | action | reset attribute | coverage")
+        lines.extend(reset_rows)
     lines.append("category | platform | claim kind | reads | evidence ceiling | missing evidence")
     for binding in bindings.for_category(name):
         for kind in category.kinds:

@@ -1,0 +1,30 @@
+[
+  [
+    "catalogue-unclaimed-reset-section",
+    "plugins/plugin_utils/catalogue.py",
+    "    if reset_rows:\n",
+    "    if False:\n",
+    "tests/unit/test_catalogue_resets.py::test_catalogue_names_only_each_platforms_unadmitted_process_resets"
+  ],
+  [
+    "catalogue-reset-admission-filter",
+    "plugins/plugin_utils/catalogue.py",
+    "        for attribute in sorted((attributes & resets) - admitted):\n",
+    "        for attribute in sorted(attributes & resets):\n",
+    "tests/unit/test_catalogue_resets.py::test_catalogue_reset_rows_follow_category_adapter_and_admission_declarations"
+  ],
+  [
+    "catalogue-reset-category-filter",
+    "plugins/plugin_utils/catalogue.py",
+    "        for attribute in sorted((attributes & resets) - admitted):\n",
+    "        for attribute in sorted(resets - admitted):\n",
+    "tests/unit/test_catalogue_resets.py::test_catalogue_reset_rows_follow_category_adapter_and_admission_declarations"
+  ],
+  [
+    "catalogue-process-reset-declaration",
+    "plugins/plugin_utils/catalogue.py",
+    "        resets.update(getattr(adapter, \"process_resets\", ()) or ())\n",
+    "        resets.update(())\n",
+    "tests/unit/test_catalogue_resets.py::test_catalogue_reset_rows_follow_category_adapter_and_admission_declarations"
+  ]
+]

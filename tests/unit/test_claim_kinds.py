@@ -337,8 +337,10 @@ def test_the_catalogue_names_each_actions_states_and_refusal_reasons():
     from ansible_collections.converg.verify.plugins.plugin_utils import adapters, catalogue
 
     rendered = catalogue.render("bgp")
+    lines = rendered.splitlines()
+    states = lines[lines.index("category | platform | action | supported states | refused states") + 1:]
     for platform, action in ((IOS, "cisco.ios.ios_bgp_global"), ("arista.eos.eos", "arista.eos.eos_bgp_global")):
-        line = next(line for line in rendered.splitlines() if f"| {action} |" in line)
+        line = next(line for line in states if f"| {action} |" in line)
         assert line.startswith(f"bgp | {platform} | {action} | merged, replaced | ")
         assert ("deleted: The module keeps the router bgp process and removes neighbors in a way that "
                 "differs by platform and by what the task names; converg does not claim it yet.") in line
