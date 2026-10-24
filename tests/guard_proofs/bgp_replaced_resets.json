@@ -65,8 +65,8 @@
   [
     "replaced-resets-artifact-key",
     "plugins/plugin_utils/artifact.py",
-    "            | ({\"resets\"} if \"resets\" in value else frozenset()))",
-    "            | frozenset())",
+    "            | ({\"resets\"} if \"resets\" in value else frozenset())\n",
+    "",
     "tests/unit/test_bgp_activation.py::test_resets_survive_the_artifact_round_trip"
   ],
   [

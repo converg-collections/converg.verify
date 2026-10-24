@@ -19,9 +19,9 @@ IOS, EOS = 'cisco.ios.ios', 'arista.eos.eos'
 PARSE = {IOS: ios_bgp.parse_config, EOS: eos_bgp.parse_config}
 
 
-def neighbor(remote_as, *, shutdown=False, description=False, on=(), off=()):
+def neighbor(remote_as, *, shutdown=False, description=False, on=(), off=(), through='neighbor_lines'):
     return {'remote_as': remote_as, 'shutdown': shutdown, 'description_present': description,
-            'activated': {**dict.fromkeys(on, True), **dict.fromkeys(off, False)}}
+            'activated': {**dict.fromkeys(on, True), **dict.fromkeys(off, False)}, 'configured_through': through}
 
 
 V4, V6 = 'ipv4 unicast', 'ipv6 unicast'
@@ -70,7 +70,7 @@ PROJECTIONS = {
             '10.255.93.3': neighbor(65093, on=('evpn', 'ipv4 labeled-unicast', 'ipv4 multicast'))}),
         # 10.255.92.6 is printed only in an activation statement; it is still configured.
         'CVAF': scope(65002, '10.255.95.2', {
-            '10.255.92.6': neighbor(None, on=(V4,)),
+            '10.255.92.6': neighbor(None, on=(V4,), through='activation_only'),
             '10.255.95.1': neighbor(65001, on=(V4,)),
             '2001:db8:92::9': neighbor(65099, on=(V6,))})},
     # The arista.eos module's own sample: a router ospf block before router bgp, two peer
@@ -99,7 +99,7 @@ def test_configuration_fixture_hashes_match_their_provenance():
 
 def test_neighbor_printed_only_in_an_address_family_is_configured():
     parsed = eos_bgp.parse_config((CONFIG / 'eos_vrf_families.txt').read_text())
-    assert parsed['vrfs']['CVAF']['neighbors']['10.255.92.6'] == neighbor(None, on=(V4,))
+    assert parsed['vrfs']['CVAF']['neighbors']['10.255.92.6'] == neighbor(None, on=(V4,), through='activation_only')
 
 
 def test_ios_vrf_address_families_are_not_default_neighbors():
@@ -237,15 +237,20 @@ def test_configuration_family_lists_the_cell_vrf_neighbors_and_the_process():
     family = bgp.decode('eos-01', {bgp.CONFIG_READ: value}, cell)
     assert family.enumerated
     assert _scope_records(family) == {
-        '10.255.92.2': {'key': '10.255.92.2', 'local_as': 64512, 'present': True, 'remote_as': 65092},
-        '10.255.92.3': {'key': '10.255.92.3', 'local_as': 64512, 'present': True, 'remote_as': 65093},
-        '10.255.92.4': {'key': '10.255.92.4', 'local_as': 64512, 'present': True, 'remote_as': 65094},
-        '10.255.92.5': {'key': '10.255.92.5', 'local_as': 64512, 'present': True, 'remote_as': 65095}}
-    assert dict(family.context.values) == {'key': '', 'local_as': 64512, 'present': True}
+        '10.255.92.2': {'key': '10.255.92.2', 'local_as': 64512, 'present': True, 'remote_as': 65092,
+                        'configured_through': 'neighbor_lines'},
+        '10.255.92.3': {'key': '10.255.92.3', 'local_as': 64512, 'present': True, 'remote_as': 65093,
+                        'configured_through': 'neighbor_lines'},
+        '10.255.92.4': {'key': '10.255.92.4', 'local_as': 64512, 'present': True, 'remote_as': 65094,
+                        'configured_through': 'neighbor_lines'},
+        '10.255.92.5': {'key': '10.255.92.5', 'local_as': 64512, 'present': True, 'remote_as': 65095,
+                        'configured_through': 'neighbor_lines'}}
+    assert dict(family.context.values) == {'key': '', 'local_as': 64512, 'present': True,
+                                           'configured_vrfs': ('CVAF', 'default')}
     activation_only = bgp.decode('eos-01', {bgp.CONFIG_READ: eos_bgp.parse_config(
         (CONFIG / 'eos_vrf_families.txt').read_text())}, c.Cell.from_dict({'vrf': 'CVAF', 'afi': 'ipv4', 'safi': 'unicast'}))
     assert dict(activation_only.get(c.SubjectKey('eos-01', activation_only.records[0].subject.cell, '10.255.92.6')).values) \
-        == {'key': '10.255.92.6', 'local_as': 65002, 'present': True}
+        == {'key': '10.255.92.6', 'local_as': 65002, 'present': True, 'configured_through': 'activation_only'}
 
 
 def test_a_vrf_without_configuration_is_an_empty_family_without_a_process():
@@ -375,3 +380,64 @@ def test_planted_secrets_never_reach_the_baseline_document(monkeypatch, tmp_path
     surfaces += [path.read_bytes().decode(errors='replace') for path in tmp_path.rglob('*') if path.is_file()]
     for token in tokens:
         assert all(token not in surface for surface in surfaces), 'configuration text reached the baseline'
+
+
+@pytest.mark.parametrize('platform', [IOS, EOS], ids=['ios', 'eos'])
+@pytest.mark.parametrize('own_first', [False, True])
+def test_configured_through_prefers_an_own_line_over_membership(platform, own_first):
+    indent = ' ' if platform == IOS else '   '
+    group = 'peer-group' if platform == IOS else 'peer group'
+    member = f'{indent}neighbor 10.9.9.9 {group} PG\n'
+    own = f'{indent}neighbor 10.9.9.9 description MEMBER-DESCRIPTION\n'
+    raw = f'router bgp 65001\n{indent}neighbor PG {group}\n' + (own + member if own_first else member + own)
+    value = PARSE[platform](raw)
+    assert value['vrfs']['default']['neighbors']['10.9.9.9']['configured_through'] == 'neighbor_lines'
+    assert 'MEMBER-DESCRIPTION' not in json.dumps(value)
+    assert 'PG' not in json.dumps(value)
+
+
+@pytest.mark.parametrize('platform', [IOS, EOS], ids=['ios', 'eos'])
+@pytest.mark.parametrize('membership_first', [False, True])
+def test_configured_through_prefers_membership_over_activation(platform, membership_first):
+    indent = ' ' if platform == IOS else '   '
+    child = '  ' if platform == IOS else '      '
+    group = 'peer-group' if platform == IOS else 'peer group'
+    member = f'{indent}neighbor 10.9.9.9 {group} PG\n'
+    activation = f'{indent}address-family ipv4\n{child}neighbor 10.9.9.9 activate\n'
+    raw = f'router bgp 65001\n{indent}neighbor PG {group}\n' + (
+        member + activation if membership_first else activation + member)
+    value = PARSE[platform](raw)
+    assert value['vrfs']['default']['neighbors']['10.9.9.9']['configured_through'] == 'peer_group'
+    assert set(value['vrfs']['default']['neighbors']) == {'10.9.9.9'}
+
+
+@pytest.mark.parametrize('platform', [IOS, EOS], ids=['ios', 'eos'])
+def test_configured_through_identifies_activation_only_and_reaches_facts(platform):
+    indent = ' ' if platform == IOS else '   '
+    child = '  ' if platform == IOS else '      '
+    raw = f'router bgp 65001\n{indent}address-family ipv4\n{child}neighbor 10.9.9.9 activate\n'
+    value = PARSE[platform](raw)
+    assert value['vrfs']['default']['neighbors']['10.9.9.9']['configured_through'] == 'activation_only'
+    family = bgp.configuration_family('device', value)
+    assert family.records[0].values['configured_through'] == 'activation_only'
+
+
+def test_configured_through_schema_has_exactly_three_words():
+    value = PARSE[EOS]('router bgp 65001\n   neighbor 10.9.9.9 remote-as 65099\n')
+    data = value['vrfs']['default']['neighbors']['10.9.9.9']
+    for word in ('neighbor_lines', 'peer_group', 'activation_only'):
+        data['configured_through'] = word
+        bgp.validate_config(value)
+    data['configured_through'] = 'unknown'
+    with pytest.raises(ValueError):
+        bgp.validate_config(value)
+
+
+def test_older_configuration_without_membership_metadata_remains_readable():
+    value = PARSE[EOS]('router bgp 65001\n   neighbor 10.9.9.9 remote-as 65099\n')
+    for scope in value['vrfs'].values():
+        for neighbor in scope['neighbors'].values():
+            neighbor.pop('configured_through', None)
+    bgp.validate_config(value)
+    family = bgp.configuration_family('eos-01', value)
+    assert all('configured_through' not in item.values for item in family.records)

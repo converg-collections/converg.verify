@@ -16,7 +16,7 @@
   [
     "assertion-subject-domain",
     "plugins/plugin_utils/artifact.py",
-    "        _subject_key(category, subject[\"key\"], label + \".key\")",
+    "        _subject_key(category, subject[\"key\"], label + \".key\", allow_empty=bool(category.block_attributes))",
     "        pass",
     "tests/unit/test_evidence_declarations.py::test_assertion_subject_key_uses_its_category_domain"
   ],
@@ -121,7 +121,7 @@
   [
     "bgp-summary-fields",
     "plugins/plugin_utils/categories/bgp.py",
-    "summary = _mapping(value, label, _SUMMARY_FIELDS | {\"vrf\"}, allow_subset=True)",
+    "summary = _mapping(value, label, _SUMMARY_FIELDS | {\"vrf\", \"local_as_unreadable\"}, allow_subset=True)",
     "summary = value",
     "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
   ],

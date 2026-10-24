@@ -1,0 +1,30 @@
+[
+  [
+    "bgp-ios-empty-summary-marker",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "return {\"local_as\": None, \"neighbors\": {}, \"local_as_unreadable\": \"empty_ios_summary\"}",
+    "return {\"local_as\": None, \"neighbors\": {}}",
+    "tests/unit/test_bgp_replaced.py::test_as_only_rewrite_claims_an_empty_cell[empty-ios]"
+  ],
+  [
+    "bgp-ios-empty-summary-unreadable",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    unreadable = value.get(\"local_as_unreadable\") == \"empty_ios_summary\"\n",
+    "    unreadable = False\n",
+    "tests/unit/test_bgp_replaced.py::test_as_only_rewrite_claims_an_empty_cell[empty-ios]"
+  ],
+  [
+    "bgp-ios-empty-summary-reason-closed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            summary[\"local_as_unreadable\"] != \"empty_ios_summary\"\n",
+    "            False\n",
+    "tests/unit/test_pack_ios.py::test_empty_summary_local_as_reason_is_closed"
+  ],
+  [
+    "bgp-ios-empty-summary-reason-bounded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            or summary[\"local_as\"] is not None or summary[\"neighbors\"] != {}):",
+    "            ):",
+    "tests/unit/test_pack_ios.py::test_empty_summary_reason_cannot_hide_readable_process_evidence"
+  ]
+]

@@ -106,9 +106,9 @@ def test_uninstantiable_read_seals_an_integrity_problem(monkeypatch, tmp_path, s
     if stage == "derivation":
         compile_intent = intent.compile_intent
 
-        def unseen_cell(tasks):
+        def unseen_cell(tasks, **kwargs):
             return [replace(item, subject=replace(item.subject, cell=unread_cell))
-                    for item in compile_intent(tasks)]
+                    for item in compile_intent(tasks, **kwargs)]
 
         monkeypatch.setattr(intent, "compile_intent", unseen_cell)
     else:

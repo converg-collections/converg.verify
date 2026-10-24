@@ -230,10 +230,11 @@ def test_vrf_interface_parameter_comes_from_its_sealed_attribute(monkeypatch):
     other = replace(expression, subject=replace(subject, key='Ethernet2'), assertions=(c.Assertion('vrf', 'OTHER'),))
     category = replace(bgp.CATEGORY, name='probe', cells=(),
         attributes=(c.Attribute('vrf', c.Kind.SCALAR, eos_bgp.vrf_parameter, 'VRF'),),
+        block_attributes=frozenset(),
         kinds=(c.ClaimKind('probe.routed', ('probe.connected',)),))
     monkeypatch.setitem(categories.REGISTRY, 'probe', category)
     monkeypatch.setitem(bindings.REGISTRY, ('probe', EOS), c.Binding('probe', EOS, (read,), (), {}))
-    monkeypatch.setattr(planning.intent_module, 'compile_intent', lambda tasks: [other, expression])
+    monkeypatch.setattr(planning.intent_module, 'compile_intent', lambda tasks, **kwargs: [other, expression])
     item = Obligation('0000000000000001', 'eos-01', 'probe.routed', 'Ethernet1', category='probe', cell=c.Cell())
     monkeypatch.setattr(planning.obligations_module, 'derive', lambda intents: [item])
     plan = planning.build_plan([task()], HOSTVARS)

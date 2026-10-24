@@ -1332,6 +1332,22 @@ the BGP address-family captures used).
 | `eos_vrf_families.txt` | eos-01 | `show running-config section router bgp` | 2026-10-07 01:41:32.929347 to 01:41:33.090742 | evpn, labeled-unicast and multicast families, an IPv6 neighbor in a VRF, and 10.255.92.6 printed only in an activation statement |
 | `published_eos_module_global.txt` | arista.eos 12.2.0 unit-test sample (GPL-3.0) | the module's own `show running-config \| section bgp` | none | a `router ospf` block the broader filter prints before router bgp, two peer groups (one with a password line), a VRF block with no neighbor |
 
+`eos_vrf_no_default_neighbors.txt` is SYNTHETIC. Its base is `eos_vrf_noif.txt`.
+It removes the three default-VRF remote-as lines, the shutdown line for 192.168.126.10,
+and the default IPv4 activation lines for 10.255.93.4 and 192.168.126.10.
+The `vrf CVAF` block is unchanged. The provenance row lists all six removed lines.
+
+`eos_with_new_vrf.txt` is SYNTHETIC. Its base is `eos_running_bgp_established.txt`.
+It adds `vrf NEW` and `neighbor 10.255.95.1 remote-as 65001` inside that block.
+The matching test summary renames the captured `CVAF` section in
+`bgp_vrf/eos_established.json` to `NEW`; it is SYNTHETIC too.
+
+`eos_peer_group_only.txt` is SYNTHETIC. Its base is `eos_running_bgp_established.txt`.
+It adds `neighbor PG peer group`, `neighbor PG remote-as 65010`, and
+`neighbor 10.9.9.9 peer group PG` inside the default router block.
+The preservation test copies the captured established summary peer under 10.9.9.9
+and sets its AS to 65010. That summary is SYNTHETIC.
+
 No capture holds a `neighbor X password` line; the planted-secret tests add the lines to the
 established captures and say so. `show running-config all | section router bgp` on eos-01
 (capture `lab-cert-2026-09-27/close/r3-eos_2.txt`) prints `bgp log-neighbor-changes` and `bgp

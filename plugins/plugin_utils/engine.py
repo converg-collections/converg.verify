@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from inspect import Parameter, signature
 
 from ansible_collections.converg.verify.plugins.plugin_utils.age import CLOCK_DRIFT_BOUND_PPM
@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     STATE_SEMANTICS,
     Assertion,
     AssertionSet,
+    Cell,
     Conditional,
     Derived,
     Equals,
@@ -27,6 +28,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     RowStatus,
     ScopeSelection,
     SetRow,
+    SubjectKey,
+    SubsetOf,
     evidence_ceiling,
     joint,
     values_equal,
@@ -35,6 +38,22 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
 
 class CompositionConflict(ValueError):
     pass
+
+
+class RetirementIntegrityError(ValueError):
+    """A block rewrite retired a subject without a covering absence claim."""
+
+
+@dataclass(frozen=True)
+class BlockRewrite:
+    category: str
+    platform: str
+    device: str
+    sequence: int
+    blocks: tuple[tuple[Cell, tuple[str, ...]], ...]
+    reached_cells: tuple[Cell, ...]
+    named: tuple[SubjectKey, ...]
+    retired: tuple[SubjectKey, ...]
 
 
 def _admitted_state(category, state, attributes):
@@ -46,7 +65,7 @@ def _admitted_state(category, state, attributes):
     return semantics
 
 
-def assert_named(category, binding, subject, values, state="merged", sources=(), *, context=None, resets=None):
+def assert_named(category, binding, subject, values, state="merged", sources=(), *, context=None, resets=None, block=None):
     """Name a subject's values in one state; a deleting state may add declared context.
 
     Context describes what was deleted. Each value is asserted, after the absent ones, and is
@@ -56,7 +75,18 @@ def assert_named(category, binding, subject, values, state="merged", sources=(),
     semantics = _admitted_state(category, state, values)
     if set(subject.cell.to_dict()) != set(category.cells):
         raise ValueError("wrong cell discriminators")
-    if not category.key_domain(subject.key):
+    if block is not None:
+        if (not isinstance(block, tuple) or not all(isinstance(name, str) for name in block)
+                or len(set(block)) != len(block) or not set(block) <= set(category.cells)):
+            raise ValueError("block must name distinct category cell dimensions")
+        if semantics.unnamed_attributes is not Polarity.DEFAULT:
+            raise ValueError("block needs a replacing state")
+    if subject.key == "":
+        if not category.block_attributes:
+            raise ValueError("empty subject key needs declared block attributes")
+        if not (set(values) | set(context or ())) <= category.block_attributes:
+            raise ValueError("empty subject key may name only block attributes")
+    elif not category.key_domain(subject.key):
         raise ValueError(f"subject key is outside the {category.name} key domain")
     assertions = []
     for name, value in values.items():
@@ -80,7 +110,7 @@ def assert_named(category, binding, subject, values, state="merged", sources=(),
     if resets is not None and not set(resets) <= {spec.name for spec in category.attributes}:
         raise ValueError("resets names an attribute outside the category")
     return AssertionSet(category.name, subject, binding.platform, tuple(assertions), tuple(sources),
-                        state, resets)
+                        state, resets, block)
 
 
 def _context_value(value):
@@ -94,15 +124,41 @@ def _context_value(value):
     return value
 
 
-def compose(category, assertion_sets, bindings_by_platform):
+def compose(category, assertion_sets, bindings_by_platform, *, retirement_audit=None):
+    assertion_sets = tuple(assertion_sets)
+    rewrites = {}
+    for index, item in enumerate(assertion_sets):
+        if item.block is not None:
+            task = (item.device, item.sources[0] if item.sources else index)
+            rewrites.setdefault(task, []).append(item)
     composed = {}
     source_by_attribute = {}
     # The deletion context each expression of a subject left, in run order: a later deletion
     # carries it as a union, so whatever an earlier task made the subject select stays in scope.
     history = {}
-    for item in assertion_sets:
+    for index, item in enumerate(assertion_sets):
         if item.category != category.name:
             raise ValueError("different category")
+        task = (item.device, item.sources[0] if item.sources else index)
+        rewrite = rewrites.pop(task, ())
+        if rewrite:
+            named = {expression.subject for expression in rewrite}
+            retired = [subject for subject in composed if subject not in named
+                       and any(_inside_block(subject, expression) for expression in rewrite)]
+            if retirement_audit is not None:
+                reached = {expression.cell for expression in rewrite} | {
+                    subject.cell for subject in composed
+                    if any(_inside_block(subject, expression) for expression in rewrite)}
+                retirement_audit.append(BlockRewrite(
+                    category.name, item.platform, item.device, task[1],
+                    tuple(sorted({(expression.cell, expression.block) for expression in rewrite})),
+                    tuple(sorted(reached)), tuple(sorted(named)), tuple(sorted(retired)),
+                ))
+            for subject in retired:
+                del composed[subject]
+                for key in [key for key in source_by_attribute if key[0] == subject]:
+                    del source_by_attribute[key]
+                history.pop(subject, None)
         previous = composed.get(item.subject)
         if previous is not None and previous.platform != item.platform:
             raise ValueError("different platforms for one subject")
@@ -198,15 +254,63 @@ def compose(category, assertion_sets, bindings_by_platform):
         # Each replaced expression adds what it reset; a merged one never widens it.
         reached = ([item.resets] if replacing else []) + ([previous.resets] if earlier == "replaced" else [])
         resets = None if state != "replaced" or None in reached else frozenset().union(*reached)
+        block = (item.block if replacing and item.block is not None
+                 else previous.block if earlier == state == "replaced" else None)
         composed[item.subject] = replace(
             item, assertions=tuple(values.values()),
-            sources=(previous.sources if previous else ()) + item.sources, state=state, resets=resets,
+            sources=(previous.sources if previous else ()) + item.sources, state=state, resets=resets, block=block,
         )
         left = {name: _context_value(a.value) for name, a in values.items()
                 if a.polarity is Polarity.ASSERTED and name in category.deletion_context}
         if left and not any(values_equal(left, kept) for kept in history.get(item.subject, ())):
             history.setdefault(item.subject, []).append(left)
     return [composed[key] for key in sorted(composed)]
+
+
+def _inside_block(subject, expression):
+    return subject.device == expression.device and all(
+        subject.cell.to_dict().get(name) == expression.cell.to_dict().get(name) for name in expression.block)
+
+
+def validate_retirements(retirement_audit, intents, obligations, declared_bindings):
+    """Check each retired subject against the claims the plan will actually seal."""
+    surviving = {(item.category, item.subject): item for item in intents}
+    for rewrite in retirement_audit:
+        binding = declared_bindings.get((rewrite.category, rewrite.platform))
+        for subject in rewrite.retired:
+            inside = subject.device == rewrite.device and any(
+                all(subject.cell.to_dict().get(name) == cell.to_dict().get(name) for name in dimensions)
+                for cell, dimensions in rewrite.blocks)
+            if not inside or subject.cell not in rewrite.reached_cells:
+                raise RetirementIntegrityError(_retirement_problem(subject, "is outside the rewrite block"))
+            fresh = surviving.get((rewrite.category, subject))
+            if (fresh is not None and fresh.sources and min(fresh.sources) > rewrite.sequence
+                    and fresh.state != "deleted"):
+                continue
+            if not any(_covers_retirement(rewrite, subject, obligation, binding) for obligation in obligations):
+                raise RetirementIntegrityError(_retirement_problem(subject, "has no covering absence obligation"))
+
+
+def _covers_retirement(rewrite, subject, obligation, binding):
+    if obligation.category != rewrite.category or obligation.device != subject.device:
+        return False
+    named = obligation.expected.get("named") if isinstance(obligation.expected, Mapping) else None
+    if not isinstance(named, (tuple, list)) or not all(isinstance(name, str) for name in named):
+        return False
+    if obligation.kind == "bgp.neighbor.unnamed_absent":
+        return obligation.cell == subject.cell and subject.key not in named
+    vrf = subject.cell.to_dict().get("vrf")
+    named_vrfs = {item.cell.to_dict().get("vrf") for item in rewrite.named}
+    vrf_removal = (binding is not None and binding.category == rewrite.category and binding.platform == rewrite.platform
+                   and any(getattr(adapter, "retirement_vrf_absence", False) is True
+                           for adapter in binding.adapters.values()))
+    return (vrf_removal and obligation.kind == "bgp.vrf.unnamed_absent"
+            and vrf is not None and vrf != "default" and vrf not in named_vrfs and vrf not in named)
+
+
+def _retirement_problem(subject, reason):
+    cell = ", ".join(f"{name}={value}" for name, value in subject.cell.dimensions)
+    return f"retired subject on device {subject.device} in cell ({cell}) {reason}"
 
 
 def _reset(names, resets):
@@ -586,6 +690,9 @@ def evaluate_expectation(expected, actual, fact=None):
         return _comparison(values_equal(actual, expected.value))
     if isinstance(expected, OneOf):
         return _comparison(any(values_equal(actual, value) for value in expected.values))
+    if isinstance(expected, SubsetOf):
+        return _comparison(isinstance(actual, (tuple, list)) and all(
+            any(values_equal(found, allowed) for allowed in expected.items) for found in actual))
     if isinstance(expected, OrderedEquals):
         return _comparison(isinstance(actual, (tuple, list)) and len(actual) == len(expected.items) and all(
             evaluate_expectation(Equals(value), found, fact).status is RowStatus.PROVEN
@@ -671,6 +778,8 @@ def _expectation_text(expected):
         return f"equals {expected.value!r}"
     if isinstance(expected, OneOf):
         return f"one of {sorted(expected.values, key=repr)!r}"
+    if isinstance(expected, SubsetOf):
+        return f"subset of {expected.items!r}"
     if isinstance(expected, OrderedEquals):
         return f"ordered equals {expected.items!r}"
     if isinstance(expected, OrderedSubsequence):

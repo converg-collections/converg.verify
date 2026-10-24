@@ -152,7 +152,8 @@ def test_an_empty_read_is_successful_and_cannot_be_mistaken_for_a_read_error():
     )
 
     assert samples == 1
-    assert observations[0].rounds[-1].value == {"local_as": None, "neighbors": {}}
+    assert observations[0].rounds[-1].value == {
+        "local_as": None, "neighbors": {}, "local_as_unreadable": "empty_ios_summary"}
     assert observations[0].error == "observation deadline expired"
 
 

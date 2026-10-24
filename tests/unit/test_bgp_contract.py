@@ -14,6 +14,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CATEGORY,
     CELL,
+    CONFIG_READ,
     NEIGHBOR_ACTIVATED,
     NEIGHBOR_CONFIGURED,
     NEIGHBOR_NOT_ACTIVATED,
@@ -26,6 +27,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     DefaultFill,
     Polarity,
     Role,
+    RowStatus,
+    SubsetOf,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from read_fixtures import decide_observations, preservation_evaluate
@@ -51,6 +54,17 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
             assert [f.subject.key for f in family.records if f.values["activated"] is False] == ["10.255.93.4"]
             assert engine.validate_admission(CATEGORY, binding, admission) == "point"
             assert admission.human_read.startswith("show bgp summary")
+            continue
+        if admission.attribute == "vrfs":
+            # An extra configured VRF refutes an allowed set containing only default.
+            value = bindings.normalize(pack.platform, CONFIG_READ, Path(admission.negative_fixture).read_text(), CELL)
+            family = CATEGORY.decode("router", {CONFIG_READ: value}, CELL)
+            assert admission.field == "configured_vrfs"
+            actual = family.context.values[admission.field]
+            assert actual == ("CVAF", "default")
+            assert engine.evaluate_expectation(SubsetOf(("default",)), actual).status is RowStatus.REFUTED
+            assert engine.validate_admission(CATEGORY, binding, admission) == "point"
+            assert admission.human_read.startswith(bindings.read_for(pack.platform, CONFIG_READ, CELL).command)
             continue
         value = bindings.normalize(pack.platform, "bgp.summary", Path(admission.negative_fixture).read_text())
         family = CATEGORY.decode("router", {"bgp.summary": value}, CELL)

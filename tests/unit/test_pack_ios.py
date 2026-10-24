@@ -85,7 +85,28 @@ def test_empty_output_is_a_valid_observation_with_an_unknown_local_as():
 
     value = bindings.normalize(pack.platform, "bgp.summary", read("ios_bgp_summary_no_neighbors.txt"))
 
-    assert value == {"local_as": None, "neighbors": {}}
+    assert value == {"local_as": None, "neighbors": {}, "local_as_unreadable": "empty_ios_summary"}
+    bgp.validate_summary(value)
+    family = bgp.decode('ios-01', {'bgp.summary': value})
+    assert family.enumerated and not family.records
+    assert family.context.unreadable == frozenset({'local_as'})
+    assert family.context.text_for('local_as') == (
+        'the IOS summary prints nothing when the process has no neighbors in this family, '
+        'so converg cannot read the local AS from it')
+
+
+@pytest.mark.parametrize('marker', [True, False, None, 'raw device text', ''])
+def test_empty_summary_local_as_reason_is_closed(marker):
+    with pytest.raises(ValueError):
+        bgp.validate_summary({'local_as': None, 'neighbors': {}, 'local_as_unreadable': marker})
+
+
+@pytest.mark.parametrize('state', ['established', 'idle'])
+def test_empty_summary_reason_cannot_hide_readable_process_evidence(state):
+    value = dict(bindings.normalize('cisco.ios.ios', 'bgp.summary', read(f'ios_bgp_summary_{state}.txt')))
+    value['local_as_unreadable'] = 'empty_ios_summary'
+    with pytest.raises(ValueError):
+        bgp.validate_summary(value)
 
 
 def test_unparsable_output_raises_rather_than_returning_empty():

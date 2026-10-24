@@ -186,12 +186,17 @@ class AssertionSet:
     # The attributes a replaced expression resets when it leaves them unnamed. None
     # means every unnamed attribute; a module that writes a narrower slice names it.
     resets: frozenset[str] | None = None
+    # Cell dimensions that bound a rewritten block. An empty tuple reaches every
+    # cell on the device; None means that the expression rewrote no block.
+    block: tuple[str, ...] | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "assertions", tuple(self.assertions))
         object.__setattr__(self, "sources", tuple(self.sources))
         if self.resets is not None:
             object.__setattr__(self, "resets", frozenset(self.resets))
+        if self.block is not None:
+            object.__setattr__(self, "block", tuple(self.block))
         if len({a.attribute for a in self.assertions}) != len(self.assertions):
             raise ValueError("duplicate assertion")
 
@@ -226,6 +231,8 @@ class AssertionSet:
         # Every unnamed attribute is the implicit reset, so earlier plans are unchanged.
         if self.resets is not None:
             result["resets"] = sorted(self.resets)
+        if self.block is not None:
+            result["block"] = list(self.block)
         return result
 
 
@@ -557,6 +564,17 @@ class OneOf(_Expectation):
 
 
 @dataclass(frozen=True)
+class SubsetOf(_Expectation):
+    items: tuple
+
+    def __post_init__(self):
+        object.__setattr__(self, "items", _freeze(tuple(self.items)))
+
+    def to_dict(self):
+        return {"kind": "subset_of", "items": [_encode_value(v) for v in self.items]}
+
+
+@dataclass(frozen=True)
 class OrderedEquals(_Expectation):
     items: tuple
 
@@ -695,8 +713,8 @@ class Derived(_Expectation):
                 "inputs": [item.to_dict() for item in self.inputs]}
 
 
-Expectation = Equals | OneOf | OrderedEquals | OrderedSubsequence | Conditional | Derived
-PLAIN_EXPECTATIONS = (Equals, OneOf, OrderedEquals, OrderedSubsequence, Conditional)
+Expectation = Equals | OneOf | SubsetOf | OrderedEquals | OrderedSubsequence | Conditional | Derived
+PLAIN_EXPECTATIONS = (Equals, OneOf, SubsetOf, OrderedEquals, OrderedSubsequence, Conditional)
 
 
 def joint(row) -> bool:
@@ -750,6 +768,8 @@ def expectation_from_dict(value):
         return Equals(_decode_value(value["value"]))
     if kind == "one_of" and set(value) == {"kind", "values"}:
         return OneOf(frozenset(_decode_value(v) for v in value["values"]))
+    if kind == "subset_of" and set(value) == {"kind", "items"}:
+        return SubsetOf(tuple(_decode_value(v) for v in value["items"]))
     if kind in {"ordered_equals", "ordered_subsequence"} and set(value) == {"kind", "items"}:
         variant = OrderedEquals if kind == "ordered_equals" else OrderedSubsequence
         return variant(tuple(_decode_value(v) for v in value["items"]))
@@ -1157,11 +1177,16 @@ class Category:
     # The sequence attribute in which composition carries, on a deletion, the context each
     # earlier expression of the same subject held in the run, one mapping per expression.
     deletion_history: str | None = None
+    # Only these attributes may describe the block itself, with an empty subject key.
+    block_attributes: frozenset[str] = frozenset()
 
     def __post_init__(self):
         object.__setattr__(self, "kinds", tuple(self.kinds))
         object.__setattr__(self, "deletion_context", frozenset(self.deletion_context))
         kinds = {attribute.name: attribute.kind for attribute in self.attributes}
+        object.__setattr__(self, "block_attributes", frozenset(self.block_attributes))
+        if not self.block_attributes <= kinds.keys():
+            raise ValueError("block attributes must name attributes of the category")
         if any(name not in kinds or kinds[name] is Kind.PRESENCE for name in self.deletion_context):
             raise ValueError("deletion context must name non-presence attributes of the category")
         if self.deletion_history is not None and (

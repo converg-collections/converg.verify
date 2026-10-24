@@ -15,7 +15,7 @@ class IntentCompilationError(Exception):
     """A task outside the classified supported subset reached compilation."""
 
 
-def compile_intent(supported_tasks):
+def compile_intent(supported_tasks, *, retirement_audit=None):
     """Compose module expressions by category and full subject key."""
     from dataclasses import replace
 
@@ -50,7 +50,7 @@ def compile_intent(supported_tasks):
         category = get(name)
         by_platform = {b.platform: b for b in bindings.for_category(name)}
         try:
-            composed = engine.compose(category, items, by_platform)
+            composed = engine.compose(category, items, by_platform, retirement_audit=retirement_audit)
             if category.conflicts is not None:
                 category.conflicts(composed)
             result.extend(engine.fill_defaults(category, by_platform[item.platform], item)

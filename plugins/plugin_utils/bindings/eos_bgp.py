@@ -316,7 +316,11 @@ ADMISSIONS = tuple(
     "S-activation-family-key: show bgp summary prints a family key under a peer only when the peer "
     "is activated in that family, and lists every configured peer of the VRF",
     "tests/unit/fixtures/bgp_vrf/eos_activation_default.json",
-    "show bgp summary [vrf <vrf>] | json / family key of the peer"),)
+    "show bgp summary [vrf <vrf>] | json / family key of the peer"), c.Admission(
+    "vrfs", "configured_vrfs",
+    "S-configured-vrf-blocks: the router bgp configuration lists every configured VRF block",
+    "tests/unit/fixtures/bgp_config/eos_vrf_noif.txt",
+    "show running-config section router bgp / vrf blocks"),)
 ADAPTERS = {
     "arista.eos.eos_bgp_global": BgpGlobalAdapter(
         action="arista.eos.eos_bgp_global",
@@ -327,7 +331,10 @@ ADAPTERS = {
             "bgp_global.bgp_global"
         ),
         argspec_class="Bgp_globalArgs",
+        block=(),
+        process_resets=frozenset({"router_id"}),
         vrf_list_key="vrfs",
+        retirement_vrf_absence=True,
     ),
     "arista.eos.eos_bgp_address_family": BgpAddressFamilyAdapter(
         action="arista.eos.eos_bgp_address_family",

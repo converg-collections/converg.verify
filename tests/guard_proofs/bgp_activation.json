@@ -121,8 +121,8 @@
   [
     "activation-implies-presence",
     "plugins/plugin_utils/categories/bgp.py",
-    "if intent.present is None and intent.activated is None:",
-    "if intent.present is None:",
+    "if intent.peer and intent.present is None and intent.activated is None:",
+    "if intent.peer and intent.present is None:",
     "tests/unit/test_bgp_activation.py::test_af_only_activation_derives_no_remote_as_claim"
   ],
   [

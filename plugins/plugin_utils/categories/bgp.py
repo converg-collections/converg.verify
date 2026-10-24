@@ -36,6 +36,8 @@ SESSION_ESTABLISHED = "bgp.session.established"
 SESSION_ADMIN_DOWN = "bgp.session.admin_down"
 SESSION_NOT_ESTABLISHED = "bgp.session.not_established"
 NEIGHBOR_UNNAMED_ABSENT = "bgp.neighbor.unnamed_absent"
+VRF_UNNAMED_ABSENT = "bgp.vrf.unnamed_absent"
+CONFIGURED_THROUGH = frozenset({"neighbor_lines", "peer_group", "activation_only"})
 
 INITIAL_WAIT_SECONDS = 5
 SAMPLE_INTERVAL_SECONDS = 5
@@ -90,14 +92,13 @@ def _make(
 
 
 def _replaced_by_global(intent):
-    """Whether a global replaced expression reached this subject.
+    """Whether a global block rewrite reached this subject."""
+    return intent.block is not None
 
-    A global replaced expression resets the neighbor's own attributes (GLOBAL_RESETS); an
-    address family replaced expression resets activation only, and only the global one
-    rewrites the router bgp block and so removes the neighbors it does not name. Resets are
-    None outside replaced, so merged never reaches here.
-    """
-    return intent.resets is not None and GLOBAL_RESETS <= intent.resets
+
+def _reached_cells(intents):
+    cells = {(intent.device, intent.cell) for intent in intents if _replaced_by_global(intent)}
+    return sorted(cells, key=lambda item: (item[0], item[1] != CELL, item[1]))
 
 
 def _unnamed_absent(intents):
@@ -106,12 +107,22 @@ def _unnamed_absent(intents):
     The claim excludes every neighbor the run names in the cell's VRF on that device, in any
     family, so it never contradicts a claim the run makes about a named neighbor.
     """
-    cells = sorted({(intent.device, intent.cell) for intent in intents if _replaced_by_global(intent)})
-    for device, cell in cells:
+    for device, cell in _reached_cells(intents):
         vrf = cell.to_dict().get("vrf")
         named = sorted({intent.peer for intent in intents
-                        if intent.device == device and intent.cell.to_dict().get("vrf") == vrf})
-        yield _make(device, NEIGHBOR_UNNAMED_ABSENT, "", {"named": tuple(named)}, cell)
+                        if intent.peer and intent.device == device and intent.cell.to_dict().get("vrf") == vrf})
+        expected = {"named": tuple(named)}
+        if any(intent.device == device and intent.block == () for intent in intents):
+            expected["explain_configured_through"] = True
+        yield _make(device, NEIGHBOR_UNNAMED_ABSENT, "", expected, cell)
+
+
+def _unnamed_vrfs(intents):
+    for intent in intents:
+        if intent.peer or intent.cell != CELL or intent.block is None or intent.get("vrfs") is None:
+            continue
+        named = intent.get("vrfs") | {item.cell.to_dict()["vrf"] for item in intents if item.device == intent.device}
+        yield _make(intent.device, VRF_UNNAMED_ABSENT, "", {"named": tuple(sorted(named))})
 
 
 def omega(intents, identifier=None):
@@ -127,7 +138,7 @@ def omega(intents, identifier=None):
             raise ObligationDerivationError("BGP has no certified read for this cell")
         # An address family task names the neighbor by its activation alone; the
         # activation read lists only configured neighbors, so that statement implies presence.
-        if intent.present is None and intent.activated is None:
+        if intent.peer and intent.present is None and intent.activated is None:
             raise ObligationDerivationError(
                 f"intent for {intent.device} neighbor {intent.peer} does not say whether "
                 "the neighbor must be present"
@@ -138,7 +149,7 @@ def omega(intents, identifier=None):
             raise ObligationDerivationError(
                 f"intent for {intent.device} neighbor {intent.peer} has no local_as"
             )
-        if intent.remote_as is None and intent.activated is None:
+        if intent.peer and intent.remote_as is None and intent.activated is None:
             raise ObligationDerivationError(
                 f"intent for {intent.device} neighbor {intent.peer} has no remote_as"
             )
@@ -163,12 +174,18 @@ def omega(intents, identifier=None):
                 f"{item.kind} for {item.device} neighbor {item.peer}"
             )
 
-    # First in each cell, so the cell's last obligation, which preservation reads, stays a
-    # session claim decoded from the summary.
+    # Configuration claims precede summary claims. Preservation reads the last claim
+    # in each cell, including a reached cell with no named neighbor.
     for item in _unnamed_absent(intents):
         add(item)
-    process_devices: set[tuple] = set()
+    for item in _unnamed_vrfs(intents):
+        add(item)
+    process_devices = set(_reached_cells(intents))
+    for device, cell in _reached_cells(intents):
+        add(_make(device, PROCESS_PRESENT, "", {"local_as": local_as_by_device[device]}, cell))
     for intent in intents:
+        if not intent.peer:
+            continue
         if intent.present is False:
             # Merged-only adapters always set present=True, so removal cannot reach here.
             # The current address-family summary cannot distinguish an absent neighbor
@@ -248,6 +265,7 @@ def for_device(items, device):
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 
 CELL = c.Cell((("vrf", "default"), ("afi", "ipv4"), ("safi", "unicast")))
+_CONFIG_VRF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 
 
 def _asn(value):
@@ -264,6 +282,10 @@ FIELDS = (
     c.FactField("remote_as", c.Role.CONFIG, _asn, optional=True),
     c.FactField("present", c.Role.CONFIG, _boolean),
     c.FactField("activated", c.Role.CONFIG, _boolean, optional=True),
+    c.FactField("configured_through", c.Role.CONFIG, optional=True, values=CONFIGURED_THROUGH),
+    c.FactField("configured_vrfs", c.Role.CONFIG,
+                lambda value: isinstance(value, tuple) and all(
+                    isinstance(name, str) and _CONFIG_VRF.fullmatch(name) for name in value), optional=True),
     c.FactField("state", c.Role.STATE, optional=True, values={"Established", "Idle", "Idle (Admin)"}),
     c.FactField("prefixes", c.Role.COUNTER, lambda v: v is None or type(v) is int, True),
     c.FactField("age", c.Role.WITNESS, lambda v: v is None or isinstance(v, Mapping), True),
@@ -374,8 +396,14 @@ def _activation_peers(summary, activation, cell):
 
 
 def process_fact(device, value, cell=CELL):
+    unreadable = value.get("local_as_unreadable") == "empty_ios_summary"
     return c.FactRecord(c.SubjectKey(device, cell, ""), FIELDS,
-                        {"key": "", "local_as": value.get("local_as"), "present": True})
+                        {"key": "", "local_as": value.get("local_as"), "present": True},
+                        unreadable=frozenset({"local_as"}) if unreadable else frozenset(),
+                        unreadable_reasons={"local_as": "field_unreadable"} if unreadable else {},
+                        unreadable_text={"local_as": (
+                            "the IOS summary prints nothing when the process has no neighbors in this family, "
+                            "so converg cannot read the local AS from it")} if unreadable else {})
 
 
 def configuration_family(device, value, cell=CELL, unreadable=None):
@@ -401,9 +429,12 @@ def configuration_family(device, value, cell=CELL, unreadable=None):
         remote = neighbor.get("remote_as")
         records.append(c.FactRecord(c.SubjectKey(device, cell, peer), FIELDS, {
             "key": peer, "local_as": scope["local_as"], "present": True,
+            **({"configured_through": neighbor["configured_through"]} if "configured_through" in neighbor else {}),
             **({} if remote is None else {"remote_as": remote})}))
     return c.FamilyFacts(tuple(records), c.FactRecord(
-        c.SubjectKey(device, cell, ""), FIELDS, {"key": "", "local_as": scope["local_as"], "present": True}))
+        c.SubjectKey(device, cell, ""), FIELDS, {
+            "key": "", "local_as": scope["local_as"], "present": True,
+            "configured_vrfs": tuple(sorted(value["vrfs"]))}))
 
 
 ATTRIBUTES = (
@@ -412,6 +443,14 @@ ATTRIBUTES = (
     c.Attribute("present", c.Kind.PRESENCE, _boolean, "boolean"),
     c.Attribute("enabled", c.Kind.SCALAR, _boolean, "boolean"),
     c.Attribute("activated", c.Kind.SCALAR, _boolean, "boolean"),
+    c.Attribute("router_id", c.Kind.SCALAR,
+                lambda value: value is None or (is_canonical_ip(value) and "." in value), "IPv4 address or null"),
+    c.Attribute("log_neighbor_changes", c.Kind.SCALAR, _boolean, "boolean"),
+    c.Attribute("default_ipv4_unicast", c.Kind.SCALAR, _boolean, "boolean"),
+    # Sealed intent encodes a set as a JSON list. Accept that representation too.
+    c.Attribute("vrfs", c.Kind.SET,
+                lambda value: isinstance(value, (list, tuple, frozenset)) and all(
+                    isinstance(name, str) and _CONFIG_VRF.fullmatch(name) for name in value), "set of VRF names"),
 )
 
 
@@ -421,6 +460,8 @@ def rows_for(obligation):
     expected = obligation.expected
     if obligation.kind == NEIGHBOR_UNNAMED_ABSENT:
         return _unnamed_rows(obligation)
+    if obligation.kind == VRF_UNNAMED_ABSENT:
+        return _unnamed_vrf_rows(obligation)
     if not set(expected) <= {"local_as", "remote_as"}:
         raise ValueError("BGP expectation has undeclared fields")
     if any(not _asn(value) or value < 1 for value in expected.values()):
@@ -489,16 +530,46 @@ def rows_for(obligation):
 def _unnamed_rows(obligation):
     """Every neighbor the configuration lists in the cell, other than the named ones, is absent."""
     subject, named = obligation.subject, obligation.expected.get("named")
-    if (set(obligation.expected) != {"named"} or subject.key != "" or not isinstance(named, (list, tuple))
+    fields = set(obligation.expected)
+    explain = obligation.expected.get("explain_configured_through")
+    if (fields not in ({"named"}, {"named", "explain_configured_through"})
+            or ("explain_configured_through" in fields and explain is not True)
+            or subject.key != "" or not isinstance(named, (list, tuple))
             or any(not isinstance(peer, str) or not CATEGORY.key_domain(peer) for peer in named)
             or list(named) != sorted(set(named))):
         raise ValueError("BGP unnamed-neighbor expectation must list the named neighbors in order")
     vrf = subject.cell.to_dict().get("vrf")
     scope = c.Scope(subject.device, subject.cell, (c.FieldIn("key", frozenset(named), negated=True),))
-    return (c.SetRow(scope, c.Quantifier.EACH, "present", c.Equals(False), c.Polarity.ABSENT, "point", "point",
-                     f"{CONFIG_READ} / present", at_least=0,
-                     detail=f"a neighbor the run does not name is still configured in VRF {vrf} on {subject.device}",
-                     empty_detail="no unnamed neighbor is configured"),)
+    generic = c.SetRow(scope, c.Quantifier.EACH, "present", c.Equals(False), c.Polarity.ABSENT, "point", "point",
+                       f"{CONFIG_READ} / present", at_least=0,
+                       detail=f"a neighbor the run does not name is still configured in VRF {vrf} on {subject.device}",
+                       empty_detail="no unnamed neighbor is configured")
+    if not explain:
+        return (generic,)
+    peer_group = replace(
+        generic, scope=replace(scope, where=scope.where + (c.FieldIn("configured_through", frozenset({"peer_group"})),)),
+        detail=f"a neighbor the run does not name stays configured in VRF {vrf} on {subject.device} "
+               "through a peer group membership line; the global module never removes a group member as a whole",
+        empty_detail="no unnamed peer group member is configured")
+    activation = replace(
+        generic, scope=replace(scope, where=scope.where + (c.FieldIn("configured_through", frozenset({"activation_only"})),)),
+        detail=f"a neighbor the run does not name stays configured in VRF {vrf} on {subject.device} "
+               "through an address family activation line only; the global module never writes address family lines",
+        empty_detail="no unnamed activation-only neighbor is configured")
+    return generic, peer_group, activation
+
+
+def _unnamed_vrf_rows(obligation):
+    subject, named = obligation.subject, obligation.expected.get("named")
+    if (set(obligation.expected) != {"named"} or subject.key != "" or subject.cell != CELL
+            or not isinstance(named, (list, tuple))
+            or any(not isinstance(name, str) or not _CONFIG_VRF.fullmatch(name) for name in named)
+            or "default" not in named or list(named) != sorted(set(named))):
+        raise ValueError("BGP unnamed-VRF expectation must list the named VRFs in order, including default")
+    return (c.Row(subject, "configured_vrfs", c.SubsetOf(named), c.Polarity.ASSERTED, "point", "point",
+                  f"{CONFIG_READ} / vrf blocks",
+                  detail=f"a VRF the run does not name still holds BGP configuration on {subject.device}",
+                  missing_detail=f"no router bgp block is configured on {subject.device}"),)
 
 
 def describe(cell):
@@ -528,6 +599,7 @@ KINDS = (
     # The configuration enumerates configured neighbors; the session summary lists only
     # sessions activated in its family, so it can never prove a neighbor is gone.
     c.ClaimKind(NEIGHBOR_UNNAMED_ABSENT, (CONFIG_READ,), missing="the router bgp configuration"),
+    c.ClaimKind(VRF_UNNAMED_ABSENT, (CONFIG_READ,), missing="the router bgp configuration"),
 )
 
 
@@ -549,7 +621,7 @@ CATEGORY = c.Category(
     omega=omega, rows=rows_for, decode=decode, describe=describe, key_domain=is_canonical_ip,
     preservation=c.PreservationSpec(c.Health("state", c.Equals("Established")),
                                     "age", describe_preservation),
-    creatable=True, conflicts=conflicts,
+    creatable=True, conflicts=conflicts, block_attributes=frozenset({"present", "local_as", "vrfs"}),
 )
 
 
@@ -582,6 +654,7 @@ def _as_int(value: Any, field: str) -> int | None:
 
 
 GLOBAL_RESETS = frozenset({"local_as", "remote_as", "enabled"})
+PROCESS_RESETS = frozenset({"router_id", "log_neighbor_changes", "default_ipv4_unicast"})
 
 
 class BgpGlobalAdapter:
@@ -610,7 +683,10 @@ class BgpGlobalAdapter:
         shutdown_is_dict: bool,
         argspec_module: str,
         argspec_class: str,
+        block: tuple[str, ...],
+        process_resets: frozenset[str],
         vrf_list_key: str | None = None,
+        retirement_vrf_absence: bool = False,
     ) -> None:
         self.action = action
         self.platform = packs.for_action(action).platform
@@ -619,7 +695,10 @@ class BgpGlobalAdapter:
         self.shutdown_is_dict = shutdown_is_dict
         self.argspec_module = argspec_module
         self.argspec_class = argspec_class
+        self.block = block
+        self.process_resets = process_resets
         self.vrf_list_key = vrf_list_key
+        self.retirement_vrf_absence = retirement_vrf_absence
 
     @property
     def claimed_fields(self) -> tuple[str, ...]:
@@ -665,13 +744,15 @@ class BgpGlobalAdapter:
                 neighbor["shutdown"] = shutdown
             neighbors.append(neighbor)
 
-        invalid_vrfs = []
+        invalid_vrfs, vrfs = [], set()
         if self.vrf_list_key is not None:
             for index, vrf in enumerate(config.get(self.vrf_list_key) or []):
                 prefix = f"config.{self.vrf_list_key}[{index}]"
                 if not isinstance(vrf, dict) or not isinstance(vrf.get("vrf"), str) or not vrf["vrf"]:
                     invalid_vrfs.append(f"{prefix}.vrf")
                     continue
+                if _CONFIG_VRF.fullmatch(vrf["vrf"]):
+                    vrfs.add(vrf["vrf"])
                 nested = self.extract({"config": {self.neighbor_key: vrf.get(self.neighbor_key)},
                                        "state": args.get("state")})
                 for number, neighbor in enumerate(nested["neighbors"]):
@@ -687,6 +768,7 @@ class BgpGlobalAdapter:
             "shape": shape,
             "leaf_paths": leaf_paths,
             **({"invalid_vrfs": invalid_vrfs} if invalid_vrfs else {}),
+            **({"vrfs": sorted(vrfs)} if self.vrf_list_key in config else {}),
         }
 
     def supports(self, fields: dict[str, Any]) -> bool:
@@ -772,6 +854,19 @@ class BgpGlobalAdapter:
             raise AdapterFieldError("shape or state")
         local_as = _as_int(fields.get("as_number"), "config.as_number")
         produced = []
+        replaced = fields["state"] == "replaced"
+        cells = [CELL] if replaced or (self.vrf_list_key is not None and fields.get("vrfs")) else []
+        if replaced and self.vrf_list_key is not None:
+            cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in fields.get("vrfs", ()) if vrf != "default")
+        for cell in cells:
+            values = {"present": True, **({"local_as": local_as} if local_as is not None else {})}
+            if self.vrf_list_key is not None and cell == CELL:
+                values["vrfs"] = frozenset({"default", *fields.get("vrfs", ())})
+            # These process leaves belong to the default block. Name each gap once.
+            resets = (self.process_resets if cell == CELL else frozenset()) if replaced else None
+            produced.append(engine.assert_named(
+                self.category, binding, SubjectKey(device, cell, ""), values, fields["state"],
+                resets=resets, block=self.block if replaced else None))
         for index, neighbor in enumerate(fields["neighbors"]):
             values = {"present": True}
             if local_as is not None:
@@ -788,6 +883,7 @@ class BgpGlobalAdapter:
                     self.category, binding,
                     SubjectKey(device, self.neighbor_cell(neighbor), neighbor["neighbor_address"]),
                     values, fields["state"], resets=self.resets,
+                    block=self.block if fields["state"] == "replaced" else None,
                 )
             )
         return produced
@@ -1059,12 +1155,16 @@ def validate_activation(value: Any, label: str = "activation") -> None:
 
 
 def validate_summary(value: Any, label: str = "summary") -> None:
-    summary = _mapping(value, label, _SUMMARY_FIELDS | {"vrf"}, allow_subset=True)
+    summary = _mapping(value, label, _SUMMARY_FIELDS | {"vrf", "local_as_unreadable"}, allow_subset=True)
     if not _SUMMARY_FIELDS <= set(summary):
         raise ValueError(f"{label} is missing summary fields")
     if summary.get("vrf") is not None:
         _safe_message(summary["vrf"], f"{label}.vrf")
     _as_number(summary["local_as"], f"{label}.local_as", optional=True)
+    if "local_as_unreadable" in summary and (
+            summary["local_as_unreadable"] != "empty_ios_summary"
+            or summary["local_as"] is not None or summary["neighbors"] != {}):
+        raise ValueError(f"{label}.local_as_unreadable is invalid")
     neighbors = summary["neighbors"]
     if not isinstance(neighbors, Mapping):
         raise ValueError(f"{label}.neighbors must be an object")  # noqa: TRY004
@@ -1082,9 +1182,8 @@ UNMODELLED_NEIGHBOR = "a neighbor line this parser does not model"
 CONFIG_CLOSES = "P-BGP-config-neighbor-key"
 _CONFIG_SCOPE_FIELDS = frozenset({"local_as", "router_id", "log_neighbor_changes", "default_ipv4_unicast",
                                   "neighbors"})
-_CONFIG_NEIGHBOR_FIELDS = frozenset({"remote_as", "shutdown", "description_present", "activated"})
+_CONFIG_NEIGHBOR_FIELDS = frozenset({"remote_as", "shutdown", "description_present", "activated", "configured_through"})
 _CONFIG_FAMILY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}(?: [a-z0-9][a-z0-9-]{0,31}){0,2}")
-_CONFIG_VRF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 _CONFIG_ASN = re.compile(r"(\d{1,10})(?:\.(\d{1,5}))?")
 # A one-word family header names unicast: IOS-XE prints `address-family ipv4` for
 # `address-family ipv4 unicast`, and EOS spells unicast the same way.
@@ -1234,12 +1333,18 @@ def _config_neighbor(scope, key, rest, in_family, family, negated, groups, fail,
         # A peer group's own lines describe no neighbor; anything else cannot be keyed.
         return key in groups
     neighbor = scope["neighbors"].setdefault(
-        peer, {"remote_as": None, "shutdown": False, "description_present": False, "activated": {}})
+        peer, {"remote_as": None, "shutdown": False, "description_present": False, "activated": {},
+               "configured_through": "activation_only"})
     if in_family:
         # A family whose header this parser cannot name keeps the neighbor, not the statement.
         if rest == ["activate"] and family is not None:
             neighbor["activated"][family] = not negated
         return True
+    membership = (len(rest) == 2 and rest[0] == "peer-group") or (len(rest) == 3 and rest[:2] == ["peer", "group"])
+    if not membership:
+        neighbor["configured_through"] = "neighbor_lines"
+    elif neighbor["configured_through"] == "activation_only":
+        neighbor["configured_through"] = "peer_group"
     if negated:
         return True
     if rest[0] == "remote-as":
@@ -1274,7 +1379,12 @@ def validate_config(value: Any, label: str = "bgp configuration") -> None:
             raise ValueError(f"{where}.neighbors must be an object")  # noqa: TRY004
         for peer, data in item["neighbors"].items():
             _ipv4(peer, f"{where}.neighbors key")
-            neighbor = _mapping(data, f"{where}.neighbors[{peer!r}]", _CONFIG_NEIGHBOR_FIELDS)
+            neighbor = _mapping(data, f"{where}.neighbors[{peer!r}]", _CONFIG_NEIGHBOR_FIELDS, allow_subset=True)
+            if not _CONFIG_NEIGHBOR_FIELDS - {"configured_through"} <= set(neighbor):
+                raise ValueError(f"{where}.neighbors[{peer!r}] is missing required fields")
+            if "configured_through" in neighbor and (
+                    not isinstance(neighbor["configured_through"], str) or neighbor["configured_through"] not in CONFIGURED_THROUGH):
+                raise ValueError(f"{where}.neighbors[{peer!r}].configured_through has an invalid value")
             _as_number(neighbor["remote_as"], f"{where}.neighbors[{peer!r}].remote_as", optional=True)
             for flag in ("shutdown", "description_present"):
                 if type(neighbor[flag]) is not bool:

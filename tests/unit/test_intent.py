@@ -215,3 +215,16 @@ def test_compilation_order_is_determined_by_execution_sequence():
     random.Random(7).shuffle(shuffled)
 
     assert intent_module.compile_intent(shuffled) == intent_module.compile_intent(ordered)
+
+
+def test_assertion_set_serializes_only_an_explicit_block():
+    from dataclasses import replace
+
+    item, = intent_module.compile_intent([config_task(1, "ios-01", [ios_neighbor()])])
+    original = item.to_dict()
+    assert "block" not in original
+    assert replace(item, block=None).to_dict() == original
+    for dimensions in ([], ["vrf"]):
+        rewritten = replace(item, state="replaced", block=dimensions)
+        assert rewritten.block == tuple(dimensions)
+        assert rewritten.to_dict() == {**original, "state": "replaced", "block": dimensions}

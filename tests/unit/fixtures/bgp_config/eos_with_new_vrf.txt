@@ -1,0 +1,9 @@
+router bgp 65002
+   router-id 10.100.255.2
+   neighbor 10.100.0.1 remote-as 65001
+   !
+   address-family ipv4
+      neighbor 10.100.0.1 activate
+   !
+   vrf NEW
+      neighbor 10.255.95.1 remote-as 65001

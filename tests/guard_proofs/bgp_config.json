@@ -331,22 +331,22 @@
   [
     "bgp-replaced-af-only-no-unnamed",
     "plugins/plugin_utils/categories/bgp.py",
-    "intent.resets is not None and GLOBAL_RESETS <= intent.resets",
-    "intent.resets is not None",
+    "    return intent.block is not None\n",
+    "    return intent.state == \"replaced\"\n",
     "tests/unit/test_bgp_replaced.py::test_af_replaced_alone_derives_no_unnamed_absence"
   ],
   [
     "bgp-replaced-merged-no-unnamed",
     "plugins/plugin_utils/categories/bgp.py",
-    "    return intent.resets is not None and GLOBAL_RESETS <= intent.resets",
-    "    return intent.resets is None or GLOBAL_RESETS <= intent.resets",
+    "    return intent.block is not None\n",
+    "    return True\n",
     "tests/unit/test_bgp_replaced.py::test_merged_derives_no_unnamed_absence_and_never_reads_the_configuration"
   ],
   [
     "bgp-replaced-named-across-vrf",
     "plugins/plugin_utils/categories/bgp.py",
-    "if intent.device == device and intent.cell.to_dict().get(\"vrf\") == vrf})",
-    "if intent.device == device and intent.cell == cell})",
+    "if intent.peer and intent.device == device and intent.cell.to_dict().get(\"vrf\") == vrf})",
+    "if intent.peer and intent.device == device and intent.cell == cell})",
     "tests/unit/test_bgp_replaced.py::test_named_set_holds_every_neighbor_the_run_names_in_the_vrf"
   ],
   [
@@ -390,5 +390,159 @@
     "            or list(named) != sorted(set(named))):",
     "            or False):",
     "tests/unit/test_bgp_replaced.py::test_unnamed_rows_refuse_a_malformed_expectation"
+  ],
+  [
+    "bgp-reached-by-block-not-resets",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return intent.block is not None\n",
+    "    return intent.resets is not None and GLOBAL_RESETS <= intent.resets\n",
+    "tests/unit/test_bgp_replaced.py::test_global_rewrite_is_identified_by_block_not_attribute_resets"
+  ],
+  [
+    "bgp-adapter-block-dropped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    block=self.block if fields[\"state\"] == \"replaced\" else None,\n",
+    "                    block=None,\n",
+    "tests/unit/test_bgp_replaced.py::test_rewrite_retires_an_earlier_neighbor_and_passes_the_complete_path"
+  ],
+  [
+    "bgp-ios-block-whole-device",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "        block=(\"vrf\",),\n",
+    "        block=(),\n",
+    "tests/unit/test_bgp_replaced.py::test_ios_real_block_declaration_keeps_a_vrf_address_family_claim"
+  ],
+  [
+    "bgp-block-default-cell-missing",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        cells = [CELL] if replaced or (self.vrf_list_key is not None and fields.get(\"vrfs\")) else []\n",
+    "        cells = []\n",
+    "tests/unit/test_bgp_replaced.py::test_eos_vrf_only_rewrite_claims_default_absence_through_enforce"
+  ],
+  [
+    "bgp-block-named-vrf-missing",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            cells.extend(self.neighbor_cell({\"vrf\": vrf}) for vrf in fields.get(\"vrfs\", ()) if vrf != \"default\")\n",
+    "            cells.extend([])\n",
+    "tests/unit/test_bgp_replaced.py::test_bare_replaced_vrf_without_a_process_cannot_pass"
+  ],
+  [
+    "bgp-process-claim-reached-cell",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    for device, cell in _reached_cells(intents):\n        add(_make(device, PROCESS_PRESENT, \"\", {\"local_as\": local_as_by_device[device]}, cell))\n",
+    "",
+    "tests/unit/test_bgp_replaced.py::test_reached_default_cell_ends_with_a_summary_claim_for_preservation"
+  ],
+  [
+    "bgp-config-claims-first",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    for item in _unnamed_absent(intents):\n        add(item)\n    for item in _unnamed_vrfs(intents):\n        add(item)\n    process_devices = set(_reached_cells(intents))\n    for device, cell in _reached_cells(intents):\n        add(_make(device, PROCESS_PRESENT, \"\", {\"local_as\": local_as_by_device[device]}, cell))\n",
+    "    process_devices = set(_reached_cells(intents))\n    for device, cell in _reached_cells(intents):\n        add(_make(device, PROCESS_PRESENT, \"\", {\"local_as\": local_as_by_device[device]}, cell))\n    for item in _unnamed_absent(intents):\n        add(item)\n    for item in _unnamed_vrfs(intents):\n        add(item)\n",
+    "tests/unit/test_bgp_replaced.py::test_eos_vrf_only_rewrite_claims_default_absence_through_enforce"
+  ],
+  [
+    "bgp-process-resets-dropped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            resets = (self.process_resets if cell == CELL else frozenset()) if replaced else None\n",
+    "            resets = frozenset() if replaced else None\n",
+    "tests/unit/test_bgp_replaced.py::test_process_gaps_are_named_once_per_rewrite_with_multiple_reached_cells"
+  ],
+  [
+    "bgp-empty-key-neighbor-claims",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    for intent in intents:\n        if not intent.peer:\n            continue\n",
+    "    for intent in intents:\n",
+    "tests/unit/test_bgp_replaced.py::test_merged_vrf_carrier_adds_no_obligation_or_process_reset_gap"
+  ],
+  [
+    "bgp-merged-block-under-ios",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        cells = [CELL] if replaced or (self.vrf_list_key is not None and fields.get(\"vrfs\")) else []\n",
+    "        cells = [CELL] if replaced or self.vrf_list_key is None or fields.get(\"vrfs\") else []\n",
+    "tests/unit/test_bgp_replaced.py::test_merged_vrf_carrier_adds_no_obligation_or_process_reset_gap"
+  ],
+  [
+    "bgp-vrf-claim-dropped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    for item in _unnamed_vrfs(intents):\n",
+    "    for item in ():\n",
+    "tests/unit/test_bgp_replaced.py::test_eos_unnamed_vrf_is_reported_by_the_configuration_claim"
+  ],
+  [
+    "bgp-configured-vrfs-missing",
+    "plugins/plugin_utils/categories/bgp.py",
+    "\"present\": True,\n            \"configured_vrfs\": tuple(sorted(value[\"vrfs\"]))}))",
+    "\"present\": True}))",
+    "tests/unit/test_bgp_replaced.py::test_configuration_contexts_hold_the_same_configured_vrf_set"
+  ],
+  [
+    "bgp-vrf-named-ignores-intents",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        named = intent.get(\"vrfs\") | {item.cell.to_dict()[\"vrf\"] for item in intents if item.device == intent.device}\n",
+    "        named = intent.get(\"vrfs\")\n",
+    "tests/unit/test_bgp_replaced.py::test_vrf_name_from_a_later_family_intent_is_allowed"
+  ],
+  [
+    "bgp-vrf-named-ignores-merged-block",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if self.vrf_list_key is not None and cell == CELL:\n",
+    "            if self.vrf_list_key is not None and cell == CELL and replaced:\n",
+    "tests/unit/test_bgp_replaced.py::test_later_merged_vrf_widens_the_allowed_set_without_requiring_its_creation[bare-vrf]"
+  ],
+  [
+    "bgp-vrfs-admitted-on-ios",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "BINDING = c.Binding(\"bgp\", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS, witnesses=(AGE,))",
+    "BINDING = c.Binding(\"bgp\", PLATFORM.platform, READS, ADMISSIONS + (c.Admission(\"vrfs\", \"configured_vrfs\", \"S-configured-vrf-blocks\", \"tests/unit/fixtures/bgp_config/eos_vrf_noif.txt\", \"configuration / vrf blocks\"),), ADAPTERS, witnesses=(AGE,))",
+    "tests/unit/test_bgp_replaced.py::test_vrfs_is_not_admitted_or_claimed_on_ios"
+  ],
+  [
+    "bgp-vrf-row-equality",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return (c.Row(subject, \"configured_vrfs\", c.SubsetOf(named), c.Polarity.ASSERTED, \"point\", \"point\",\n",
+    "    return (c.Row(subject, \"configured_vrfs\", c.OrderedEquals(named), c.Polarity.ASSERTED, \"point\", \"point\",\n",
+    "tests/unit/test_bgp_replaced.py::test_later_merged_vrf_widens_the_allowed_set_without_requiring_its_creation[bare-vrf]"
+  ],
+  [
+    "bgp-config-membership-precedence",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    elif neighbor[\"configured_through\"] == \"activation_only\":\n",
+    "    else:\n",
+    "tests/unit/test_bgp_config.py::test_configured_through_prefers_an_own_line_over_membership"
+  ],
+  [
+    "bgp-config-membership-schema-open",
+    "plugins/plugin_utils/categories/bgp.py",
+    "neighbor[\"configured_through\"] not in CONFIGURED_THROUGH",
+    "False",
+    "tests/unit/test_bgp_config.py::test_configured_through_schema_has_exactly_three_words"
+  ],
+  [
+    "bgp-peer-group-row-dropped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return generic, peer_group, activation\n",
+    "    return generic, activation\n",
+    "tests/unit/test_bgp_replaced.py::test_eos_peer_group_explanation_is_published_and_enforced"
+  ],
+  [
+    "bgp-activation-row-dropped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return generic, peer_group, activation\n",
+    "    return generic, peer_group\n",
+    "tests/unit/test_bgp_replaced.py::test_eos_activation_only_neighbor_has_the_captured_explanation"
+  ],
+  [
+    "bgp-membership-rows-first",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return generic, peer_group, activation\n",
+    "    return peer_group, activation, generic\n",
+    "tests/unit/test_bgp_replaced.py::test_saved_rows_replay_both_mixed_refutations_and_keep_the_explanation_last"
+  ],
+  [
+    "bgp-membership-field-dropped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            **({\"configured_through\": neighbor[\"configured_through\"]} if \"configured_through\" in neighbor else {}),\n",
+    "",
+    "tests/unit/test_bgp_config.py::test_configured_through_identifies_activation_only_and_reaches_facts"
   ]
 ]

@@ -18,3 +18,5 @@ minor_changes:
     intent, present in the same read, are still healthy. REFUTED blocks enforcement.
     UNKNOWN is shown and does not block. Set ``converg_preservation`` to ``false``
     to turn it off.
+  - BGP global modules support replaced state with configuration-backed absence
+    claims for unnamed neighbors and, on EOS, unnamed VRF blocks.

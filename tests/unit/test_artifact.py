@@ -132,6 +132,35 @@ def test_writing_produces_a_file_and_a_digest(tmp_path):
     assert written.digest == hashlib.sha256(written.path.read_bytes()).hexdigest()
 
 
+def test_stored_block_expression_validates_dimensions_and_state():
+    item = a_body()["intent"][0]
+    for state in ("replaced", "overridden"):
+        for dimensions in ([], ["vrf"], ["vrf", "afi"]):
+            artifact._validate_intent({**item, "state": state, "block": dimensions}, 0)
+    for changed in ({"block": []}, {"state": "deleted", "block": []},
+                    {"state": "replaced", "block": ["vrf", "vrf"]},
+                    {"state": "replaced", "block": ["missing"]},
+                    {"state": "replaced", "block": [1]},
+                    {"state": "replaced", "block": "vrf"}):
+        with pytest.raises(artifact.ArtifactError):
+            artifact._validate_intent({**item, **changed}, 0)
+
+
+def test_stored_empty_key_needs_only_declared_block_attributes(monkeypatch):
+    from ansible_collections.converg.verify.plugins.plugin_utils import categories
+
+    item = a_body()["intent"][0]
+    item["subject"]["key"] = ""
+    monkeypatch.setitem(categories.REGISTRY, "bgp", replace(bgp.CATEGORY, block_attributes=frozenset()))
+    with pytest.raises(artifact.ArtifactError, match="key"):
+        artifact._validate_intent({**item, "assertions": []}, 0)
+    monkeypatch.setitem(categories.REGISTRY, "bgp", replace(bgp.CATEGORY, block_attributes=frozenset({"present"})))
+    with pytest.raises(artifact.ArtifactError, match="block attributes"):
+        artifact._validate_intent(item, 0)
+    item["assertions"] = [entry for entry in item["assertions"] if entry["attribute"] == "present"]
+    artifact._validate_intent(item, 0)
+
+
 def test_the_file_never_contains_its_own_digest(tmp_path):
     written = write_artifact(tmp_path)
 

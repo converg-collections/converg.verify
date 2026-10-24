@@ -1,0 +1,177 @@
+[
+  [
+    "compose-retire-skipped",
+    "plugins/plugin_utils/engine.py",
+    "            for subject in retired:\n",
+    "            for subject in ():\n",
+    "tests/unit/test_replaced_state.py::test_block_rewrite_retires_only_unnamed_subjects_inside_its_dimensions"
+  ],
+  [
+    "compose-retire-ignores-block-dims",
+    "plugins/plugin_utils/engine.py",
+    "subject.cell.to_dict().get(name) == expression.cell.to_dict().get(name) for name in expression.block",
+    "True for name in expression.block",
+    "tests/unit/test_replaced_state.py::test_block_rewrite_retires_only_unnamed_subjects_inside_its_dimensions"
+  ],
+  [
+    "compose-retire-keeps-source",
+    "plugins/plugin_utils/engine.py",
+    "                for key in [key for key in source_by_attribute if key[0] == subject]:\n",
+    "                for key in []:\n",
+    "tests/unit/test_replaced_state.py::test_later_merged_recreation_is_fresh_and_conflicts_name_its_source"
+  ],
+  [
+    "compose-retire-keeps-history",
+    "plugins/plugin_utils/engine.py",
+    "                history.pop(subject, None)\n",
+    "",
+    "tests/unit/test_replaced_state.py::test_retirement_drops_the_earlier_deletion_history"
+  ],
+  [
+    "compose-retire-incomplete-named",
+    "plugins/plugin_utils/engine.py",
+    "            named = {expression.subject for expression in rewrite}\n",
+    "            named = {rewrite[0].subject}\n",
+    "tests/unit/test_replaced_state.py::test_block_rewrite_gathers_all_named_subjects_before_retiring"
+  ],
+  [
+    "assert-named-empty-key-unchecked",
+    "plugins/plugin_utils/engine.py",
+    "        if not category.block_attributes:\n",
+    "        if False:\n",
+    "tests/unit/test_replaced_state.py::test_empty_key_needs_declared_block_attributes"
+  ],
+  [
+    "assert-named-empty-key-attributes-unchecked",
+    "plugins/plugin_utils/engine.py",
+    "        if not (set(values) | set(context or ())) <= category.block_attributes:\n",
+    "        if False:\n",
+    "tests/unit/test_replaced_state.py::test_empty_key_needs_declared_block_attributes"
+  ],
+  [
+    "assert-named-block-under-merged",
+    "plugins/plugin_utils/engine.py",
+    "        if semantics.unnamed_attributes is not Polarity.DEFAULT:\n",
+    "        if False:\n",
+    "tests/unit/test_replaced_state.py::test_block_expression_rejects_wrong_state_or_dimensions"
+  ],
+  [
+    "assert-named-block-outside-cells",
+    "plugins/plugin_utils/engine.py",
+    "or len(set(block)) != len(block) or not set(block) <= set(category.cells)):",
+    "or len(set(block)) != len(block)):",
+    "tests/unit/test_replaced_state.py::test_block_expression_rejects_wrong_state_or_dimensions"
+  ],
+  [
+    "artifact-block-unchecked",
+    "plugins/plugin_utils/artifact.py",
+    "        if \"block\" in item:\n",
+    "        if False:\n",
+    "tests/unit/test_artifact.py::test_stored_block_expression_validates_dimensions_and_state"
+  ],
+  [
+    "artifact-empty-key-unchecked",
+    "plugins/plugin_utils/artifact.py",
+    "allow_empty=bool(category.block_attributes)",
+    "allow_empty=True",
+    "tests/unit/test_artifact.py::test_stored_empty_key_needs_only_declared_block_attributes"
+  ],
+  [
+    "artifact-empty-key-attributes-unchecked",
+    "plugins/plugin_utils/artifact.py",
+    "            if subject[\"key\"] == \"\" and spec.name not in category.block_attributes:\n",
+    "            if False:\n",
+    "tests/unit/test_artifact.py::test_stored_empty_key_needs_only_declared_block_attributes"
+  ],
+  [
+    "assertion-set-block-dropped",
+    "plugins/plugin_utils/contract.py",
+    "        if self.block is not None:\n            result[\"block\"] = list(self.block)\n",
+    "",
+    "tests/unit/test_intent.py::test_assertion_set_serializes_only_an_explicit_block"
+  ],
+  [
+    "compose-block-lost-on-narrow-replacement",
+    "plugins/plugin_utils/engine.py",
+    "else previous.block if earlier == state == \"replaced\" else None)",
+    "else None)",
+    "tests/unit/test_replaced_state.py::test_composed_block_survives_a_narrow_replacement_and_ends_with_deletion"
+  ],
+  [
+    "retirement-check-dropped",
+    "plugins/plugin_utils/planning.py",
+    "        engine.validate_retirements(retirement_audit, plan.intents, plan.obligations, bindings.REGISTRY)\n",
+    "",
+    "tests/unit/test_retirement_audit.py::test_seal_rejects_retirement_when_derivation_omits_its_cover"
+  ],
+  [
+    "retirement-uncovered-accepted",
+    "plugins/plugin_utils/engine.py",
+    "            if not any(_covers_retirement(rewrite, subject, obligation, binding) for obligation in obligations):\n",
+    "            if False:\n",
+    "tests/unit/test_retirement_audit.py::test_seal_rejects_retirement_when_derivation_omits_its_cover"
+  ],
+  [
+    "retirement-out-of-block-accepted",
+    "plugins/plugin_utils/engine.py",
+    "            if not inside or subject.cell not in rewrite.reached_cells:\n",
+    "            if False:\n",
+    "tests/unit/test_retirement_audit.py::test_seal_check_refuses_an_out_of_block_retirement_even_with_a_cover"
+  ],
+  [
+    "retirement-audit-dropped",
+    "plugins/plugin_utils/engine.py",
+    "            if retirement_audit is not None:\n",
+    "            if False:\n",
+    "tests/unit/test_retirement_audit.py::test_retirement_inside_a_covered_block_seals"
+  ],
+  [
+    "retirement-compile-audit-dropped",
+    "plugins/plugin_utils/intent.py",
+    "engine.compose(category, items, by_platform, retirement_audit=retirement_audit)",
+    "engine.compose(category, items, by_platform)",
+    "tests/unit/test_retirement_audit.py::test_retirement_inside_a_covered_block_seals"
+  ],
+  [
+    "retirement-vrf-permission-ignored",
+    "plugins/plugin_utils/engine.py",
+    "    return (vrf_removal and obligation.kind == \"bgp.vrf.unnamed_absent\"\n",
+    "    return (True and obligation.kind == \"bgp.vrf.unnamed_absent\"\n",
+    "tests/unit/test_retirement_audit.py::test_vrf_absence_needs_declared_whole_vrf_removal"
+  ],
+  [
+    "retirement-vrf-permission-dropped",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "        retirement_vrf_absence=True,\n",
+    "        retirement_vrf_absence=False,\n",
+    "tests/unit/test_retirement_audit.py::test_eos_dropped_vrf_audit_retains_the_cell_and_accepts_vrf_absence"
+  ],
+  [
+    "subset-of-accepts-extra",
+    "plugins/plugin_utils/engine.py",
+    "    if isinstance(expected, SubsetOf):\n        return _comparison(isinstance(actual, (tuple, list)) and all(\n            any(values_equal(found, allowed) for allowed in expected.items) for found in actual))\n",
+    "    if isinstance(expected, SubsetOf):\n        return _comparison(True)\n",
+    "tests/unit/test_expectations.py::test_subset_of_checks_every_observed_item_and_requires_a_sequence"
+  ],
+  [
+    "subset-of-scalar-accepted",
+    "plugins/plugin_utils/engine.py",
+    "        return _comparison(isinstance(actual, (tuple, list)) and all(\n            any(values_equal(found, allowed) for allowed in expected.items) for found in actual))\n",
+    "        return _comparison(all(\n            any(values_equal(found, allowed) for allowed in expected.items) for found in actual))\n",
+    "tests/unit/test_expectations.py::test_subset_of_checks_every_observed_item_and_requires_a_sequence[a-False]"
+  ],
+  [
+    "subset-of-not-decoded",
+    "plugins/plugin_utils/contract.py",
+    "    if kind == \"subset_of\" and set(value) == {\"kind\", \"items\"}:\n",
+    "    if kind == \"disabled_subset_of\" and set(value) == {\"kind\", \"items\"}:\n",
+    "tests/unit/test_expectations.py::test_subset_of_round_trips_as_an_expectation_and_a_row"
+  ],
+  [
+    "subset-of-text",
+    "plugins/plugin_utils/engine.py",
+    "        return f\"subset of {expected.items!r}\"\n",
+    "        return \"unknown expectation\"\n",
+    "tests/unit/test_expectations.py::test_subset_of_text_and_verdict_kind"
+  ]
+]

@@ -536,17 +536,18 @@ def test_global_replaced_then_af_replaced_keeps_the_wide_reset():
         'eos-01', af_task(2, [family(peer, False)], state='replaced')['fields'], binding)
     composed, = engine.compose(bgp.CATEGORY, [wide, *(replace(n, sources=(2,)) for n in narrow)],
                                {EOS: binding})
-    # The narrow reset keeps remote_as; the wide one already reset enabled, which stays a gap.
+    # This synthetic wide reset covers every attribute. Its unnamed process leaves stay gaps.
     assert _claims(composed) == {'present': (True, ASSERTED), 'remote_as': (64513, ASSERTED),
                                  'local_as': (64512, ASSERTED), 'activated': (False, ASSERTED)}
     assert composed.state == 'replaced' and composed.resets is None
-    assert _gaps(composed) == ('enabled',)
+    assert _gaps(composed) == ('enabled', 'router_id', 'log_neighbor_changes', 'default_ipv4_unicast', 'vrfs')
     narrow_first, = engine.compose(bgp.CATEGORY, [replace(narrow[0], sources=(1,)),
                                                   replace(wide, sources=(2,))], {EOS: binding})
     # A wide replace after the narrow one resets activated, the one claim it does not name.
     assert set(_claims(narrow_first)) == {'present', 'remote_as'}
     assert narrow_first.resets is None
-    assert set(_gaps(narrow_first)) == {'enabled', 'local_as', 'activated'}
+    assert set(_gaps(narrow_first)) == {'enabled', 'local_as', 'activated',
+                                        'router_id', 'log_neighbor_changes', 'default_ipv4_unicast', 'vrfs'}
 
 
 def test_resets_survive_the_artifact_round_trip():
@@ -567,7 +568,7 @@ def test_resets_survive_the_artifact_round_trip():
 def test_a_gap_belongs_to_the_replaced_task_that_reset_it(monkeypatch):
     from ansible_collections.converg.verify.plugins.plugin_utils import intent
 
-    # Global replaced is refused at intake today; admit it here to compose the two writers.
+    # Keep the global writer available while composing both writers' reset ownership.
     monkeypatch.setattr(adapters.for_action('arista.eos.eos_bgp_global'), 'states',
                         frozenset({'merged', 'replaced'}))
     peer = '192.168.126.10'
@@ -579,6 +580,7 @@ def test_a_gap_belongs_to_the_replaced_task_that_reset_it(monkeypatch):
              (wide, af_task(2, [family(peer, True)], state='replaced'))]
     records = planning._default_gap_coverage(intent.compile_intent(tasks), tasks)
     assert [(r['sequence'], r['action'], r['path']) for r in records] == [
+        (1, 'arista.eos.eos_bgp_global', 'router_id'),
         (1, 'arista.eos.eos_bgp_global', 'enabled')]
 
 

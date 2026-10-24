@@ -1,6 +1,7 @@
 """Sealed predicates preserve types, order and composition across JSON."""
 import json
 from dataclasses import replace
+from types import MappingProxyType
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
@@ -139,3 +140,54 @@ def test_partial_is_sealed_only_when_set():
         c.expectation_from_dict({**plain.to_dict(), 'partial': False})
     with pytest.raises(ValueError):
         c.OrderedSubsequence(('a',), partial=True)
+
+
+@pytest.mark.parametrize('actual,holds', [
+    ((), True), (('a',), True), (('b', 'a'), True), (['b'], True),
+    (('c',), False), (('a', 'c'), False), ('a', False), (None, False),
+    ({'a'}, False), ({'a': True}, False),
+])
+def test_subset_of_checks_every_observed_item_and_requires_a_sequence(actual, holds):
+    expected = c.SubsetOf(('a', 'b'))
+    assert engine.evaluate_expectation(expected, actual).status is (
+        c.RowStatus.PROVEN if holds else c.RowStatus.REFUTED)
+
+
+@pytest.mark.parametrize('allowed,actual', [(True, 1), (1, True), (1, 1.0)])
+def test_subset_of_keeps_strict_value_types(allowed, actual):
+    assert engine.evaluate_expectation(c.SubsetOf((allowed,)), (actual,)).status is c.RowStatus.REFUTED
+
+
+def test_subset_of_round_trips_as_an_expectation_and_a_row():
+    expected = c.SubsetOf(('a', 'b'))
+    payload = json.loads(json.dumps(expected.to_dict()))
+    assert payload == {'kind': 'subset_of', 'items': ['a', 'b']}
+    assert c.expectation_from_dict(payload) == expected
+    assert c.SubsetOf.from_dict(payload) == expected
+    sealed = row(expected=expected)
+    assert c.Row.from_dict(json.loads(json.dumps(sealed.to_dict()))) == sealed
+    with pytest.raises(ValueError, match='malformed expectation'):
+        c.expectation_from_dict({**payload, 'extra': True})
+
+
+def test_subset_of_freezes_nested_items():
+    items = [{'members': ['a', 'b']}]
+    expected = c.SubsetOf(items)
+    items[0]['members'].append('c')
+    assert expected.items[0]['members'] == ('a', 'b')
+    actual = MappingProxyType({'members': ('a', 'b')})
+    different = MappingProxyType({'members': ('a', 'b', 'c')})
+    assert engine.evaluate_expectation(expected, (actual,)).status is c.RowStatus.PROVEN
+    assert engine.evaluate_expectation(expected, (different,)).status is c.RowStatus.REFUTED
+    assert engine.evaluate_expectation(expected, (dict(actual),)).status is c.RowStatus.REFUTED
+
+
+def test_subset_of_text_and_verdict_kind():
+    from ansible_collections.converg.verify.plugins.plugin_utils import verdict
+
+    expected = c.SubsetOf(('a', 'b'))
+    assert engine._expectation_text(expected) == "subset of ('a', 'b')"
+    assert verdict._expected_kind(expected) == 'subset_of'
+    outcome = engine.evaluate_expectation(c.Conditional(((None, expected),)), ('a',))
+    assert outcome.status is c.RowStatus.PROVEN
+    assert outcome.detail == "alternative 0: otherwise; subset of ('a', 'b')"

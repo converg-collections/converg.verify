@@ -54,5 +54,37 @@
     "source_sha256": "3cef54b0f53689ccdd9a9de7e3d23fa7fa591582506b438f1b628752b5b0847b",
     "fixture_sha256": "3cef54b0f53689ccdd9a9de7e3d23fa7fa591582506b438f1b628752b5b0847b",
     "projection": "byte-identical published sample"
+  },
+  {
+    "fixture": "eos_vrf_no_default_neighbors.txt",
+    "source": "tests/unit/fixtures/bgp_config/eos_vrf_noif.txt",
+    "command": "show running-config section router bgp",
+    "source_sha256": "ea8e39c573de22adfff326a5652b7efce02353f7e10a78a53e498c0706e4c13e",
+    "fixture_sha256": "dcf7b5b2fee1d788b642eeba58fa7bb45a87be579475a942a4148d287f099a3f",
+    "projection": "synthetic: removed all six default-VRF neighbor and activation lines; the CVAF block is unchanged",
+    "removed_lines": [
+      "   neighbor 10.255.93.3 remote-as 65093",
+      "   neighbor 10.255.93.4 remote-as 65094",
+      "   neighbor 192.168.126.10 remote-as 64513",
+      "   neighbor 192.168.126.10 shutdown",
+      "      no neighbor 10.255.93.4 activate",
+      "      neighbor 192.168.126.10 activate"
+    ]
+  },
+  {
+    "fixture": "eos_with_new_vrf.txt",
+    "source": "tests/unit/fixtures/eos_running_bgp_established.txt",
+    "command": "show running-config section router bgp",
+    "source_sha256": "e4ce8b4a7f15dea4d2e32f80446f02ec72f15680b12c5f6488d58df2c1c6f248",
+    "fixture_sha256": "e1e56e62fdbbd66341c9275f391800c38c9aabc8c25c29e2d3c845dcd870937e",
+    "projection": "synthetic: appended vrf NEW with neighbor 10.255.95.1 remote-as 65001"
+  },
+  {
+    "fixture": "eos_peer_group_only.txt",
+    "source": "tests/unit/fixtures/eos_running_bgp_established.txt",
+    "command": "show running-config section router bgp",
+    "source_sha256": "e4ce8b4a7f15dea4d2e32f80446f02ec72f15680b12c5f6488d58df2c1c6f248",
+    "fixture_sha256": "15544b7661794512d4798cb4f172f55a5c993bb155fe93db86d9ba2338699d89",
+    "projection": "synthetic: appended a peer group PG, its remote AS 65010, and membership of neighbor 10.9.9.9"
   }
 ]

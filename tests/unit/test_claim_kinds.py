@@ -40,12 +40,13 @@ def test_bgp_kinds_derive_temporal_kinds_and_vocabulary():
     assert dict(bgp.CATEGORY.vocabulary) == {bgp.SESSION_ADMIN_DOWN: (
         "administrative shutdown evidence is missing; "
         "cannot distinguish shutdown from connection failure"),
-        bgp.NEIGHBOR_UNNAMED_ABSENT: "the router bgp configuration"}
+        bgp.NEIGHBOR_UNNAMED_ABSENT: "the router bgp configuration",
+        "bgp.vrf.unnamed_absent": "the router bgp configuration"}
     assert {kind.name for kind in bgp.KINDS} == {
         bgp.PROCESS_PRESENT, bgp.NEIGHBOR_CONFIGURED, bgp.NEIGHBOR_ABSENT, bgp.NEIGHBOR_ACTIVATED, bgp.NEIGHBOR_NOT_ACTIVATED,
-        bgp.SESSION_ESTABLISHED, bgp.SESSION_ADMIN_DOWN, bgp.SESSION_NOT_ESTABLISHED, bgp.NEIGHBOR_UNNAMED_ABSENT}
+        bgp.SESSION_ESTABLISHED, bgp.SESSION_ADMIN_DOWN, bgp.SESSION_NOT_ESTABLISHED, bgp.NEIGHBOR_UNNAMED_ABSENT, "bgp.vrf.unnamed_absent"}
     assert {kind.name: kind.reads for kind in bgp.KINDS if kind.reads != ("bgp.summary",)} == {
-        bgp.NEIGHBOR_UNNAMED_ABSENT: (bgp.CONFIG_READ,)}
+        bgp.NEIGHBOR_UNNAMED_ABSENT: (bgp.CONFIG_READ,), "bgp.vrf.unnamed_absent": (bgp.CONFIG_READ,)}
     with pytest.raises(ValueError, match="declares no claim kind"):
         bgp.CATEGORY.kind("bgp.unknown")
     with pytest.raises(ValueError, match="claim kind twice"):

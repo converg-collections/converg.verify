@@ -105,7 +105,10 @@ def test_two_cells_same_peer_have_distinct_obligations_and_reads(monkeypatch, tm
     plan, sealed, fragment, _observed, _commands = observe([default, vrf], {
         'show ip bgp summary vrf default | json': (FIXTURES.parent / 'eos_bgp_summary_established.json').read_text(),
         'show bgp ipv4 unicast summary vrf CVAF | json': json.dumps({'vrfs': {'CVAF': section}})})
-    assert len(plan.intents) == 2 and len(plan.obligations) == 6
+    assert len(plan.intents) == 3 and len(plan.obligations) == 6
+    assert len([item for item in plan.intents if item.peer]) == 2
+    carrier, = [item for item in plan.intents if not item.peer]
+    assert carrier.cell == bgp.CELL and carrier.block is None
     assert len({o.obligation_id for o in plan.obligations}) == 6
     result = deciding.reconcile(sealed, [fragment])
     assert result.status == 'PASS', result

@@ -1,0 +1,20 @@
+router bgp 64512
+   router-id 192.168.126.2
+   !
+   address-family ipv4
+   !
+   vrf CVAF
+      rd 64512:901
+      router-id 10.255.91.1
+      neighbor 10.255.92.2 remote-as 65092
+      neighbor 10.255.92.3 remote-as 65093
+      neighbor 10.255.92.3 shutdown
+      neighbor 10.255.92.4 remote-as 65094
+      neighbor 10.255.92.5 remote-as 65095
+      !
+      address-family ipv4
+         neighbor 10.255.92.2 activate
+         no neighbor 10.255.92.4 activate
+      !
+      address-family ipv6
+         neighbor 10.255.92.4 activate

@@ -21,6 +21,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_dura
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
     CONFIG_READ,
+    PROCESS_RESETS,
     BgpGlobalAdapter,
     project_config,
     validate_config,
@@ -59,7 +60,7 @@ _IPV4_ADDRESS = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
 def _summary(raw: str) -> dict:
     text = raw or ""
     if not text.strip():
-        return {"local_as": None, "neighbors": {}}
+        return {"local_as": None, "neighbors": {}, "local_as_unreadable": "empty_ios_summary"}
 
     local_as_match = _LOCAL_AS.search(text)
     if local_as_match is None:
@@ -149,6 +150,8 @@ ADAPTERS = {
             "bgp_global.bgp_global"
         ),
         argspec_class="Bgp_globalArgs",
+        block=("vrf",),
+        process_resets=PROCESS_RESETS,
     ),
 }
 

@@ -227,3 +227,110 @@ def test_stored_intent_state_must_be_an_admitted_non_default_state():
     for state in ("merged", "purged", 1):
         with pytest.raises(artifact.ArtifactError, match="admitted resource state"):
             artifact._validate_intent({**stored, "state": state}, 0)
+
+
+def block_probe():
+    return replace(probe_category(), cells=("vrf", "afi"))
+
+
+def block_item(category, binding, key, sequence, *, vrf="a", afi="ipv4", device="device",
+               state="merged", values=None, **kwargs):
+    cell = c.Cell((("vrf", vrf), ("afi", afi)))
+    return engine.assert_named(category, binding, c.SubjectKey(device, cell, key),
+                               {"present": True} if values is None else values,
+                               state, (sequence,), **kwargs)
+
+
+@pytest.mark.parametrize("dimensions,kept", [(("vrf",), {"X", "Z"}), ((), {"X"})])
+def test_block_rewrite_retires_only_unnamed_subjects_inside_its_dimensions(dimensions, kept):
+    category = block_probe()
+    binding = probe_binding_for(category)
+    items = [block_item(category, binding, "X", 1), block_item(category, binding, "Y", 1),
+             block_item(category, binding, "Z", 1, vrf="b"),
+             block_item(category, binding, "Y", 1, device="other"),
+             block_item(category, binding, "X", 2, state="replaced", block=dimensions)]
+    result = engine.compose(category, items, {binding.platform: binding})
+    assert {item.peer for item in result if item.device == "device"} == kept
+    assert next(item for item in result if item.device == "other").sources == (1,)
+    rewritten = next(item for item in result if item.peer == "X")
+    assert rewritten.state == "replaced" and rewritten.block == dimensions
+
+
+def test_block_rewrite_gathers_all_named_subjects_before_retiring():
+    category = block_probe()
+    binding = probe_binding_for(category)
+    items = [block_item(category, binding, "X", 1), block_item(category, binding, "Y", 1),
+             block_item(category, binding, "X", 2, state="replaced", block=()),
+             block_item(category, binding, "Y", 2, state="replaced", block=())]
+    result = engine.compose(category, items, {binding.platform: binding})
+    assert [(item.peer, item.sources) for item in result] == [("X", (1, 2)), ("Y", (1, 2))]
+
+
+def test_later_merged_recreation_is_fresh_and_conflicts_name_its_source():
+    category = block_probe()
+    category = replace(category, attributes=tuple(replace(spec, reject_conflict=True)
+                       if spec.name == "enabled" else spec for spec in category.attributes))
+    binding = probe_binding_for(category)
+    items = [block_item(category, binding, "Y", 1, values={"enabled": True}),
+             block_item(category, binding, "X", 2, state="replaced", block=("vrf",)),
+             block_item(category, binding, "Y", 3, values={"enabled": False})]
+    result = engine.compose(category, items, {binding.platform: binding})
+    fresh = next(item for item in result if item.peer == "Y")
+    assert (fresh.state, fresh.sources, fresh.block, fresh.enabled) == ("merged", (3,), None, False)
+    items.append(block_item(category, binding, "Y", 4, values={"enabled": True}))
+    with pytest.raises(engine.CompositionConflict, match="sequences 3 and 4"):
+        engine.compose(category, items, {binding.platform: binding})
+
+
+def test_retirement_drops_the_earlier_deletion_history():
+    category = block_probe()
+    category = replace(category, attributes=(*category.attributes,
+                       c.Attribute("history", c.Kind.SEQUENCE, lambda value: isinstance(value, tuple), "history")),
+                       deletion_context=frozenset({"enabled"}), deletion_history="history")
+    binding = probe_binding_for(category)
+    items = [block_item(category, binding, "Y", 1, values={"enabled": True}),
+             block_item(category, binding, "X", 2, state="replaced", block=()),
+             block_item(category, binding, "Y", 3, values={"enabled": False}),
+             block_item(category, binding, "Y", 4, state="deleted")]
+    result = engine.compose(category, items, {binding.platform: binding})
+    assert next(item for item in result if item.peer == "Y").get("history") == ({"enabled": False},)
+
+
+@pytest.mark.parametrize("state,dimensions", [
+    ("merged", ("vrf",)), ("deleted", ()), ("replaced", ("missing",)),
+    ("replaced", ("vrf", "vrf")), ("replaced", ["vrf"]), ("replaced", (1,)),
+])
+def test_block_expression_rejects_wrong_state_or_dimensions(state, dimensions):
+    category = block_probe()
+    with pytest.raises(ValueError, match="block"):
+        block_item(category, probe_binding_for(category), "X", 1, state=state, block=dimensions)
+
+
+def test_empty_key_needs_declared_block_attributes():
+    category = block_probe()
+    binding = probe_binding_for(category)
+    with pytest.raises(ValueError, match="key"):
+        block_item(category, binding, "", 1, values={})
+    category = replace(category, block_attributes=frozenset({"present"}))
+    item = block_item(category, binding, "", 1)
+    assert item.peer == "" and item.present is True
+    with pytest.raises(ValueError, match="block attributes"):
+        block_item(category, binding, "", 1, values={"enabled": True})
+    with pytest.raises(ValueError, match="block attributes"):
+        replace(category, block_attributes=frozenset({"missing"}))
+
+
+def test_composed_block_survives_a_narrow_replacement_and_ends_with_deletion():
+    category = block_probe()
+    binding = probe_binding_for(category)
+    rewritten = block_item(category, binding, "X", 1, state="replaced", block=("vrf",))
+    narrow = block_item(category, binding, "X", 2, state="replaced", resets={"enabled"},
+                        values={"enabled": True})
+    result, = engine.compose(category, [rewritten, narrow], {binding.platform: binding})
+    assert result.block == ("vrf",)
+    result, = engine.compose(category, [rewritten, narrow, block_item(category, binding, "X", 3)],
+                              {binding.platform: binding})
+    assert result.block == ("vrf",)
+    result, = engine.compose(category, [rewritten, block_item(category, binding, "X", 2, state="deleted")],
+                              {binding.platform: binding})
+    assert result.block is None

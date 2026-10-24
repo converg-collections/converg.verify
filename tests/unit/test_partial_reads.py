@@ -100,6 +100,9 @@ def test_unreadable_needs_key(monkeypatch, key):
 def test_parse_result_bgp_identical():
     expected = json.loads((FIXTURES / 'partial_read_bgp_values.json').read_text())
     for key, original in expected.items():
+        if key == 'ios_no_neighbors':
+            # The blank IOS capture now names why its local AS is unreadable.
+            original = {**original, 'local_as_unreadable': 'empty_ios_summary'}
         vendor, state = key.split('_', 1)
         platform = 'cisco.ios.ios' if vendor == 'ios' else 'arista.eos.eos'
         suffix = 'txt' if vendor == 'ios' else 'json'

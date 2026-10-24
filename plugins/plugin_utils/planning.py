@@ -22,6 +22,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     categories,
     classify,
+    engine,
     packs,
     preservation,
     spool,
@@ -297,10 +298,15 @@ def _build_plan(
             )
         return plan
 
+    retirement_audit = []
     try:
-        plan.intents = intent_module.compile_intent(applied)
+        plan.intents = intent_module.compile_intent(applied, retirement_audit=retirement_audit)
         plan.coverage.extend(_default_gap_coverage(plan.intents, applied))
         plan.obligations = obligations_module.derive(plan.intents)
+        engine.validate_retirements(retirement_audit, plan.intents, plan.obligations, bindings.REGISTRY)
+    except engine.RetirementIntegrityError as error:
+        plan.problems.append(("INTEGRITY_FAILED", str(error)))
+        return plan
     except intent_module.IntentConflict as error:
         plan.problems.append(("INTENT_CONFLICT", str(error)))
         return plan

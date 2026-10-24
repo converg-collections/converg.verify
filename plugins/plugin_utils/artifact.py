@@ -147,11 +147,18 @@ def _validate_intent(value: Any, index: int) -> None:
         item = _mapping(value, label, frozenset({
             "category", "subject", "platform", "assertions", "sources"})
             | ({"state"} if "state" in value else frozenset())
-            | ({"resets"} if "resets" in value else frozenset()))
+            | ({"resets"} if "resets" in value else frozenset())
+            | ({"block"} if "block" in value else frozenset()))
         if "state" in item and (item["state"] == "merged" or not isinstance(item["state"], str)
                                 or not getattr(STATE_SEMANTICS.get(item["state"]), "admitted_kinds", ())):
             raise ArtifactError(f"{label}.state is not an admitted resource state")
         category = get(item["category"])
+        if "block" in item:
+            dimensions = _list(item["block"], label + ".block")
+            if (item.get("state") not in {"replaced", "overridden"}
+                    or not all(isinstance(name, str) for name in dimensions)
+                    or len(set(dimensions)) != len(dimensions) or not set(dimensions) <= set(category.cells)):
+                raise ArtifactError(f"{label}.block must name distinct category cells under a replacing state")
         if "resets" in item:
             # Only a replaced expression resets, and it names its category's attributes once each.
             names = _list(item["resets"], label + ".resets")
@@ -161,13 +168,15 @@ def _validate_intent(value: Any, index: int) -> None:
                 raise ArtifactError(f"{label}.resets is not a sorted set of category attributes")
         subject = _mapping(item["subject"], label + ".subject", frozenset({"device", "cell", "key"}))
         _safe_text(subject["device"], label + ".device")
-        _subject_key(category, subject["key"], label + ".key")
+        _subject_key(category, subject["key"], label + ".key", allow_empty=bool(category.block_attributes))
         key = SubjectKey.from_dict(subject)
         bindings.require_cell(item["category"], item["platform"], key.cell)
         seen = set()
         for assertion in _list(item["assertions"], label + ".assertions"):
             _mapping(assertion, label + ".assertion", frozenset({"attribute", "value", "polarity"}))
             spec = category.attribute(assertion["attribute"])
+            if subject["key"] == "" and spec.name not in category.block_attributes:
+                raise ArtifactError(f"{label} empty subject key may name only block attributes")
             engine.admission(category, bindings.get(item["category"], item["platform"]),
                              spec.name, platform=item["platform"])
             if (spec.name in seen or assertion["polarity"] not in {"asserted", "default", "absent"}
