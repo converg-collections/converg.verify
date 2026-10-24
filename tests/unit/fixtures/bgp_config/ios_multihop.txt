@@ -1,0 +1,13 @@
+router bgp 65001
+ bgp router-id 10.100.255.1
+ bgp log-neighbor-changes
+ neighbor 10.100.253.2 remote-as 65002
+ neighbor 10.100.253.2 shutdown
+ neighbor 10.100.253.2 ebgp-multihop 2
+ neighbor 10.100.253.2 update-source Loopback2
+ neighbor 10.100.254.2 remote-as 65002
+ neighbor 10.100.254.2 ebgp-multihop 2
+ neighbor 10.100.254.2 update-source Loopback1
+ neighbor 10.100.255.2 remote-as 65002
+ neighbor 10.100.255.2 ebgp-multihop 2
+ neighbor 10.100.255.2 update-source Loopback0

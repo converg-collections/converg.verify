@@ -13,7 +13,7 @@ EOS = 'arista.eos.eos'
 
 # Sources: vrf_fields.UnknownInterfacePart/unknown_word and each VRF parser's
 # unmodelled-family/export clauses; lag_fields.UnknownWord/uncertified_member;
-# ospf_fields.Record and ios_ospf._Broken; eos_bgp.parse_summary.
+# ospf_fields.Record and ios_ospf._Broken; eos_bgp.parse_summary; bgp.project_config.
 # vrf_fields.config_part for vrf.config (ios_vrf.parse_config and eos_vrf.parse_config).
 SHARED_FIELDS = MappingProxyType({
     (IOS, 'platform.interfaces'): FIELDS,
@@ -27,6 +27,8 @@ REASONS = MappingProxyType({
     (IOS, 'bgp.summary'): frozenset(),
     (EOS, 'bgp.summary'): frozenset({'unknown_word', 'cell_not_readable'}),
     (EOS, 'bgp.activation'): frozenset({'cell_not_readable'}),
+    (IOS, 'bgp.config'): frozenset({'unplaceable_line'}),
+    (EOS, 'bgp.config'): frozenset({'unplaceable_line'}),
     (IOS, 'ospf.process'): frozenset({'unplaceable_line'}),
     (EOS, 'ospf.process'): frozenset(),
     (IOS, 'ospf.interface'): frozenset({'cell_not_readable', 'unknown_word', 'unplaceable_line'}),

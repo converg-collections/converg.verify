@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BGP declarations and normalization for IOS."""
+"""BGP declarations and normalization for IOS.
+
+`show running-config | section ^router bgp` (`bgp.config`) is a configuration read under
+the secret rule: `categories.bgp.project_config` keeps only the typed projection and drops
+every other line while parsing, `neighbor X password ...` included, so no line, password
+or key is stored. The anchored filter prints the router bgp block and nothing else; it
+cannot be narrower, because the neighbors, their remote AS and their activation are spread
+across that one block and its address families. The block also holds the VRF address
+families (`address-family ipv4 vrf X`); they describe other cells and are not read.
+"""
 from __future__ import annotations
 
 import re
@@ -11,7 +20,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.addresses import (
 from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_duration
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
+    CONFIG_READ,
     BgpGlobalAdapter,
+    project_config,
+    validate_config,
     validate_summary,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -95,9 +107,21 @@ def _summary(raw: str) -> dict:
     }
 
 
-READS = (
+def parse_config(raw: str) -> dict | c.ParseResult:
+    """Project `show running-config | section ^router bgp` to the typed configuration value."""
+    return project_config(raw, PLATFORM.pack_name, router_id=("bgp", "router-id"), log_default=False)
+
+
+CONFIG_COMMAND = "show running-config | section ^router bgp"
+SUMMARY_READS = (
     c.Read("bgp.summary", CELL, "show bgp ipv4 unicast summary",
            _summary, True, ("age",), enumerates=True, key_domain=is_canonical_ip, schema=validate_summary),
+)
+# The block lists every neighbor the default VRF configures, with no key argument, so a
+# neighbor it does not print is not configured: the read enumerates its cell.
+READS = SUMMARY_READS + (
+    c.Read(CONFIG_READ, CELL, CONFIG_COMMAND, parse_config, True,
+           enumerates=True, key_domain=is_canonical_ip, schema=validate_config),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-ios-ipv4-default: bgp default ipv4-unicast is on"
@@ -106,7 +130,7 @@ ADMISSIONS = tuple(
                 justification + "; " + SUMMARY_PRECONDITIONS,
                 f"tests/unit/fixtures/ios_bgp_summary_{negative}.txt",
                 f"{read.command} / {human}", witness)
-    for read in READS
+    for read in SUMMARY_READS
     for attribute, field, justification, negative, human, witness in (
         ("local_as", "local_as", "S-reader-local-as", "established", "local AS", None),
         ("remote_as", "remote_as", "S-reader-remote-as", "established", "peer AS", None),

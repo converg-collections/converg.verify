@@ -1,0 +1,58 @@
+[
+  {
+    "fixture": "ios_no_default_ipv4.txt",
+    "source": "lab-cert-2026-09-27/post/bg7-7_0.txt",
+    "command": "show running-config | section ^router bgp",
+    "source_sha256": "6de049240a6d6e76f8d2392927fd521b4c4bc8a0a33a5081273a32ba7e0c8bc4",
+    "fixture_sha256": "6de049240a6d6e76f8d2392927fd521b4c4bc8a0a33a5081273a32ba7e0c8bc4",
+    "projection": "byte-identical capture"
+  },
+  {
+    "fixture": "ios_summary_no_default_ipv4.txt",
+    "source": "lab-cert-2026-09-27/post/bg7-7_1.txt",
+    "command": "show bgp ipv4 unicast summary",
+    "source_sha256": "302293581dd79a29e19be5d5f3f77b8e14af716cfe327fc05d6dccecb0d214d0",
+    "fixture_sha256": "302293581dd79a29e19be5d5f3f77b8e14af716cfe327fc05d6dccecb0d214d0",
+    "projection": "byte-identical capture"
+  },
+  {
+    "fixture": "ios_vrf_address_family.txt",
+    "source": "lab-cert-2026-09-27/post/bg3-cfg_0.txt",
+    "command": "show running-config | section ^router bgp",
+    "source_sha256": "4e1b143aa34107e0e3fe9fa8233c12ca047977d78cd734ea0ea99b137a6a077c",
+    "fixture_sha256": "4e1b143aa34107e0e3fe9fa8233c12ca047977d78cd734ea0ea99b137a6a077c",
+    "projection": "byte-identical capture"
+  },
+  {
+    "fixture": "ios_multihop.txt",
+    "source": "lab-cert-2026-09-27/close/r3-ios_3.txt",
+    "command": "show running-config | section router bgp",
+    "source_sha256": "992ec4cd97181f6340aa95ce4a119b05cc2a44813b1df31244f3b543b0e8d218",
+    "fixture_sha256": "992ec4cd97181f6340aa95ce4a119b05cc2a44813b1df31244f3b543b0e8d218",
+    "projection": "byte-identical capture; the unanchored filter printed only the router bgp block"
+  },
+  {
+    "fixture": "eos_vrf_noif.txt",
+    "source": "bgp-af/eos-captures/10-noif__show_running-config_section_router_bgp.txt",
+    "command": "show running-config section router bgp",
+    "source_sha256": "cf3dc5c6ead0ca08e2154b10481391392ed5a0174774473284cbca0db810d54b",
+    "fixture_sha256": "ea8e39c573de22adfff326a5652b7efce02353f7e10a78a53e498c0706e4c13e",
+    "projection": "removed capture comment header only"
+  },
+  {
+    "fixture": "eos_vrf_families.txt",
+    "source": "lab-cert-2026-09-27/post/bg6c-before_0.txt",
+    "command": "show running-config section router bgp",
+    "source_sha256": "85c4136931979ddd815dc6730fe0e4dd8696b213b0c87d575f355a6ecae13739",
+    "fixture_sha256": "85c4136931979ddd815dc6730fe0e4dd8696b213b0c87d575f355a6ecae13739",
+    "projection": "byte-identical capture"
+  },
+  {
+    "fixture": "published_eos_module_global.txt",
+    "source": "arista.eos 12.2.0 tests/unit/modules/network/eos/fixtures/eos_bgp_global_config.cfg (GPL-3.0)",
+    "command": "show running-config | section bgp (the module's own read, mocked in its unit tests)",
+    "source_sha256": "3cef54b0f53689ccdd9a9de7e3d23fa7fa591582506b438f1b628752b5b0847b",
+    "fixture_sha256": "3cef54b0f53689ccdd9a9de7e3d23fa7fa591582506b438f1b628752b5b0847b",
+    "projection": "byte-identical published sample"
+  }
+]

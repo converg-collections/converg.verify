@@ -39,11 +39,13 @@ def test_bgp_kinds_derive_temporal_kinds_and_vocabulary():
         bgp.SESSION_ESTABLISHED, bgp.SESSION_ADMIN_DOWN, bgp.SESSION_NOT_ESTABLISHED}
     assert dict(bgp.CATEGORY.vocabulary) == {bgp.SESSION_ADMIN_DOWN: (
         "administrative shutdown evidence is missing; "
-        "cannot distinguish shutdown from connection failure")}
+        "cannot distinguish shutdown from connection failure"),
+        bgp.NEIGHBOR_UNNAMED_ABSENT: "the router bgp configuration"}
     assert {kind.name for kind in bgp.KINDS} == {
         bgp.PROCESS_PRESENT, bgp.NEIGHBOR_CONFIGURED, bgp.NEIGHBOR_ABSENT, bgp.NEIGHBOR_ACTIVATED, bgp.NEIGHBOR_NOT_ACTIVATED,
-        bgp.SESSION_ESTABLISHED, bgp.SESSION_ADMIN_DOWN, bgp.SESSION_NOT_ESTABLISHED}
-    assert all(kind.reads == ("bgp.summary",) for kind in bgp.KINDS)
+        bgp.SESSION_ESTABLISHED, bgp.SESSION_ADMIN_DOWN, bgp.SESSION_NOT_ESTABLISHED, bgp.NEIGHBOR_UNNAMED_ABSENT}
+    assert {kind.name: kind.reads for kind in bgp.KINDS if kind.reads != ("bgp.summary",)} == {
+        bgp.NEIGHBOR_UNNAMED_ABSENT: (bgp.CONFIG_READ,)}
     with pytest.raises(ValueError, match="declares no claim kind"):
         bgp.CATEGORY.kind("bgp.unknown")
     with pytest.raises(ValueError, match="claim kind twice"):
@@ -336,11 +338,10 @@ def test_the_catalogue_names_each_actions_states_and_refusal_reasons():
     rendered = catalogue.render("bgp")
     for platform, action in ((IOS, "cisco.ios.ios_bgp_global"), ("arista.eos.eos", "arista.eos.eos_bgp_global")):
         line = next(line for line in rendered.splitlines() if f"| {action} |" in line)
-        assert line.startswith(f"bgp | {platform} | {action} | merged | ")
-        assert ("replaced: Under replaced the whole router bgp block is replaced, so unnamed neighbors "
-                "are removed; proving their absence needs the configuration read.") in line
-        assert ("deleted: Neighbor removal needs the configuration read; it lands with the BGP "
-                "deletion pass.") in line
+        assert line.startswith(f"bgp | {platform} | {action} | merged, replaced | ")
+        assert ("deleted: The module keeps the router bgp process and removes neighbors in a way that "
+                "differs by platform and by what the task names; converg does not claim it yet.") in line
+        assert "replaced:" not in line
         assert ("overridden: Override removes every unnamed neighbor in every VRF and family; proving "
                 "that needs the configuration read in every cell.") in line
     assert adapters.supported_states() == {"merged", "replaced", "present", "patched", "absent"}

@@ -188,20 +188,18 @@ def test_classification_reads_the_adapters_own_states(probe):
 
 
 @pytest.mark.parametrize("action", ["cisco.ios.ios_bgp_global", "arista.eos.eos_bgp_global"])
-def test_bgp_refuses_replaced_with_its_reason(action):
+def test_bgp_refuses_deleted_with_its_reason(action):
     adapter = adapters.for_action(action)
-    assert adapter.states == frozenset({"merged"})
+    assert adapter.states == frozenset({"merged", "replaced"})
     host = "ios-01" if ".ios." in action else "eos-01"
     record = CapturedTask(sequence=1, action=action, host=host,
-                          fields={"state": "replaced", "neighbors": [], "shape": ()})
+                          fields={"state": "deleted", "neighbors": [], "shape": ()})
     result = classify.classify(record, {"ios-01": "cisco.ios.ios", "eos-01": "arista.eos.eos"})
     assert result.availability_reason == "unsupported_state"
-    assert "Supported states are merged. Under replaced the whole router bgp block is replaced, " \
-        "so unnamed neighbors are removed; proving their absence needs the configuration read." \
-        in result.reason
-    merged = classify.classify(replace(record, fields={"state": None, "neighbors": [], "shape": ()}),
-                               {"ios-01": "cisco.ios.ios", "eos-01": "arista.eos.eos"})
-    assert merged.reason.endswith("Supported states are merged.")
+    assert result.reason.endswith(
+        "Supported states are merged, replaced. The module keeps the router bgp process and removes "
+        "neighbors in a way that differs by platform and by what the task names; converg does not "
+        "claim it yet.")
 
 
 def test_default_gaps_are_empty_outside_replaced():

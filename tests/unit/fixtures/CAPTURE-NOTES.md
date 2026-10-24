@@ -1314,3 +1314,28 @@ tests retain CV_A's active family and route targets from the example reads,
 and use the empty connected tables from LI3-down-08 and LE4-down-06.
 These combined reads test the example's task order and verdict. S1 must
 replace them with one complete live read set after the swapped-order run.
+
+## BGP configuration read, `bgp_config/`
+
+`bgp_config/provenance.json` gives each file's source capture file, both SHA-256 values
+and the projection (byte-identical except where a capture comment header was removed). Devices:
+ios-01 (c8000v, IOS XE 17.06.05), eos-01 (cEOS 4.32.0F), and ocplab-eos (cEOS 4.32.0F, the device
+the BGP address-family captures used).
+
+| Fixture | Device | Command | UTC read bracket | What it shows |
+|---|---|---|---|---|
+| `ios_no_default_ipv4.txt` | ios-01 | `show running-config \| section ^router bgp` | 2026-10-07 01:43:55.826601 to 01:43:56.046253 | `no bgp default ipv4-unicast`, an IPv6 neighbor printed in capitals, an IPv6 address family, an `address-family ipv6 vrf CVAF` block |
+| `ios_summary_no_default_ipv4.txt` | ios-01 | `show bgp ipv4 unicast summary` | 01:43:56.049573 to 01:43:56.197460, the same session | the two activated neighbors only; 10.255.93.4 and the IPv6 neighbor are configured but not listed |
+| `ios_vrf_address_family.txt` | ios-01 | `show running-config \| section ^router bgp` | 2026-10-07 01:36:30.145749 to 01:36:30.387282 | `no neighbor X activate`, and VRF neighbors inside `address-family ipv4 vrf CVAF` |
+| `ios_multihop.txt` | ios-01 | `show running-config \| section router bgp` (unanchored; it printed the router bgp block only) | 2026-10-06 23:47:53.368279 to 23:47:53.671270 | `shutdown`, `ebgp-multihop` and `update-source` lines and no address family block |
+| `eos_vrf_noif.txt` | ocplab-eos | `show running-config section router bgp` | 2026-10-05 21:32:56 (capture header) | default and `vrf CVAF` neighbors, `no neighbor X activate`, a shut neighbor, an IPv6 family in the VRF |
+| `eos_vrf_families.txt` | eos-01 | `show running-config section router bgp` | 2026-10-07 01:41:32.929347 to 01:41:33.090742 | evpn, labeled-unicast and multicast families, an IPv6 neighbor in a VRF, and 10.255.92.6 printed only in an activation statement |
+| `published_eos_module_global.txt` | arista.eos 12.2.0 unit-test sample (GPL-3.0) | the module's own `show running-config \| section bgp` | none | a `router ospf` block the broader filter prints before router bgp, two peer groups (one with a password line), a VRF block with no neighbor |
+
+No capture holds a `neighbor X password` line; the planted-secret tests add the lines to the
+established captures and say so. `show running-config all | section router bgp` on eos-01
+(capture `lab-cert-2026-09-27/close/r3-eos_2.txt`) prints `bgp log-neighbor-changes` and `bgp
+default ipv4-unicast` among the defaults, which is why an EOS block that prints neither runs with
+both on. Every ios-01 capture prints `bgp log-neighbor-changes`; the cisco.ios module's own
+example shows the block printing nothing after `no bgp log-neighbor-changes`, which is the basis
+for reading an absent line as off on IOS.

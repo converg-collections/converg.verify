@@ -170,7 +170,7 @@ def test_merged_state_is_supported(action, validator, key):
     assert adapters.for_action(action).supports(fields) is True
 
 
-@pytest.mark.parametrize("state", ["deleted", "replaced", "overridden", "purged"])
+@pytest.mark.parametrize("state", ["deleted", "overridden", "purged"])
 @pytest.mark.parametrize(
     "action,validator,key",
     [(IOS_ACTION, ios_args, "neighbors"), (EOS_ACTION, eos_args, "neighbor")],

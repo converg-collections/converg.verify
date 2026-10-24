@@ -26,6 +26,9 @@ AUDIT = {
     # Every configured peer of the VRF, activated or not, in every family.
     **{(E, 'bgp.activation', (('afi', afi), ('safi', 'unicast'), ('vrf', vrf))): True
        for afi in ('ipv4', 'ipv6') for vrf in ('default', '{vrf}')},
+    # The router bgp block prints every configured neighbor of every VRF.
+    (I, 'bgp.config', DEFAULT_BGP): True, (E, 'bgp.config', DEFAULT_BGP): True,
+    **{(E, 'bgp.config', (('afi', afi), ('safi', 'unicast'), ('vrf', '{vrf}'))): True for afi in ('ipv4', 'ipv6')},
     (I, 'ospf.interface', OSPF): True,  # every OSPF interface of every process
     (I, 'ospf.neighbor', OSPF): True,
     (I, 'ospf.process', OSPF): True,  # every process block

@@ -1,5 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BGP declarations and normalization for EOS."""
+"""BGP declarations and normalization for EOS.
+
+`show running-config section router bgp` (`bgp.config`) is a configuration read under the
+secret rule: `categories.bgp.project_config` keeps only the typed projection and drops
+every other line while parsing, `neighbor X password ...` included, so no line, password
+or key is stored. The section filter cannot be narrower: the neighbors of every VRF, their
+remote AS and their activation are spread across the one router bgp block, its address
+families and its `vrf X` sub-blocks. It is narrower than `section bgp`, which also prints
+any other block with a line naming bgp (the arista.eos module's own test sample prints a
+`router ospf` block that redistributes bgp); such blocks are skipped unread in any case.
+"""
 from __future__ import annotations
 
 import json
@@ -13,12 +23,15 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings.vrf_fields
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     ACTIVATION_READ,
     CELL,
+    CONFIG_READ,
     KNOWN_FAMILIES,
     NEIGHBOR_ACTIVATED,
     NEIGHBOR_NOT_ACTIVATED,
     BgpAddressFamilyAdapter,
     BgpGlobalAdapter,
+    project_config,
     validate_activation,
+    validate_config,
     validate_summary,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -240,6 +253,15 @@ def vrf_parameter(value):
     return isinstance(value, str) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != "all"
 
 
+def parse_config(raw: str) -> dict | c.ParseResult:
+    """Project `show running-config section router bgp` to the typed configuration value, per VRF."""
+    return project_config(raw, PLATFORM.pack_name, router_id=("router-id",), log_default=True,
+                          vrf_name=vrf_key)
+
+
+CONFIG_COMMAND = "show running-config section router bgp"
+
+
 def _default_summary(raw):
     result = _summary(raw)
     if result.get("vrf", "default") != "default":
@@ -264,6 +286,15 @@ READS = (
              "show bgp summary vrf {vrf} | json", _activation, True,
              enumerates=True, key_domain=is_canonical_ip, schema=validate_activation,
              parameters=("vrf",), domains={"vrf": vrf_parameter}) for afi in ("ipv4", "ipv6")),
+    # One object per cell, one command for all: the block lists every neighbor of every VRF
+    # with no key argument, so a neighbor it does not print in the cell's VRF is not
+    # configured there and the read enumerates each cell. The decoder picks the VRF.
+    c.Read(CONFIG_READ, CELL, CONFIG_COMMAND, parse_config, True,
+           enumerates=True, key_domain=is_canonical_ip, schema=validate_config),
+    *(c.Read(CONFIG_READ, c.Cell.from_dict({"vrf": "{vrf}", "afi": afi, "safi": "unicast"}),
+             CONFIG_COMMAND, parse_config, True, enumerates=True, key_domain=is_canonical_ip,
+             schema=validate_config, parameters=("vrf",), domains={"vrf": vrf_parameter})
+      for afi in ("ipv4", "ipv6")),
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-eos-ipv4-scope: existing merged BGP IPv4 verification scope"

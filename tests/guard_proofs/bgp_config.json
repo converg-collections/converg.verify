@@ -1,0 +1,394 @@
+[
+  [
+    "bgp-config-keeps-no-raw-text",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    value = {\"vrfs\": {}}\n",
+    "    value = {\"vrfs\": {}, \"raw\": raw}\n",
+    "tests/unit/test_bgp_config.py::test_planted_secrets_never_reach_the_projection"
+  ],
+  [
+    "bgp-config-raw-text-reaches-baseline",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    value = {\"vrfs\": {}}\n",
+    "    value = {\"vrfs\": {}, \"raw\": raw}\n",
+    "tests/unit/test_bgp_config.py::test_planted_secrets_never_reach_the_baseline_document"
+  ],
+  [
+    "bgp-config-raw-text-reaches-observe",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    value = {\"vrfs\": {}}\n",
+    "    value = {\"vrfs\": {}, \"raw\": raw}\n",
+    "tests/unit/test_bgp_replaced.py::test_planted_secrets_through_observe_decide_publish_and_enforce"
+  ],
+  [
+    "bgp-config-description-text-kept",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        neighbor[\"description_present\"] = True\n",
+    "        neighbor[\"description_present\"] = \" \".join(rest[1:])\n",
+    "tests/unit/test_bgp_config.py::test_planted_secrets_never_reach_the_projection"
+  ],
+  [
+    "bgp-config-password-kept",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    elif rest[0] == \"description\":\n",
+    "    elif rest[0] == \"password\":\n        neighbor[\"password\"] = rest[-1]\n    elif rest[0] == \"description\":\n",
+    "tests/unit/test_bgp_config.py::test_planted_secrets_never_reach_the_projection"
+  ],
+  [
+    "bgp-config-description-presence",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        neighbor[\"description_present\"] = True\n",
+    "        neighbor[\"description_present\"] = False\n",
+    "tests/unit/test_bgp_config.py::test_planted_secrets_never_reach_the_projection"
+  ],
+  [
+    "bgp-config-shutdown",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        neighbor[\"shutdown\"] = True\n",
+    "        neighbor[\"shutdown\"] = False\n",
+    "tests/unit/test_bgp_config.py::test_configuration_projects_each_capture_to_the_typed_value"
+  ],
+  [
+    "bgp-config-negated-neighbor-lines",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if negated:\n        return True\n    if rest[0] == \"remote-as\":",
+    "    if rest[0] == \"remote-as\":",
+    "tests/unit/test_bgp_config.py::test_a_negated_neighbor_line_outside_a_family_sets_nothing"
+  ],
+  [
+    "bgp-config-activation-negation",
+    "plugins/plugin_utils/categories/bgp.py",
+    "neighbor[\"activated\"][family] = not negated",
+    "neighbor[\"activated\"][family] = True",
+    "tests/unit/test_bgp_config.py::test_configuration_projects_each_capture_to_the_typed_value"
+  ],
+  [
+    "bgp-config-activation-only-neighbor",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    neighbor = scope[\"neighbors\"].setdefault(\n",
+    "    if in_family and peer not in scope[\"neighbors\"]:\n        return True\n    neighbor = scope[\"neighbors\"].setdefault(\n",
+    "tests/unit/test_bgp_config.py::test_neighbor_printed_only_in_an_address_family_is_configured"
+  ],
+  [
+    "bgp-config-second-remote-as",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if neighbor[\"remote_as\"] is not None or len(rest) < 2:",
+    "if len(rest) < 2:",
+    "tests/unit/test_bgp_config.py::test_configuration_error_text_names_line_and_block_only"
+  ],
+  [
+    "bgp-config-ios-vrf-family-skipped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if \"vrf\" in words:\n",
+    "            if False:\n",
+    "tests/unit/test_bgp_config.py::test_ios_vrf_address_families_are_not_default_neighbors"
+  ],
+  [
+    "bgp-config-ipv6-canonical",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    canonical = address.compressed\n",
+    "    canonical = text\n",
+    "tests/unit/test_bgp_config.py::test_ipv6_neighbor_key_is_canonical"
+  ],
+  [
+    "bgp-config-scoped-address-refused",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return canonical if is_canonical_ip(canonical) else None",
+    "    return canonical",
+    "tests/unit/test_bgp_config.py::test_neighbor_line_this_parser_cannot_key_makes_the_read_incomplete"
+  ],
+  [
+    "bgp-config-peer-group-unkeyed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        return key in groups\n",
+    "        return True\n",
+    "tests/unit/test_bgp_config.py::test_neighbor_line_this_parser_cannot_key_makes_the_read_incomplete"
+  ],
+  [
+    "bgp-config-peer-group-dropped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        return key in groups\n",
+    "        return False\n",
+    "tests/unit/test_bgp_config.py::test_peer_group_lines_are_dropped_and_leave_the_read_complete"
+  ],
+  [
+    "bgp-config-unplaceable-part",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if unplaceable:\n",
+    "    if False:\n",
+    "tests/unit/test_bgp_config.py::test_neighbor_line_this_parser_cannot_key_makes_the_read_incomplete"
+  ],
+  [
+    "bgp-config-router-id-ipv4",
+    "plugins/plugin_utils/categories/bgp.py",
+    "address if not negated and address is not None and \".\" in address else None",
+    "address if not negated and address is not None else None",
+    "tests/unit/test_bgp_config.py::test_router_id_keeps_only_an_ipv4_address"
+  ],
+  [
+    "bgp-config-log-default",
+    "plugins/plugin_utils/categories/bgp.py",
+    "\"log_neighbor_changes\": log_default if log is None else log,",
+    "\"log_neighbor_changes\": True if log is None else log,",
+    "tests/unit/test_bgp_config.py::test_each_platform_fills_its_own_process_defaults"
+  ],
+  [
+    "bgp-config-vrf-inherits-log",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            log = process[\"log_neighbor_changes\"] if log is None else log\n",
+    "",
+    "tests/unit/test_bgp_config.py::test_an_eos_vrf_runs_with_the_process_switches_it_does_not_print"
+  ],
+  [
+    "bgp-config-vrf-inherits-default",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            default = process[\"default_ipv4_unicast\"] if default is None else default\n",
+    "",
+    "tests/unit/test_bgp_config.py::test_an_eos_vrf_runs_with_the_process_switches_it_does_not_print"
+  ],
+  [
+    "bgp-config-default-ipv4-switch",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            scope[\"default_ipv4_unicast\"] = not negated\n",
+    "            scope[\"default_ipv4_unicast\"] = True\n",
+    "tests/unit/test_bgp_config.py::test_configuration_projects_each_capture_to_the_typed_value"
+  ],
+  [
+    "bgp-config-second-process",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if local_as is not None:\n",
+    "                if False:\n",
+    "tests/unit/test_bgp_config.py::test_configuration_error_text_names_line_and_block_only"
+  ],
+  [
+    "bgp-config-vrf-name",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if name != \"default\" or not vrf_name(words[1]) or not _CONFIG_VRF.fullmatch(words[1]):",
+    "if False:",
+    "tests/unit/test_bgp_config.py::test_configuration_error_text_names_line_and_block_only"
+  ],
+  [
+    "bgp-config-second-vrf-block",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if words[1] in scopes:\n",
+    "            if False:\n",
+    "tests/unit/test_bgp_config.py::test_configuration_error_text_names_line_and_block_only"
+  ],
+  [
+    "bgp-config-as-range",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if 1 <= value <= MAX_AS_NUMBER:\n",
+    "        if True:\n",
+    "tests/unit/test_bgp_config.py::test_configuration_error_text_names_line_and_block_only"
+  ],
+  [
+    "bgp-config-asdot",
+    "plugins/plugin_utils/categories/bgp.py",
+    "int(high) * 65536 + int(low)",
+    "int(high) + int(low)",
+    "tests/unit/test_bgp_config.py::test_asdot_numbers_read_as_plain_numbers"
+  ],
+  [
+    "bgp-config-schema-vrf-name",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if not isinstance(name, str) or not _CONFIG_VRF.fullmatch(name):\n",
+    "        if not isinstance(name, str):\n",
+    "tests/unit/test_bgp_config.py::test_configuration_schema_refuses_raw_or_mistyped_values"
+  ],
+  [
+    "bgp-config-schema-closed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    config = _mapping(value, label, frozenset({\"vrfs\"}))\n",
+    "    config = _mapping(value, label, frozenset({\"vrfs\"}) | (frozenset(value) if isinstance(value, Mapping) else frozenset()))\n",
+    "tests/unit/test_bgp_config.py::test_configuration_schema_refuses_raw_or_mistyped_values"
+  ],
+  [
+    "bgp-config-schema-router-id",
+    "plugins/plugin_utils/categories/bgp.py",
+    "isinstance(item[\"router_id\"], str) and \".\" in item[\"router_id\"] and is_canonical_ip(item[\"router_id\"])):",
+    "isinstance(item[\"router_id\"], str)):",
+    "tests/unit/test_bgp_config.py::test_configuration_schema_refuses_raw_or_mistyped_values"
+  ],
+  [
+    "bgp-config-schema-neighbor-key",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            _ipv4(peer, f\"{where}.neighbors key\")\n",
+    "",
+    "tests/unit/test_bgp_config.py::test_configuration_schema_refuses_raw_or_mistyped_values"
+  ],
+  [
+    "bgp-config-schema-activation",
+    "plugins/plugin_utils/categories/bgp.py",
+    "not isinstance(family, str) or not _CONFIG_FAMILY.fullmatch(family) or type(state) is not bool",
+    "not isinstance(family, str) or type(state) is not bool",
+    "tests/unit/test_bgp_config.py::test_configuration_schema_refuses_raw_or_mistyped_values"
+  ],
+  [
+    "bgp-config-schema-flags",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            for flag in (\"shutdown\", \"description_present\"):\n",
+    "            for flag in (\"description_present\",):\n",
+    "tests/unit/test_bgp_config.py::test_configuration_schema_refuses_raw_or_mistyped_values"
+  ],
+  [
+    "bgp-config-decoded-alone",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if \"bgp.summary\" in values:\n",
+    "        if False:\n",
+    "tests/unit/test_bgp_config.py::test_configuration_is_never_joined_to_the_session_summary"
+  ],
+  [
+    "bgp-config-absent-vrf-no-process",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if scope is None:\n        return c.FamilyFacts(())\n",
+    "    if scope is None:\n        scope = {\"neighbors\": {}, \"local_as\": 1}\n",
+    "tests/unit/test_bgp_config.py::test_a_vrf_without_configuration_is_an_empty_family_without_a_process"
+  ],
+  [
+    "bgp-config-whole-part-unenumerated",
+    "plugins/plugin_utils/categories/bgp.py",
+    "unreadable_reasons={\"*\": whole.reason}), enumerated=False)",
+    "unreadable_reasons={\"*\": whole.reason}), enumerated=True)",
+    "tests/unit/test_bgp_config.py::test_an_unkeyed_neighbor_line_leaves_the_family_unenumerated"
+  ],
+  [
+    "bgp-config-whole-part-context",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    whole = _whole_part(unreadable, CONFIG_READ)\n",
+    "    whole = None\n",
+    "tests/unit/test_bgp_config.py::test_an_unkeyed_neighbor_line_leaves_the_family_unenumerated"
+  ],
+  [
+    "bgp-config-family-remote-as",
+    "plugins/plugin_utils/categories/bgp.py",
+    "**({} if remote is None else {\"remote_as\": remote})}))",
+    "}))",
+    "tests/unit/test_bgp_config.py::test_configuration_family_lists_the_cell_vrf_neighbors_and_the_process"
+  ],
+  [
+    "bgp-config-ios-log-default",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "router_id=(\"bgp\", \"router-id\"), log_default=False)",
+    "router_id=(\"bgp\", \"router-id\"), log_default=True)",
+    "tests/unit/test_bgp_config.py::test_each_platform_fills_its_own_process_defaults"
+  ],
+  [
+    "bgp-config-eos-vrf-blocks",
+    "plugins/plugin_utils/bindings/eos_bgp.py",
+    "                          vrf_name=vrf_key)",
+    "                          vrf_name=None)",
+    "tests/unit/test_bgp_config.py::test_configuration_projects_each_capture_to_the_typed_value"
+  ],
+  [
+    "bgp-config-part-rule",
+    "plugins/plugin_utils/bindings/part_rules.py",
+    "    (IOS, 'bgp.config'): frozenset({'unplaceable_line'}),\n",
+    "",
+    "tests/unit/test_stored_parts.py::test_reason_declarations_pin_every_parser_read"
+  ],
+  [
+    "bgp-replaced-admitted",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    states = frozenset({\"merged\", \"replaced\"})\n    resets = GLOBAL_RESETS",
+    "    states = frozenset({\"merged\"})\n    resets = GLOBAL_RESETS",
+    "tests/unit/test_bgp_replaced.py::test_global_replaced_is_supported_and_resets_only_what_the_module_writes"
+  ],
+  [
+    "bgp-replaced-global-resets",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    resets = GLOBAL_RESETS\n",
+    "    resets = None\n",
+    "tests/unit/test_bgp_replaced.py::test_global_replaced_is_supported_and_resets_only_what_the_module_writes"
+  ],
+  [
+    "bgp-replaced-global-resets-passed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "values, fields[\"state\"], resets=self.resets,",
+    "values, fields[\"state\"],",
+    "tests/unit/test_bgp_replaced.py::test_af_activation_survives_a_later_global_replaced"
+  ],
+  [
+    "bgp-replaced-activation-not-reset",
+    "plugins/plugin_utils/categories/bgp.py",
+    "GLOBAL_RESETS = frozenset({\"local_as\", \"remote_as\", \"enabled\"})",
+    "GLOBAL_RESETS = frozenset({\"local_as\", \"remote_as\", \"enabled\", \"activated\"})",
+    "tests/unit/test_bgp_replaced.py::test_af_activation_survives_a_later_global_replaced"
+  ],
+  [
+    "bgp-replaced-unnamed-derived",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    for item in _unnamed_absent(intents):\n        add(item)\n",
+    "",
+    "tests/unit/test_bgp_replaced.py::test_replaced_fails_naming_an_unnamed_neighbor_the_summary_does_not_list"
+  ],
+  [
+    "bgp-replaced-unnamed-first",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return derived\n",
+    "    return sorted(derived, key=lambda item: item.kind == NEIGHBOR_UNNAMED_ABSENT)\n",
+    "tests/unit/test_bgp_replaced.py::test_replaced_derives_one_unnamed_absence_row_first_in_its_cell"
+  ],
+  [
+    "bgp-replaced-af-only-no-unnamed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "intent.resets is not None and GLOBAL_RESETS <= intent.resets",
+    "intent.resets is not None",
+    "tests/unit/test_bgp_replaced.py::test_af_replaced_alone_derives_no_unnamed_absence"
+  ],
+  [
+    "bgp-replaced-merged-no-unnamed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return intent.resets is not None and GLOBAL_RESETS <= intent.resets",
+    "    return intent.resets is None or GLOBAL_RESETS <= intent.resets",
+    "tests/unit/test_bgp_replaced.py::test_merged_derives_no_unnamed_absence_and_never_reads_the_configuration"
+  ],
+  [
+    "bgp-replaced-named-across-vrf",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if intent.device == device and intent.cell.to_dict().get(\"vrf\") == vrf})",
+    "if intent.device == device and intent.cell == cell})",
+    "tests/unit/test_bgp_replaced.py::test_named_set_holds_every_neighbor_the_run_names_in_the_vrf"
+  ],
+  [
+    "bgp-replaced-named-excluded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "c.FieldIn(\"key\", frozenset(named), negated=True)",
+    "c.FieldIn(\"key\", frozenset(named), negated=False)",
+    "tests/unit/test_bgp_replaced.py::test_replaced_with_no_unnamed_neighbor_passes"
+  ],
+  [
+    "bgp-replaced-empty-passes",
+    "plugins/plugin_utils/categories/bgp.py",
+    "f\"{CONFIG_READ} / present\", at_least=0,",
+    "f\"{CONFIG_READ} / present\", at_least=1,",
+    "tests/unit/test_bgp_replaced.py::test_replaced_with_no_unnamed_neighbor_passes"
+  ],
+  [
+    "bgp-replaced-absence-needs-config",
+    "plugins/plugin_utils/categories/bgp.py",
+    "c.ClaimKind(NEIGHBOR_UNNAMED_ABSENT, (CONFIG_READ,),",
+    "c.ClaimKind(NEIGHBOR_UNNAMED_ABSENT, (\"bgp.summary\",),",
+    "tests/unit/test_bgp_replaced.py::test_replaced_fails_naming_an_unnamed_neighbor_the_summary_does_not_list"
+  ],
+  [
+    "bgp-replaced-unnamed-rows",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if obligation.kind == NEIGHBOR_UNNAMED_ABSENT:\n        return _unnamed_rows(obligation)\n",
+    "",
+    "tests/unit/test_bgp_replaced.py::test_replaced_fails_naming_an_unnamed_neighbor_the_summary_does_not_list"
+  ],
+  [
+    "bgp-replaced-eos-vrf",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        vrf = cell.to_dict().get(\"vrf\")\n        named = sorted(",
+    "        vrf = \"default\"\n        named = sorted(",
+    "tests/unit/test_bgp_replaced.py::test_eos_replaced_in_a_vrf_fails_naming_the_unnamed_vrf_neighbor"
+  ],
+  [
+    "bgp-replaced-expectation-checked",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            or list(named) != sorted(set(named))):",
+    "            or False):",
+    "tests/unit/test_bgp_replaced.py::test_unnamed_rows_refuse_a_malformed_expectation"
+  ]
+]

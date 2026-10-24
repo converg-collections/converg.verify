@@ -23,6 +23,9 @@
   "arista.eos.eos/bgp.activation": [
     "cell_not_readable"
   ],
+  "arista.eos.eos/bgp.config": [
+    "unplaceable_line"
+  ],
   "arista.eos.eos/bgp.summary": [
     "cell_not_readable",
     "unknown_word"
@@ -98,6 +101,9 @@
   "cisco.ios.ios/acl_attachment.slots": [
     "slot_disagreement",
     "unmodelled_kind"
+  ],
+  "cisco.ios.ios/bgp.config": [
+    "unplaceable_line"
   ],
   "cisco.ios.ios/bgp.summary": [],
   "cisco.ios.ios/lag.bundle_members": [

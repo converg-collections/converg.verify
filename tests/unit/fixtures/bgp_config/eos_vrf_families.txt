@@ -1,0 +1,25 @@
+router bgp 65002
+   router-id 10.100.255.2
+   neighbor 10.255.93.3 remote-as 65093
+   !
+   address-family evpn
+      neighbor 10.255.93.3 activate
+   !
+   address-family ipv4 labeled-unicast
+      neighbor 10.255.93.3 activate
+   !
+   address-family ipv4 multicast
+      neighbor 10.255.93.3 activate
+   !
+   vrf CVAF
+      rd 65002:901
+      router-id 10.255.95.2
+      neighbor 10.255.95.1 remote-as 65001
+      neighbor 2001:db8:92::9 remote-as 65099
+      !
+      address-family ipv4
+         neighbor 10.255.92.6 activate
+         neighbor 10.255.95.1 activate
+      !
+      address-family ipv6
+         neighbor 2001:db8:92::9 activate

@@ -188,6 +188,5 @@ def test_missing_cell_does_not_hide_other_cell_results():
         assert finding.status == ('met' if by_id[finding.obligation_id].cell == bgp.CELL else 'failed')
 
 
-def test_ios_replaced_remains_unadmitted():
+def test_ios_address_family_module_remains_unadmitted():
     assert adapters.for_action('cisco.ios.ios_bgp_address_family') is None
-    assert 'replaced' not in adapters.for_action('cisco.ios.ios_bgp_global').states

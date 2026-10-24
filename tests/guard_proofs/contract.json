@@ -2,8 +2,8 @@
   [
     "state-admission",
     "plugins/plugin_utils/categories/bgp.py",
-    "    states = frozenset({\"merged\"})",
-    "    states = frozenset({\"merged\", \"deleted\"})",
+    "    states = frozenset({\"merged\", \"replaced\"})\n    resets = GLOBAL_RESETS",
+    "    states = frozenset({\"merged\", \"replaced\", \"deleted\"})\n    resets = GLOBAL_RESETS",
     "tests/unit/test_intent.py::test_deleted_state_cannot_be_compiled_as_present_intent"
   ],
   [

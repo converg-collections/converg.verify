@@ -149,7 +149,7 @@
   [
     "global-deleted-reason",
     "plugins/plugin_utils/categories/bgp.py",
-    "        \"deleted\": \"Neighbor removal needs the configuration read; it lands with the BGP deletion pass.\",\n",
+    "        \"deleted\": \"The module keeps the router bgp process and removes neighbors in a way that differs by \"\n                   \"platform and by what the task names; converg does not claim it yet.\",\n",
     "",
     "tests/unit/test_bgp_activation.py::test_af_deletion_states_name_their_reason[deleted]"
   ],

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 from collections.abc import Mapping
 from dataclasses import replace
@@ -23,6 +24,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.obligations import 
     ObligationDerivationError,
     ObligationIdCollision,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
 
 PROCESS_PRESENT = "bgp.process.present"
@@ -33,6 +35,7 @@ NEIGHBOR_NOT_ACTIVATED = "bgp.neighbor.not_activated"
 SESSION_ESTABLISHED = "bgp.session.established"
 SESSION_ADMIN_DOWN = "bgp.session.admin_down"
 SESSION_NOT_ESTABLISHED = "bgp.session.not_established"
+NEIGHBOR_UNNAMED_ABSENT = "bgp.neighbor.unnamed_absent"
 
 INITIAL_WAIT_SECONDS = 5
 SAMPLE_INTERVAL_SECONDS = 5
@@ -86,6 +89,31 @@ def _make(
     return replace(item, rows=rows_for(item)) if kind not in {NEIGHBOR_ABSENT, SESSION_NOT_ESTABLISHED} else item
 
 
+def _replaced_by_global(intent):
+    """Whether a global replaced expression reached this subject.
+
+    A global replaced expression resets the neighbor's own attributes (GLOBAL_RESETS); an
+    address family replaced expression resets activation only, and only the global one
+    rewrites the router bgp block and so removes the neighbors it does not name. Resets are
+    None outside replaced, so merged never reaches here.
+    """
+    return intent.resets is not None and GLOBAL_RESETS <= intent.resets
+
+
+def _unnamed_absent(intents):
+    """One absence claim per cell a global replaced expression reached.
+
+    The claim excludes every neighbor the run names in the cell's VRF on that device, in any
+    family, so it never contradicts a claim the run makes about a named neighbor.
+    """
+    cells = sorted({(intent.device, intent.cell) for intent in intents if _replaced_by_global(intent)})
+    for device, cell in cells:
+        vrf = cell.to_dict().get("vrf")
+        named = sorted({intent.peer for intent in intents
+                        if intent.device == device and intent.cell.to_dict().get("vrf") == vrf})
+        yield _make(device, NEIGHBOR_UNNAMED_ABSENT, "", {"named": tuple(named)}, cell)
+
+
 def omega(intents, identifier=None):
     """Derive every summary-answerable obligation implied by the intent."""
     derived = []
@@ -135,6 +163,10 @@ def omega(intents, identifier=None):
                 f"{item.kind} for {item.device} neighbor {item.peer}"
             )
 
+    # First in each cell, so the cell's last obligation, which preservation reads, stays a
+    # session claim decoded from the summary.
+    for item in _unnamed_absent(intents):
+        add(item)
     process_devices: set[tuple] = set()
     for intent in intents:
         if intent.present is False:
@@ -243,6 +275,7 @@ def _declared(name):
 
 
 ACTIVATION_READ = "bgp.activation"
+CONFIG_READ = "bgp.config"
 _FAMILY_NAMES = {"ipv4": "IPv4 unicast", "ipv6": "IPv6 unicast"}
 
 
@@ -252,6 +285,10 @@ def _whole_part(unreadable, read_id):
 
 
 def decode(device, values, cell=CELL, unreadable=None):
+    if CONFIG_READ in values:
+        if "bgp.summary" in values:
+            raise ValueError("BGP configuration is decoded alone, never joined to the session summary")
+        return configuration_family(device, values[CONFIG_READ], cell, unreadable)
     value = values["bgp.summary"]
     if not isinstance(value, Mapping) or not isinstance(value.get("neighbors"), Mapping):
         raise TypeError("the normalized observation has no neighbors mapping")
@@ -341,6 +378,34 @@ def process_fact(device, value, cell=CELL):
                         {"key": "", "local_as": value.get("local_as"), "present": True})
 
 
+def configuration_family(device, value, cell=CELL, unreadable=None):
+    """Every neighbor the cell's VRF configures, from the projected configuration read.
+
+    The read lists the whole router bgp block, so a neighbor it does not print is not
+    configured in the VRF. A VRF the block does not print has no BGP configuration: the
+    family is empty and has no process record, which is what absence looks like.
+    """
+    if not isinstance(value, Mapping) or not isinstance(value.get("vrfs"), Mapping):
+        raise TypeError("the normalized configuration has no vrfs mapping")
+    whole = _whole_part(unreadable, CONFIG_READ)
+    if whole is not None:
+        return c.FamilyFacts((), replace(process_fact(device, {}, cell), unreadable=frozenset({"*"}),
+                                         unreadable_reasons={"*": whole.reason}), enumerated=False)
+    scope = value["vrfs"].get(cell.to_dict().get("vrf"))
+    if scope is None:
+        return c.FamilyFacts(())
+    records = []
+    for peer, neighbor in scope["neighbors"].items():
+        if not CATEGORY.key_domain(peer) or not isinstance(neighbor, Mapping):
+            raise ValueError("invalid normalized configured neighbor key or record")
+        remote = neighbor.get("remote_as")
+        records.append(c.FactRecord(c.SubjectKey(device, cell, peer), FIELDS, {
+            "key": peer, "local_as": scope["local_as"], "present": True,
+            **({} if remote is None else {"remote_as": remote})}))
+    return c.FamilyFacts(tuple(records), c.FactRecord(
+        c.SubjectKey(device, cell, ""), FIELDS, {"key": "", "local_as": scope["local_as"], "present": True}))
+
+
 ATTRIBUTES = (
     c.Attribute("local_as", c.Kind.SCALAR, _asn, "32 bit AS", reject_conflict=True),
     c.Attribute("remote_as", c.Kind.SCALAR, _asn, "32 bit AS", reject_conflict=True),
@@ -354,6 +419,8 @@ def rows_for(obligation):
     """The conjuncts of each legacy obligation group, with explicit evidence ceilings."""
     subject = obligation.subject
     expected = obligation.expected
+    if obligation.kind == NEIGHBOR_UNNAMED_ABSENT:
+        return _unnamed_rows(obligation)
     if not set(expected) <= {"local_as", "remote_as"}:
         raise ValueError("BGP expectation has undeclared fields")
     if any(not _asn(value) or value < 1 for value in expected.values()):
@@ -419,6 +486,21 @@ def rows_for(obligation):
     return result
 
 
+def _unnamed_rows(obligation):
+    """Every neighbor the configuration lists in the cell, other than the named ones, is absent."""
+    subject, named = obligation.subject, obligation.expected.get("named")
+    if (set(obligation.expected) != {"named"} or subject.key != "" or not isinstance(named, (list, tuple))
+            or any(not isinstance(peer, str) or not CATEGORY.key_domain(peer) for peer in named)
+            or list(named) != sorted(set(named))):
+        raise ValueError("BGP unnamed-neighbor expectation must list the named neighbors in order")
+    vrf = subject.cell.to_dict().get("vrf")
+    scope = c.Scope(subject.device, subject.cell, (c.FieldIn("key", frozenset(named), negated=True),))
+    return (c.SetRow(scope, c.Quantifier.EACH, "present", c.Equals(False), c.Polarity.ABSENT, "point", "point",
+                     f"{CONFIG_READ} / present", at_least=0,
+                     detail=f"a neighbor the run does not name is still configured in VRF {vrf} on {subject.device}",
+                     empty_detail="no unnamed neighbor is configured"),)
+
+
 def describe(cell):
     dims = dict(cell.dimensions)
     return f"transcript intent in {dims['afi']} {dims['safi']} ({dims['vrf']} vrf)"
@@ -443,6 +525,9 @@ KINDS = (
                 missing="administrative shutdown evidence is missing; "
                         "cannot distinguish shutdown from connection failure"),
     c.ClaimKind(SESSION_NOT_ESTABLISHED, _SUMMARY, temporal=True),
+    # The configuration enumerates configured neighbors; the session summary lists only
+    # sessions activated in its family, so it can never prove a neighbor is gone.
+    c.ClaimKind(NEIGHBOR_UNNAMED_ABSENT, (CONFIG_READ,), missing="the router bgp configuration"),
 )
 
 
@@ -496,16 +581,24 @@ def _as_int(value: Any, field: str) -> int | None:
         raise AdapterFieldError(field) from error
 
 
-class BgpGlobalAdapter:
-    """Adapter for one vendor's BGP global resource module."""
+GLOBAL_RESETS = frozenset({"local_as", "remote_as", "enabled"})
 
-    states = frozenset({"merged"})
-    # A replaced global task would reset every unnamed attribute of its neighbors.
-    resets = None
+
+class BgpGlobalAdapter:
+    """Adapter for one vendor's BGP global resource module.
+
+    Under replaced the module rewrites the router bgp block: it removes every neighbor the
+    task does not name and strips a named neighbor's leaves the task leaves out, which
+    resets its shutdown and, without a remote AS, removes it. It never touches the address
+    family activation statements, so activation is not reset (measured on both vendor
+    modules with each module's own unit-test harness).
+    """
+
+    states = frozenset({"merged", "replaced"})
+    resets = GLOBAL_RESETS
     state_reasons = MappingProxyType({
-        "replaced": "Under replaced the whole router bgp block is replaced, so unnamed neighbors "
-                    "are removed; proving their absence needs the configuration read.",
-        "deleted": "Neighbor removal needs the configuration read; it lands with the BGP deletion pass.",
+        "deleted": "The module keeps the router bgp process and removes neighbors in a way that differs by "
+                   "platform and by what the task names; converg does not claim it yet.",
         "overridden": "Override removes every unnamed neighbor in every VRF and family; proving that "
                       "needs the configuration read in every cell.",
     })
@@ -694,7 +787,7 @@ class BgpGlobalAdapter:
                 engine.assert_named(
                     self.category, binding,
                     SubjectKey(device, self.neighbor_cell(neighbor), neighbor["neighbor_address"]),
-                    values, fields["state"],
+                    values, fields["state"], resets=self.resets,
                 )
             )
         return produced
@@ -978,3 +1071,215 @@ def validate_summary(value: Any, label: str = "summary") -> None:
     for peer, neighbor in neighbors.items():
         _ipv4(peer, f"{label}.neighbors key")
         _validate_neighbor(neighbor, f"{label}.neighbors[{peer!r}]")
+
+
+# The BGP configuration read, under the secret rule. The value holds, per VRF, the process AS, the router ID
+# address, two process switches, and per configured neighbor its remote AS, whether it is
+# shut down, whether it has a description, and the activation statements it prints per
+# family. Nothing else of the configuration is kept: every other line, including
+# `neighbor X password ...` and the description text, is dropped while parsing.
+UNMODELLED_NEIGHBOR = "a neighbor line this parser does not model"
+CONFIG_CLOSES = "P-BGP-config-neighbor-key"
+_CONFIG_SCOPE_FIELDS = frozenset({"local_as", "router_id", "log_neighbor_changes", "default_ipv4_unicast",
+                                  "neighbors"})
+_CONFIG_NEIGHBOR_FIELDS = frozenset({"remote_as", "shutdown", "description_present", "activated"})
+_CONFIG_FAMILY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}(?: [a-z0-9][a-z0-9-]{0,31}){0,2}")
+_CONFIG_VRF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
+_CONFIG_ASN = re.compile(r"(\d{1,10})(?:\.(\d{1,5}))?")
+# A one-word family header names unicast: IOS-XE prints `address-family ipv4` for
+# `address-family ipv4 unicast`, and EOS spells unicast the same way.
+_UNICAST_WORDS = frozenset({"ipv4", "ipv6", "vpnv4", "vpnv6"})
+
+
+def _configured_peer(text):
+    """The canonical address a neighbor line names, or None when it names something else."""
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    canonical = address.compressed
+    # A scoped address (`fe80::1%Ethernet1`) keeps its scope in this form and fails the check.
+    return canonical if is_canonical_ip(canonical) else None
+
+
+def project_config(raw, pack_name, *, router_id, log_default, vrf_name=None):
+    """Project `router bgp` configuration text to the typed value; never keep a line.
+
+    ``router_id`` is the words before the address (`bgp router-id` on IOS, `router-id` on
+    EOS); ``log_default`` is the platform's log-neighbor-changes setting when the block
+    prints none; ``vrf_name`` admits the names of `vrf X` sub-blocks (EOS) and is None
+    where VRF neighbors live in `address-family ... vrf X` blocks (IOS), which describe
+    other cells and are not read.
+
+    A neighbor line names a peer by address, or a peer group the block defines; a line
+    naming anything else (an interface, a range) leaves the neighbor set incomplete, so
+    the read carries one whole-read part, `unplaceable_line`, with fixed text. Errors name
+    the line number and the block (each column-zero line starts one), never the text.
+    """
+    where = f"{pack_name} could not read {CONFIG_READ}"
+    if not isinstance(raw, str):
+        raise PackError(f"{where}: the output is not text")
+    lines = raw.splitlines()
+    groups = {tokens[1] for tokens in (line.split() for line in lines)
+              if len(tokens) in {3, 4} and tokens[0] == "neighbor" and _configured_peer(tokens[1]) is None
+              and tokens[2:] in (["peer-group"], ["peer", "group"])}
+    scopes, stack, block, local_as, unplaceable = {}, [], 0, None, False
+
+    def fail(number, reason):
+        return PackError(f"{where}: line {number}, block {block}: {reason}")
+
+    for number, line in enumerate(lines, 1):
+        text = line.rstrip()
+        stripped = text.strip()
+        if not stripped or stripped.startswith("!"):
+            continue
+        indent = len(text) - len(text.lstrip(" "))
+        tokens = stripped.split()
+        if indent == 0:
+            block += 1
+            if len(tokens) == 3 and tokens[:2] == ["router", "bgp"]:
+                if local_as is not None:
+                    raise fail(number, "a second router bgp block")
+                local_as = _config_asn(tokens[2], fail, number)
+                scopes["default"] = _config_scope()
+                stack = [(0, "scope", "default", None)]
+            else:
+                # Other configuration a broader section filter printed; its lines are not read.
+                stack = [(0, "skip", None, None)]
+            continue
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        if not stack:
+            raise fail(number, "indented text before the first block")
+        _depth, kind, name, family = stack[-1]
+        negated = tokens[0] == "no"
+        words = tokens[1:] if negated else tokens
+        if kind == "skip" or not words:
+            stack.append((indent, "skip", None, None))
+            continue
+        scope = scopes[name]
+        if words[0] == "neighbor" and len(words) >= 3:
+            unplaceable |= not _config_neighbor(scope, words[1], words[2:], kind == "family", family, negated,
+                                                groups, fail, number)
+        elif kind == "scope" and words[0] == "address-family" and not negated and len(words) >= 2:
+            if "vrf" in words:
+                stack.append((indent, "skip", None, None))
+                continue
+            stack.append((indent, "family", name, _config_family_name(words[1:])))
+            continue
+        elif kind == "scope" and words[0] == "vrf" and not negated and len(words) == 2 and vrf_name is not None:
+            if name != "default" or not vrf_name(words[1]) or not _CONFIG_VRF.fullmatch(words[1]):
+                raise fail(number, "a VRF block this parser cannot name")
+            if words[1] in scopes:
+                raise fail(number, "a second block for one VRF")
+            scopes[words[1]] = _config_scope()
+            stack.append((indent, "scope", words[1], None))
+            continue
+        elif kind == "scope" and words[:len(router_id)] == list(router_id) and len(words) == len(router_id) + 1:
+            address = _configured_peer(words[-1])
+            scope["router_id"] = address if not negated and address is not None and "." in address else None
+        elif kind == "scope" and words == ["bgp", "log-neighbor-changes"]:
+            scope["log_neighbor_changes"] = not negated
+        elif kind == "scope" and words == ["bgp", "default", "ipv4-unicast"]:
+            scope["default_ipv4_unicast"] = not negated
+        stack.append((indent, "skip", None, None))
+    value = {"vrfs": {}}
+    process = scopes.get("default")
+    for name, scope in scopes.items():
+        log = scope["log_neighbor_changes"]
+        default = scope["default_ipv4_unicast"]
+        if name != "default":
+            # A VRF that prints no setting of its own runs with the process setting.
+            log = process["log_neighbor_changes"] if log is None else log
+            default = process["default_ipv4_unicast"] if default is None else default
+        value["vrfs"][name] = {
+            "local_as": local_as, "router_id": scope["router_id"],
+            "log_neighbor_changes": log_default if log is None else log,
+            "default_ipv4_unicast": True if default is None else default,
+            "neighbors": {peer: {**neighbor, "activated": dict(sorted(neighbor["activated"].items()))}
+                          for peer, neighbor in sorted(scope["neighbors"].items())}}
+    if unplaceable:
+        return c.ParseResult(value, (c.Unreadable("", None, "unplaceable_line", UNMODELLED_NEIGHBOR, CONFIG_CLOSES),))
+    return value
+
+
+def _config_scope():
+    return {"router_id": None, "log_neighbor_changes": None, "default_ipv4_unicast": None, "neighbors": {}}
+
+
+def _config_asn(text, fail, number):
+    match = _CONFIG_ASN.fullmatch(text)
+    if match is not None:
+        high, low = match.groups()
+        value = int(high) if low is None else (int(high) * 65536 + int(low) if int(high) <= 65535
+                                               and int(low) <= 65535 else 0)
+        if 1 <= value <= MAX_AS_NUMBER:
+            return value
+    raise fail(number, "an AS number this parser cannot read")
+
+
+def _config_family_name(words):
+    name = " ".join(words + ["unicast"] if len(words) == 1 and words[0] in _UNICAST_WORDS else words)
+    return name if _CONFIG_FAMILY.fullmatch(name) else None
+
+
+def _config_neighbor(scope, key, rest, in_family, family, negated, groups, fail, number):
+    """Record one neighbor line; False when the line names no peer this parser can key.
+
+    Any line about a peer makes it a configured neighbor of the scope, so a neighbor
+    printed only in an activation statement is still listed.
+    """
+    peer = _configured_peer(key)
+    if peer is None:
+        # A peer group's own lines describe no neighbor; anything else cannot be keyed.
+        return key in groups
+    neighbor = scope["neighbors"].setdefault(
+        peer, {"remote_as": None, "shutdown": False, "description_present": False, "activated": {}})
+    if in_family:
+        # A family whose header this parser cannot name keeps the neighbor, not the statement.
+        if rest == ["activate"] and family is not None:
+            neighbor["activated"][family] = not negated
+        return True
+    if negated:
+        return True
+    if rest[0] == "remote-as":
+        if neighbor["remote_as"] is not None or len(rest) < 2:
+            raise fail(number, "a second or empty remote-as for one neighbor")
+        neighbor["remote_as"] = _config_asn(rest[1], fail, number)
+    elif rest[0] == "shutdown":
+        neighbor["shutdown"] = True
+    elif rest[0] == "description":
+        neighbor["description_present"] = True
+    return True
+
+
+def validate_config(value: Any, label: str = "bgp configuration") -> None:
+    """Admit only the typed projection: names, addresses, AS numbers, booleans and family names."""
+    config = _mapping(value, label, frozenset({"vrfs"}))
+    if not isinstance(config["vrfs"], Mapping):
+        raise ValueError(f"{label}.vrfs must be an object")  # noqa: TRY004
+    for name, scope in config["vrfs"].items():
+        if not isinstance(name, str) or not _CONFIG_VRF.fullmatch(name):
+            raise ValueError(f"{label}.vrfs key is not a VRF name")
+        where = f"{label}.vrfs[{name!r}]"
+        item = _mapping(scope, where, _CONFIG_SCOPE_FIELDS)
+        _as_number(item["local_as"], f"{where}.local_as", optional=True)
+        if item["router_id"] is not None and not (
+                isinstance(item["router_id"], str) and "." in item["router_id"] and is_canonical_ip(item["router_id"])):
+            raise ValueError(f"{where}.router_id must be an IPv4 address")
+        for flag in ("log_neighbor_changes", "default_ipv4_unicast"):
+            if type(item[flag]) is not bool:
+                raise ValueError(f"{where}.{flag} must be boolean")
+        if not isinstance(item["neighbors"], Mapping):
+            raise ValueError(f"{where}.neighbors must be an object")  # noqa: TRY004
+        for peer, data in item["neighbors"].items():
+            _ipv4(peer, f"{where}.neighbors key")
+            neighbor = _mapping(data, f"{where}.neighbors[{peer!r}]", _CONFIG_NEIGHBOR_FIELDS)
+            _as_number(neighbor["remote_as"], f"{where}.neighbors[{peer!r}].remote_as", optional=True)
+            for flag in ("shutdown", "description_present"):
+                if type(neighbor[flag]) is not bool:
+                    raise ValueError(f"{where}.neighbors[{peer!r}].{flag} must be boolean")
+            if not isinstance(neighbor["activated"], Mapping) or any(
+                    not isinstance(family, str) or not _CONFIG_FAMILY.fullmatch(family) or type(state) is not bool
+                    for family, state in neighbor["activated"].items()):
+                raise ValueError(f"{where}.neighbors[{peer!r}].activated must map family names to booleans")

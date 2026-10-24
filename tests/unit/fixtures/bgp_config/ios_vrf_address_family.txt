@@ -1,0 +1,20 @@
+router bgp 65001
+ bgp router-id 10.100.255.1
+ bgp log-neighbor-changes
+ neighbor 10.255.93.3 remote-as 65093
+ neighbor 10.255.93.4 remote-as 65094
+ !
+ address-family ipv4
+  neighbor 10.255.93.3 activate
+  no neighbor 10.255.93.4 activate
+ exit-address-family
+ !
+ address-family ipv4 vrf CVAF
+  neighbor 10.255.92.2 remote-as 65092
+  neighbor 10.255.92.2 activate
+  neighbor 10.255.92.3 remote-as 65093
+  neighbor 10.255.92.3 shutdown
+  neighbor 10.255.92.3 activate
+  neighbor 10.255.92.5 remote-as 65095
+  neighbor 10.255.92.5 activate
+ exit-address-family

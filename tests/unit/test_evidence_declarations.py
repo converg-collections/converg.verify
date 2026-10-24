@@ -83,7 +83,7 @@ def test_assertion_subject_key_uses_its_category_domain():
 
 
 def test_read_requires_schema_at_registration():
-    binding = replace(ios_bgp.BINDING, reads=(replace(ios_bgp.READS[0], schema=None),))
+    binding = replace(ios_bgp.BINDING, reads=(replace(ios_bgp.READS[0], schema=None), *ios_bgp.READS[1:]))
     with pytest.raises(ValueError, match='needs a declared evidence schema'):
         bindings._check_kind_reads({'bgp': bgp.CATEGORY}, {('bgp', binding.platform): binding})
 
