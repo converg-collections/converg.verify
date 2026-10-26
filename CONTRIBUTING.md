@@ -24,7 +24,7 @@ from the [README](README.md#compatibility).
 
 ```sh
 python3.13 -m venv .venv-dev
-.venv-dev/bin/python -m pip install "ansible-core~=2.20.0" pytest ruff
+.venv-dev/bin/python -m pip install "ansible-core~=2.20.0" pytest pytest-xdist ruff
 .venv-dev/bin/ansible-galaxy collection install \
     -r tests/requirements/collections-floor.yml -p ~/.ansible/collections
 ```
@@ -43,6 +43,7 @@ could depend on the version.
 ```sh
 .venv-dev/bin/ruff check .
 .venv-dev/bin/python -m pytest tests/unit tests/integration
+.venv-dev/bin/python -m pytest -n 6 --dist loadfile tests/unit tests/integration
 .venv-dev/bin/python scripts/check_vendor_imports.py
 ./scripts/sanity.sh
 ```

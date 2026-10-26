@@ -2,22 +2,127 @@
   [
     "runner-catches-timeout",
     "tests/guard_proofs/run.py",
-    "        stdout, stderr = process.communicate(timeout=TIMEOUT)\n    except subprocess.TimeoutExpired:\n",
-    "        stdout, stderr = process.communicate(timeout=TIMEOUT)\n    except ZeroDivisionError:\n",
+    "    except subprocess.TimeoutExpired:\n        stdout, stderr = _stop_test(process)\n",
+    "    except ZeroDivisionError:\n        stdout, stderr = _stop_test(process)\n",
     "tests/unit/test_guard_runner.py::test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues"
   ],
   [
     "runner-timeout-never-caught",
     "tests/guard_proofs/run.py",
-    "                    results.append({\"guard\": name, \"caught\": False, \"exit\": None, \"seconds\": seconds,\n                                    \"note\": f\"TIMEOUT",
-    "                    results.append({\"guard\": name, \"caught\": True, \"exit\": None, \"seconds\": seconds,\n                                    \"note\": f\"TIMEOUT",
+    "            result = {\"guard\": name, \"caught\": False, \"exit\": None, \"seconds\": seconds,\n",
+    "            result = {\"guard\": name, \"caught\": True, \"exit\": None, \"seconds\": seconds,\n",
     "tests/unit/test_guard_runner.py::test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues"
   ],
   [
     "runner-stops-whole-group",
     "tests/guard_proofs/run.py",
-    "            os.killpg(process.pid, signal.SIGKILL)\n",
-    "            process.kill()\n",
+    "        os.killpg(process.pid, signal.SIGKILL)\n",
+    "        process.kill()\n",
     "tests/unit/test_guard_runner.py::test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues"
+  ],
+  [
+    "runner-copy-isolates-mutations",
+    "tests/guard_proofs/run.py",
+    "return _checked_guard(entry, output, failed, root=local.root, cancelled=cancelled, timeout=TIMEOUT * workers)",
+    "return _checked_guard(entry, output, failed, root=source, cancelled=cancelled, timeout=TIMEOUT * workers)",
+    "tests/unit/test_guard_parallel.py::test_parallel_guards_use_distinct_copies_and_keep_spec_order"
+  ],
+  [
+    "runner-copy-imports-local-code",
+    "tests/guard_proofs/run.py",
+    "(collections / \"converg\" / \"verify\").symlink_to(destination, target_is_directory=True)",
+    "(collections / \"converg\" / \"verify\").symlink_to(source, target_is_directory=True)",
+    "tests/unit/test_guard_parallel.py::test_worker_copy_uses_working_bytes_and_its_own_imports"
+  ],
+  [
+    "runner-copy-has-independent-files",
+    "tests/guard_proofs/run.py",
+    "        shutil.copy2(original, target, follow_symlinks=False)\n",
+    "        os.link(original, target)\n",
+    "tests/unit/test_guard_parallel.py::test_worker_copy_uses_working_bytes_and_its_own_imports"
+  ],
+  [
+    "runner-copy-includes-untracked",
+    "tests/guard_proofs/run.py",
+    "[\"git\", \"ls-files\", \"-z\", \"--cached\", \"--others\", \"--exclude-standard\"]",
+    "[\"git\", \"ls-files\", \"-z\", \"--cached\", \"--exclude-standard\"]",
+    "tests/unit/test_guard_parallel.py::test_worker_copy_uses_working_bytes_and_its_own_imports"
+  ],
+  [
+    "runner-copy-keeps-working-edits",
+    "tests/guard_proofs/run.py",
+    "        shutil.copy2(original, target, follow_symlinks=False)\n",
+    "        committed = subprocess.run([\"git\", \"show\", f\"HEAD:{path}\"], cwd=source, check=False, capture_output=True)\n        if committed.returncode == 0:\n            target.write_bytes(committed.stdout)\n        else:\n            shutil.copy2(original, target, follow_symlinks=False)\n",
+    "tests/unit/test_guard_parallel.py::test_worker_copy_uses_working_bytes_and_its_own_imports"
+  ],
+  [
+    "runner-copy-confines-targets",
+    "tests/guard_proofs/run.py",
+    "    if root is not None and not path.resolve().is_relative_to(root.resolve()):\n",
+    "    if False:\n",
+    "tests/unit/test_guard_parallel.py::test_worker_rejects_targets_outside_its_copy"
+  ],
+  [
+    "runner-parallel-leaves-recovery-to-serial",
+    "tests/guard_proofs/run.py",
+    "    if args.workers == 1:\n        _recover()\n",
+    "    if args.workers >= 1:\n        _recover()\n",
+    "tests/unit/test_guard_parallel.py::test_parallel_guards_use_distinct_copies_and_keep_spec_order"
+  ],
+  [
+    "runner-cancel-stops-test-groups",
+    "tests/guard_proofs/run.py",
+    "    except BaseException:\n        _stop_test(process)\n        raise\n",
+    "    except BaseException:\n        raise\n",
+    "tests/unit/test_guard_parallel.py::test_ctrl_c_stops_worker_tests_and_removes_copies"
+  ],
+  [
+    "runner-baseline-required",
+    "tests/guard_proofs/run.py",
+    "    nodes = list(dict.fromkeys(entry[4] for entry in entries if not isinstance(entry, str)))\n",
+    "    nodes = []\n",
+    "tests/unit/test_guard_parallel.py::test_failing_baseline_skips_every_guard_for_the_node"
+  ],
+  [
+    "runner-baseline-records-failures",
+    "tests/guard_proofs/run.py",
+    "        if not passed:\n            failed.append(test)\n",
+    "        if False:\n            failed.append(test)\n",
+    "tests/unit/test_guard_parallel.py::test_failing_baseline_skips_every_guard_for_the_node"
+  ],
+  [
+    "runner-baseline-failure-prevents-mutation",
+    "tests/guard_proofs/run.py",
+    "    if entry[4] in failed:\n",
+    "    if False:\n",
+    "tests/unit/test_guard_parallel.py::test_failing_baseline_skips_every_guard_for_the_node"
+  ],
+  [
+    "runner-baseline-uses-worker-copies",
+    "tests/guard_proofs/run.py",
+    "return _baseline_group(job, output, root=local.root,",
+    "return _baseline_group(job, output, root=source,",
+    "tests/unit/test_guard_parallel.py::test_baseline_detects_a_file_missing_from_worker_copies"
+  ],
+  [
+    "runner-baseline-unreported-rerun",
+    "tests/guard_proofs/run.py",
+    "            passed = result == 0\n",
+    "            passed = True\n",
+    "tests/unit/test_guard_baseline_groups.py::test_unreported_node_is_rerun_alone"
+  ],
+  [
+    "runner-baseline-phase-outcomes",
+    "tests/guard_proofs/run.py",
+    "passed = code in (0, 1) and all(records[test].get(phase) == \"passed\" for phase in (\"setup\", \"call\", \"teardown\"))",
+    "passed = code in (0, 1)",
+    "tests/unit/test_guard_baseline_groups.py::test_reported_failure_is_not_decided_from_exit_code"
+  ],
+  [
+    "runner-baseline-plugin-required",
+    "tests/guard_proofs/run.py",
+    "    command += [\"-p\", \"tests.guard_proofs.baseline_plugin\", \"--guard-baseline-report\", str(report), *nodes]\n",
+    "    command += nodes\n",
+    "tests/unit/test_guard_baseline_groups.py::test_plugin_round_trips_exact_parametrized_ids"
   ]
 ]

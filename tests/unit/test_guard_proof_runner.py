@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from test_guard_runner import _baseline_report
 
 RUNNER = Path(__file__).parents[1] / 'guard_proofs' / 'run.py'
 
@@ -30,13 +31,19 @@ def test_compound_mutation_restores_every_file(monkeypatch, tmp_path, outcome):
 
         def __init__(self, command, **kwargs):
             calls.append(command)
+            _baseline_report(command)
             assert command[:3] == ['setsid', '-w', '.venv-dev/bin/python']
-            assert all(Path(name).read_text() == 'mutated\n' for name in ('contract.py', 'domain.py'))
-            assert len(list(tmp_path.glob('*.guard-proof-restore'))) == 2
+            self.baseline = len(calls) == 1
+            expected = 'original\n' if self.baseline else 'mutated\n'
+            assert all(Path(name).read_text() == expected for name in ('contract.py', 'domain.py'))
+            assert len(list(tmp_path.glob('*.guard-proof-restore'))) == (0 if self.baseline else 2)
             self.command = command
             self.returncode = None
 
         def communicate(self, timeout=None):
+            if self.baseline:
+                self.returncode = 0
+                return 'passed', ''
             if outcome == 'timeout' and not killed:
                 raise subprocess.TimeoutExpired(self.command, timeout)
             if outcome == 'timeout':
@@ -55,6 +62,6 @@ def test_compound_mutation_restores_every_file(monkeypatch, tmp_path, outcome):
         assert killed == [(Process.pid, runner['signal'].SIGKILL)]
     else:
         assert killed == []
-    assert len(calls) == (0 if outcome == 'missing_anchor' else 1)
+    assert len(calls) == (1 if outcome == 'missing_anchor' else 2)
     assert all(Path(name).read_text() == 'original\n' for name in ('contract.py', 'domain.py'))
     assert not list(tmp_path.glob('*.guard-proof-restore'))

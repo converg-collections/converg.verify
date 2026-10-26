@@ -9,6 +9,7 @@ into it.
 from __future__ import annotations
 
 import sys
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -21,10 +22,20 @@ def _ensure_collection_tree() -> None:
     if COLLECTION_LINK.is_symlink():
         if COLLECTION_LINK.resolve() == REPO_ROOT:
             return
-        COLLECTION_LINK.unlink()
-    elif COLLECTION_LINK.exists():
+        # Keep the link present while other workers may be importing through it.
+        with tempfile.TemporaryDirectory(dir=COLLECTION_ROOT) as temporary:
+            replacement = Path(temporary) / "verify"
+            replacement.symlink_to(REPO_ROOT, target_is_directory=True)
+            replacement.replace(COLLECTION_LINK)
+        return
+    elif COLLECTION_LINK.exists() and not COLLECTION_LINK.is_symlink():
         raise RuntimeError(f"{COLLECTION_LINK} exists and is not a symlink")
-    COLLECTION_LINK.symlink_to(REPO_ROOT, target_is_directory=True)
+    try:
+        COLLECTION_LINK.symlink_to(REPO_ROOT, target_is_directory=True)
+    except FileExistsError:
+        # Another test worker may have created the same link after our check.
+        if not COLLECTION_LINK.is_symlink() or COLLECTION_LINK.resolve() != REPO_ROOT:
+            raise
 
 
 _ensure_collection_tree()

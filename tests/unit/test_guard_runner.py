@@ -43,10 +43,15 @@ def test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues(tmp_path, mo
     python.parent.mkdir(parents=True)
     python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
     python.chmod(0o755)
+    plugin = tmp_path / "tests/guard_proofs/baseline_plugin.py"
+    plugin.parent.mkdir(parents=True)
+    plugin.write_text(RUNNER.with_name("baseline_plugin.py").read_text())
     (tmp_path / "source.txt").write_text("value = 1\n")
     (tmp_path / "test_sleeps.py").write_text(
         "import pathlib, subprocess, sys\n\n\n"
         "def test_sleeps():\n"
+        "    if pathlib.Path('source.txt').read_text() == 'value = 1\\n':\n"
+        "        return\n"
         "    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'])\n"
         "    pathlib.Path('sleeper.pid').write_text(str(child.pid))\n"
         "    child.wait()\n"
@@ -58,8 +63,8 @@ def test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues(tmp_path, mo
     )
     spec = tmp_path / "spec.json"
     spec.write_text(json.dumps([
-        ["sleeper", "source.txt", "value = 1", "value = 2", "test_sleeps.py"],
-        ["reader", "source.txt", "value = 1", "value = 2", "test_reads.py"],
+        ["sleeper", "source.txt", "value = 1", "value = 2", "test_sleeps.py::test_sleeps"],
+        ["reader", "source.txt", "value = 1", "value = 2", "test_reads.py::test_reads"],
     ]))
 
     started = time.monotonic()
@@ -85,3 +90,13 @@ def test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues(tmp_path, mo
     assert not _alive(pid), "a process the timed out test started kept running after the runner moved on"
     assert (tmp_path / "source.txt").read_text() == "value = 1\n"
     assert not list(tmp_path.glob("*.guard-proof-restore"))
+
+
+def _baseline_report(command):
+    """Supply plugin evidence for mocked pytest processes."""
+    if "--guard-baseline-report" not in command:
+        return
+    index = command.index("--guard-baseline-report")
+    Path(command[index + 1]).write_text("".join(
+        json.dumps({"nodeid": node, "outcomes": dict.fromkeys(("setup", "call", "teardown"), "passed")}) + "\n"
+        for node in command[index + 2:]))
