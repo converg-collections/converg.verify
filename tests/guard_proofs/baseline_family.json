@@ -1,0 +1,44 @@
+[
+  [
+    "family-baseline-from-covered-claim",
+    "plugins/plugin_utils/preservation.py",
+    "    return next((item for item in obligations if (item.device, item.category, item.cell) == family\n                 and index.baseline(item) is not None), obligation)",
+    "    return obligation",
+    "tests/unit/test_vrf_kept_member.py::test_member_play_refutes_an_unnamed_interface_that_lost_its_address[ios]"
+  ],
+  [
+    "family-baseline-key-set",
+    "plugins/plugin_utils/preservation.py",
+    "            before = index.baseline(base)\n",
+    "            before = index.baseline(obligation)\n",
+    "tests/unit/test_vrf_kept_member.py::test_member_play_reports_an_interface_deleted_out_of_band[ios]"
+  ],
+  [
+    "no-baseline-sentence-needs-missing-baseline",
+    "plugins/plugin_utils/preservation.py",
+    "        if device in index.baseline_devices:",
+    "        if False:",
+    "tests/unit/test_vrf_kept_member.py::test_the_no_baseline_sentence_needs_a_missing_baseline[ios]"
+  ],
+  [
+    "uncovered-family-keeps-group-claim",
+    "plugins/plugin_utils/preservation.py",
+    "if (item.device, item.category, item.cell) == family\n                 and index.baseline(item) is not None), obligation)",
+    "if index.baseline(item) is not None), obligation)",
+    "tests/unit/test_vrf_kept_member.py::test_a_family_the_baseline_does_not_cover_is_judged_as_without_one[ios]"
+  ],
+  [
+    "missing-decode-health-field-is-unknown",
+    "plugins/plugin_utils/preservation.py",
+    "    missing = [name for name in health_fields(spec.health) if base is not obligation",
+    "    missing = [name for name in health_fields(spec.health) if False",
+    "tests/unit/test_vrf_kept_member.py::test_a_health_field_missing_from_the_baseline_decode_is_unknown"
+  ],
+  [
+    "kept-never-overrides-cross-decode-health-gap",
+    "plugins/plugin_utils/preservation.py",
+    "    if base is not None and base is not obligation and item[\"exclusion_reason\"] == \"health_field_unreadable\":",
+    "    if False:",
+    "tests/unit/test_vrf_kept_member.py::test_a_health_field_missing_from_the_baseline_decode_is_unknown"
+  ]
+]

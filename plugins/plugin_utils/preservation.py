@@ -71,6 +71,9 @@ STATUSES = frozenset({"PRESERVED", "REESTABLISHED", "HEALTHY_AT_READ", "HEALTHY_
 EVIDENCE_SCOPES = frozenset({"none", "point", "points", "interval", "endpoints"})
 COUNTS = ("preserved", "reestablished", "healthy_at_read", "unknown", "refuted")
 BASELINE_COUNTS = ("healthy_at_both_ends", "kept")
+# Named subjects whose kept fields were compared because no obligation that names them sets one.
+NAMED_COUNT = "named_compared"
+KEPT_CLAIMS = frozenset({"equal_at_baseline_and_read", "configuration_kept"})
 DEVICES_NAMED = 3
 REASON_TEXT = {
     "deleted_out_of_band": "out-of-band deletions not covered; add the converg.verify.baseline play before the first change",
@@ -253,13 +256,17 @@ def claim_kind(category, platform, cell) -> str:
     return "point"
 
 
-def _counter_change(index: FactIndex, obligation: Obligation, subject: SubjectKey):
-    """Any observed increase refutes; a reset cannot hide a later refutation."""
+def _counter_change(index: FactIndex, obligation: Obligation, subject: SubjectKey, base: Obligation | None = None):
+    """Any observed increase refutes; a reset cannot hide a later refutation.
+
+    The baseline entry comes from `base`, the family's baseline obligation, and the reads
+    from `obligation`. A counter missing from either decode is not compared.
+    """
     category = get(obligation.category)
     refuting = [field.name for field in category.fields
                 if field.role is Role.COUNTER and field.refutes_stability]
     previous, reset = None, None
-    baseline = index.baseline(obligation)
+    baseline = index.baseline(base or obligation)
     entries = list(enumerate(index.history(obligation)))
     if baseline is not None and baseline.family is not None:
         entries.insert(0, ("baseline", baseline))
@@ -369,21 +376,29 @@ def _interval_gap(source, fact, bounds, uncertified_clock):
 def _finding(device: str, peer: str | None, reference: str | None,
              index: FactIndex, policy, start: object,
              problem: tuple[str, str] | None = None, *,
-             obligation: Obligation | None = None, claim: str = "interval") -> dict:
+             obligation: Obligation | None = None, claim: str = "interval",
+             base: Obligation | None = None) -> dict:
     item = _health_finding(device, peer, reference, index, policy, start, problem,
-                           obligation=obligation, claim=claim)
+                           obligation=obligation, claim=claim, base=base)
     if obligation is None or problem or peer is None:
         return item
     spec = get(obligation.category).preservation
     # Equal configuration never hides a refuted health claim.
     if not spec.kept or item["status"] == "REFUTED":
         return item
-    baseline = index.baseline(obligation)
+    baseline = index.baseline(base or obligation)
     if baseline is None:
-        item["detail"] += (" Kept configuration fields are not compared: no baseline; "
-                           "add the converg.verify.baseline play before the first change.")
+        if device in index.baseline_devices:
+            item["detail"] += (" Kept configuration fields are not compared: the baseline holds "
+                               "no read of this family's claims.")
+        else:
+            item["detail"] += (" Kept configuration fields are not compared: no baseline; "
+                               "add the converg.verify.baseline play before the first change.")
         return item
     if "baseline" not in item["evidence"] or item["claim"] == "created_during_window":
+        return item
+    # Across two decodes an unreadable health field stays unknown; kept fields never override it.
+    if base is not None and base is not obligation and item["exclusion_reason"] == "health_field_unreadable":
         return item
     subject = SubjectKey(device, obligation.cell, peer)
     prior = baseline.family.get(subject)
@@ -397,7 +412,8 @@ def _finding(device: str, peer: str | None, reference: str | None,
 def _health_finding(device: str, peer: str | None, reference: str | None,
                     index: FactIndex, policy, start: object,
                     problem: tuple[str, str] | None = None, *,
-                    obligation: Obligation | None = None, claim: str = "interval") -> dict:
+                    obligation: Obligation | None = None, claim: str = "interval",
+                    base: Obligation | None = None) -> dict:
     cell = (obligation.cell.to_dict()
             if obligation is not None and isinstance(obligation.cell, Cell) else {})
     item = {"claim_class": "preservation", "device": device, "peer": peer, **cell,
@@ -434,7 +450,7 @@ def _health_finding(device: str, peer: str | None, reference: str | None,
         item["exclusion_reason"] = "population_undetermined"
         item["detail"] = "Preservation population membership cannot be determined; preservation is unknown."
         return item
-    if _baseline_finding(item, category, fact, obligation, index, policy, start, reference):
+    if _baseline_finding(item, category, fact, obligation, index, policy, start, reference, base):
         return item
     unavailable = spec.health.unreadable_reasons(fact) if fact is not None else {}
     if unavailable:
@@ -446,7 +462,7 @@ def _health_finding(device: str, peer: str | None, reference: str | None,
     shortest = timing["read_started_monotonic"] - start
     longest = timing["read_ended_monotonic"] - start
     source = index.witness_source(obligation, spec.witness)
-    moved = (_counter_change(index, obligation, SubjectKey(device, obligation.cell, peer))
+    moved = (_counter_change(index, obligation, SubjectKey(device, obligation.cell, peer), base)
              if fact is not None else None)
     if moved is not None:
         item["evidence"]["counter"] = moved
@@ -594,7 +610,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
               "findings": [], "counts": dict.fromkeys(COUNTS, 0),
               "context": context}
     if index.baseline_devices:
-        report["counts"].update(dict.fromkeys(BASELINE_COUNTS, 0))
+        report["counts"].update(dict.fromkeys((*BASELINE_COUNTS, NAMED_COUNT), 0))
     if not context["enabled"]:
         return report
     if "subjects" not in context and len(domains) > 1 and context["excluded"]:
@@ -717,25 +733,138 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
             if problem and not peers:
                 report["findings"].append(_finding(device, None, reference, index, policy, start, problem,
                                                    obligation=obligation, claim=claim))
-            before = index.baseline(obligation)
+            base = _baseline_obligation(obligations, obligation, index)
+            before = index.baseline(base)
             if problem is None and before is not None and before.family is not None and before.family.enumerated:
                 final_keys = {fact.subject for fact in entry.family.records}
                 deleted = [fact for fact in before.family.records if fact.subject not in final_keys | named
                            and _population_status(category.preservation, fact) is not RowStatus.REFUTED]
                 for fact in sorted(deleted, key=lambda fact: fact.subject):
                     report["findings"].append(_finding(device, fact.subject.key, reference, index, policy, start,
-                                                       obligation=obligation, claim=claim))
+                                                       obligation=obligation, claim=claim, base=base))
             for peer in peers:
                 finding = _finding(device, peer, reference, index, policy, start, problem,
-                                   obligation=obligation, claim=claim)
+                                   obligation=obligation, claim=claim, base=base)
                 if (presence_only_health(category) and finding["status"] == "UNKNOWN"
                         and finding["exclusion_reason"] == "no_certified_age_witness"
                         and category.preservation.witness is None and problem is None):
                     continue
                 report["findings"].append(finding)
+            if problem is None and entry is not None and entry.error is None and category.preservation.kept:
+                for peer, direct in _unset_kept(context, obligations, obligation):
+                    finding = _named_kept_finding(device, peer, direct, index, policy, start)
+                    if finding is not None:
+                        report["findings"].append(finding)
     for item in report["findings"]:
         report["counts"][item["status"].lower()] = report["counts"].get(item["status"].lower(), 0) + 1
+    if NAMED_COUNT in report["counts"]:
+        report["counts"][NAMED_COUNT] = _named_compared(report)
     return report
+
+
+def _baseline_obligation(obligations, obligation, index):
+    """The obligation whose reads give a family its baseline: the group obligation when the
+    baseline covers it, else the first obligation of the same family that it covers.
+
+    A parameterised read is never in a baseline, so a group obligation that holds one (a routed
+    member claim) would otherwise leave the whole family without a baseline. With none covered,
+    the group obligation is kept and the family has no baseline, as before.
+    """
+    if index.baseline(obligation) is not None:
+        return obligation
+    family = (obligation.device, obligation.category, obligation.cell)
+    return next((item for item in obligations if (item.device, item.category, item.cell) == family
+                 and index.baseline(item) is not None), obligation)
+
+
+def _baseline_reference(index, base, reference):
+    """A read of the baseline obligation that the baseline holds, preferring the group reference."""
+    before = index._baseline_index
+    if before is None or reference in before.observations:
+        return reference
+    return next((ref for ref in index.expanded(base) if ref in before.observations), reference)
+
+
+def _stated(context):
+    """The subjects the transcript names, as (device, cell, key); a legacy context names no cell."""
+    if "subjects" in context:
+        return {(subject.device, subject.cell, subject.key)
+                for subject in map(SubjectKey.from_dict, context["subjects"])}
+    return {(device, None, key) for device, keys in context["excluded"].items() for key in keys}
+
+
+def _is_stated(stated, device, cell, key):
+    return (device, cell, key) in stated or (device, None, key) in stated
+
+
+def _unset_kept(context, obligations, obligation):
+    """Named subjects whose obligations set none of the category's kept fields, with those obligations.
+
+    The play decides only what it sets. A subject the transcript names and an obligation of
+    this category names keeps every kept field it does not set. An obligation that sets a kept
+    field decides that subject. A set row or another family's evidence row that sets one
+    decides every subject in the family, since it may reach any of them.
+    """
+    kept = get(obligation.category).preservation.kept
+    family = (obligation.device, obligation.category, obligation.cell)
+    same = [item for item in obligations if (item.device, item.category, item.cell) == family]
+    reaching = [item for item in same if any(isinstance(row, SetRow) for row in item.rows)]
+    reaching += [item for item in obligations if any(
+        getattr(row, "evidence", None) is not None
+        and (row.evidence.device, row.evidence.category, row.evidence.cell) == family for row in item.rows)]
+    if any(name in item.expected for item in reaching for name in kept):
+        return []
+    stated = _stated(context)
+    result = []
+    for peer in sorted({item.peer for item in same}):
+        direct = sorted((item for item in same if item.peer == peer), key=lambda item: item.obligation_id)
+        if (_is_stated(stated, obligation.device, obligation.cell, peer)
+                and not any(name in item.expected for item in direct for name in kept)):
+            result.append((peer, direct))
+    return result
+
+
+def _named_kept_finding(device, peer, direct, index, policy, start):
+    """Compare a named subject's kept fields at both ends of the first obligation the baseline covers.
+
+    A subject absent at either end is decided by its obligation. Without a usable baseline or a
+    clean final read the comparison is not made; the obligation still decides the subject.
+    """
+    spec = get(direct[0].category).preservation
+    before_index = index._baseline_index
+    for source in direct:
+        before = index.baseline(source)
+        history = index.history(source)
+        if (before is None or before.error is not None or before.family is None or not before.family.enumerated
+                or not history or history[-1].error is not None or history[-1].family is None):
+            continue
+        reference = next((ref for ref in index.expanded(source) if ref in index.observations
+                          and index.observations[ref].device == device
+                          and ref in before_index.observations), None)
+        if reference is None or _read_problem(index, device, reference, start) is not None:
+            continue
+        subject = SubjectKey(device, source.cell, peer)
+        prior, fact = before.family.get(subject), history[-1].family.get(subject)
+        if prior is None or fact is None:
+            return None
+        item = _health_finding(device, peer, reference, index, policy, start,
+                               ("timing_uncertainty", "named"), obligation=source)
+        item["evidence"]["baseline"] = _baseline_evidence(index, source, prior, reference)
+        item["evidence"]["state"] = fact.values.get(spec.health.field)
+        item = _kept_finding(item, spec, prior, fact)
+        if item["claim"] in KEPT_CLAIMS:
+            item["detail"] += f" The play names {peer} and does not set {', '.join(spec.kept)}."
+        return item
+    return None
+
+
+def _named_compared(report):
+    """Kept comparisons on subjects the transcript names; survivors are never named."""
+    stated = _stated(report["context"])
+    return sum(item["claim"] in KEPT_CLAIMS and item["peer"] is not None and item["category"] is not None
+               and _is_stated(stated, item["device"], Cell.from_dict(
+                   {name: item[name] for name in get(item["category"]).cells if name in item}), item["peer"])
+               for item in report["findings"])
 
 
 def _referenced_subjects(obligations, device, category, cell, index):
@@ -869,6 +998,8 @@ def summary_clauses(report: dict | None) -> SummaryClauses:
                         "(continuity across the window not claimed)")
     if counts.get("kept"):
         outcomes.append(f"{counts['kept']} subjects with configuration equal at the baseline and final read")
+    if counts.get(NAMED_COUNT):
+        outcomes.append(f"{counted(counts[NAMED_COUNT], 'named subject')} compared on configuration the play does not set")
     created = sum(f["claim"] == "created_during_window" for f in report["findings"])
     established = sum(f["claim"] != "created_during_window" and f["status"] == "REESTABLISHED" for f in report["findings"])
     if created:
@@ -956,6 +1087,8 @@ def validate_result(report: object, status: str, codes: list) -> None:
             raise ValueError("observed outcomes cannot be excluded")
         _validate_witness_classification(finding, domains)
         counts[finding["status"].lower()] += 1
+    if NAMED_COUNT in report["counts"]:
+        counts[NAMED_COUNT] = _named_compared(report)
     if report["counts"] != counts:
         raise ValueError("preservation counts do not match findings")
     if not report["enabled"]:
@@ -1150,9 +1283,14 @@ def _baseline_evidence(index, obligation, fact, reference):
             "fields": _plain(fact.values) if fact is not None else {}}
 
 
-def _baseline_finding(item, category, fact, obligation, index, policy, start, reference):
-    """Use endpoints only for endpoint claims; interval proof needs every link."""
-    baseline = index.baseline(obligation)
+def _baseline_finding(item, category, fact, obligation, index, policy, start, reference, base=None):
+    """Use endpoints only for endpoint claims; interval proof needs every link.
+
+    `base` is the family's baseline obligation; the final read stays the group obligation's.
+    When the two differ, a health field missing from either decode is unknown, never compared.
+    """
+    base = base or obligation
+    baseline = index.baseline(base)
     spec = category.preservation
     source = index.witness_source(obligation, spec.witness)
     if baseline is None:
@@ -1161,7 +1299,7 @@ def _baseline_finding(item, category, fact, obligation, index, policy, start, re
         return _gap(item, "baseline_read_failed")
     subject = SubjectKey(obligation.device, obligation.cell, item["peer"])
     prior = baseline.family.get(subject)
-    evidence = _baseline_evidence(index, obligation, prior, reference)
+    evidence = _baseline_evidence(index, base, prior, _baseline_reference(index, base, reference))
     if not valid_read_timing(evidence["read_timing"]) or evidence["read_timing"]["read_ended_monotonic"] > start:
         raise ValueError("baseline ended after the window start")
     item["evidence"]["baseline"] = evidence
@@ -1181,17 +1319,30 @@ def _baseline_finding(item, category, fact, obligation, index, policy, start, re
                         "absent before the window, unhealthy at the read")
     if prior is None or fact is None:
         return _gap(item, "baseline_link_undecidable")
+    missing = [name for name in health_fields(spec.health) if base is not obligation
+               and any(name not in record.values and name not in record.unreadable and "*" not in record.unreadable
+                       for record in (prior, fact))]
+    if missing:
+        item["healthy_at_start"] = "UNKNOWN"
+        return _gap(item, "health_field_unreadable",
+                    f"Health field unreadable: {missing[0]} (field_unreadable); preservation is unknown.")
     return _continuity(item, category, spec, source, prior, fact, healthy, unavailable,
-                       obligation, index, policy, subject)
+                       obligation, index, policy, subject, base)
 
 
-def _continuity(item, category, spec, source, prior, fact, healthy, unavailable, obligation, index, policy, subject):
-    """Health across the window for a survivor present at the baseline and the final read."""
+def _continuity(item, category, spec, source, prior, fact, healthy, unavailable, obligation, index, policy, subject,
+                base=None):
+    """Health across the window for a survivor present at the baseline and the final read.
+
+    The record chain links the baseline to the reads within one obligation's decodes, so it
+    runs on `base` when that is not the group obligation.
+    """
+    base = base or obligation
     unavailable.update(spec.health.unreadable_reasons(fact))
     if unavailable:
         detail = ", ".join(f"{field} ({reason})" for field, reason in unavailable.items())
         return _gap(item, "health_field_unreadable", f"Health field unreadable: {detail}; preservation is unknown.")
-    moved = _counter_change(index, obligation, subject)
+    moved = _counter_change(index, obligation, subject, base)
     if moved is not None:
         item["evidence"]["counter"] = moved
         if moved["direction"] == "increase":
@@ -1213,7 +1364,7 @@ def _continuity(item, category, spec, source, prior, fact, healthy, unavailable,
                 chain_row = replace(row, witness=field.name)
                 break
     chain_start, _span, refuted = engine._record_chain(
-        chain_row, obligation, index, policy, details=True, require_health=not vacuous)
+        chain_row, base, index, policy, details=True, require_health=not vacuous)
     if refuted:
         return _outcome(item, "REFUTED", "no_in_window_transition_to_unhealthy_and_no_in_window_rebirth", "points",
                         "; ".join(refuted.values()))

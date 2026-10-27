@@ -179,7 +179,8 @@ def describe_preservation(cell, count=None):
     # resequenced list is a change. System lists are outside the population, and a list
     # created during the window has no baseline value, so neither is compared; the text names
     # both exclusions. The bounded summary drops whole clauses when the line is too long.
-    return (f"{cell.to_dict()['afi']} access lists have no state; unnamed user lists must keep entries and sequence numbers"
+    return (f"{cell.to_dict()['afi']} access lists have no state; user lists must keep entries and sequence numbers "
+            "unless the play sets them"
             "; system lists are not compared"
             "; lists created during the change are not compared")
 

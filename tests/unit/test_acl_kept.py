@@ -211,7 +211,7 @@ def test_resequenced_unnamed_list_is_a_change(tmp_path):
                    for side in (pair['baseline'], pair['read'])]
     assert unsequenced[0] == unsequenced[1]
     assert pair['read'][0]['seq'] == 100 and pair['baseline'][0]['seq'] == 10
-    assert 'unnamed user lists must keep entries and sequence numbers' in result.preservation['scope']
+    assert 'user lists must keep entries and sequence numbers unless the play sets them' in result.preservation['scope']
     assert result.codes == ['PRESERVATION_REFUTED']
 
 

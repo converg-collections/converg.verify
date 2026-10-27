@@ -153,7 +153,7 @@ def describe(cell):
 
 def describe_preservation(cell, count=None):
     return ('interface attachment presence only; configured slots and recorded activation do not establish health; '
-            'unnamed interfaces must keep their slots')
+            'interfaces must keep their slots unless the play sets them')
 
 
 CATEGORY = c.Category(

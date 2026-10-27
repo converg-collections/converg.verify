@@ -10,6 +10,26 @@ FIXTURES = Path(__file__).parent / 'fixtures/molecule-2026-10-21'
 README = Path(__file__).resolve().parents[2] / 'extensions/molecule/README.md'
 
 
+# The live run had no baseline and predates the kept address on VRF interfaces. Current code
+# renders that scope phrase and says on each VRF interface finding that the address was not compared.
+LIVE_SCOPE = 'VRF interfaces outside intent'
+KEPT_SCOPE = 'VRF interfaces outside intent; interfaces must keep their primary IPv4 address unless the play sets it'
+NOT_COMPARED = (' Kept configuration fields are not compared: no baseline; '
+                'add the converg.verify.baseline play before the first change.')
+
+
+def live_preservation(report):
+    """The replayed report in the live run's words, after checking each difference is the expected one."""
+    report = json.loads(json.dumps(report))
+    assert KEPT_SCOPE in report['scope']
+    report['scope'] = report['scope'].replace(KEPT_SCOPE, LIVE_SCOPE)
+    for finding in report['findings']:
+        if finding['category'] == 'vrf_interface' and finding['peer'] is not None:
+            assert finding['detail'].endswith(NOT_COMPARED), finding['detail']
+            finding['detail'] = finding['detail'][:-len(NOT_COMPARED)]
+    return report
+
+
 def replay(platform, tmp_path):
     stored = json.loads((FIXTURES / f'swapped_replay_{platform}.json').read_text())
     plan, fragments = stored['plan'], stored['fragments']
@@ -22,8 +42,9 @@ def replay(platform, tmp_path):
     assert 'set the address after the interface joins the VRF' in decision.summary
     assert len(decision.summary) <= verdict.SUMMARY_LIMIT
     original = json.loads((FIXTURES / f'swapped_order_{platform}.json').read_text())
-    for key in ('status', 'failure_codes', 'preservation'):
+    for key in ('status', 'failure_codes'):
         assert projected[key] == original[key]
+    assert live_preservation(projected['preservation']) == original['preservation']
     # Keep the live scope's facts, but render their descriptions with the current code.
     intent = projected['scope']['intent']
     assert {key: value for key, value in intent.items() if key != 'domain'} == {

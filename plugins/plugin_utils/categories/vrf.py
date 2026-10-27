@@ -663,7 +663,8 @@ def preserve_af(cell, count=None):
 
 
 def preserve_interface(cell, count=None):
-    return 'VRF interfaces outside intent'
+    # Compared only with a baseline; a named interface is compared when no obligation sets ipv4.
+    return 'VRF interfaces outside intent; interfaces must keep their primary IPv4 address unless the play sets it'
 
 
 CATEGORY = c.Category(
@@ -684,7 +685,7 @@ INTERFACE_CATEGORY = c.Category(
      c.ClaimKind(ADDRESS, ('platform.interfaces',)),
      c.ClaimKind(ROUTED, ('platform.interfaces', *CONNECTED_READS), True)),
     omega, rows_for, decode_interface, lambda cell: 'VRF interface membership', interface_key,
-    c.PreservationSpec(c.Health('protocol', c.Equals('up')), None, preserve_interface))
+    c.PreservationSpec(c.Health('protocol', c.Equals('up')), None, preserve_interface, kept=('ipv4',)))
 AF = SimpleNamespace(CATEGORY=AF_CATEGORY)
 INTERFACE = SimpleNamespace(CATEGORY=INTERFACE_CATEGORY)
 CATEGORIES = {cat.name: cat for cat in (CATEGORY, AF_CATEGORY, INTERFACE_CATEGORY)}

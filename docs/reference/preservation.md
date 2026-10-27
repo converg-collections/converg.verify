@@ -40,7 +40,7 @@ Preservation has its own `preservation` object in both the result and evidence:
 - `findings`: one result per observed neighbour outside the excluded set. Each carries
   `evidence_scope`: `none`, `point`, `points`, `endpoints`, or `interval`.
 - `counts`: separate `preserved`, `reestablished`, `healthy_at_read`, `unknown`, and `refuted` counts.
-  Baseline results also carry `healthy_at_both_ends` and `kept`.
+  Baseline results also carry `healthy_at_both_ends`, `kept` and `named_compared`.
 - `cells`: each observed cell and its `present_at_read` population.
 - `open`: all three domain holes and their closing evidence.
 - `context`: the sealed switch, exclusions and mutation start.
@@ -275,8 +275,27 @@ and scope `endpoints`. A type-strict difference refutes `configuration_kept`. An
 unreadable field remains UNKNOWN with its field-local reason. A refuted health
 result (a rebuilt record or a counted transition) takes precedence over `KEPT`.
 Without a baseline the health result stands, and its detail says that kept fields
-were not compared and names the play. No current category adds kept fields in
-this change.
+were not compared and names the play. When the device has a baseline but it holds
+no read of the family's claims, the detail says that instead. Kept fields today:
+`acl` `entries`, `acl_attachment` slots, and `vrf_interface` `ipv4`.
+
+A named subject is compared too when the play leaves its kept fields unset. The
+subject must be named by the transcript and by an obligation of its own category,
+and no obligation that names it may set a kept field. A set row or another family's
+evidence row that sets a kept field decides every subject of the family, so none of
+them is compared. The finding has the same statuses and claims as for a survivor,
+`in_scope` true, and a detail that ends with `The play names <subject> and does not
+set <fields>.` A subject absent at either end is left to its obligation. The count
+`named_compared` counts these comparisons; replay recomputes it from the findings.
+The summary adds `<N> named subjects compared on configuration the play does not set`.
+
+A family takes its baseline from its group obligation when the baseline holds that
+obligation's reads. Otherwise it uses the first obligation of the same device,
+category and cell whose reads it holds. A parameterised read is never in a baseline,
+so a family whose group obligation holds one (a VRF member's routed claim) is still
+compared. The final read stays the group obligation's. A health field missing from
+either decode is UNKNOWN with `health_field_unreadable`, and kept fields do not
+override it. A family with no covered obligation has no baseline, as before.
 
 A point claim (`HEALTHY_AT_READ`) reports `healthy_at_start` as UNKNOWN even when a
 baseline exists, because the baseline instant is not the window start. The

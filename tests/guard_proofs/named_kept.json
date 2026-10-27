@@ -1,0 +1,23 @@
+[
+  [
+    "named-kept-not-compared",
+    "plugins/plugin_utils/preservation.py",
+    "                for peer, direct in _unset_kept(context, obligations, obligation):",
+    "                for peer, direct in []:",
+    "tests/unit/test_named_kept.py::test_named_subject_without_a_kept_claim_is_compared"
+  ],
+  [
+    "named-kept-overrides-claim",
+    "plugins/plugin_utils/preservation.py",
+    "                and not any(name in item.expected for item in direct for name in kept)):",
+    "                and True):",
+    "tests/unit/test_named_kept.py::test_an_obligation_that_sets_a_kept_field_decides"
+  ],
+  [
+    "named-kept-count-unchecked",
+    "plugins/plugin_utils/preservation.py",
+    "    if NAMED_COUNT in report[\"counts\"]:\n        counts[NAMED_COUNT] = _named_compared(report)\n    if report[\"counts\"] != counts:",
+    "    if NAMED_COUNT in report[\"counts\"]:\n        counts[NAMED_COUNT] = report[\"counts\"][NAMED_COUNT]\n    if report[\"counts\"] != counts:",
+    "tests/unit/test_named_kept.py::test_the_named_count_is_checked[1]"
+  ]
+]

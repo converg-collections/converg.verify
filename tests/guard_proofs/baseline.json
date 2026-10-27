@@ -100,8 +100,8 @@
   [
     "kept-without-baseline-names-the-play",
     "plugins/plugin_utils/preservation.py",
-    "    if baseline is None:\n        item[\"detail\"] += (",
-    "    if baseline is None:\n        return item\n        item[\"detail\"] += (",
+    "    if baseline is None:\n        if device in index.baseline_devices:",
+    "    if baseline is None:\n        return item\n        if device in index.baseline_devices:",
     "tests/unit/test_baseline_preservation.py::test_kept_without_baseline_keeps_health_and_names_the_play"
   ],
   [

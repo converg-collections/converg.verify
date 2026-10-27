@@ -1,0 +1,44 @@
+[
+  [
+    "vrf-interface-kept-dropped",
+    "plugins/plugin_utils/categories/vrf.py",
+    "None, preserve_interface, kept=('ipv4',)))",
+    "None, preserve_interface, kept=()))",
+    "tests/unit/test_vrf_kept.py::test_unnamed_interface_that_lost_its_address_is_refuted[ios]"
+  ],
+  [
+    "vrf-named-address-not-compared",
+    "plugins/plugin_utils/preservation.py",
+    "                for peer, direct in _unset_kept(context, obligations, obligation):",
+    "                for peer, direct in []:",
+    "tests/unit/test_vrf_kept.py::test_named_member_that_lost_its_address_is_refuted[ios]"
+  ],
+  [
+    "vrf-named-address-overrides-claim",
+    "plugins/plugin_utils/preservation.py",
+    "                and not any(name in item.expected for item in direct for name in kept)):",
+    "                and True):",
+    "tests/unit/test_vrf_kept.py::test_an_address_claim_decides_the_named_member[True-ios]"
+  ],
+  [
+    "vrf-created-unflagged",
+    "plugins/plugin_utils/preservation.py",
+    "    if prior is None and fact is not None:\n        if spec.health.holds(fact):",
+    "    if False:\n        if spec.health.holds(fact):",
+    "tests/unit/test_vrf_kept.py::test_a_vrf_created_during_the_window[ios-created-ios-CV_C]"
+  ],
+  [
+    "vrf-deleted-unflagged",
+    "plugins/plugin_utils/preservation.py",
+    "                for fact in sorted(deleted, key=lambda fact: fact.subject):",
+    "                for fact in []:",
+    "tests/unit/test_vrf_kept.py::test_an_unnamed_vrf_deleted_during_the_window_is_refuted"
+  ],
+  [
+    "vrf-named-deletion-flagged",
+    "plugins/plugin_utils/preservation.py",
+    "if fact.subject not in final_keys | named",
+    "if fact.subject not in final_keys",
+    "tests/unit/test_vrf_kept.py::test_a_vrf_the_play_deletes_has_no_key_set_finding"
+  ]
+]
