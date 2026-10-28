@@ -1370,13 +1370,12 @@ Each read was taken with `sudo podman exec ocplab-eos Cli -p 15 -c "<command>"` 
 Every file is a byte copy of a raw capture kept with the lab records, or a byte range of one;
 nothing inside the output was edited.
 
-The summary files are the answer to `show ip bgp summary | json`. The declared read is
+The 2026-10-05 and 2026-10-13 summary files are the answer to `show ip bgp summary | json`. The declared read is
 `show ip bgp summary vrf default | json`; on EOS both print the default VRF section only, and the
-tests feed these files as the declared read's answer. The R4 captures read the RIB with
+tests feed these files as the declared read's answer. The 2026-10-13 R4 captures read the RIB with
 `show ip route bgp | json`, not the declared `show ip route bgp detail | json` (the answers differ:
-the detail form adds `routePriority`), so no R4 RIB answer is committed. The tests that need an
-empty RIB, path or received list for a round with no prefix (lifecycle b, R4-1, R4-3) take the
-c1 files as that empty shape and say so.
+the detail form adds `routePriority`), so no RIB answer from that session is committed. Only lifecycle b uses the c1 path, received
+and RIB files as the empty shape. R4 verdict tests now use the 2026-10-28 detail captures below.
 
 ### 2026-10-05 cases (the OpenShift capture set kept with the lab records)
 
@@ -1453,9 +1452,41 @@ bracket is the host's `host before` and `host after` lines around the session.
 | `r4-4-received.json` | `R4-4-after-no-shutdown.txt` bytes 3764 to 5612 | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-13 21:44:54.521252 to 21:44:55.072600 | after `no neighbor 192.168.126.10 shutdown` (21:44:29.63 to 21:44:30.13): Established, prefix present again |
 
 R4-1 path and received are byte-identical to the c1 files; R4-4 received is byte-identical to the
-baseline file. R4-2 (after the recreate) is not committed: it repeats the baseline state. The
+baseline file. R4-2 from this older capture is not committed: it repeats the baseline state. The
 `rib_other_nexthop` case (a BGP RIB entry via another next hop) was never run on the lab; its
 test edits the parsed baseline RIB value and says so.
+
+
+### 2026-10-28 R4 detail captures
+
+Device: ocplab-eos, cEOS 4.32.0F. All four commands match the declared reads.
+Each fixture is an unchanged byte range (zero-based, end exclusive) of the named capture.
+UTC brackets are the host before/after lines for the four-command session.
+The after-delete read follows a 10 s settle; an earlier read still showed the route.
+The 2026-10-13 fixtures above remain as historical evidence.
+
+| Fixture | Source | SHA-256 | Command | Host UTC bracket | Case |
+| --- | --- | --- | --- | --- | --- |
+| `r4-detail-0-summary.json` | `R4-0-before.txt` bytes 45 to 744 | `25bc098db8d62ba0fac20b01a5f6e3d8be313d36c298098c89427d47f215b397` | `show ip bgp summary vrf default \| json` | 2026-10-28T17:07:13.567106+00:00 to 2026-10-28T17:07:13.992718+00:00 | before |
+| `r4-detail-0-path.json` | `R4-0-before.txt` bytes 744 to 3417 | `396b415dcebf9251ad2eb3b112cc7de8b4ab88a608a0e3472afb10443e76418e` | `show ip bgp 10.128.0.0/23 \| json` | 2026-10-28T17:07:13.567106+00:00 to 2026-10-28T17:07:13.992718+00:00 | before |
+| `r4-detail-0-received.json` | `R4-0-before.txt` bytes 3417 to 5265 | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-28T17:07:13.567106+00:00 to 2026-10-28T17:07:13.992718+00:00 | before |
+| `r4-detail-0-rib.json` | `R4-0-before.txt` bytes 5265 to 6193 | `13205b40c5e3f4c97c4f9b1fa600314c0d3734d18aa412e77683b1c1919cf49b` | `show ip route bgp detail \| json` | 2026-10-28T17:07:13.567106+00:00 to 2026-10-28T17:07:13.992718+00:00 | before |
+| `r4-detail-1-summary.json` | `R4-1-after-delete.txt` bytes 45 to 744 | `7b638e34c1e8dffaced7cdf33f304f30b83e1adbb47116512799b596acb4c094` | `show ip bgp summary vrf default \| json` | 2026-10-28T17:08:00.623692+00:00 to 2026-10-28T17:08:00.990669+00:00 | after-delete |
+| `r4-detail-1-path.json` | `R4-1-after-delete.txt` bytes 744 to 932 | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 2026-10-28T17:08:00.623692+00:00 to 2026-10-28T17:08:00.990669+00:00 | after-delete |
+| `r4-detail-1-received.json` | `R4-1-after-delete.txt` bytes 932 to 1120 | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-28T17:08:00.623692+00:00 to 2026-10-28T17:08:00.990669+00:00 | after-delete |
+| `r4-detail-1-rib.json` | `R4-1-after-delete.txt` bytes 1120 to 1377 | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 2026-10-28T17:08:00.623692+00:00 to 2026-10-28T17:08:00.990669+00:00 | after-delete |
+| `r4-detail-2-summary.json` | `R4-2-after-recreate.txt` bytes 45 to 744 | `5e76c9fd4b15b4152ecff1160838ca88fe1c76d7cc0bc38f4897cf3261cc196b` | `show ip bgp summary vrf default \| json` | 2026-10-28T17:08:23.646880+00:00 to 2026-10-28T17:08:24.001123+00:00 | after-recreate |
+| `r4-detail-2-path.json` | `R4-2-after-recreate.txt` bytes 744 to 3417 | `4fd339b042e22164d08cb6a6e8a13c3b8a76dc393671027621e1cef9f391960c` | `show ip bgp 10.128.0.0/23 \| json` | 2026-10-28T17:08:23.646880+00:00 to 2026-10-28T17:08:24.001123+00:00 | after-recreate |
+| `r4-detail-2-received.json` | `R4-2-after-recreate.txt` bytes 3417 to 5265 | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-28T17:08:23.646880+00:00 to 2026-10-28T17:08:24.001123+00:00 | after-recreate |
+| `r4-detail-2-rib.json` | `R4-2-after-recreate.txt` bytes 5265 to 6193 | `13205b40c5e3f4c97c4f9b1fa600314c0d3734d18aa412e77683b1c1919cf49b` | `show ip route bgp detail \| json` | 2026-10-28T17:08:23.646880+00:00 to 2026-10-28T17:08:24.001123+00:00 | after-recreate |
+| `r4-detail-3-summary.json` | `R4-3-after-shutdown.txt` bytes 45 to 789 | `a87000a232ec4dd81e8704a3bf45b874044d4279651d88dc576d224ad402f025` | `show ip bgp summary vrf default \| json` | 2026-10-28T17:08:49.551084+00:00 to 2026-10-28T17:08:49.920489+00:00 | after-shutdown |
+| `r4-detail-3-path.json` | `R4-3-after-shutdown.txt` bytes 789 to 977 | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 2026-10-28T17:08:49.551084+00:00 to 2026-10-28T17:08:49.920489+00:00 | after-shutdown |
+| `r4-detail-3-received.json` | `R4-3-after-shutdown.txt` bytes 977 to 1165 | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-28T17:08:49.551084+00:00 to 2026-10-28T17:08:49.920489+00:00 | after-shutdown |
+| `r4-detail-3-rib.json` | `R4-3-after-shutdown.txt` bytes 1165 to 1422 | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 2026-10-28T17:08:49.551084+00:00 to 2026-10-28T17:08:49.920489+00:00 | after-shutdown |
+| `r4-detail-4-summary.json` | `R4-4-after-no-shutdown.txt` bytes 45 to 744 | `c3924d9c811c39e6a4b2cbb94e7ba40546b26a2151bd21cf093f0f6983c4054c` | `show ip bgp summary vrf default \| json` | 2026-10-28T17:09:15.938095+00:00 to 2026-10-28T17:09:16.377998+00:00 | after-no-shutdown |
+| `r4-detail-4-path.json` | `R4-4-after-no-shutdown.txt` bytes 744 to 3417 | `9a3b47f6f90162cdf2b1bbcdf48e116b1531e3104543eb76482ba34ea1598b4e` | `show ip bgp 10.128.0.0/23 \| json` | 2026-10-28T17:09:15.938095+00:00 to 2026-10-28T17:09:16.377998+00:00 | after-no-shutdown |
+| `r4-detail-4-received.json` | `R4-4-after-no-shutdown.txt` bytes 3417 to 5265 | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-28T17:09:15.938095+00:00 to 2026-10-28T17:09:16.377998+00:00 | after-no-shutdown |
+| `r4-detail-4-rib.json` | `R4-4-after-no-shutdown.txt` bytes 5265 to 6193 | `13205b40c5e3f4c97c4f9b1fa600314c0d3734d18aa412e77683b1c1919cf49b` | `show ip route bgp detail \| json` | 2026-10-28T17:09:15.938095+00:00 to 2026-10-28T17:09:16.377998+00:00 | after-no-shutdown |
 
 ## EOS VRF deletion, 2026-10-28
 

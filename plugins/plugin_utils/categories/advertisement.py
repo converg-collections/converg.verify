@@ -29,7 +29,7 @@ RIB_READ = "advertisement.rib"
 SUMMARY_READ = "bgp.summary"
 ROUTER_READS = (RECEIVED_READ, PATH_READ, RIB_READ, SUMMARY_READ)
 RECEIPT = "receipt"
-CONTRADICTIONS = frozenset({"received_rejected", "rib_not_bgp", "as_path_differs", "rib_other_nexthop"})
+CONTRADICTIONS = frozenset({"received_rejected", "rib_not_bgp", "rib_not_programmed", "as_path_differs", "rib_other_nexthop"})
 
 
 def is_address(value):
@@ -516,7 +516,8 @@ def _received_rows(item):
               failure_code=code, detail=detail, missing_code="CONVERGENCE_TIMEOUT", missing_detail=missing)
         for field, value, human, code, detail in (
             ("contradiction", None, "router path and RIB entry for the prefix", "STATE_MISMATCH",
-             "the router refuses or does not use the prefix from the node"),
+             ("the router refuses or does not use the prefix from the node "
+              "(rib_not_programmed: the route is in the routing table but not programmed for forwarding)")),
             ("installed", True, "router path and RIB entry for the prefix", "CONVERGENCE_TIMEOUT",
              "the prefix from the node is not installed at the router"),
             # The router's own session word names the cause when nothing is installed.
@@ -879,8 +880,11 @@ def _record(device, cell, prefix, speaker, received, path, rib, summary, session
             contradiction = "rib_not_bgp"
         elif route is not None and route["route_type"] == "eBGP" and speaker not in route["next_hops"]:
             contradiction = "rib_other_nexthop"
+        elif usable and via_speaker and not (route["kernel_programmed"] and route["hardware_programmed"]):
+            contradiction = "rib_not_programmed"
         value["contradiction"] = contradiction
-        value["installed"] = bool(usable and expected_as is not None and as_path == expected_as and via_speaker)
+        value["installed"] = bool(usable and expected_as is not None and as_path == expected_as and via_speaker
+                                  and route["kernel_programmed"] and route["hardware_programmed"])
     return c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(unreadable), reasons)
 
 

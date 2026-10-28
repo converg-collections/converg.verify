@@ -16,8 +16,8 @@
   [
     "router-as-path-ignored",
     "plugins/plugin_utils/categories/advertisement.py",
-    "value[\"installed\"] = bool(usable and expected_as is not None and as_path == expected_as and via_speaker)",
-    "value[\"installed\"] = bool(usable and expected_as is not None and via_speaker)",
+    "value[\"installed\"] = bool(usable and expected_as is not None and as_path == expected_as and via_speaker\n                                  and route[\"kernel_programmed\"] and route[\"hardware_programmed\"])",
+    "value[\"installed\"] = bool(usable and expected_as is not None and via_speaker\n                                  and route[\"kernel_programmed\"] and route[\"hardware_programmed\"])",
     "tests/unit/test_router_advertisement.py::test_as_path_that_is_not_the_configured_as_is_refused"
   ],
   [
@@ -68,5 +68,26 @@
     "    if not isinstance(value, Mapping) or set(value) != names:\n",
     "    if not isinstance(value, Mapping) or {k for k, v in value.items() if k in names or not isinstance(v, str)} != names:\n",
     "tests/unit/test_router_advertisement.py::test_stored_value_with_an_extra_field_is_refused_at_replay[path]"
+  ],
+  [
+    "installed-ignores-programming",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "\n                                  and route[\"kernel_programmed\"] and route[\"hardware_programmed\"]",
+    "",
+    "tests/unit/test_router_advertisement.py::test_recovery_requires_forwarding"
+  ],
+  [
+    "recovery-never-installed",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "value[\"installed\"] = bool(usable and expected_as",
+    "value[\"installed\"] = bool(False and usable and expected_as",
+    "tests/unit/test_router_advertisement.py::test_recorded_router_cases[r4-detail-4]"
+  ],
+  [
+    "after-delete-rib-ignored",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "route = None if rib[\"routing_disabled\"] else rib[\"routes\"].get(prefix)",
+    "route = {\"route_type\": \"eBGP\", \"next_hops\": [speaker], \"kernel_programmed\": True, \"hardware_programmed\": True}",
+    "tests/unit/test_router_advertisement.py::test_after_delete_rib_is_observed"
   ]
 ]

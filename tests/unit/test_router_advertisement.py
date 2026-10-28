@@ -3,7 +3,7 @@
 No router intent exists yet, so these tests seal the router obligation by hand, with literal
 read parameters, and run it through the real observe, reconcile, artifact and enforce path.
 Every device answer is a committed capture (see CAPTURE-NOTES.md). Where a test changes a
-value, it changes the parsed value and says so.
+value, it identifies whether the edit is to raw JSON or the parsed value.
 """
 import hashlib
 import json
@@ -51,10 +51,8 @@ KEY = f'{PREFIX} from {SPEAKER}'
 CELL = category.CELL
 ROLES = ('received', 'path', 'rib', 'summary')
 READ_IDS = dict(zip(ROLES, (category.RECEIVED_READ, category.PATH_READ, category.RIB_READ, 'bgp.summary')))
-# Rounds that hold no path and no RIB entry take the c1 path, received and RIB reads as the empty
-# shape: the lifecycle b capture has the summary only, and the R4 captures read the RIB with
-# `show ip route bgp`, not the declared `show ip route bgp detail`.
-EMPTY_FROM_C1 = {'lifecycle-b': ('path', 'received', 'rib'), 'r4-1': ('rib',), 'r4-3': ('rib',)}
+# Lifecycle b has only the summary; its empty reads use the captured c1 shape.
+EMPTY_FROM_C1 = {'lifecycle-b': ('path', 'received', 'rib')}
 POLICY = planning.SamplingPolicy(initial_delay=0, interval=5, deadline=12, required_samples=3, read_timeout=1)
 LONGER = planning.SamplingPolicy(initial_delay=0, interval=5, deadline=17, required_samples=3, read_timeout=1)
 
@@ -198,10 +196,10 @@ def test_router_projections_match_the_recorded_cases():
     assert parse('rib', raw('baseline', 'rib'))['routes'] == {PREFIX: {
         'route_type': 'eBGP', 'next_hops': [SPEAKER], 'kernel_programmed': True, 'hardware_programmed': True}}
     assert parse('rib', raw('c8', 'rib'))['routes'] == {}
-    assert parse('path', raw('r4-4', 'path'))['paths'][PREFIX][0]['timestamp'] == 1791927871
-    assert parse('summary', raw('r4-3', 'summary'))['neighbors'][SPEAKER]['state'] == 'Idle (Admin)'
-    assert parse('summary', raw('r4-1', 'summary'))['neighbors'][SPEAKER]['state'] == 'Established'
-    assert parse('summary', raw('r4-4', 'summary'))['neighbors'][SPEAKER]['prefixes'] == 1
+    assert parse('path', raw('r4-detail-4', 'path'))['paths'][PREFIX][0]['timestamp'] == 1793207343
+    assert parse('summary', raw('r4-detail-3', 'summary'))['neighbors'][SPEAKER]['state'] == 'Idle (Admin)'
+    assert parse('summary', raw('r4-detail-1', 'summary'))['neighbors'][SPEAKER]['state'] == 'Established'
+    assert parse('summary', raw('r4-detail-4', 'summary'))['neighbors'][SPEAKER]['prefixes'] == 1
 
 
 def _edited(role, change):
@@ -327,6 +325,9 @@ def test_duplicate_json_keys_are_refused(role):
 
 VERDICTS = [
     ('baseline', 'PASS', [], ()),
+    ('r4-detail-0', 'PASS', [], ()),
+    ('r4-detail-2', 'PASS', [], ()),
+    ('r4-detail-4', 'PASS', [], ()),
     # The refusal leads; the installed row also reaches the deadline.
     ('c2', 'FAIL', ['STATE_MISMATCH', 'CONVERGENCE_TIMEOUT'], ('STATE_MISMATCH: ', '"received_rejected"')),
     ('c8', 'FAIL', ['STATE_MISMATCH', 'CONVERGENCE_TIMEOUT'], ('STATE_MISMATCH: ', '"rib_not_bgp"')),
@@ -337,8 +338,8 @@ VERDICTS = [
     ('c6', 'FAIL', ['CONVERGENCE_TIMEOUT'], ('not installed',)),
     ('c7', 'FAIL', ['CONVERGENCE_TIMEOUT'], ('not installed',)),
     ('lifecycle-b', 'FAIL', ['CONVERGENCE_TIMEOUT'], ('session_state: "Idle (Admin)"',)),
-    ('r4-1', 'FAIL', ['CONVERGENCE_TIMEOUT'], ('not installed',)),
-    ('r4-3', 'FAIL', ['CONVERGENCE_TIMEOUT'], ('session_state: "Idle (Admin)"',)),
+    ('r4-detail-1', 'FAIL', ['CONVERGENCE_TIMEOUT'], ('not installed',)),
+    ('r4-detail-3', 'FAIL', ['CONVERGENCE_TIMEOUT'], ('session_state: "Idle (Admin)"',)),
     ('c9', 'PASS', [], ()),
     ('c10', 'PASS', [], ()),
 ]
@@ -358,9 +359,14 @@ def test_recorded_router_cases(monkeypatch, tmp_path, case, status, codes, words
     assert entry.error is None, entry.error
     [record] = entry.family.records
     assert record.subject.key == KEY and record.values['record_kind'] == 'receipt'
-    if case in {'c1', 'c5', 'c6', 'c7', 'r4-1'}:
+    if case in {'c1', 'c5', 'c6', 'c7', 'r4-detail-1'}:
         assert record.values['session_state'] == 'Established'
         assert record.values['installed'] is False and record.values['contradiction'] is None
+    if case.startswith('r4-detail-'):
+        assert record.values['installed'] is (status == 'PASS')
+        expected_routes = {PREFIX: {'route_type': 'eBGP', 'next_hops': [SPEAKER],
+                                    'kernel_programmed': True, 'hardware_programmed': True}} if status == 'PASS' else {}
+        assert observation(fragment, 'rib')['rounds'][0]['value'] == {'routing_disabled': False, 'routes': expected_routes}
     if case in {'c3', 'c4'}:
         assert record.values['session_state'] == 'Idle' and record.values['installed'] is False
 
@@ -546,3 +552,44 @@ def test_baseline_reads_the_rib_once_and_no_parameterised_router_read():
     found = [read.read_id for read in baseline.read_set('eos-01', EOS)]
     assert found.count(category.RIB_READ) == 1
     assert category.RECEIVED_READ not in found and category.PATH_READ not in found
+
+
+@pytest.mark.parametrize('kernel,hardware', [(True, True), (False, True), (True, False), (False, False)],
+                         ids=['unaltered', 'kernel-false', 'hardware-false', 'both-false'])
+def test_recovery_requires_forwarding(monkeypatch, tmp_path, kernel, hardware):
+    """The negative cases change only raw JSON flags, not the captured files."""
+    original_raw = raw
+
+    def answer(case, role):
+        text = original_raw(case, role)
+        if role != 'rib' or (kernel and hardware):
+            return text
+        data = json.loads(text)
+        data['vrfs']['default']['routes'][PREFIX].update(kernelProgrammed=kernel, hardwareProgrammed=hardware)
+        return json.dumps(data)
+
+    monkeypatch.setitem(globals(), 'raw', answer)
+    decision, fragment, _ = execute(monkeypatch, tmp_path, ['r4-detail-4'])
+    route = observation(fragment, 'rib')['rounds'][0]['value']['routes'][PREFIX]
+    assert route == {'route_type': 'eBGP', 'next_hops': [SPEAKER],
+                     'kernel_programmed': kernel, 'hardware_programmed': hardware}
+    record = records(plan_for(), fragment)[0].family.records[0]
+    assert record.values['installed'] is (kernel and hardware)
+    if kernel and hardware:
+        assert record.values['contradiction'] is None
+        assert decision.status == 'PASS' and not decision.codes
+    else:
+        assert record.values['contradiction'] == 'rib_not_programmed'
+        assert decision.status == 'FAIL'
+        assert list(decision.codes) == ['STATE_MISMATCH', 'CONVERGENCE_TIMEOUT']
+        assert 'rib_not_programmed' in decision.summary
+        assert 'the route is in the routing table but not programmed for forwarding' in decision.summary
+
+
+def test_after_delete_rib_is_observed(monkeypatch, tmp_path):
+    decision, fragment, _ = execute(monkeypatch, tmp_path, ['r4-detail-1'])
+    assert decision.status == 'FAIL' and list(decision.codes) == ['CONVERGENCE_TIMEOUT']
+    assert observation(fragment, 'rib')['rounds'][0]['value']['routes'] == {}
+    record = records(plan_for(), fragment)[0].family.records[0]
+    assert record.values['rib_type'] is None and record.values['rib_next_hops'] == ()
+    assert record.values['installed'] is False and record.values['contradiction'] is None
