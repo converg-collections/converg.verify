@@ -25,22 +25,35 @@ from test_vrf_routed import (
 from vrf_address_support import l3_task
 
 DELETION = FIXTURES / 'vrf-captures-2026-10-28'
-IOS_PROJECTIONS = json.loads((FIXTURES / 'ios-vrf-projection-901ceb9.json').read_text())
+OLD_IOS_PROJECTIONS = json.loads((FIXTURES / 'ios-vrf-projection-901ceb9.json').read_text())
+IOS_PROJECTIONS = json.loads((FIXTURES / 'ios-vrf-projection-2026-10-28.json').read_text())
 
 
 @pytest.mark.parametrize('name', sorted(IOS_PROJECTIONS))
-def test_ios_projection_bytes_unchanged(name):
-    # Digests of canonical JSON bytes produced at base 901ceb9, before G-V1.
+def test_ios_projection_bytes_unchanged(name, monkeypatch):
+    # The only successful projection change from 901ceb9 is the description digest.
     expected = IOS_PROJECTIONS[name]
     raw = (FIXTURES / name).read_text()
     if 'error' in expected:
         with pytest.raises(PackError) as caught:
             ios_vrf.parse_table_evidence(raw)
         assert str(caught.value) == expected['error']
+        assert 'error' in OLD_IOS_PROJECTIONS[name]
     else:
         result = ios_vrf.parse_table_evidence(raw)
         wire = json.dumps(result.value, sort_keys=True, separators=(',', ':')).encode()
         assert hashlib.sha256(wire).hexdigest() == expected['sha256']
+        digest = ios_vrf.f.description_digest
+        with monkeypatch.context() as previous:
+            previous.setattr(ios_vrf.f, 'description_digest', lambda text: text)
+            old = ios_vrf.parse_table_evidence(raw)
+        old_wire = json.dumps(old.value, sort_keys=True, separators=(',', ':')).encode()
+        assert hashlib.sha256(old_wire).hexdigest() == OLD_IOS_PROJECTIONS[name]['sha256']
+        for record in old.value['vrfs'].values():
+            if record['description'] is not None:
+                record['description'] = digest(record['description'])
+        assert result.value == old.value
+        assert result.unreadable == old.unreadable
 
 
 @pytest.mark.parametrize('round_number,deleted', [(16, False), (17, True)])

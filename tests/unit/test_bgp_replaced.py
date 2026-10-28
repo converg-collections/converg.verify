@@ -381,7 +381,9 @@ def test_eos_rewrite_retires_the_subjects_of_a_dropped_vrf(monkeypatch):
     items = planning.intent_module.compile_intent(
         [planning.captured_task(item) for item in (earlier, rewrite)], retirement_audit=audit)
     assert not any(item.cell == CVAF for item in items)
-    assert audit[0].retired == (c.SubjectKey('eos-01', CVAF, '10.100.0.9'),)
+    # The merge also created the VRF block carrier, which this rewrite retires.
+    assert audit[0].retired == (c.SubjectKey('eos-01', CVAF, ''),
+                                c.SubjectKey('eos-01', CVAF, '10.100.0.9'))
     assert CVAF in audit[0].reached_cells
     # The later VRF-absence commit supplies this cover. Removing it must still
     # refuse sealing, both before and after that claim is available.
@@ -602,13 +604,15 @@ def test_reached_default_cell_ends_with_a_summary_claim_for_preservation():
                 if item.get('vrf') == 'default' and item.get('exclusion_reason') == 'unread_cell']
 
 
-def test_merged_vrf_carrier_adds_no_obligation_or_process_reset_gap():
+def test_merged_vrf_carrier_adds_only_presence_and_no_process_reset_gap():
     task = global_task(EOS, '64512', vrfs={'CVAF': [peer('10.255.92.2', 65092)]}, state='merged')
     plan = plan_for(task)
-    carrier, = [item for item in plan.intents if not item.peer]
-    assert carrier.cell == bgp.CELL and carrier.block is None and carrier.resets is None
-    neighbors = [item for item in plan.intents if item.peer]
-    assert bgp.omega(plan.intents) == bgp.omega(neighbors)
+    carrier, = [item for item in plan.intents if not item.peer and item.cell == bgp.CELL]
+    assert carrier.block is None and carrier.resets is None
+    # A merged non-default VRF names the block as well as its neighbors.
+    block, = [item for item in plan.intents if not item.peer and item.cell == CVAF]
+    assert block.block is None and block.resets is None
+    assert block.present is True and block.local_as == 64512
     assert [(item.kind, item.cell, item.peer, dict(item.expected)) for item in plan.obligations] == [
         (bgp.PROCESS_PRESENT, CVAF, '', {'local_as': 64512}),
         (bgp.NEIGHBOR_CONFIGURED, CVAF, '10.255.92.2', {'remote_as': 65092}),

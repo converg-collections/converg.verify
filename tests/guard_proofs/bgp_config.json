@@ -268,15 +268,15 @@
   [
     "bgp-config-ios-log-default",
     "plugins/plugin_utils/bindings/ios_bgp.py",
-    "router_id=(\"bgp\", \"router-id\"), log_default=False)",
-    "router_id=(\"bgp\", \"router-id\"), log_default=True)",
+    "router_id=(\"bgp\", \"router-id\"), log_default=False,",
+    "router_id=(\"bgp\", \"router-id\"), log_default=True,",
     "tests/unit/test_bgp_config.py::test_each_platform_fills_its_own_process_defaults"
   ],
   [
     "bgp-config-eos-vrf-blocks",
     "plugins/plugin_utils/bindings/eos_bgp.py",
-    "                          vrf_name=vrf_key)",
-    "                          vrf_name=None)",
+    "vrf_name=vrf_key,",
+    "vrf_name=None,",
     "tests/unit/test_bgp_config.py::test_configuration_projects_each_capture_to_the_typed_value"
   ],
   [
@@ -452,14 +452,14 @@
     "plugins/plugin_utils/categories/bgp.py",
     "    for intent in intents:\n        if not intent.peer:\n            continue\n",
     "    for intent in intents:\n",
-    "tests/unit/test_bgp_replaced.py::test_merged_vrf_carrier_adds_no_obligation_or_process_reset_gap"
+    "tests/unit/test_bgp_replaced.py::test_merged_vrf_carrier_adds_only_presence_and_no_process_reset_gap"
   ],
   [
     "bgp-merged-block-under-ios",
     "plugins/plugin_utils/categories/bgp.py",
     "        cells = [CELL] if replaced or (self.vrf_list_key is not None and fields.get(\"vrfs\")) else []\n",
     "        cells = [CELL] if replaced or self.vrf_list_key is None or fields.get(\"vrfs\") else []\n",
-    "tests/unit/test_bgp_replaced.py::test_merged_vrf_carrier_adds_no_obligation_or_process_reset_gap"
+    "tests/unit/test_bgp_replaced.py::test_merged_vrf_carrier_adds_only_presence_and_no_process_reset_gap"
   ],
   [
     "bgp-vrf-claim-dropped",

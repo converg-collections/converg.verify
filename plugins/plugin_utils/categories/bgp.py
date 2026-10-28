@@ -1189,13 +1189,6 @@ _CONFIG_SCOPE_FIELDS = frozenset({"local_as", "router_id", "log_neighbor_changes
 _CONFIG_NEIGHBOR_FIELDS = frozenset({"remote_as", "shutdown", "description_present", "activated", "configured_through"})
 _CONFIG_FAMILY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}(?: [a-z0-9][a-z0-9-]{0,31}){0,2}")
 _CONFIG_ASN = re.compile(r"(\d{1,10})(?:\.(\d{1,5}))?")
-# Sources are relative to each vendor collection's tests/unit/modules/network tree.
-_CONFIG_SINGLE_WORDS = frozenset({
-    "exit",  # arista.eos: eos/test_eos_bgp_address_family.py
-    "exit-address-family",  # fixtures/bgp_config/ios_no_default_ipv4.txt
-    "auto-summary",  # cisco.ios: ios/test_ios_bgp_global.py
-    "graceful-restart",  # arista.eos: eos/test_eos_bgp_address_family.py
-})
 # A one-word family header names unicast on IOS-XE and EOS.
 _UNICAST_WORDS = frozenset({"ipv4", "ipv6", "vpnv4", "vpnv6"})
 
@@ -1211,7 +1204,7 @@ def _configured_peer(text):
     return canonical if is_canonical_ip(canonical) else None
 
 
-def project_config(raw, pack_name, *, router_id, log_default, vrf_name=None):
+def project_config(raw, pack_name, *, router_id, log_default, single_words, other_router_header, vrf_name=None):
     """Project `router bgp` configuration text to the typed value; never keep a line.
 
     ``router_id`` is the words before the address (`bgp router-id` on IOS, `router-id` on
@@ -1256,8 +1249,7 @@ def project_config(raw, pack_name, *, router_id, log_default, vrf_name=None):
                 local_as = _config_asn(tokens[2], fail, number)
                 scopes["default"] = _config_scope()
                 stack = [(0, "scope", "default", None)]
-            elif vrf_name is not None and len(tokens) >= 2 and tokens[0] == "router" and (
-                    re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", tokens[1]) and tokens[1] != "bgp"):
+            elif other_router_header(tokens):
                 # EOS can print other router blocks with its broader section filter.
                 stack = [(0, "skip", None, None)]
             else:
@@ -1275,7 +1267,7 @@ def project_config(raw, pack_name, *, router_id, log_default, vrf_name=None):
                 raise fail(number, "incomplete neighbor line")
             if words[1] != "interface":
                 _config_neighbor_form(words[1], words[2:], negated, fail, number)
-        if stack[0][1] != "skip" and len(tokens) == 1 and tokens[0] not in _CONFIG_SINGLE_WORDS:
+        if stack[0][1] != "skip" and len(tokens) == 1 and tokens[0] not in single_words:
             raise fail(number, "incomplete configuration line")
         if kind == "skip" or not words:
             stack.append((indent, "skip", None, None))

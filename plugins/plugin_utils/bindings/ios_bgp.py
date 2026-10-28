@@ -108,9 +108,20 @@ def _summary(raw: str) -> dict:
     }
 
 
+# Complete one-word statements accepted by the configuration projection.
+# Sources: cisco.ios test_ios_bgp_global.py, arista.eos
+# test_eos_bgp_address_family.py, and bgp_config/ios_no_default_ipv4.txt.
+_CONFIG_SINGLE_WORDS = frozenset({"exit", "exit-address-family", "auto-summary", "graceful-restart"})
+
+
+def _other_router_header(tokens):
+    return False
+
+
 def parse_config(raw: str) -> dict | c.ParseResult:
     """Project `show running-config | section ^router bgp` to the typed configuration value."""
-    return project_config(raw, PLATFORM.pack_name, router_id=("bgp", "router-id"), log_default=False)
+    return project_config(raw, PLATFORM.pack_name, router_id=("bgp", "router-id"), log_default=False,
+                          single_words=_CONFIG_SINGLE_WORDS, other_router_header=_other_router_header)
 
 
 CONFIG_COMMAND = "show running-config | section ^router bgp"

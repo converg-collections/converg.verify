@@ -23,8 +23,8 @@
   [
     "slice1-ios-framing",
     "plugins/plugin_utils/categories/bgp.py",
-    "elif vrf_name is not None and len(tokens) >= 2",
-    "elif len(tokens) >= 2",
+    "elif other_router_header(tokens):",
+    "elif len(tokens) >= 2 and tokens[0] == \"router\":",
     "tests/unit/test_slice1_bgp_read.py::test_only_eos_can_skip_other_router_blocks"
   ],
   [

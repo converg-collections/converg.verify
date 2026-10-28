@@ -934,7 +934,7 @@
                   "clab-mgmt": {
                     "being_deleted": false,
                     "cli_format": "new",
-                    "description": "Containerlab management VRF (DO NOT DELETE)",
+                    "description": "sha256:306937c81f88b4a8:39b1216f4da4d7ae:b416e7dc1fd49d9a:6f4b479bddf1c7f7",
                     "key": "clab-mgmt",
                     "members": [
                       "GigabitEthernet1"
@@ -1110,7 +1110,7 @@
                   "clab-mgmt": {
                     "being_deleted": false,
                     "cli_format": "new",
-                    "description": "Containerlab management VRF (DO NOT DELETE)",
+                    "description": "sha256:306937c81f88b4a8:39b1216f4da4d7ae:b416e7dc1fd49d9a:6f4b479bddf1c7f7",
                     "key": "clab-mgmt",
                     "members": [
                       "GigabitEthernet1"

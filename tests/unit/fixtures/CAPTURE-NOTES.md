@@ -1499,3 +1499,9 @@ Device: eos-01, cEOS 4.32.0F. Command: `show vrf | json`. Exact device JSON slic
 | `vrf-captures-2026-10-28/VE-r016.json` | `VE-3-sample.txt` round 16 | 2026-10-28T17:05:03.512583+00:00 .. 2026-10-28T17:05:03.663249+00:00 |
 | `vrf-captures-2026-10-28/VE-r017.json` | `VE-3-sample.txt` round 17 | 2026-10-28T17:05:04.512589+00:00 .. 2026-10-28T17:05:04.663336+00:00 |
 | `vrf-captures-2026-10-28/VE-r018.json` | `VE-3-sample.txt` round 18 | 2026-10-28T17:05:05.512590+00:00 .. 2026-10-28T17:05:05.663349+00:00 |
+
+### IOS live projection migration, 2026-10-28
+
+| Recording | Provenance and replacement |
+| --- | --- |
+| `molecule-2026-10-21/swapped_replay_ios.json` | Migrated on 2026-10-28 from live run `5e3cbc1397c093444dc63daed52a4001`. That run retained projections but no raw reads, so regeneration is impossible. `tests/unit/migrate_ios_live_replay.py` imports the current decoder's description digest function. The pre-migration fixture replaces both description values with the fixed `migrationdescriptioncanary` before commitment; the migrated recording therefore stores that canary's digest. Every other value is unchanged. The only stored hashes cover the unchanged plan and are checked with the current verifier; there are no observation witnesses to reseal. A live Molecule rerun before release replaces this migrated recording. |

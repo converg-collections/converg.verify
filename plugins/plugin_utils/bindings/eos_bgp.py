@@ -253,10 +253,21 @@ def vrf_parameter(value):
     return isinstance(value, str) and c.READ_PARAMETER_TOKEN.fullmatch(value) is not None and value != "all"
 
 
+# Complete one-word statements accepted by the configuration projection.
+# Sources: cisco.ios test_ios_bgp_global.py, arista.eos
+# test_eos_bgp_address_family.py, and bgp_config/ios_no_default_ipv4.txt.
+_CONFIG_SINGLE_WORDS = frozenset({"exit", "exit-address-family", "auto-summary", "graceful-restart"})
+
+
+def _other_router_header(tokens):
+    return (len(tokens) >= 2 and tokens[0] == "router"
+            and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", tokens[1]) is not None and tokens[1] != "bgp")
+
+
 def parse_config(raw: str) -> dict | c.ParseResult:
     """Project `show running-config section router bgp` to the typed configuration value, per VRF."""
     return project_config(raw, PLATFORM.pack_name, router_id=("router-id",), log_default=True,
-                          vrf_name=vrf_key)
+                          vrf_name=vrf_key, single_words=_CONFIG_SINGLE_WORDS, other_router_header=_other_router_header)
 
 
 CONFIG_COMMAND = "show running-config section router bgp"

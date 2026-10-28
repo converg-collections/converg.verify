@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Stored plans remain immutable; explicit current-contract copies supply replay expectations."""
+"""Migrated live projections retain their verdicts; current copies add parent checks."""
 import hashlib
 import json
 from pathlib import Path
@@ -45,7 +45,7 @@ def live_preservation(report, platform):
 
 
 def current_inputs(platform):
-    """SYNTHETIC current-contract copy; never rewrite the stored live evidence.
+    """SYNTHETIC current-contract copy of the provenance-tracked recording.
 
     Add the parent dependency to each interface claim and rederive its rows.
     EOS's retained state is explicitly up: reproject that observed state into
@@ -78,11 +78,20 @@ def current_inputs(platform):
 def test_stored_plans_without_parent_checks_are_rejected(platform):
     stored = json.loads((FIXTURES / f'swapped_replay_{platform}.json').read_text())
     decision = deciding.reconcile(stored['plan'], stored['fragments'])
-    assert 'INTEGRITY_FAILED' in decision.codes
+    assert decision.codes == ['INTEGRITY_FAILED', 'EVIDENCE_UNAVAILABLE']
     assert decision.summary.startswith('INTEGRITY_FAILED: sealed obligation rows differ from the admitted derivation')
     body, _ = deciding.build_body_and_counts(stored['plan'], stored['fragments'])
     with pytest.raises(artifact.ArtifactError, match='altered obligation rows'):
         artifact.recomputed_result(decision, body)
+    if platform == 'ios':
+        # Repair only the missing parent reads/rows and their plan digest.
+        # The same observations must then replay with no integrity defect.
+        repaired = current_inputs(platform)
+        assert repaired['fragments'][0]['observations'] == stored['fragments'][0]['observations']
+        valid = deciding.reconcile(repaired['plan'], repaired['fragments'])
+        assert valid.status == 'FAIL' and valid.codes == ['EVIDENCE_UNAVAILABLE']
+        valid_body, _ = deciding.build_body_and_counts(repaired['plan'], repaired['fragments'])
+        assert artifact.recomputed_result(valid, valid_body)['failure_codes'] == ['EVIDENCE_UNAVAILABLE']
 
 
 def replay(platform, tmp_path):

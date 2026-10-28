@@ -1,0 +1,74 @@
+{
+  "published_genie_ios_vrf_detail_1.txt": {
+    "sha256": "4c32382a02cab13ca81cd7531fb0d6f494af9b0dcf4c572ccc3af0c0bf379696"
+  },
+  "published_genie_ios_vrf_detail_2.txt": {
+    "sha256": "1dc7e06772c384fe215e7138d3a6c39942eec68530e6f224e470a11883993199"
+  },
+  "published_genie_ios_vrf_detail_3.txt": {
+    "sha256": "3904e1e89efbc40379a28b20baddfc7b2d5bdafbda3caff5a73386b62ddde03f"
+  },
+  "published_genie_ios_vrf_detail_4.txt": {
+    "sha256": "3e8decc924aa05f360d5dad48d6c2d1183ecae3e1c04463c4bddc2e9cf465f97"
+  },
+  "published_genie_ios_vrf_detail_5.txt": {
+    "sha256": "083e47c43a3fb528a4314a7d08fdfe664608790cfd09e813730f952b9b307eda"
+  },
+  "published_genie_ios_vrf_detail_7.txt": {
+    "sha256": "cc6f77e6af949f1d711b75c805f36797632ccfccef1fa103a8d9eeb063fbeef1"
+  },
+  "published_genie_ios_vrf_detail_two_vrfs.txt": {
+    "error": "IOS VRF table could not be decoded"
+  },
+  "published_pyats_c8000v_vrf_detail.txt": {
+    "sha256": "3b11ff27e711920fed9ca69120f2060f83a00ffe98a72d469c7addf504a5dd3f"
+  },
+  "vrf-captures-2026-09-28/LI1__ios__018__LI1-02-show-vrf-detail.txt": {
+    "sha256": "73acc364aef915719a56579e4d9856d9d35d659eaf469330952cf152bc3effa2"
+  },
+  "vrf-captures-2026-09-28/LI1__ios__036__LI1-extra-01-show-vrf-detail-cv-c.txt": {
+    "sha256": "bac15f75ce1221747376a69ec03a85b6b44113412fddb42b40e2bc4fadd523f0"
+  },
+  "vrf-captures-2026-09-28/LI4__ios__004__LI4-a-02-show-vrf-detail.txt": {
+    "sha256": "071de85dc570dd8f59320edd42effda53f23178d4e89e8768ab9375da0dd4aa2"
+  },
+  "vrf-captures-2026-09-28/LI5__ios__002__LI5-a-vrf-detail-CV_A.txt": {
+    "sha256": "839897e358b4f4fa52a789f0b78f4ba3e9568a2729081ad10c431b8c3970f337"
+  },
+  "vrf-captures-2026-09-28/LI5__ios__003__LI5-b-00-show-vrf-detail-cv-a.txt": {
+    "sha256": "96fc925fd52a99d7a34e9a176117cbcb3c2b44611ebba47ee600a3c75f657124"
+  },
+  "vrf-captures-2026-09-28/LI5__ios__006__LI5-c-00-show-vrf-detail-cv-a.txt": {
+    "sha256": "836281b09057bf0e064d99dac281912379e061a56cd701852fdccec8b1823bf6"
+  },
+  "vrf-captures-2026-09-28/LI6__ios__002__LI6-00-show-vrf-detail-cv-a.txt": {
+    "sha256": "35de5ac6899d78027ac362568597dd29cf7cd611151fc8d869c94d3ae50bc093"
+  },
+  "vrf-captures-2026-09-28/LI7del__ios__002__LI7del-before-vrf-detail.txt": {
+    "sha256": "463fd638703705e2e31d93b69104c50fd7815c8d73ce72c9167cbe0855aaf79b"
+  },
+  "vrf-captures-2026-09-28/LI7del__ios__006__LI7del-r001-1-show-vrf-detail.txt": {
+    "sha256": "2fe3616bd1a1f338b1f5f2b34defec384b2c706c0b02eccc165f3c5ddca90e27"
+  },
+  "vrf-captures-2026-09-28/LI7del__ios__014__LI7del-r005-1-show-vrf-detail.txt": {
+    "sha256": "2fe3616bd1a1f338b1f5f2b34defec384b2c706c0b02eccc165f3c5ddca90e27"
+  },
+  "vrf-captures-2026-09-28/LI7del__ios__064__LI7del-r030-1-show-vrf-detail.txt": {
+    "sha256": "fd2657e548657b5668e0a9a0fe883734a480fada3fc21cbcafc89861f6394f26"
+  },
+  "vrf-captures-2026-09-28/LI8-0__ios__004__ios_vrf_address_family-replaced-CV_A-iread-02-show-vrf-detail.txt": {
+    "sha256": "463fd638703705e2e31d93b69104c50fd7815c8d73ce72c9167cbe0855aaf79b"
+  },
+  "vrf-captures-2026-09-28/LI8-1__ios__004__ios_vrf_global-merged-both-rt-iread-02-show-vrf-detail.txt": {
+    "sha256": "463fd638703705e2e31d93b69104c50fd7815c8d73ce72c9167cbe0855aaf79b"
+  },
+  "vrf-captures-2026-09-28/LI8-2__ios__004__ios_vrf_address_family-merged-bare-ipv6-multicast-iread-02-show-vrf-detail.txt": {
+    "sha256": "463fd638703705e2e31d93b69104c50fd7815c8d73ce72c9167cbe0855aaf79b"
+  },
+  "vrf-captures-2026-09-28/LI8-3__ios__004__ios_vrf_address_family-deleted-CV_B-iread-02-show-vrf-detail.txt": {
+    "sha256": "463fd638703705e2e31d93b69104c50fd7815c8d73ce72c9167cbe0855aaf79b"
+  },
+  "vrf-captures-2026-09-28/ios-pre__ios__005__LI0-02-show-vrf-detail.txt": {
+    "sha256": "ca4ac66eb6df13cdefe65b590a64403c440576f827d37d98993e9f9de73e3349"
+  }
+}
