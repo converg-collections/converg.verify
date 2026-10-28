@@ -389,22 +389,22 @@
   [
     "vrf-routed-kind-reads-ios-address",
     "plugins/plugin_utils/bindings/ios_vrf.py",
-    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)},",
-    "category.ROUTED: (f.IP_INTERFACE6_READ,)},",
+    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ, f.TABLE_READ)},",
+    "category.ROUTED: (f.IP_INTERFACE6_READ, f.TABLE_READ)},",
     "tests/unit/test_vrf_routed.py::test_routed_times_out_when_the_deadline_ends_on_an_empty_table[ios]"
   ],
   [
     "vrf-routed-kind-reads-ios-ipv6",
     "plugins/plugin_utils/bindings/ios_vrf.py",
-    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)},",
-    "category.ROUTED: (f.IP_INTERFACE_READ,)},",
+    "category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ, f.TABLE_READ)},",
+    "category.ROUTED: (f.IP_INTERFACE_READ, f.TABLE_READ)},",
     "tests/unit/test_vrf_routed.py::test_an_ios_ipv6_address_is_an_address[True-CONVERGENCE_TIMEOUT]"
   ],
   [
     "vrf-routed-kind-reads-eos-address",
     "plugins/plugin_utils/bindings/eos_vrf.py",
-    "for name in (*category.MEMBERSHIP_KINDS, category.ADDRESS, category.ROUTED)},",
-    "for name in (*category.MEMBERSHIP_KINDS, category.ADDRESS)},",
+    "category.ROUTED: (f.INTERFACES_READ, f.TABLE_READ)},",
+    "category.ROUTED: (f.TABLE_READ,)},",
     "tests/unit/test_vrf_routed.py::test_routed_times_out_when_the_deadline_ends_on_an_empty_table[eos]"
   ],
   [

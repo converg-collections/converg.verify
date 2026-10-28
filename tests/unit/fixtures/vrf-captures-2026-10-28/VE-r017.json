@@ -1,0 +1,54 @@
+{
+    "vrfs": {
+        "CV_DEL": {
+            "routeDistinguisher": "",
+            "protocols": {
+                "ipv4": {
+                    "supported": true,
+                    "protocolState": "up",
+                    "routingState": "up"
+                },
+                "ipv6": {
+                    "supported": true,
+                    "protocolState": "up",
+                    "routingState": "up"
+                }
+            },
+            "vrfState": "deleting",
+            "interfacesV4": [],
+            "interfacesV6": [],
+            "interfaces": [],
+            "vrfId": 14
+        },
+        "default": {
+            "routeDistinguisher": "",
+            "protocols": {
+                "ipv4": {
+                    "supported": true,
+                    "protocolState": "up",
+                    "routingState": "up"
+                },
+                "ipv6": {
+                    "supported": true,
+                    "protocolState": "up",
+                    "routingState": "down"
+                }
+            },
+            "vrfState": "up",
+            "interfacesV4": [
+                "Ethernet1",
+                "Loopback0",
+                "Loopback150",
+                "Management0"
+            ],
+            "interfacesV6": [],
+            "interfaces": [
+                "Ethernet1",
+                "Loopback0",
+                "Loopback150",
+                "Management0"
+            ],
+            "vrfId": 0
+        }
+    }
+}

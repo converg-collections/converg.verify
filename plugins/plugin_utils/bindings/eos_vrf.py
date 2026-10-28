@@ -50,13 +50,10 @@ _INTERFACES_WHERE = f"{PLATFORM.pack_name} {f.INTERFACES_READ}"
 _CONNECTED_WHERE = f"{PLATFORM.pack_name} {f.CONNECTED_READ}"
 _CONNECTED6_WHERE = f"{PLATFORM.pack_name} {f.CONNECTED6_READ}"
 
-# `vrfState` words captured. cEOS 4.32.0F printed `up` in every one-second read
-# for 20 s after `vrf instance CV_A` and again after `ip routing vrf CV_A` (the
-# VRF captures of 2026-09-28): there is no transient word, so `up` is the whole
-# certified vocabulary. A word outside this set makes only that VRF's `state`
-# unreadable (reason unknown_word).
-VRF_STATES = frozenset({"up"})
-_VRF_STATE_CLOSES = "a capture that prints the word"  # the polled capture recorded no other word
+# EOS printed `deleting` in VE-3 round 17 on 2026-10-28 (CAPTURE-NOTES.md).
+# Every other uncertified state remains unreadable with reason unknown_word.
+VRF_STATES = frozenset({"up", "deleting"})
+_VRF_STATE_CLOSES = "a capture that prints the word"
 _PROTOCOL_STATES = frozenset({"up", "down"})
 _FAMILIES = ("ipv4", "ipv6")
 # `routingState` is kept as printed; decode maps it to the `routing_ipv4` values.
@@ -190,7 +187,11 @@ def parse_table(raw: str) -> Mapping[str, dict] | c.ParseResult:
 def _vrf(data: Any, where: str, name: str,
          parts: list) -> tuple[dict, tuple[str, ...], tuple[str, ...]]:
     """One VRF record, its canonical members, and its members of an undeclared type
-    as printed."""
+    as printed.
+
+    EOS prints vrfState "deleting" with empty members and routingState "up".
+    See VE-3 round 17, 2026-10-28, in tests/unit/fixtures/CAPTURE-NOTES.md.
+    """
     rd = _field(data, "routeDistinguisher", str, where)
     protocols = _field(data, "protocols", dict, where)
     for family in sorted(set(protocols) - set(_FAMILIES)):
@@ -210,6 +211,7 @@ def _vrf(data: Any, where: str, name: str,
                 parts.append(f.unknown_word(name, (f"protocols.{family}.{field}",), word))
     record: dict = {"rd": None if rd == "" else f.checked(where, f.route_distinguisher, rd)}
     state = _word(data, "vrfState", where)
+    record["being_deleted"] = state == "deleting"
     if state in VRF_STATES:
         record["state"] = state
     else:
@@ -569,8 +571,10 @@ ADDRESS_DEFAULTS = {
 }
 INTERFACE_BINDING = f.InterfaceBinding(
     'vrf_interface', PLATFORM.platform,
-    (MEMBERS_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS), {L3_ADAPTER.action: L3_ADAPTER},
-    kind_reads={name: (f.INTERFACES_READ,) for name in (*category.MEMBERSHIP_KINDS, category.ADDRESS, category.ROUTED)},
+    (TABLE, MEMBERS_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS), {L3_ADAPTER.action: L3_ADAPTER},
+    kind_reads={**{name: (f.INTERFACES_READ,) for name in (*category.MEMBERSHIP_KINDS, category.ADDRESS)},
+                'vrf_interface.member': (f.INTERFACES_READ, f.TABLE_READ),
+                category.ROUTED: (f.INTERFACES_READ, f.TABLE_READ)},
     address_defaults=ADDRESS_DEFAULTS)
 category.register_interface_defaults(INTERFACE_BINDING)
 INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)

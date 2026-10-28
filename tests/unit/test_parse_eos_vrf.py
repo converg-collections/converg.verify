@@ -30,7 +30,7 @@ def protocols(v4="up", v6="down"):
 
 
 def vrf(interfaces=(), v4=None, v6=(), **changes):
-    record = {"rd": None, "state": "up", "vrf_id": None, "protocols": protocols(),
+    record = {"rd": None, "being_deleted": False, "state": "up", "vrf_id": None, "protocols": protocols(),
               "interfaces": tuple(interfaces),
               "interfaces_v4": tuple(interfaces if v4 is None else v4),
               "interfaces_v6": tuple(v6)}
@@ -83,7 +83,7 @@ def test_table_shape_keeps_default_and_management_and_reads_an_empty_rd_as_none(
     assert raw["vrfs"]["vxlan_public"]["routeDistinguisher"] == ""
     assert parsed["vrfs"]["vxlan_public"]["rd"] is None
     assert all("description" not in record for record in parsed["vrfs"].values())
-    assert eos_vrf.VRF_STATES == {"up"}
+    assert eos_vrf.VRF_STATES == {"up", "deleting"}
 
 
 def table_with(**changes):

@@ -1716,11 +1716,12 @@ ADDRESS_DEFAULTS = {
 }
 INTERFACE_BINDING = f.InterfaceBinding(
     'vrf_interface', PLATFORM.platform,
-    (IP_READ, IP6_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS),
+    (TABLE_READS[0], IP_READ, IP6_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS),
     {adapter.action: adapter for adapter in (INTERFACE_ADAPTER, L3_ADAPTER)},
     kind_reads={**{name: (f.IP_INTERFACE_READ,) for name in category.MEMBERSHIP_KINDS},
+                'vrf_interface.member': (f.IP_INTERFACE_READ, f.TABLE_READ),
                 category.ADDRESS: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ),
-                category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ)},
+                category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ, f.TABLE_READ)},
     address_defaults=ADDRESS_DEFAULTS)
 category.register_interface_defaults(INTERFACE_BINDING)
 INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)

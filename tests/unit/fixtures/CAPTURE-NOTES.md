@@ -1283,8 +1283,12 @@ and arista.eos 12.2.0. Nothing was edited.
   changing it. It replaces device I/O, then runs the real module and config class.
 - `swapped_replay_eos.json` and `swapped_replay_ios.json`: the full sealed plan
   and observation fragment from the same swapped-order runs. Each document is
-  unchanged. The local replay rebuilds the decision and its public projection,
-  including the unreadable-field explanation added after the failed finding.
+  unchanged. Current code rejects their old membership rows. The local replay
+  test explicitly copies them, rederives the membership rows, adds the already
+  captured parent table to the interface dependencies, and reprojects EOS's
+  retained `state: up` as `being_deleted: false`. No read round or obligation
+  is added. These copies are synthetic current-contract projections, not new
+  device evidence.
 
 ## Interface address claims
 
@@ -1452,3 +1456,15 @@ R4-1 path and received are byte-identical to the c1 files; R4-4 received is byte
 baseline file. R4-2 (after the recreate) is not committed: it repeats the baseline state. The
 `rib_other_nexthop` case (a BGP RIB entry via another next hop) was never run on the lab; its
 test edits the parsed baseline RIB value and says so.
+
+## EOS VRF deletion, 2026-10-28
+
+Device: eos-01, cEOS 4.32.0F. Command: `show vrf | json`. Exact device JSON slices from VE captures. UTC brackets come from capture headers.
+
+| Fixture | Source | Host UTC bracket |
+| --- | --- | --- |
+| `vrf-captures-2026-10-28/VE-rest.json` | `VE-0-rest.txt` round None | 2026-10-28T17:04:08.776077+00:00 .. 2026-10-28T17:04:08.976781+00:00 |
+| `vrf-captures-2026-10-28/VE-after-create.json` | `VE-2-after-create.txt` round None | 2026-10-28T17:04:33.514441+00:00 .. 2026-10-28T17:04:33.715061+00:00 |
+| `vrf-captures-2026-10-28/VE-r016.json` | `VE-3-sample.txt` round 16 | 2026-10-28T17:05:03.512583+00:00 .. 2026-10-28T17:05:03.663249+00:00 |
+| `vrf-captures-2026-10-28/VE-r017.json` | `VE-3-sample.txt` round 17 | 2026-10-28T17:05:04.512589+00:00 .. 2026-10-28T17:05:04.663336+00:00 |
+| `vrf-captures-2026-10-28/VE-r018.json` | `VE-3-sample.txt` round 18 | 2026-10-28T17:05:05.512590+00:00 .. 2026-10-28T17:05:05.663349+00:00 |

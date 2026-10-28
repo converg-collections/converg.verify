@@ -256,6 +256,7 @@ def unaddressed_raw(vendor, ipv4, ipv6):
     EOS: Loopback101 in CV_A with no primary address."""
     raw = captures(vendor)
     if vendor == 'ios':
+        raw['show vrf detail'] = (OLD / 'LI4__ios__004__LI4-a-02-show-vrf-detail.txt').read_text()
         raw.update(connected('ios', renamed(ipv4, 'CV_B'), renamed(ipv6, 'CV_B'), vrf='CV_B'))
         return raw, member_task('ios', 'Loopback102', 'CV_B'), 'Loopback102'
     raw['show ip interface | json'] = eos_unaddressed('Loopback101')
@@ -516,9 +517,9 @@ def test_a_planted_vrf_name_never_reaches_a_command_or_identity(monkeypatch, val
 def test_catalogue_names_the_reads_and_when_the_claim_is_judged():
     text = catalogue.render('vrf_interface')
     assert (f'vrf_interface | {IOS} | {ROUTED} | platform.interfaces, vrf.connected, vrf.connected6, '
-            'vrf.ip_interface, vrf.ip_interface6 | points') in text
+            'vrf.ip_interface, vrf.ip_interface6, vrf.table | points') in text
     assert (f'vrf_interface | {EOS} | {ROUTED} | platform.interfaces, vrf.connected, vrf.connected6, '
-            'vrf.interfaces | points') in text
+            'vrf.interfaces, vrf.table | points') in text
     for phrase in (('converg judges it for a member it can see an address for, or that a connected route in the VRF '
                     'already names'), 'an addressed member without a route is CONVERGENCE_TIMEOUT',
                    'a member with no address converg can see is a terminal EVIDENCE_UNAVAILABLE',

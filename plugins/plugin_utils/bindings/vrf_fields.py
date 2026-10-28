@@ -426,11 +426,11 @@ def table_evidence(parsed, *, ios):
     """Keep only the operational fields used by the three VRF categories."""
     vrfs, families = {}, {}
     for key, source in parsed['vrfs'].items():
-        record = {'key': key, 'present': True, 'rd': source['rd']}
+        record = {'key': key, 'present': True, 'rd': source['rd'], 'being_deleted': source['being_deleted']}
         if 'interfaces' in source:
             record['members'] = sorted(source['interfaces'])
         if ios:
-            record.update({name: source[name] for name in ('description', 'vpn_id', 'being_deleted', 'cli_format')})
+            record.update({name: source[name] for name in ('description', 'vpn_id', 'cli_format')})
         else:
             if 'state' in source:
                 record['state'] = source['state']

@@ -424,7 +424,8 @@ def test_vrf_one_device_fails_when_the_loopback_is_not_in_the_vrf(tmp_path):
     assert failed == {"vrf_interface.member": "STATE_MISMATCH", "vrf_interface.routed": "EVIDENCE_UNAVAILABLE",
                       "vrf_af.route_targets": "STATE_MISMATCH"}, failed
     assert VRF_FAIL in result.step.output
-    assert 'Loopback101 vrf differs from the expressed value; observed vrf: "default"' in details
+    assert ('Loopback101 vrf differs from the expressed value; the parent VRF must not be being deleted; '
+            'observed vrf: "default"') in details
     print('converg FAIL: ' + result.verdict['summary'])
 
 

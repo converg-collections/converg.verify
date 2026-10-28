@@ -40,5 +40,26 @@
     "if fact.subject not in final_keys | named",
     "if fact.subject not in final_keys",
     "tests/unit/test_vrf_kept.py::test_a_vrf_the_play_deletes_has_no_key_set_finding"
+  ],
+  [
+    "vrf-being-deleted-not-kept",
+    "plugins/plugin_utils/categories/vrf.py",
+    "None, preserve_vrf, kept=('being_deleted',)), creatable=True)",
+    "None, preserve_vrf, kept=()), creatable=True)",
+    "tests/unit/test_vrf_deletion_kept.py::test_vrf_keeps_deletion_state[True-eos]"
+  ],
+  [
+    "eos-deleting-not-decoded",
+    "plugins/plugin_utils/bindings/eos_vrf.py",
+    "record[\"being_deleted\"] = state == \"deleting\"",
+    "record[\"being_deleted\"] = False",
+    "tests/unit/test_vrf_deleting.py::test_eos_deletion_decoded[17-True]"
+  ],
+  [
+    "eos-deleting-satisfies-claim",
+    "plugins/plugin_utils/categories/vrf.py",
+    "        if item.category in ('vrf', 'vrf_af'):",
+    "        if item.category == 'vrf_af':",
+    "tests/unit/test_vrf_deletion_kept.py::test_deleting_vrf_refutes_presence[eos]"
   ]
 ]

@@ -1,37 +1,92 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The README quotes decisions replayed from the live Molecule run's stored inputs."""
+"""Stored plans remain immutable; explicit current-contract copies supply replay expectations."""
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import artifact, deciding, verdict
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    artifact,
+    categories,
+    deciding,
+    verdict,
+)
+from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
 FIXTURES = Path(__file__).parent / 'fixtures/molecule-2026-10-21'
 README = Path(__file__).resolve().parents[2] / 'extensions/molecule/README.md'
 
 
-# The live run had no baseline and predates the kept address on VRF interfaces. Current code
-# renders that scope phrase and says on each VRF interface finding that the address was not compared.
+# The live run had no baseline and predates the kept address and VRF deletion fields.
+# Current projections render their scope and state which configuration was not compared.
 LIVE_SCOPE = 'VRF interfaces outside intent'
 KEPT_SCOPE = 'VRF interfaces outside intent; interfaces must keep their primary IPv4 address unless the play sets it'
 NOT_COMPARED = (' Kept configuration fields are not compared: no baseline; '
                 'add the converg.verify.baseline play before the first change.')
 
 
-def live_preservation(report):
+def live_preservation(report, platform):
     """The replayed report in the live run's words, after checking each difference is the expected one."""
     report = json.loads(json.dumps(report))
     assert KEPT_SCOPE in report['scope']
-    report['scope'] = report['scope'].replace(KEPT_SCOPE, LIVE_SCOPE)
+    report['scope'] = report['scope'].replace(KEPT_SCOPE, LIVE_SCOPE).replace(
+        'VRFs outside intent must not start being deleted in', 'VRFs outside intent in')
     for finding in report['findings']:
-        if finding['category'] == 'vrf_interface' and finding['peer'] is not None:
+        unread = finding['evidence'].get('unreadable', [])
+        if 'parent_being_deleted' in unread:
+            assert platform == 'ios' and finding['peer'] in {
+                'GigabitEthernet2', 'GigabitEthernet3', 'GigabitEthernet4', 'GigabitEthernet5', 'Loopback0'}
+            assert unread == ['parent_being_deleted']
+            del finding['evidence']['unreadable']
+        if finding['category'] in ('vrf', 'vrf_interface') and finding['peer'] is not None:
             assert finding['detail'].endswith(NOT_COMPARED), finding['detail']
             finding['detail'] = finding['detail'][:-len(NOT_COMPARED)]
     return report
 
 
-def replay(platform, tmp_path):
+def current_inputs(platform):
+    """SYNTHETIC current-contract copy; never rewrite the stored live evidence.
+
+    Add the parent dependency to each interface claim and rederive its rows.
+    EOS's retained state is explicitly up: reproject that observed state into
+    being_deleted, without assuming a missing parent is healthy. No read, round,
+    obligation, or device value is invented.
+    """
     stored = json.loads((FIXTURES / f'swapped_replay_{platform}.json').read_text())
+    plan, fragments = stored['plan'], stored['fragments']
+    table = next(item['read'] for item in plan['reads'] if item['read_id'] == 'vrf.table' and item['cell'] == {})
+    for item in plan['obligations']:
+        if item['category'] == 'vrf_interface':
+            item['reads'].append(table)
+            item['rows'] = [row.to_dict() for row in categories.get(item['category']).rows(Obligation(**item))]
+    if platform == 'eos':
+        for fragment in fragments:
+            for observation in fragment['observations']:
+                if observation['read'] == table:
+                    for acquisition in observation['rounds']:
+                        for record in acquisition['value']['vrfs'].values():
+                            assert record['state'] == 'up'
+                            record['being_deleted'] = False
+    payload = {key: value for key, value in plan.items() if key != 'digest'}
+    plan['digest'] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    for fragment in fragments:
+        fragment['plan_digest'] = plan['digest']
+    return stored
+
+
+@pytest.mark.parametrize('platform', ['eos', 'ios'])
+def test_stored_plans_without_parent_checks_are_rejected(platform):
+    stored = json.loads((FIXTURES / f'swapped_replay_{platform}.json').read_text())
+    decision = deciding.reconcile(stored['plan'], stored['fragments'])
+    assert 'INTEGRITY_FAILED' in decision.codes
+    assert decision.summary.startswith('INTEGRITY_FAILED: sealed obligation rows differ from the admitted derivation')
+    body, _ = deciding.build_body_and_counts(stored['plan'], stored['fragments'])
+    with pytest.raises(artifact.ArtifactError, match='altered obligation rows'):
+        artifact.recomputed_result(decision, body)
+
+
+def replay(platform, tmp_path):
+    stored = current_inputs(platform)
     plan, fragments = stored['plan'], stored['fragments']
     decision = deciding.reconcile(plan, fragments, run_id=plan['run_id'])
     body, _counts = deciding.build_body_and_counts(plan, fragments)
@@ -44,7 +99,7 @@ def replay(platform, tmp_path):
     original = json.loads((FIXTURES / f'swapped_order_{platform}.json').read_text())
     for key in ('status', 'failure_codes'):
         assert projected[key] == original[key]
-    assert live_preservation(projected['preservation']) == original['preservation']
+    assert live_preservation(projected['preservation'], platform) == original['preservation']
     # Keep the live scope's facts, but render their descriptions with the current code.
     intent = projected['scope']['intent']
     assert {key: value for key, value in intent.items() if key != 'domain'} == {

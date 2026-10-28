@@ -31,9 +31,11 @@ from vrf_address_support import ADDRESS, l3_task, run_addresses
 def swapped_raw(vendor):
     raw = captures(vendor)
     if vendor == 'ios':
+        raw['show vrf detail'] = (OLD / 'LI4__ios__004__LI4-a-02-show-vrf-detail.txt').read_text()
         raw[IOS_CONFIG] = (NEW / 'interfaces-ios-lo102-unaddressed.txt').read_text()
         raw.update(connected('ios', renamed(IOS_MISSING, 'CV_B'), renamed(IOS_MISSING6, 'CV_B'), vrf='CV_B'))
     else:
+        raw['show vrf | json'] = (OLD / 'LE6__eos__002__LE6-00-show-vrf-json.txt').read_text()
         raw['show running-config section ^interface'] = (NEW / 'interfaces-eos-lo102.txt').read_text()
         raw['show ip interface | json'] = (OLD / 'LE5__eos__016__LE5-14-show-ip-interface-json.txt').read_text()
         raw.update(connected('eos', renamed(EOS_EMPTY, 'CV_B'), renamed(EOS_TABLE6, 'CV_B'), vrf='CV_B'))

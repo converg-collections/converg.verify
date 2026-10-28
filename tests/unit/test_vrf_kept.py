@@ -142,7 +142,7 @@ def test_named_member_that_lost_its_address_is_refuted(tmp_path, vendor):
     # The routed claim fails closed on the empty table, as it does without a baseline.
     assert result.codes == ['EVIDENCE_UNAVAILABLE', 'PRESERVATION_REFUTED']
     counts = result.preservation['counts']
-    assert counts['refuted'] == 1 and counts[preservation.NAMED_COUNT] == 1
+    assert counts['refuted'] == 1 and counts[preservation.NAMED_COUNT] == 1 + int(vendor == 'eos')
 
 
 @pytest.mark.parametrize('vendor', ['ios', 'eos'])
@@ -178,11 +178,11 @@ def test_an_address_claim_decides_the_named_member(tmp_path, vendor, expressed):
         assert 'Loopback101' not in findings
         assert statuses(result, plan, ADDRESS) == ['failed']
         assert 'STATE_MISMATCH' in result.codes and 'PRESERVATION_REFUTED' not in result.codes
-        assert result.preservation['counts'][preservation.NAMED_COUNT] == 0
+        assert result.preservation['counts'][preservation.NAMED_COUNT] == int(vendor == 'eos')
     else:
         assert not any(item.kind == ADDRESS for item in plan.obligations)
         stripped_finding(findings['Loopback101'], vendor)
-        assert result.preservation['counts'][preservation.NAMED_COUNT] == 1
+        assert result.preservation['counts'][preservation.NAMED_COUNT] == 1 + int(vendor == 'eos')
 
 
 @pytest.mark.parametrize('vendor', ['ios', 'eos'])
@@ -200,8 +200,10 @@ def test_unchanged_reads_keep_every_address(tmp_path, vendor, named):
     if named:
         assert findings['Loopback101']['status'] == 'KEPT'
         assert findings['Loopback101']['evidence']['fields']['ipv4'] == {'baseline': MEMBER[vendor], 'read': MEMBER[vendor]}
-        assert counts[preservation.NAMED_COUNT] == 1
-        assert '1 named subject compared on configuration the play does not set' in result.summary
+        assert counts[preservation.NAMED_COUNT] == 1 + int(vendor == 'eos')
+        number = 1 + int(vendor == 'eos')
+        assert f'{number} named subject' in result.summary
+        assert 'compared on configuration the play does not set' in result.summary
     else:
         assert findings['Loopback101']['status'] == 'KEPT' and counts[preservation.NAMED_COUNT] == 0
     assert 'interfaces must keep their primary IPv4 address unless the play sets it' in result.preservation['scope']

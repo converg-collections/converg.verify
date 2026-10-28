@@ -203,6 +203,7 @@ INTERFACE_FIELDS = (
     c.FactField('has_ipv6', c.Role.CONFIG, boolean, True),
     c.FactField('protocol', c.Role.STATE, text, True),
     c.FactField('raw_protocol', c.Role.CONFIG, text, True),
+    c.FactField('parent_being_deleted', c.Role.STATE, boolean, True),
     c.FactField('connected_prefix_present', c.Role.STATE, boolean, True),
     c.FactField('connected_or_unaddressed', c.Role.STATE, boolean, True),
 )
@@ -330,6 +331,11 @@ def rows_for(item):
             expectation = c.Conditional(((c.FieldIn('being_deleted', frozenset({True})), c.OneOf(frozenset())),
                                          (None, expectation)))
             detail += '; the subject must not be being deleted'
+        if item.kind == 'vrf_interface.member':
+            parent = c.Conditional(((c.FieldIn('parent_being_deleted', frozenset({True})), c.OneOf(frozenset())),
+                                    (None, expectation)))
+            expectation = c.Conditional(((c.FieldIn('vrf', frozenset({value})), parent), (None, expectation)))
+            detail += '; the parent VRF must not be being deleted'
         result.append(c.Row(item.subject, name, expectation, c.Polarity.ASSERTED, 'point', 'point',
                             f'{human_read} / {label}', detail=detail,
                             missing_detail=f'{item.peer} is absent from {read}'))
@@ -362,7 +368,8 @@ def address_rows(item, expected, mode):
 def routed_rows(item, expected, mode):
     """A claimed member of a named VRF has a connected route in that VRF, once it settles.
 
-    The decoder sets the field for a member of the VRF by four rules, in order:
+    The parent must be readable and not deleting before any route can count.
+    The decoder then sets the field for a member of the VRF by four rules, in order:
     1. a connected or local route in either family of the VRF names the interface: True;
     2. no route, and the interface holds an address converg can see (IPv4, or IPv6 on
        IOS-XE): False, so the claim keeps sampling while a route can still appear;
@@ -560,6 +567,16 @@ def decode_interface(device, values, cell, *, unreadable):
                             reasons.setdefault(name, part.reason)
         for name in reasons:
             record.pop(name, None)
+        parent = values.get('vrf.table', {}).get('vrfs', {}).get(record.get('vrf'), {})
+        if isinstance(parent.get('being_deleted'), bool):
+            record['parent_being_deleted'] = parent['being_deleted']
+        else:
+            reasons['parent_being_deleted'] = 'field_unreadable'
+        for part in unreadable.get('vrf.table', ()):
+            if part.key in ('', record.get('vrf')) and (part.fields is None or part.fields & {'being_deleted', 'state'}):
+                reasons['parent_being_deleted'] = part.reason
+        if 'parent_being_deleted' in reasons:
+            record.pop('parent_being_deleted', None)
         texts, terminal = {}, set()
         if tables is not None:
             value, reason, text, final = _routed(key, record, reasons, tables)
@@ -602,12 +619,16 @@ def _connected_tables(values, unreadable, references):
 def _routed(key, record, reasons, tables):
     """(value, reason, text, terminal) for the routed field; a reason leaves it unreadable.
 
-    Outside the sealed VRFs (or with membership unknown) the value says only whether a
-    sealed route names the interface: the row's condition on vrf decides the claim.
+    Outside the sealed VRFs the field gives no route credit; the row's condition
+    on configured vrf decides the claim, including a known membership mismatch.
     """
     entry = tables.get(record.get('vrf'))
     if entry is None:
-        return any(key in other['credited'] for other in tables.values()), None, None, False
+        return False, None, None, False
+    if 'parent_being_deleted' not in record:
+        return None, reasons.get('parent_being_deleted', 'field_unreadable'), None, False
+    if record['parent_being_deleted']:
+        return False, None, None, False
     visible = any(record.get(name) is True for name in ('has_ipv4', 'has_ipv6'))
     unread = sorted(name for name in ('ipv4', 'has_ipv4', 'has_ipv6') if name in reasons)
     if key in entry['credited']:
@@ -655,7 +676,7 @@ def describe_af(cell):
 
 def preserve_vrf(cell, count=None):
     suffix = ' '.join(value for _dimension, value in cell.dimensions) or 'the device'
-    return f'VRFs outside intent in {suffix}'
+    return f'VRFs outside intent must not start being deleted in {suffix}'
 
 
 def preserve_af(cell, count=None):
@@ -672,7 +693,7 @@ CATEGORY = c.Category(
     (*(c.ClaimKind(k, ('vrf.table',)) for k in ('vrf.present', 'vrf.rd_unset')),
      c.ClaimKind('vrf.configured', ('vrf.table', 'vrf.config'))),
     omega, rows_for, decode_vrf, describe_vrf, vrf_key,
-    c.PreservationSpec(c.Health('present', c.Equals(True)), None, preserve_vrf), creatable=True)
+    c.PreservationSpec(c.Health('present', c.Equals(True)), None, preserve_vrf, kept=('being_deleted',)), creatable=True)
 AF_CATEGORY = c.Category(
     'vrf_af', ('afi', 'safi'), AF_ATTRIBUTES, AF_FIELDS,
     (*(c.ClaimKind(k, ('vrf.table',)) for k in ('vrf_af.active', 'vrf_af.route_targets', 'vrf_af.maps')),

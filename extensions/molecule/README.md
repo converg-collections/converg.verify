@@ -229,10 +229,13 @@ converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_or_unaddressed: unre
 The stored plans from 2026-10-21 did not claim the address. Their routed row
 cannot tell a removed address from one that was never set. Both platforms
 name the cause and the fix: set the address after the interface joins the VRF.
-These historical plans replay with current code and retain their original
-findings. EOS now also decodes the missing IPv6 read for the newer routed
-variant. That extra context changes where its summary is cut. Their scopes
-differ because IOS-XE also verifies the address family.
+Current code rejects these original plans because their membership rows lack
+the parent VRF deletion check. The tests retain them unchanged and check that
+rejection. The lines below use explicitly updated copies of the plans, with
+the same obligations and captured read rounds. The copies add the parent table
+dependency and current membership rows. For EOS, the retained `state: up`
+evidence supplies `being_deleted: false`. They are test projections, not new
+live runs. Their scopes differ because IOS-XE also verifies the address family.
 The evidence file keeps the full scope. These lines still need live confirmation.
 
 EOS:
