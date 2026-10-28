@@ -1,0 +1,48 @@
+{
+    "vrfs": {
+        "default": {
+            "vrf": "default",
+            "routerId": "192.168.126.2",
+            "asn": "64512",
+            "bgpRouteEntries": {
+                "10.128.0.0/23": {
+                    "address": "10.128.0.0",
+                    "maskLength": 23,
+                    "bgpRoutePaths": [
+                        {
+                            "nextHop": "192.168.126.10",
+                            "reasonNotBestpath": "noReason",
+                            "tag": 0,
+                            "med": 0,
+                            "routeType": {
+                                "stale": false,
+                                "valid": false,
+                                "suppressed": false,
+                                "active": false,
+                                "backup": false,
+                                "ecmpHead": false,
+                                "ecmp": false,
+                                "ecmpContributor": false,
+                                "atomicAggregator": false,
+                                "queued": false,
+                                "luRoute": false,
+                                "sixPeRoute": false,
+                                "ucmp": false,
+                                "origin": "Igp"
+                            },
+                            "peerEntry": {
+                                "peerAddr": "192.168.126.10",
+                                "peerRouterId": "192.168.126.10"
+                            },
+                            "asPathEntry": {
+                                "asPathType": "External",
+                                "asPath": "64513 i"
+                            }
+                        }
+                    ],
+                    "totalPaths": 1
+                }
+            }
+        }
+    }
+}

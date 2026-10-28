@@ -20,11 +20,50 @@ READS = tuple("advertisement." + name for name in READ_NAMES)
 REALIZED = "advertisement.realized"
 CONFIGURED = "advertisement.configured"
 WITHDRAWN = "advertisement.withdrawn"
+# The router's side of the claim: one prefix received from one speaker. When the obligation
+# moves to the cluster host and joins the cluster records, the cluster reads join this list.
+RECEIVED = "advertisement.received"
+RECEIVED_READ = "advertisement.received"
+PATH_READ = "advertisement.path"
+RIB_READ = "advertisement.rib"
+SUMMARY_READ = "bgp.summary"
+ROUTER_READS = (RECEIVED_READ, PATH_READ, RIB_READ, SUMMARY_READ)
+RECEIPT = "receipt"
+CONTRADICTIONS = frozenset({"received_rejected", "rib_not_bgp", "as_path_differs", "rib_other_nexthop"})
+
+
+def is_address(value):
+    """A canonical IPv4 address, as the cluster records print a node or a neighbor."""
+    try:
+        return isinstance(value, str) and p.address(value) == value
+    except ValueError:
+        return False
+
+
+def is_prefix(value):
+    """A canonical IPv4 prefix, as the cluster records print a node subnet."""
+    try:
+        return isinstance(value, str) and p.prefix(value) == value
+    except ValueError:
+        return False
+
+
+def receipt_key(value):
+    """The router's record key: a prefix this device received from one speaker.
+
+    The router reads print no local address, so the receiving end is the device itself.
+    """
+    if not isinstance(value, str) or " to " in value or value.count(" from ") != 1:
+        return False
+    prefix, speaker = value.split(" from ")
+    return is_prefix(prefix) and is_address(speaker)
 
 
 def key_domain(value):
     if not isinstance(value, str):
         return False
+    if receipt_key(value):
+        return True
     try:
         if " from " in value:
             prefix, rest = value.split(" from ")
@@ -69,6 +108,10 @@ def _sequence(value):
 
 def _labels(value):
     return isinstance(value, Mapping) and all(isinstance(k, str) and isinstance(v, str) for k, v in value.items())
+
+
+def _as_numbers(value):
+    return _sequence(value) and all(type(number) is int and 0 <= number <= 4294967295 for number in value)
 
 
 def _owners(value):
@@ -122,7 +165,7 @@ ATTRIBUTES = tuple(
 FIELDS = (
     c.FactField("key", c.Role.KEY, key_domain),
     c.FactField("present", c.Role.CONFIG, lambda v: type(v) is bool),
-    c.FactField("record_kind", c.Role.CONFIG, values={"routeadvertisements", "frrconfiguration", "advertisement"}),
+    c.FactField("record_kind", c.Role.CONFIG, values={"routeadvertisements", "frrconfiguration", "advertisement", RECEIPT}),
     *(
         c.FactField(name, c.Role.CONFIG, optional=True, domain=lambda v: isinstance(v, str))
         for name in ("node", "prefix", "speaker", "receiver")
@@ -141,7 +184,7 @@ FIELDS = (
         "session_state",
         c.Role.STATE,
         optional=True,
-        values={"Established", "Idle", "Active", "Connect", "OpenSent", "OpenConfirm", "Unknown"},
+        values={"Established", "Idle", "Active", "Connect", "OpenSent", "OpenConfirm", "Unknown", "Idle (Admin)"},
     ),
     # Overlapping RouteAdvertisements: each owner is judged on its own generated object.
     # generated and realized above stay the physical state of the triple.
@@ -154,6 +197,15 @@ FIELDS = (
     c.FactField("node_labels", c.Role.CONFIG, _labels, optional=True),
     c.FactField("config_labels", c.Role.CONFIG, lambda v: _sequence(v) and all(_labels(item) for item in v), optional=True),
     c.FactField("network_selection_type", c.Role.CONFIG, optional=True, values={"DefaultNetwork"}),
+    # The router's record of one prefix from one speaker.
+    *(c.FactField(name, c.Role.CONFIG, optional=True, values={True, False})
+      for name in ("received", "received_valid", "path_valid", "path_active", "session_present")),
+    c.FactField("as_path", c.Role.CONFIG, _as_numbers, optional=True),
+    c.FactField("path_timestamp", c.Role.CONFIG, lambda v: v is None or (type(v) is int and v >= 0), optional=True),
+    c.FactField("rib_type", c.Role.CONFIG, lambda v: v is None or isinstance(v, str), optional=True),
+    c.FactField("rib_next_hops", c.Role.CONFIG, lambda v: _sequence(v) and all(is_address(a) for a in v), optional=True),
+    c.FactField("installed", c.Role.STATE, optional=True, values={True, False}),
+    c.FactField("contradiction", c.Role.STATE, optional=True, values=CONTRADICTIONS | {None}),
 )
 
 
@@ -231,6 +283,8 @@ def _configuration(ra):
 
 
 def decode(device, values, cell, *, unreadable):
+    if not any(name in READS for name in values):
+        return decode_router(device, values, cell, unreadable=unreadable)
     del unreadable
     objects = {kind: values["advertisement." + kind]["items"] for kind in READ_NAMES}
     ras, frrcs, states, sessions, nodes = (objects[kind] for kind in READ_NAMES)
@@ -451,7 +505,30 @@ def _withdrawn_selection(item):
     return selection
 
 
+def _received_rows(item):
+    """The router holds the prefix from the speaker, uses it, and its session is up."""
+    prefix, speaker = item.expected["prefix"], item.expected["speaker"]
+    if not is_prefix(prefix) or not is_address(speaker) or item.peer != f"{prefix} from {speaker}":
+        raise ValueError("invalid sealed prefix or speaker")
+    missing = f"no record for {item.peer}: the router reads were not instantiated for it"
+    return tuple(
+        c.Row(item.subject, field, c.Equals(value), c.Polarity.ASSERTED, "stable", "points", human,
+              failure_code=code, detail=detail, missing_code="CONVERGENCE_TIMEOUT", missing_detail=missing)
+        for field, value, human, code, detail in (
+            ("contradiction", None, "router path and RIB entry for the prefix", "STATE_MISMATCH",
+             "the router refuses or does not use the prefix from the node"),
+            ("installed", True, "router path and RIB entry for the prefix", "CONVERGENCE_TIMEOUT",
+             "the prefix from the node is not installed at the router"),
+            # The router's own session word names the cause when nothing is installed.
+            ("session_state", "Established", "router BGP summary for the speaker", "CONVERGENCE_TIMEOUT",
+             "the BGP session from the node is not Established at the router"),
+        )
+    )
+
+
 def rows_for(item):
+    if item.kind == RECEIVED:
+        return _received_rows(item)
     if item.kind == WITHDRAWN:
         return _withdrawn_rows(item)
     uid = "-".join(item.expected["uid"])
@@ -725,12 +802,128 @@ def select_scope(selection, family, *, baseline=None):
     return c.ScopeSelection(tuple(chosen), note)
 
 
+# The router's record of one prefix from one speaker, decoded from the router reads.
+
+def _instances(values, read_id):
+    return [(reference, values.reads[reference]) for reference in values.instances
+            if values.reads[reference].read_id == read_id]
+
+
+def _one(values, read_id):
+    found = _instances(values, read_id)
+    if len(found) != 1:
+        raise ValueError(f"the router record needs exactly one {read_id} read")
+    return found[0]
+
+
+def _whole(unreadable, references):
+    return next((part for reference in references for part in unreadable.instances.get(reference, ())
+                 if part.key == "" and part.fields is None), None)
+
+
+def _check_received(value, peer):
+    if any(path["peer"] != peer for items in value["paths"].values() for path in items):
+        raise ValueError("the received-routes read names a peer other than the one it was sealed for")
+
+
+def _check_path(value, prefix):
+    if set(value["paths"]) - {prefix}:
+        raise ValueError("the path read holds a prefix other than the one it was sealed for")
+
+
+def _record(device, cell, prefix, speaker, received, path, rib, summary, session_part, as_path_reason):
+    key = f"{prefix} from {speaker}"
+    arrived = list(received["paths"].get(prefix, ()))
+    from_speaker = [item for item in path["paths"].get(prefix, ()) if item["peer"] == speaker]
+    best = next((item for item in from_speaker if item["valid"] and item["active"]),
+                from_speaker[0] if from_speaker else None)
+    route = None if rib["routing_disabled"] else rib["routes"].get(prefix)
+    neighbor = summary["neighbors"].get(speaker)
+    value = {"key": key, "present": True, "record_kind": RECEIPT, "prefix": prefix, "speaker": speaker,
+             "received": bool(arrived), "received_valid": any(item["valid"] for item in arrived),
+             "session_present": neighbor is not None,
+             "rib_type": None if route is None else route["route_type"],
+             "rib_next_hops": [] if route is None else list(route["next_hops"])}
+    if summary.get("local_as") is not None:
+        value["local_as"] = summary["local_as"]
+    if neighbor is not None:
+        value["session_state"] = neighbor["state"]
+        value["remote_as"] = neighbor["remote_as"]
+    if best is not None:
+        value.update(path_valid=best["valid"], path_active=best["active"], path_timestamp=best["timestamp"])
+        if best["as_path"] is not None:
+            value["as_path"] = list(best["as_path"])
+    unreadable, reasons = set(), {}
+    if session_part is not None:
+        unreadable.add("session_state")
+        reasons["session_state"] = session_part.reason
+        value.pop("session_state", None)
+    if best is not None and best["as_path"] is None:
+        # The AS path of the path the verdict depends on cannot be read: neither receipt nor
+        # refusal can be judged from it.
+        unreadable.update({"as_path", "installed", "contradiction"})
+        reasons.update(dict.fromkeys(("as_path", "installed", "contradiction"), as_path_reason))
+    else:
+        # The router's configured AS for the speaker. Comparing it with the AS the cluster
+        # itself declares is a check across both platforms, made where the halves join.
+        expected_as = None if neighbor is None else [neighbor["remote_as"]]
+        usable = best is not None and best["valid"] and best["active"]
+        as_path = None if best is None else list(best["as_path"])
+        via_speaker = route is not None and route["route_type"] == "eBGP" and speaker in route["next_hops"]
+        contradiction = None
+        if arrived and not any(item["valid"] for item in arrived) and best is None:
+            contradiction = "received_rejected"
+        elif usable and expected_as is not None and as_path != expected_as:
+            contradiction = "as_path_differs"
+        elif usable and route is None:
+            contradiction = "rib_not_bgp"
+        elif route is not None and route["route_type"] == "eBGP" and speaker not in route["next_hops"]:
+            contradiction = "rib_other_nexthop"
+        value["contradiction"] = contradiction
+        value["installed"] = bool(usable and expected_as is not None and as_path == expected_as and via_speaker)
+    return c.FactRecord(c.SubjectKey(device, cell, key), FIELDS, value, frozenset(unreadable), reasons)
+
+
+def decode_router(device, values, cell, *, unreadable):
+    """One record per sealed pair of a path read (prefix P) and a received-routes read (speaker N).
+
+    A read whose answer is about another peer or prefix than its sealed parameters is not
+    evidence for this pair: the decode fails instead of choosing.
+    """
+    received = _instances(values, RECEIVED_READ)
+    paths = _instances(values, PATH_READ)
+    rib_reference = _one(values, RIB_READ)[0]
+    summary_reference = _one(values, SUMMARY_READ)[0]
+    whole = _whole(unreadable, [pair[0] for pair in (*received, *paths)] + [rib_reference, summary_reference])
+    if whole is not None:
+        context = c.FactRecord(c.SubjectKey(device, cell, ""), FIELDS, {}, frozenset({"*"}), {"*": whole.reason})
+        return c.FamilyFacts((), context, enumerated=False)
+    for reference, read in received:
+        _check_received(values.instances[reference], read.parameters["peer"])
+    for reference, read in paths:
+        _check_path(values.instances[reference], read.parameters["prefix"])
+    rib, summary = values.instances[rib_reference], values.instances[summary_reference]
+    records = []
+    for path_reference, path_read in paths:
+        prefix = path_read.parameters["prefix"]
+        as_path_reason = next((part.reason for part in unreadable.instances.get(path_reference, ())
+                               if part.key == prefix and part.fields and "as_path" in part.fields), "unknown_word")
+        for received_reference, received_read in received:
+            speaker = received_read.parameters["peer"]
+            session_part = next((part for part in unreadable.instances.get(summary_reference, ())
+                                 if part.key == speaker), None)
+            records.append(_record(device, cell, prefix, speaker, values.instances[received_reference],
+                                   values.instances[path_reference], rib, summary, session_part, as_path_reason))
+    return c.FamilyFacts(tuple(records))
+
+
 CATEGORY = c.Category(
     "advertisement",
     ("vrf", "afi", "safi"),
     ATTRIBUTES,
     FIELDS,
-    (c.ClaimKind(REALIZED, READS, True), c.ClaimKind(CONFIGURED, READS), c.ClaimKind(WITHDRAWN, READS, True)),
+    (c.ClaimKind(REALIZED, READS, True), c.ClaimKind(CONFIGURED, READS), c.ClaimKind(WITHDRAWN, READS, True),
+     c.ClaimKind(RECEIVED, ROUTER_READS, True)),
     omega,
     rows_for,
     decode,

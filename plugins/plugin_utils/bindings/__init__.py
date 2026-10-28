@@ -6,6 +6,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import categories, 
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     eos_acl,
     eos_acl_attachment,
+    eos_advertisement,
     eos_bgp,
     eos_lag,
     eos_ospf,
@@ -28,7 +29,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import P
 
 _MODULES = (
     ios_bgp, eos_bgp, ios_ospf, eos_ospf, ios_acl, eos_acl, ios_acl_attachment, eos_acl_attachment, ios_lag, eos_lag,
-    openshift_advertisement, ios_vrf, ios_vrf.AF, ios_vrf.INTERFACE, eos_vrf, eos_vrf.INTERFACE,
+    openshift_advertisement, eos_advertisement, ios_vrf, ios_vrf.AF, ios_vrf.INTERFACE, eos_vrf, eos_vrf.INTERFACE,
 )
 
 

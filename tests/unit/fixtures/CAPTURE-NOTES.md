@@ -1355,3 +1355,100 @@ default ipv4-unicast` among the defaults, which is why an EOS block that prints 
 both on. Every ios-01 capture prints `bgp log-neighbor-changes`; the cisco.ios module's own
 example shows the block printing nothing after `no bgp log-neighbor-changes`, which is the basis
 for reading an absent line as off on IOS.
+
+## OpenShift provider router reads, ocplab-eos, 2026-10-05 and 2026-10-13
+
+`tests/unit/fixtures/cluster/router/` holds the router reads of the advertisement claim. Device:
+cEOS `ocplab-eos` (`4.32.0F-36401836.4320F (engineering build)`, cEOSLab, from
+`baseline-ceos-show-version.json`), the router the single-node OpenShift cluster peers with
+(local AS 64512, router id 192.168.126.2; node 192.168.126.10, AS 64513, prefix 10.128.0.0/23).
+Each read was taken with `sudo podman exec ocplab-eos Cli -p 15 -c "<command>"` on the lab host.
+Every file is a byte copy of a raw capture kept with the lab records, or a byte range of one;
+nothing inside the output was edited.
+
+The summary files are the answer to `show ip bgp summary | json`. The declared read is
+`show ip bgp summary vrf default | json`; on EOS both print the default VRF section only, and the
+tests feed these files as the declared read's answer. The R4 captures read the RIB with
+`show ip route bgp | json`, not the declared `show ip route bgp detail | json` (the answers differ:
+the detail form adds `routePriority`), so no R4 RIB answer is committed. The tests that need an
+empty RIB, path or received list for a round with no prefix (lifecycle b, R4-1, R4-3) take the
+c1 files as that empty shape and say so.
+
+### 2026-10-05 cases (the OpenShift capture set kept with the lab records)
+
+Each case directory's `actions.txt` names the `snapshot` time; the four router reads were taken
+one after another after it, before `teardown`. The baseline set was written before
+`00-baseline-time.txt` (2026-10-05T21:27:59Z).
+
+| Fixture | Source | SHA-256 | Command | UTC | Case |
+| --- | --- | --- | --- | --- | --- |
+| `baseline-summary.json` | `baseline-ceos-show_ip_bgp_summary.json` | `4b84073af18aa22c5da8d1979568d2c2f1d844cf31fb5593e94c4d369587dbed` | `show ip bgp summary \| json` | before 21:27:59 | baseline: RouteAdvertisements `default` accepted, prefix installed |
+| `baseline-path.json` | `baseline-ceos-show_ip_bgp_10_128_0_0_23.json` | `a53cf3d6e9a24f5677a9539015a2a88a512a4d92feefa498b2cc9c2a83f3bd2c` | `show ip bgp 10.128.0.0/23 \| json` | before 21:27:59 | baseline: RouteAdvertisements `default` accepted, prefix installed |
+| `baseline-received.json` | `baseline-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | before 21:27:59 | baseline: RouteAdvertisements `default` accepted, prefix installed |
+| `baseline-rib.json` | `baseline-ceos-show_ip_route_bgp_detail.json` | `13205b40c5e3f4c97c4f9b1fa600314c0d3734d18aa412e77683b1c1919cf49b` | `show ip route bgp detail \| json` | before 21:27:59 | baseline: RouteAdvertisements `default` accepted, prefix installed |
+| `c1-summary.json` | `case-c1-ra-selects-no-frrconfiguration/snap-ceos-show_ip_bgp_summary.json` | `f52a5a0b82bdf102a25fe47216f9c12ae40a155a81f121d28c5986c2c3a18856` | `show ip bgp summary \| json` | 21:42:49.146 to 21:42:58.617 | c1: RouteAdvertisements selects no FRRConfiguration |
+| `c1-path.json` | `case-c1-ra-selects-no-frrconfiguration/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 21:42:49.146 to 21:42:58.617 | c1: RouteAdvertisements selects no FRRConfiguration |
+| `c1-received.json` | `case-c1-ra-selects-no-frrconfiguration/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 21:42:49.146 to 21:42:58.617 | c1: RouteAdvertisements selects no FRRConfiguration |
+| `c1-rib.json` | `case-c1-ra-selects-no-frrconfiguration/snap-ceos-show_ip_route_bgp_detail.json` | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 21:42:49.146 to 21:42:58.617 | c1: RouteAdvertisements selects no FRRConfiguration |
+| `c2-summary.json` | `case-c2-router-inbound-policy-rejects/snap-ceos-show_ip_bgp_summary.json` | `43bc52c717aa0fe1ffdb0889429d0030b53b047dc11397873a54695dcd9b12cc` | `show ip bgp summary \| json` | 21:44:46.545 to 21:44:55.884 | c2: router inbound policy denies the prefix |
+| `c2-path.json` | `case-c2-router-inbound-policy-rejects/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 21:44:46.545 to 21:44:55.884 | c2: router inbound policy denies the prefix |
+| `c2-received.json` | `case-c2-router-inbound-policy-rejects/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `de514fadcf13f701e7b9e0623b29076943f0f282c976045caa93a137fd4e9d6a` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 21:44:46.545 to 21:44:55.884 | c2: router inbound policy denies the prefix |
+| `c2-rib.json` | `case-c2-router-inbound-policy-rejects/snap-ceos-show_ip_route_bgp_detail.json` | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 21:44:46.545 to 21:44:55.884 | c2: router inbound policy denies the prefix |
+| `c3-summary.json` | `case-c3-frrconfiguration-wrong-peer-asn/snap-ceos-show_ip_bgp_summary.json` | `a1ebb6d84b26cf1aa451085fd0b794fe4f433cc4486acc36bf096d9ed9dfb338` | `show ip bgp summary \| json` | 21:56:15.452 to 21:56:29.660 | c3: FRRConfiguration neighbor ASN 64599 |
+| `c3-path.json` | `case-c3-frrconfiguration-wrong-peer-asn/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 21:56:15.452 to 21:56:29.660 | c3: FRRConfiguration neighbor ASN 64599 |
+| `c3-received.json` | `case-c3-frrconfiguration-wrong-peer-asn/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 21:56:15.452 to 21:56:29.660 | c3: FRRConfiguration neighbor ASN 64599 |
+| `c3-rib.json` | `case-c3-frrconfiguration-wrong-peer-asn/snap-ceos-show_ip_route_bgp_detail.json` | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 21:56:15.452 to 21:56:29.660 | c3: FRRConfiguration neighbor ASN 64599 |
+| `c4-summary.json` | `case-c4-frrconfiguration-selects-no-node/snap-ceos-show_ip_bgp_summary.json` | `0f65038c307b7ba224e23197e19a47aa73ed6541a6a6c1ea86ef6ff040f83d84` | `show ip bgp summary \| json` | 21:58:51.840 to 21:59:00.947 | c4: FRRConfiguration selects no node |
+| `c4-path.json` | `case-c4-frrconfiguration-selects-no-node/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 21:58:51.840 to 21:59:00.947 | c4: FRRConfiguration selects no node |
+| `c4-received.json` | `case-c4-frrconfiguration-selects-no-node/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 21:58:51.840 to 21:59:00.947 | c4: FRRConfiguration selects no node |
+| `c4-rib.json` | `case-c4-frrconfiguration-selects-no-node/snap-ceos-show_ip_route_bgp_detail.json` | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 21:58:51.840 to 21:59:00.947 | c4: FRRConfiguration selects no node |
+| `c5-summary.json` | `case-c5-ra-network-not-selected/snap-ceos-show_ip_bgp_summary.json` | `bedaf8c75535fd960afd58438b480da48e668b8fa111e86e7a9caaacae729604` | `show ip bgp summary \| json` | 22:00:52.355 to 22:01:01.809 | c5: network selector matches nothing |
+| `c5-path.json` | `case-c5-ra-network-not-selected/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 22:00:52.355 to 22:01:01.809 | c5: network selector matches nothing |
+| `c5-received.json` | `case-c5-ra-network-not-selected/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 22:00:52.355 to 22:01:01.809 | c5: network selector matches nothing |
+| `c5-rib.json` | `case-c5-ra-network-not-selected/snap-ceos-show_ip_route_bgp_detail.json` | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 22:00:52.355 to 22:01:01.809 | c5: network selector matches nothing |
+| `c6-summary.json` | `case-c6-ra-egressip-only-no-egressips/snap-ceos-show_ip_bgp_summary.json` | `faa5558f627e5c239f89eb6b671b7a87bcb8fd7b13684a175df1aa13918cf925` | `show ip bgp summary \| json` | 22:02:15.247 to 22:02:28.364 | c6: EgressIP only, no EgressIPs |
+| `c6-path.json` | `case-c6-ra-egressip-only-no-egressips/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 22:02:15.247 to 22:02:28.364 | c6: EgressIP only, no EgressIPs |
+| `c6-received.json` | `case-c6-ra-egressip-only-no-egressips/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 22:02:15.247 to 22:02:28.364 | c6: EgressIP only, no EgressIPs |
+| `c6-rib.json` | `case-c6-ra-egressip-only-no-egressips/snap-ceos-show_ip_route_bgp_detail.json` | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 22:02:15.247 to 22:02:28.364 | c6: EgressIP only, no EgressIPs |
+| `c7-summary.json` | `case-c7-ra-nodeselector-no-match/snap-ceos-show_ip_bgp_summary.json` | `22b518dc2026a6b6c1233d8f78f446dac3e069477fb77f8b69a23d608e0ee5b0` | `show ip bgp summary \| json` | 22:03:33.439 to 22:03:42.407 | c7: nodeSelector with PodNetwork |
+| `c7-path.json` | `case-c7-ra-nodeselector-no-match/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 22:03:33.439 to 22:03:42.407 | c7: nodeSelector with PodNetwork |
+| `c7-received.json` | `case-c7-ra-nodeselector-no-match/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 22:03:33.439 to 22:03:42.407 | c7: nodeSelector with PodNetwork |
+| `c7-rib.json` | `case-c7-ra-nodeselector-no-match/snap-ceos-show_ip_route_bgp_detail.json` | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 22:03:33.439 to 22:03:42.407 | c7: nodeSelector with PodNetwork |
+| `c8-summary.json` | `case-c8-router-has-better-static-route/snap-ceos-show_ip_bgp_summary.json` | `1150cb3da703407a806ce9cf0f7a1e9b61b4bc5d73fd7ff4ef80be9d00226b43` | `show ip bgp summary \| json` | 22:04:38.002 to 22:04:47.418 | c8: router static route to Null0 for the prefix |
+| `c8-path.json` | `case-c8-router-has-better-static-route/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `4a5b8e46f3efb9ef000c42426652e3c58d53f1a284a03aa6f631f4127ea077a5` | `show ip bgp 10.128.0.0/23 \| json` | 22:04:38.002 to 22:04:47.418 | c8: router static route to Null0 for the prefix |
+| `c8-received.json` | `case-c8-router-has-better-static-route/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 22:04:38.002 to 22:04:47.418 | c8: router static route to Null0 for the prefix |
+| `c8-rib.json` | `case-c8-router-has-better-static-route/snap-ceos-show_ip_route_bgp_detail.json` | `689425eec9198e03ee4b95af79a54941b3de0c6feb15578e6aeac2190b157640` | `show ip route bgp detail \| json` | 22:04:38.002 to 22:04:47.418 | c8: router static route to Null0 for the prefix |
+| `c9-summary.json` | `case-c9-frr-pod-restart/snap-ceos-show_ip_bgp_summary.json` | `e3d483b1dcb250efcac15b5c3649e5641fc16d2863d9b39922b5a01858e70cb8` | `show ip bgp summary \| json` | 22:07:47.662 to 22:07:58.014 | c9: frr-k8s pod restarted, after recovery |
+| `c9-path.json` | `case-c9-frr-pod-restart/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `b2d89d4ae00196a66f5afba3f3e398f41f74e6d5fd0ef051ebcbfac786878640` | `show ip bgp 10.128.0.0/23 \| json` | 22:07:47.662 to 22:07:58.014 | c9: frr-k8s pod restarted, after recovery |
+| `c9-received.json` | `case-c9-frr-pod-restart/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 22:07:47.662 to 22:07:58.014 | c9: frr-k8s pod restarted, after recovery |
+| `c9-rib.json` | `case-c9-frr-pod-restart/snap-ceos-show_ip_route_bgp_detail.json` | `13205b40c5e3f4c97c4f9b1fa600314c0d3734d18aa412e77683b1c1919cf49b` | `show ip route bgp detail \| json` | 22:07:47.662 to 22:07:58.014 | c9: frr-k8s pod restarted, after recovery |
+| `c10-summary.json` | `case-c10-ra-spec-update-generation/snap-ceos-show_ip_bgp_summary.json` | `41c9990f3d8045c843ba70dd63159e2957b87ce722431dec0efade865708a5c9` | `show ip bgp summary \| json` | 22:08:36.251 to 22:08:48.320 | c10: RouteAdvertisements spec patched, after status caught up |
+| `c10-path.json` | `case-c10-ra-spec-update-generation/snap-ceos-show_ip_bgp_10_128_0_0_23.json` | `b2d89d4ae00196a66f5afba3f3e398f41f74e6d5fd0ef051ebcbfac786878640` | `show ip bgp 10.128.0.0/23 \| json` | 22:08:36.251 to 22:08:48.320 | c10: RouteAdvertisements spec patched, after status caught up |
+| `c10-received.json` | `case-c10-ra-spec-update-generation/snap-ceos-show_ip_bgp_neighbors_192_168_126_10_received-routes.json` | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 22:08:36.251 to 22:08:48.320 | c10: RouteAdvertisements spec patched, after status caught up |
+| `c10-rib.json` | `case-c10-ra-spec-update-generation/snap-ceos-show_ip_route_bgp_detail.json` | `13205b40c5e3f4c97c4f9b1fa600314c0d3734d18aa412e77683b1c1919cf49b` | `show ip route bgp detail \| json` | 22:08:36.251 to 22:08:48.320 | c10: RouteAdvertisements spec patched, after status caught up |
+| `lifecycle-b-summary.json` | `lifecycle-b-ceos-neighbor-shutdown/during-ceos-bgp-summary.json` | `00516a3b51326a5bd310c59f059f81a99eb77003241efc1b44b739a02023c9c3` | `show ip bgp summary \| json` | between shutdown-returned 21:32:10.432 and noshutdown 21:33:15.674 (`actions.txt`) | lifecycle b: `neighbor 192.168.126.10 shutdown` on the router; a second peer 10.255.93.3 Idle, reason NoInterface |
+
+### 2026-10-13 capture R4 (the `ocp/` directory of the 2026-10-13 lab session, operator log section 3.2)
+
+`tools/r4.sh` ran one Cli session with six commands: `show clock | json`, `show ip bgp summary |
+json`, `show ip bgp 10.128.0.0/23 | json`, `show ip bgp neighbors 192.168.126.10 received-routes |
+json`, `show ip route bgp | json`, `show clock | json`. Each fixture is one JSON answer from that
+output, cut at its first and last byte with the following newline; the byte range is given. The UTC
+bracket is the host's `host before` and `host after` lines around the session.
+
+| Fixture | Source and bytes | SHA-256 | Command | UTC | State |
+| --- | --- | --- | --- | --- | --- |
+| `r4-1-summary.json` | `R4-1-after-delete.txt` bytes 394 to 1091 | `8ea0ce10d91641b39e71e88316a78e3cab807aa874a930b7fa365d11b0f5413c` | `show ip bgp summary \| json` | 2026-10-13 21:39:46.722490 to 21:39:47.205599 | after `oc delete routeadvertisements default` (21:38:59.568 to 21:39:00.641): session Established, prefixReceived 0 |
+| `r4-1-path.json` | `R4-1-after-delete.txt` bytes 1091 to 1279 | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 2026-10-13 21:39:46.722490 to 21:39:47.205599 | after `oc delete routeadvertisements default` (21:38:59.568 to 21:39:00.641): session Established, prefixReceived 0 |
+| `r4-1-received.json` | `R4-1-after-delete.txt` bytes 1279 to 1467 | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-13 21:39:46.722490 to 21:39:47.205599 | after `oc delete routeadvertisements default` (21:38:59.568 to 21:39:00.641): session Established, prefixReceived 0 |
+| `r4-3-summary.json` | `R4-3-after-shutdown.txt` bytes 394 to 1136 | `751d237b337b774fbc5a025f6dc4cb1efa83bb424585791a6345cc366a939df6` | `show ip bgp summary \| json` | 2026-10-13 21:44:27.941421 to 21:44:28.546912 | after `neighbor 192.168.126.10 shutdown` (21:44:11.51 to 21:44:11.91): peerState Idle, reason Admin |
+| `r4-3-path.json` | `R4-3-after-shutdown.txt` bytes 1136 to 1324 | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp 10.128.0.0/23 \| json` | 2026-10-13 21:44:27.941421 to 21:44:28.546912 | after `neighbor 192.168.126.10 shutdown` (21:44:11.51 to 21:44:11.91): peerState Idle, reason Admin |
+| `r4-3-received.json` | `R4-3-after-shutdown.txt` bytes 1324 to 1512 | `efb6d9a73abdf82d6841c5f8b976197fff5f61c574c235e231e9bb518a3d4090` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-13 21:44:27.941421 to 21:44:28.546912 | after `neighbor 192.168.126.10 shutdown` (21:44:11.51 to 21:44:11.91): peerState Idle, reason Admin |
+| `r4-4-summary.json` | `R4-4-after-no-shutdown.txt` bytes 394 to 1091 | `4040a89bf6e4fc8a65f9cef30948b5aa13f87130468cd23db36411a03a43bb8e` | `show ip bgp summary \| json` | 2026-10-13 21:44:54.521252 to 21:44:55.072600 | after `no neighbor 192.168.126.10 shutdown` (21:44:29.63 to 21:44:30.13): Established, prefix present again |
+| `r4-4-path.json` | `R4-4-after-no-shutdown.txt` bytes 1091 to 3764 | `a7059526d50ddfa12ad0845d408ecb0f5b0da8d91eac5f4340572a4086305763` | `show ip bgp 10.128.0.0/23 \| json` | 2026-10-13 21:44:54.521252 to 21:44:55.072600 | after `no neighbor 192.168.126.10 shutdown` (21:44:29.63 to 21:44:30.13): Established, prefix present again |
+| `r4-4-received.json` | `R4-4-after-no-shutdown.txt` bytes 3764 to 5612 | `1d9c05b399203857afa864fea3d9372fd39532dd490adb578408ad4d719d5f6f` | `show ip bgp neighbors 192.168.126.10 received-routes \| json` | 2026-10-13 21:44:54.521252 to 21:44:55.072600 | after `no neighbor 192.168.126.10 shutdown` (21:44:29.63 to 21:44:30.13): Established, prefix present again |
+
+R4-1 path and received are byte-identical to the c1 files; R4-4 received is byte-identical to the
+baseline file. R4-2 (after the recreate) is not committed: it repeats the baseline state. The
+`rib_other_nexthop` case (a BGP RIB entry via another next hop) was never run on the lab; its
+test edits the parsed baseline RIB value and says so.

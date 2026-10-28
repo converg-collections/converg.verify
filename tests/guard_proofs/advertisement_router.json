@@ -1,0 +1,72 @@
+[
+  [
+    "router-foreign-peer-accepted",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    for reference, read in received:\n        _check_received(values.instances[reference], read.parameters[\"peer\"])\n",
+    "",
+    "tests/unit/test_router_advertisement.py::test_answer_about_another_peer_or_prefix_never_passes[received]"
+  ],
+  [
+    "router-foreign-prefix-accepted",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "    for reference, read in paths:\n        _check_path(values.instances[reference], read.parameters[\"prefix\"])\n",
+    "",
+    "tests/unit/test_router_advertisement.py::test_answer_about_another_peer_or_prefix_never_passes[path]"
+  ],
+  [
+    "router-as-path-ignored",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "value[\"installed\"] = bool(usable and expected_as is not None and as_path == expected_as and via_speaker)",
+    "value[\"installed\"] = bool(usable and expected_as is not None and via_speaker)",
+    "tests/unit/test_router_advertisement.py::test_as_path_that_is_not_the_configured_as_is_refused"
+  ],
+  [
+    "router-rib-nexthop-ignored",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "via_speaker = route is not None and route[\"route_type\"] == \"eBGP\" and speaker in route[\"next_hops\"]",
+    "via_speaker = route is not None and route[\"route_type\"] == \"eBGP\"",
+    "tests/unit/test_router_advertisement.py::test_rib_entry_via_another_next_hop_is_refused"
+  ],
+  [
+    "received-rejected-not-mismatch",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "            contradiction = \"received_rejected\"\n",
+    "            contradiction = None\n",
+    "tests/unit/test_router_advertisement.py::test_recorded_router_cases[c2]"
+  ],
+  [
+    "rib-not-bgp-not-mismatch",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "            contradiction = \"rib_not_bgp\"\n",
+    "            contradiction = None\n",
+    "tests/unit/test_router_advertisement.py::test_recorded_router_cases[c8]"
+  ],
+  [
+    "router-records-in-population",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "population=(c.FieldIn(\"record_kind\", {\"advertisement\"}), c.FieldIn(\"selected\", {True})),",
+    "population=(c.FieldIn(\"selected\", {True}),),",
+    "tests/unit/test_router_advertisement.py::test_router_records_are_never_survivors"
+  ],
+  [
+    "received-derived-without-join",
+    "plugins/plugin_utils/categories/advertisement.py",
+    "        item = Obligation(identity, intent.device, kind, intent.peer, expected, cell=intent.cell, category=\"advertisement\")\n        yield replace(item, rows=rows_for(item))\n",
+    "        item = Obligation(identity, intent.device, kind, intent.peer, expected, cell=intent.cell, category=\"advertisement\")\n        yield replace(item, rows=rows_for(item))\n        if kind == REALIZED:\n            yield Obligation(identity[::-1], intent.device, RECEIVED, intent.peer, {}, cell=intent.cell,\n                             category=\"advertisement\")\n",
+    "tests/unit/test_router_advertisement.py::test_recorded_intake_derives_no_router_obligation[intake-01-k8s-definition.json]"
+  ],
+  [
+    "router-schema-open",
+    "plugins/plugin_utils/bindings/eos_advertisement.py",
+    "    if not isinstance(value, Mapping) or set(value) != names:\n",
+    "    if not isinstance(value, Mapping) or {k for k, v in value.items() if k in names or not isinstance(v, str)} != names:\n",
+    "tests/unit/test_router_advertisement.py::test_schema_is_closed[extra-path]"
+  ],
+  [
+    "router-schema-open-replay",
+    "plugins/plugin_utils/bindings/eos_advertisement.py",
+    "    if not isinstance(value, Mapping) or set(value) != names:\n",
+    "    if not isinstance(value, Mapping) or {k for k, v in value.items() if k in names or not isinstance(v, str)} != names:\n",
+    "tests/unit/test_router_advertisement.py::test_stored_value_with_an_extra_field_is_refused_at_replay[path]"
+  ]
+]

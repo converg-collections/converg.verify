@@ -1,0 +1,25 @@
+{
+    "vrfs": {
+        "default": {
+            "vrf": "default",
+            "routerId": "192.168.126.2",
+            "asn": "64512",
+            "peers": {
+                "192.168.126.10": {
+                    "peerStateIdleReason": "Admin",
+                    "version": 4,
+                    "msgReceived": 4958,
+                    "msgSent": 5711,
+                    "inMsgQueue": 0,
+                    "outMsgQueue": 0,
+                    "asn": "64513",
+                    "prefixAccepted": 0,
+                    "prefixReceived": 0,
+                    "upDownTime": 1791927851.860083,
+                    "underMaintenance": false,
+                    "peerState": "Idle"
+                }
+            }
+        }
+    }
+}

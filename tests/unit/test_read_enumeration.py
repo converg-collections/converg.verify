@@ -54,6 +54,8 @@ AUDIT = {
        for read in (f.SUMMARY_READ, f.LACP_INTERNAL_READ, f.LACP_NEIGHBOR_READ, f.SYS_ID_READ, f.COUNTERS_READ)},
     (I, f.BUNDLE_MEMBERS_READ, ()): False,  # one bundle's members, keyed by the intended bundle
     **{(O, 'advertisement.' + kind, DEFAULT_BGP): True for kind in ADVERTISEMENTS},  # cluster LIST of every object
+    # every prefix the speaker sent, every path for the prefix, every BGP RIB entry
+    **{(E, 'advertisement.' + name, DEFAULT_BGP): True for name in ('received', 'path', 'rib')},
     **{(I, 'vrf.table', cell): True for cell in VRF_CELLS},  # every VRF with every address family
     **{(I, 'vrf.config', cell): True for cell in VRF_CELLS},  # every VRF definition block with its families
     (I, 'vrf.ip_interface', ()): True,  # every interface with its VRF
