@@ -1,0 +1,9 @@
+[
+  [
+    "slice1-empty-key-neighbor-cover",
+    "plugins/plugin_utils/engine.py",
+    "return subject.key != \"\" and obligation.cell == subject.cell and subject.key not in named",
+    "return obligation.cell == subject.cell and subject.key not in named",
+    "tests/unit/test_retirement_audit.py::test_neighbor_absence_cannot_cover_empty_block_subject"
+  ]
+]

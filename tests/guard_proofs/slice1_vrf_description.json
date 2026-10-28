@@ -1,0 +1,16 @@
+[
+  [
+    "slice1-table-clear-description",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "_once(vrf, \"description\", f.description_digest(match[\"text\"]), where, \"description\")",
+    "_once(vrf, \"description\", match[\"text\"], where, \"description\")",
+    "tests/unit/test_slice1_vrf_description.py::test_table_description_never_reaches_evidence"
+  ],
+  [
+    "slice1-table-error-description",
+    "plugins/plugin_utils/bindings/ios_vrf.py",
+    "raise PackError(\"IOS VRF table could not be decoded\") from None",
+    "raise",
+    "tests/unit/test_slice1_vrf_description.py::test_misplaced_description_is_not_published"
+  ]
+]

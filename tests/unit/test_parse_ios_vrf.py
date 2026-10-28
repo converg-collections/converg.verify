@@ -81,7 +81,7 @@ def test_genie_sample_with_one_abbreviated_member_and_one_family():
 def test_genie_sample_being_deleted_keeps_the_flag_and_needs_its_footer():
     raw = read("published_genie_ios_vrf_detail_4.txt")
     parsed = ios_vrf.parse_detail(raw)
-    assert parsed["vrfs"]["DEMO"] == vrf(vrf_id=12, rd="65001:1", description="demo",
+    assert parsed["vrfs"]["DEMO"] == vrf(vrf_id=12, rd="65001:1", description=ios_vrf.f.description_digest("demo"),
                                         being_deleted=True)
     assert parsed["address_families"]["DEMO"]["ipv4 unicast"] == family(
         active=True, table_id="0xC", being_deleted=True)

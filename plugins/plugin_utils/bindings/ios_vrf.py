@@ -266,7 +266,7 @@ class _Detail:
             return True
         match = _DESCRIPTION.fullmatch(text)
         if match is not None:
-            _once(vrf, "description", match["text"], where, "description")
+            _once(vrf, "description", f.description_digest(match["text"]), where, "description")
             return True
         match = _VNID.fullmatch(text)
         if match is not None:
@@ -1628,7 +1628,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import v
 
 
 def parse_table_evidence(raw):
-    return f.table_evidence(parse_detail(raw, allow_missing_format=True), ios=True)
+    try:
+        return f.table_evidence(parse_detail(raw, allow_missing_format=True), ios=True)
+    except PackError:
+        # Decoder diagnostics can quote a misplaced description line.
+        raise PackError("IOS VRF table could not be decoded") from None
 
 
 def parse_interface_evidence(raw):

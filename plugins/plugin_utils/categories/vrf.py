@@ -102,6 +102,10 @@ def _digest(value):
     return config_schema.is_description_digest(value)
 
 
+def table_description(value):
+    return value is None or _digest(value)
+
+
 def _number(value):
     return type(value) is int and 0 <= value <= 0xFFFFFFFF  # pylint: disable=unidiomatic-typecheck
 
@@ -172,7 +176,8 @@ AF_CONFIG_DOMAINS.update({name: config_domain(name, domain) for name, (_path, do
 VRF_FIELDS = (
     c.FactField('key', c.Role.KEY, vrf_key),
     c.FactField('present', c.Role.CONFIG, boolean),
-    *(c.FactField(name, c.Role.CONFIG, text, True) for name in ('rd', 'description', 'vpn_id', 'cli_format')),
+    *(c.FactField(name, c.Role.CONFIG, text, True) for name in ('rd', 'vpn_id', 'cli_format')),
+    c.FactField('description', c.Role.CONFIG, table_description, True),
     c.FactField('being_deleted', c.Role.CONFIG, boolean, True),
     c.FactField('members', c.Role.CONFIG, strings, True),
     *(c.FactField(name, c.Role.CONFIG, domain, True) for name, domain in VRF_CONFIG_DOMAINS.items()),
@@ -230,7 +235,7 @@ def _defaults(value):
 VRF_ATTRIBUTES = (
     _attribute('present', boolean, c.Kind.PRESENCE),
     _attribute('rd', text, defaults=_defaults(None)),
-    _attribute('description', text), _attribute('vpn_id', text), _attribute('cli_format', text),
+    _attribute('description', table_description), _attribute('vpn_id', text), _attribute('cli_format', text),
 )
 AF_ATTRIBUTES = (
     _attribute('active', boolean),

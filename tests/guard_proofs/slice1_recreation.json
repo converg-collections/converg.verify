@@ -1,0 +1,9 @@
+[
+  [
+    "slice1-merged-vrf-carrier",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if not replaced and self.vrf_list_key is not None:",
+    "if False:",
+    "tests/unit/test_slice1_recreation.py::test_review_recreation_seals_and_enforces"
+  ]
+]

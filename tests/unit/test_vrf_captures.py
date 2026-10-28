@@ -87,7 +87,7 @@ def test_the_management_vrf_is_an_ordinary_vrf_and_default_is_never_listed():
     parsed = ios_vrf.parse_detail(capture("ios-pre__ios__005__LI0-02-show-vrf-detail.txt"))
     assert list(parsed["vrfs"]) == ["clab-mgmt"]
     assert parsed["vrfs"]["clab-mgmt"]["description"] == \
-        "Containerlab management VRF (DO NOT DELETE)"
+        ios_vrf.f.description_digest("Containerlab management VRF (DO NOT DELETE)")
     assert parsed["interfaces"] == {"GigabitEthernet1": "clab-mgmt"}
 
 

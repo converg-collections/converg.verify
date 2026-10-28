@@ -858,6 +858,10 @@ class BgpGlobalAdapter:
         cells = [CELL] if replaced or (self.vrf_list_key is not None and fields.get("vrfs")) else []
         if replaced and self.vrf_list_key is not None:
             cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in fields.get("vrfs", ()) if vrf != "default")
+        if not replaced and self.vrf_list_key is not None:
+            cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in sorted({
+                neighbor.get("vrf", "default") for neighbor in fields["neighbors"]
+            } - {"default"}))
         for cell in cells:
             values = {"present": True, **({"local_as": local_as} if local_as is not None else {})}
             if self.vrf_list_key is not None and cell == CELL:
@@ -1185,8 +1189,14 @@ _CONFIG_SCOPE_FIELDS = frozenset({"local_as", "router_id", "log_neighbor_changes
 _CONFIG_NEIGHBOR_FIELDS = frozenset({"remote_as", "shutdown", "description_present", "activated", "configured_through"})
 _CONFIG_FAMILY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}(?: [a-z0-9][a-z0-9-]{0,31}){0,2}")
 _CONFIG_ASN = re.compile(r"(\d{1,10})(?:\.(\d{1,5}))?")
-# A one-word family header names unicast: IOS-XE prints `address-family ipv4` for
-# `address-family ipv4 unicast`, and EOS spells unicast the same way.
+# Sources are relative to each vendor collection's tests/unit/modules/network tree.
+_CONFIG_SINGLE_WORDS = frozenset({
+    "exit",  # arista.eos: eos/test_eos_bgp_address_family.py
+    "exit-address-family",  # fixtures/bgp_config/ios_no_default_ipv4.txt
+    "auto-summary",  # cisco.ios: ios/test_ios_bgp_global.py
+    "graceful-restart",  # arista.eos: eos/test_eos_bgp_address_family.py
+})
+# A one-word family header names unicast on IOS-XE and EOS.
 _UNICAST_WORDS = frozenset({"ipv4", "ipv6", "vpnv4", "vpnv6"})
 
 
@@ -1218,7 +1228,7 @@ def project_config(raw, pack_name, *, router_id, log_default, vrf_name=None):
     where = f"{pack_name} could not read {CONFIG_READ}"
     if not isinstance(raw, str):
         raise PackError(f"{where}: the output is not text")
-    lines = raw.splitlines()
+    lines = raw.split("\n")
     groups = {tokens[1] for tokens in (line.split() for line in lines)
               if len(tokens) in {3, 4} and tokens[0] == "neighbor" and _configured_peer(tokens[1]) is None
               and tokens[2:] in (["peer-group"], ["peer", "group"])}
@@ -1230,6 +1240,10 @@ def project_config(raw, pack_name, *, router_id, log_default, vrf_name=None):
     for number, line in enumerate(lines, 1):
         text = line.rstrip()
         stripped = text.strip()
+        if "--More--" in line:
+            raise fail(number, "incomplete output")
+        if any((ord(char) < 32 and char != "\t") or ord(char) == 127 for char in line):
+            raise fail(number, "incomplete output")
         if not stripped or stripped.startswith("!"):
             continue
         indent = len(text) - len(text.lstrip(" "))
@@ -1242,9 +1256,12 @@ def project_config(raw, pack_name, *, router_id, log_default, vrf_name=None):
                 local_as = _config_asn(tokens[2], fail, number)
                 scopes["default"] = _config_scope()
                 stack = [(0, "scope", "default", None)]
-            else:
-                # Other configuration a broader section filter printed; its lines are not read.
+            elif vrf_name is not None and len(tokens) >= 2 and tokens[0] == "router" and (
+                    re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", tokens[1]) and tokens[1] != "bgp"):
+                # EOS can print other router blocks with its broader section filter.
                 stack = [(0, "skip", None, None)]
+            else:
+                raise fail(number, "invalid block header")
             continue
         while stack and stack[-1][0] >= indent:
             stack.pop()
@@ -1253,11 +1270,18 @@ def project_config(raw, pack_name, *, router_id, log_default, vrf_name=None):
         _depth, kind, name, family = stack[-1]
         negated = tokens[0] == "no"
         words = tokens[1:] if negated else tokens
+        if stack[0][1] != "skip" and words and words[0] == "neighbor":
+            if len(words) < 3:
+                raise fail(number, "incomplete neighbor line")
+            if words[1] != "interface":
+                _config_neighbor_form(words[1], words[2:], negated, fail, number)
+        if stack[0][1] != "skip" and len(tokens) == 1 and tokens[0] not in _CONFIG_SINGLE_WORDS:
+            raise fail(number, "incomplete configuration line")
         if kind == "skip" or not words:
             stack.append((indent, "skip", None, None))
             continue
         scope = scopes[name]
-        if words[0] == "neighbor" and len(words) >= 3:
+        if words[0] == "neighbor":
             unplaceable |= not _config_neighbor(scope, words[1], words[2:], kind == "family", family, negated,
                                                 groups, fail, number)
         elif kind == "scope" and words[0] == "address-family" and not negated and len(words) >= 2:
@@ -1322,12 +1346,35 @@ def _config_family_name(words):
     return name if _CONFIG_FAMILY.fullmatch(name) else None
 
 
+def _config_neighbor_form(key, rest, negated, fail, number):
+    # Check syntax before discarding peer-group values or negated attributes.
+    minimum = {
+        "remote-as": 2, "shutdown": 1, "activate": 1, "description": 2,
+        "password": 2, "peer-group": 1, "peer": 2, "send-community": 1,
+        "maximum-routes": 2, "maximum-prefix": 2, "ebgp-multihop": 2,
+        "update-source": 2, "route-map": 3, "prefix-list": 3,
+        "next-hop-self": 1, "route-reflector-client": 1, "remove-private-as": 1,
+        "soft-reconfiguration": 2, "timers": 3, "transport": 2,
+        "bfd": 1, "allowas-in": 1, "default-originate": 1,
+        "weight": 2, "local-as": 2, "ttl-security": 3,
+        "filter-list": 3, "distribute-list": 3,
+    }
+    required = minimum.get(rest[0])
+    if required is not None and len(rest) < (1 if negated and rest[0] == "description" else required):
+        raise fail(number, "invalid neighbor form")
+    if rest[0] in {"shutdown", "activate", "remote-as", "update-source"} and len(rest) != required:
+        raise fail(number, "invalid neighbor form")
+
+
 def _config_neighbor(scope, key, rest, in_family, family, negated, groups, fail, number):
     """Record one neighbor line; False when the line names no peer this parser can key.
 
     Any line about a peer makes it a configured neighbor of the scope, so a neighbor
     printed only in an activation statement is still listed.
     """
+    if key == "interface":
+        return False
+    _config_neighbor_form(key, rest, negated, fail, number)
     peer = _configured_peer(key)
     if peer is None:
         # A peer group's own lines describe no neighbor; anything else cannot be keyed.

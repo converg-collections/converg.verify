@@ -298,7 +298,7 @@ def _covers_retirement(rewrite, subject, obligation, binding):
     if not isinstance(named, (tuple, list)) or not all(isinstance(name, str) for name in named):
         return False
     if obligation.kind == "bgp.neighbor.unnamed_absent":
-        return obligation.cell == subject.cell and subject.key not in named
+        return subject.key != "" and obligation.cell == subject.cell and subject.key not in named
     vrf = subject.cell.to_dict().get("vrf")
     named_vrfs = {item.cell.to_dict().get("vrf") for item in rewrite.named}
     vrf_removal = (binding is not None and binding.category == rewrite.category and binding.platform == rewrite.platform

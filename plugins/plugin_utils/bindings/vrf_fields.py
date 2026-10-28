@@ -423,7 +423,7 @@ def prefix_key(text: object) -> bool:
 
 
 def table_evidence(parsed, *, ios):
-    """Keep only the operational fields used by the three VRF categories."""
+    """Keep the fields used by VRF categories; IOS descriptions are already digests."""
     vrfs, families = {}, {}
     for key, source in parsed['vrfs'].items():
         record = {'key': key, 'present': True, 'rd': source['rd'], 'being_deleted': source['being_deleted']}
@@ -852,7 +852,7 @@ class VrfAdapter:
                     values['cli_format'] = 'new'
                 for field in ('rd', 'description'):
                     if entry.get(field) is not None and (field != 'description' or self.legacy and self.platform == IOS):
-                        values[field] = vrf_fields.route_distinguisher(entry[field]) if field == 'rd' else entry[field]
+                        values[field] = vrf_fields.route_distinguisher(entry[field]) if field == 'rd' else description_digest(entry[field])
                         if not isinstance(values[field], str):
                             raise ValueError('invalid text')
                 if self.platform == IOS and isinstance(entry.get('vpn'), Mapping) and entry['vpn'].get('id') is not None:

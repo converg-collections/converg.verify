@@ -138,7 +138,7 @@ def test_eos_dropped_vrf_audit_retains_the_cell_and_accepts_vrf_absence():
                global_task(EOS, '65001', [peer(X, 65002)], sequence=2)]
     items, audit = compile_audit(records)
     assert all(item.cell != CVAF for item in items)
-    assert audit[0].retired == (c.SubjectKey('eos-01', CVAF, Y),)
+    assert audit[0].retired == (c.SubjectKey('eos-01', CVAF, ''), c.SubjectKey('eos-01', CVAF, Y))
     assert CVAF in audit[0].reached_cells
     # SYNTHETIC obligation until the SubsetOf and EOS category commits add its rows.
     cover = Obligation('vrf-cover', 'eos-01', 'bgp.vrf.unnamed_absent', '',
@@ -218,3 +218,13 @@ def test_a_retired_subject_needs_the_same_device_cell_and_exclusion(changed):
     cover, = [item for item in obligations.derive(items) if item.kind == bgp.NEIGHBOR_UNNAMED_ABSENT]
     with pytest.raises(engine.RetirementIntegrityError, match='cell'):
         validate_audit(audit, items, [replace(cover, **changed)])
+
+
+def test_neighbor_absence_cannot_cover_empty_block_subject():
+    items, audit = compile_audit(tasks(IOS))
+    rewrite, = audit
+    cover, = [item for item in obligations.derive(items) if item.kind == bgp.NEIGHBOR_UNNAMED_ABSENT]
+    subject = c.SubjectKey(rewrite.device, bgp.CELL, '')
+    binding = bindings.get('bgp', IOS)
+    assert not engine._covers_retirement(rewrite, subject, cover, binding)
+    assert engine._covers_retirement(rewrite, replace(subject, key=Y), cover, binding)

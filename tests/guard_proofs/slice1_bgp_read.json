@@ -1,0 +1,51 @@
+[
+  [
+    "slice1-pager",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if \"--More--\" in line:",
+    "if False:",
+    "tests/unit/test_slice1_bgp_read.py::test_pager_in_skipped_eos_block_fails"
+  ],
+  [
+    "slice1-short-neighbor",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if len(words) < 3:",
+    "if False:",
+    "tests/unit/test_slice1_bgp_read.py::test_damaged_lines_fail_value_free"
+  ],
+  [
+    "slice1-unknown-neighbor",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if required is not None and len(rest) < (1 if negated and rest[0] == \"description\" else required):",
+    "if required is None or len(rest) < (1 if negated and rest[0] == \"description\" else required):",
+    "tests/unit/test_slice1_bgp_read.py::test_unknown_complete_attribute_keeps_neighbor"
+  ],
+  [
+    "slice1-ios-framing",
+    "plugins/plugin_utils/categories/bgp.py",
+    "elif vrf_name is not None and len(tokens) >= 2",
+    "elif len(tokens) >= 2",
+    "tests/unit/test_slice1_bgp_read.py::test_only_eos_can_skip_other_router_blocks"
+  ],
+  [
+    "slice1-column-zero",
+    "plugins/plugin_utils/categories/bgp.py",
+    "raise fail(number, \"invalid block header\")",
+    "stack = [(0, \"skip\", None, None)]",
+    "tests/unit/test_slice1_bgp_read.py::test_damaged_lines_fail_value_free"
+  ],
+  [
+    "slice1-single-word",
+    "plugins/plugin_utils/categories/bgp.py",
+    "raise fail(number, \"incomplete configuration line\")",
+    "pass",
+    "tests/unit/test_slice1_bgp_read.py::test_damaged_lines_fail_value_free"
+  ],
+  [
+    "slice1-control",
+    "plugins/plugin_utils/categories/bgp.py",
+    "if any((ord(char) < 32 and char != \"\\t\") or ord(char) == 127 for char in line):",
+    "if False:",
+    "tests/unit/test_slice1_bgp_read.py::test_ascii_control_fails_before_discarding_text"
+  ]
+]

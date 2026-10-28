@@ -1,0 +1,213 @@
+[
+  {
+    "fixture": "ios_bgp_config.cfg",
+    "platform": "ios",
+    "source": "cisco/ios/tests/unit/modules/network/ios/fixtures/ios_bgp_config.cfg",
+    "sha256": "8e1448b74254646dea1644addbebf552013bc999c32b8a90f3141fadfd2e045c",
+    "expected": {
+      "vrfs": {
+        "default": {
+          "local_as": 64496,
+          "router_id": "192.0.2.1",
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {
+            "192.51.100.1": {
+              "remote_as": 64496,
+              "shutdown": false,
+              "description_present": false,
+              "activated": {},
+              "configured_through": "neighbor_lines"
+            },
+            "198.51.100.3": {
+              "remote_as": 64498,
+              "shutdown": false,
+              "description_present": false,
+              "activated": {},
+              "configured_through": "neighbor_lines"
+            },
+            "203.0.113.1": {
+              "remote_as": null,
+              "shutdown": false,
+              "description_present": false,
+              "activated": {},
+              "configured_through": "activation_only"
+            },
+            "203.0.113.5": {
+              "remote_as": 500,
+              "shutdown": false,
+              "description_present": true,
+              "activated": {},
+              "configured_through": "neighbor_lines"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "fixture": "eos_bgp_af_config.cfg",
+    "platform": "eos",
+    "source": "arista/eos/tests/unit/modules/network/eos/fixtures/eos_bgp_af_config.cfg",
+    "sha256": "9cfca9294069868122bcad8e9a7bcfdfd6101949fd9959ec32766b682f635a68",
+    "expected": {
+      "vrfs": {
+        "default": {
+          "local_as": 10,
+          "router_id": null,
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {}
+        },
+        "vrft": {
+          "local_as": 10,
+          "router_id": null,
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {}
+        }
+      }
+    }
+  },
+  {
+    "fixture": "eos_bgp_config.cfg",
+    "platform": "eos",
+    "source": "arista/eos/tests/unit/modules/network/eos/fixtures/eos_bgp_config.cfg",
+    "sha256": "7011ff501cdde31949153491b1f1092e8d8afa6a27510ab594deb1504403c2d0",
+    "expected": {
+      "vrfs": {
+        "default": {
+          "local_as": 64496,
+          "router_id": null,
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {
+            "192.0.2.111": {
+              "remote_as": 64496,
+              "shutdown": false,
+              "description_present": false,
+              "activated": {
+                "ipv4 unicast": true
+              },
+              "configured_through": "neighbor_lines"
+            },
+            "198.51.100.102": {
+              "remote_as": 64498,
+              "shutdown": false,
+              "description_present": false,
+              "activated": {
+                "ipv4 unicast": true
+              },
+              "configured_through": "neighbor_lines"
+            },
+            "203.0.113.5": {
+              "remote_as": 64511,
+              "shutdown": false,
+              "description_present": false,
+              "activated": {},
+              "configured_through": "neighbor_lines"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "fixture": "eos_bgp_global_af_config.cfg",
+    "platform": "eos",
+    "source": "arista/eos/tests/unit/modules/network/eos/fixtures/eos_bgp_global_af_config.cfg",
+    "sha256": "dd5318703b4822b5a27eb24bb0d1898c7e5559e96151114784e5a5e92d07f535",
+    "expected": {
+      "vrfs": {
+        "default": {
+          "local_as": 65535,
+          "router_id": null,
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {}
+        },
+        "vrf01": {
+          "local_as": 65535,
+          "router_id": null,
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {}
+        }
+      }
+    }
+  },
+  {
+    "fixture": "eos_bgp_global_config.cfg",
+    "platform": "eos",
+    "source": "arista/eos/tests/unit/modules/network/eos/fixtures/eos_bgp_global_config.cfg",
+    "sha256": "3cef54b0f53689ccdd9a9de7e3d23fa7fa591582506b438f1b628752b5b0847b",
+    "expected": {
+      "vrfs": {
+        "default": {
+          "local_as": 65535,
+          "router_id": null,
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {}
+        },
+        "vrf01": {
+          "local_as": 65535,
+          "router_id": null,
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {}
+        }
+      }
+    }
+  },
+  {
+    "fixture": "eos_bgp_global_route_maps_config.cfg",
+    "platform": "eos",
+    "source": "arista/eos/tests/unit/modules/network/eos/fixtures/eos_bgp_global_route_maps_config.cfg",
+    "sha256": "845d5b66d022d624585a56b82a00ac6afee18ef6a68f58b0b43cf8cdd907757b",
+    "expected": {
+      "vrfs": {
+        "default": {
+          "local_as": 65000,
+          "router_id": "192.0.2.1",
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {
+            "192.0.2.2": {
+              "remote_as": 65000,
+              "shutdown": false,
+              "description_present": false,
+              "activated": {},
+              "configured_through": "neighbor_lines"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "fixture": "eos_bgp_global_route_maps_no_maps_config.cfg",
+    "platform": "eos",
+    "source": "arista/eos/tests/unit/modules/network/eos/fixtures/eos_bgp_global_route_maps_no_maps_config.cfg",
+    "sha256": "c7d1f3050e431b330d7075a43f3857531ff6f49a028be8cd12d2d88e2cbc619b",
+    "expected": {
+      "vrfs": {
+        "default": {
+          "local_as": 65000,
+          "router_id": "192.0.2.1",
+          "log_neighbor_changes": true,
+          "default_ipv4_unicast": true,
+          "neighbors": {
+            "192.0.2.2": {
+              "remote_as": 65000,
+              "shutdown": false,
+              "description_present": false,
+              "activated": {},
+              "configured_through": "neighbor_lines"
+            }
+          }
+        }
+      }
+    }
+  }
+]

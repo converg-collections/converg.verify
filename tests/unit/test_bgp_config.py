@@ -302,10 +302,9 @@ def planted(platform):
             ' neighbor 10.100.0.2 password 7 0822455D0A16\n'
             ' neighbor 10.100.0.2 password 0 plaintextsecret\n'
             f' neighbor 10.100.0.2 description {tokens[1]}\n'
-            f' neighbor 10.100.0.2 future-option {tokens[2]}\n'
-            f' future-process-line {tokens[3]}\n'))
-        raw += ('interface GigabitEthernet3\n'
-                f' ip ospf authentication-key {tokens[4]}\n')
+            f' neighbor 10.100.0.2 route-map {tokens[2]} in\n'
+            f' network {tokens[3]}\n'))
+        raw += f' neighbor 10.100.0.2 description {tokens[4]}\n'
     else:
         raw = (FIXTURES / 'eos_running_bgp_established.txt').read_text()
         raw = raw.replace('   router-id 10.100.255.2\n', f'   router-id {tokens[0]}\n')
@@ -314,8 +313,8 @@ def planted(platform):
             '   neighbor 10.100.0.1 password 7 0822455D0A16\n'
             '   neighbor 10.100.0.1 password 0 plaintextsecret\n'
             f'   neighbor 10.100.0.1 description {tokens[1]}\n'
-            f'   neighbor 10.100.0.1 future-option {tokens[2]}\n'
-            f'   future-process-line {tokens[3]}\n'))
+            f'   neighbor 10.100.0.1 route-map {tokens[2]} in\n'
+            f'   network {tokens[3]}\n'))
         raw = f'router ospf 1\n   ip ospf authentication-key {tokens[4]}\n' + raw
     return raw, tokens + fixed
 
