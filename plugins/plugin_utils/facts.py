@@ -224,7 +224,7 @@ class FactIndex:
 
     def unreadable_summary(self):
         parsed = (f"{read.read_id} on {read.device}: {part.key} unreadable "
-                  f"({part.reason}; {part.text}{_detail(part)}; closes {part.closes})"
+                  f"({part.reason}{_detail(part)}; closes {part.closes})"
                   for read, part in self.unreadable_parts())
         decoded = (f"{category} on {device}: {fact.subject.key} {'' if name == '*' else name + ' '}"
                    f"unreadable ({fact.reason_for(name)}; {text})"
@@ -233,7 +233,7 @@ class FactIndex:
 
     def unreadable_detail(self, subject):
         return "; ".join(dict.fromkeys(
-            f"{part.reason}: {part.text}{_detail(part)}; closes {part.closes}"
+            f"{part.reason}{_detail(part)}; closes {part.closes}"
             for read, part in self.unreadable_parts()
             if read.device == subject.device and read.cell == subject.cell))
 

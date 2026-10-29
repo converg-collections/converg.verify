@@ -102,7 +102,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
     result = {}
     for key, value in pairs:
         if key in result:
-            raise PackError(f"duplicate JSON key {key!r}")
+            raise PackError(f"duplicate JSON key (type {type(key).__name__})")
         result[key] = value
     return result
 
@@ -139,11 +139,11 @@ def _list_head(item: Any, afi: str, where: str) -> tuple[str, bool, bool]:
         raise PackError(f"{where}: an aclList item is not an object")
     name = item.get("name")
     if not isinstance(name, str) or not name or any(c.isspace() for c in name):
-        raise PackError(f"{where}: an aclList item has an invalid name {name!r}")
+        raise PackError(f"{where}: an aclList item has an invalid name (type {type(name).__name__})")
     owner = f"list {name}"
     list_type = _get(item, "type", str, where, owner)
     if list_type != _TYPES[afi]:
-        raise PackError(f"{where}: {owner} has type {list_type!r}, not {_TYPES[afi]!r}")
+        raise PackError(f"{where}: {owner} has type (type {type(list_type).__name__}), not {_TYPES[afi]!r}")
     standard = _get(item, "standard", bool, where, owner)
     system = f.system_list(name, f.KIND_IP, readonly=_get(item, "readonly", bool, where, owner),
                            dynamic=_get(item, "dynamic", bool, where, owner))
@@ -204,7 +204,7 @@ def _implicit_deny(item: dict, afi: str, where: str, owner: str) -> bool | None:
         raise PackError(f"{where}: {owner} prints {len(rules)} implicit rules")
     text = _get(rules[0], "text", str, where, f"{owner} implicitRule")
     if text not in _IMPLICIT[afi] or _get(rules[0], "action", str, where, owner) != "deny":
-        raise PackError(f"{where}: {owner} has an unknown implicit rule {text!r}")
+        raise PackError(f"{where}: {owner} has an unknown implicit rule (type {type(text).__name__})")
     return True
 
 
@@ -232,7 +232,7 @@ def _entry(rule: Any, record: dict, afi: str, standard: bool, where: str,
         return None
     except f.EntryError as error:
         unreadable(f.UNPLACEABLE_LINE, _CLOSES_RULE[afi],
-                   f"list {name} rule {seq} {text!r}: {error}")
+                   f"list {name} rule {seq} (type {type(text).__name__}): {error}")
         return None
     # A remark has no ruleFilter and its action is never read.
     is_remark = entry["kind"] == "remark"
@@ -303,13 +303,13 @@ def _address_filter(side: Any, afi: str, where: str, owner: str) -> tuple[int, i
     try:
         value = int(_ADDRESS[afi](address))
     except ValueError:
-        raise PackError(f"{where}: {owner} has an invalid address {address!r}") from None
+        raise PackError(f"{where}: {owner} has an invalid address (type {type(address).__name__})") from None
     if afi == "ipv6":
         if not 0 <= mask <= 128:
-            raise PackError(f"{where}: {owner} has an invalid prefix length {mask}")
+            raise PackError(f"{where}: {owner} has an invalid prefix length (type {type(mask).__name__})")
         mask = (_full(afi) << (128 - mask)) & _full(afi)
     elif not 0 <= mask <= _full(afi):
-        raise PackError(f"{where}: {owner} has an invalid mask {mask}")
+        raise PackError(f"{where}: {owner} has an invalid mask (type {type(mask).__name__})")
     return (value & mask, mask, address)
 
 
@@ -434,7 +434,7 @@ def filter_disagreements(entry: dict, rule: Any, afi: str, where: str,
         filter_side["ttl"] = _value_filter(rule_filter.get("ttl"), where, f"{owner} ttl")
         text_side["fragments"] = entry.get("fragments", False)
         filter_side["fragments"] = _get(rule_filter, "fragments", bool, where, owner)
-    found = [f"{field}: text {text_side[field]!r}, ruleFilter {filter_side[field]!r}"
+    found = [f"{field}: text (type {type(text_side[field]).__name__}), ruleFilter (type {type(filter_side[field]).__name__})"
              for field in text_side if text_side[field] != filter_side[field]]
     raw_ip = {}
     shown = {word.split("/")[0] for word in rule["text"].split()}
@@ -463,10 +463,10 @@ def _points(item: dict, key: str, where: str, owner: str) -> tuple[tuple[str, st
         name = _get(point, "name", str, where, f"{owner} {key} item")
         vrf = point.get("vrf")
         if vrf is not None and not isinstance(vrf, str):
-            raise PackError(f"{where}: {owner} {key} has an invalid item {point!r}")
+            raise PackError(f"{where}: {owner} {key} has an invalid item (type {type(point).__name__})")
         if set(point) - {"name", "vrf"} or not name or any(c.isspace() for c in name) or (
                 vrf is not None and (not vrf or any(c.isspace() for c in vrf))):
-            raise PackError(f"{where}: {owner} {key} has an invalid item {point!r}")
+            raise PackError(f"{where}: {owner} {key} has an invalid item (type {type(point).__name__})")
         if (name, vrf) in points:
             raise PackError(f"{where}: {owner} {key} lists {name} in VRF {vrf} twice")
         points.append((name, vrf))

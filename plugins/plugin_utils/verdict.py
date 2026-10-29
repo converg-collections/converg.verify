@@ -437,7 +437,7 @@ def _decide(
             reported.append(
                 (
                     "INTEGRITY_FAILED",
-                    f"unrecognized failure code {normalized_code!r}: {normalized_detail}",
+                    f"unrecognized failure code (type {type(normalized_code).__name__}): {normalized_detail}",
                 )
             )
             continue
@@ -555,7 +555,7 @@ def licence_for(obligation: Obligation, index: FactIndex, policy: SamplingPolicy
         return Licence("point", "point", failures, detail)
     if isinstance(required, bool) or not isinstance(required, int) or required < 1:
         return Licence(failures={**failures, "INTEGRITY_FAILED":
-                       f"obligation {obligation.obligation_id} has invalid required_samples {required!r}"})
+                       f"obligation {obligation.obligation_id} has invalid required_samples (type {type(required).__name__})"})
     if expired:
         # A temporal row that only says "not yet" is the expiry's own failure; a row that
         # refutes keeps its code.
@@ -863,7 +863,7 @@ def _failed(obligation: Obligation, failures: dict[str, str]) -> tuple[Finding, 
 def _ordered(codes: set[str]) -> list[str]:
     unknown = codes - KNOWN_CODES
     if unknown:
-        raise ValueError(f"unrecognized internal failure codes: {sorted(unknown)!r}")
+        raise ValueError("unrecognized internal failure codes")
     return [code for code in CODE_PRECEDENCE if code in codes]
 
 

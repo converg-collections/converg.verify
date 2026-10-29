@@ -102,7 +102,7 @@ def test_a_supported_action_in_an_unsupported_state_is_unsupported():
     fields["state"] = "overridden"
     result = classify.classify(task(IOS_ACTION, fields=fields), NETWORK_HOSTS)
     assert result.klass == classify.UNSUPPORTED
-    assert "overridden" in result.reason
+    assert "state (type str)" in result.reason and "overridden" not in result.reason
 
 
 def test_unparseable_as_numbers_are_unsupported_by_field_name_only():
@@ -319,7 +319,7 @@ def test_an_unknown_short_platform_is_an_explicit_failure():
     )
     assert result.klass == classify.UNSUPPORTED
     assert "odd-01" in result.reason
-    assert "oddos" in result.reason
+    assert "platform (type str)" in result.reason and "oddos" not in result.reason
 
 
 def test_a_vendor_action_must_match_the_effective_hosts_platform():

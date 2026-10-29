@@ -46,7 +46,7 @@ def assert_one_word_part(parsed, original, key, field, label, word, **changes):
     [part] = parsed.unreadable
     assert (part.key, part.fields, part.reason, part.text) == (
         key, frozenset({field}), UNKNOWN_WORD, f"{label}: {word}")
-    assert "capture" in part.closes and repr(word) in part.closes
+    assert "capture" in part.closes and "(type str)" in part.closes and repr(word) not in part.closes
     assert is_neighbor_key(key) or is_interface_key(key)
     want = {name: dict(record) for name, record in original.items()}
     want[key].update(changes)
@@ -194,7 +194,7 @@ def test_synthetic_nan_state_time_is_refused():
 def test_synthetic_duplicate_json_key_is_refused():
     raw = FULL.replace('"adjacencyState": "full",',
                        '"adjacencyState": "full",\n"adjacencyState": "full",')
-    with pytest.raises(PackError, match="ospf.neighbor: duplicate JSON key 'adjacencyState'"):
+    with pytest.raises(PackError, match='ospf.neighbor: duplicate JSON key \\(type str\\)'):
         eos_ospf.parse_neighbor_detail(raw)
 
 

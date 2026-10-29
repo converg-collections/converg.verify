@@ -328,7 +328,7 @@ class FactRecord:
                                             or "*" in self.unreadable):
                 continue
             if name not in self.values or not spec.domain(self.values[name]):
-                raise ValueError(f"invalid fact field {name}: {self.values.get(name)!r}")
+                raise ValueError(f"invalid fact field {name}: (type {type(self.values.get(name)).__name__})")
         object.__setattr__(self, "values", _freeze(self.values))
 
     def reason_for(self, field):

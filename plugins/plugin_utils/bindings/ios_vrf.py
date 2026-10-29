@@ -179,11 +179,11 @@ class _Detail:
     # Each handler returns True when it placed the line.
     def line(self, text: str) -> None:
         if self.footer:
-            raise PackError(f"{_DETAIL_WHERE}: text after the being-deleted footer {text!r}")
+            raise PackError(f"{_DETAIL_WHERE}: text after the being-deleted footer (type {type(text).__name__})")
         if self._vrf_header(text) or self._family_header(text) or self._footer(text):
             return
         if self.vrf is None:
-            raise PackError(f"{_DETAIL_WHERE}: text before the first VRF {text!r}")
+            raise PackError(f"{_DETAIL_WHERE}: text before the first VRF (type {type(text).__name__})")
         where = self._where()
         if self.section == "rt" and self._rt_items(text):
             return
@@ -196,7 +196,7 @@ class _Detail:
         elif self.section == "interfaces":
             self._interface_line(text)
             return
-        raise PackError(f"{where}: unrecognized line {text!r}")
+        raise PackError(f"{where}: unrecognized line (type {type(text).__name__})")
 
     def finish(self) -> dict | c.ParseResult:
         self._close_vrf()
@@ -311,7 +311,7 @@ class _Detail:
         if match is None:
             return False
         if self.vrf is None:
-            raise PackError(f"{_DETAIL_WHERE}: address family before the first VRF {text!r}")
+            raise PackError(f"{_DETAIL_WHERE}: address family before the first VRF (type {type(text).__name__})")
         if self.vrf["interfaces"] is None:
             raise PackError(f"{self._where()} states no interfaces line before its "
                             "address families")
@@ -437,7 +437,7 @@ class _Detail:
             if match is not None:
                 if f"{match['afi']} {match['safi']}" != family["key"]:
                     raise PackError(f"{where}: route-map line names another address "
-                                    f"family {text!r}")
+                                    f"family (type {type(text).__name__})")
                 self._slot(slot)
                 limit = None if match["limit"] is None else _int(match["limit"])
                 if slot == "import":
@@ -646,14 +646,14 @@ def parse_interfaces(raw: str) -> Mapping[str, dict] | c.ParseResult:
     lines = [line for line in _lines(raw, _INTERFACES_WHERE) if line]
     if _V_HEADER.fullmatch(lines[0]) is None:
         raise PackError(f"{_INTERFACES_WHERE}: the output does not start with the column "
-                        f"header {lines[0]!r}")
+                        f"header (type {type(lines[0]).__name__})")
     members: dict[str, dict] = {}
     printed: set[str] = set()
     parts: list[c.Unreadable] = []
     for text in lines[1:]:
         fields = text.split()
         if len(fields) != 4:
-            raise PackError(f"{_INTERFACES_WHERE}: unrecognized line {text!r}")
+            raise PackError(f"{_INTERFACES_WHERE}: unrecognized line (type {type(text).__name__})")
         if fields[0] in printed:
             raise PackError(f"{_INTERFACES_WHERE}: duplicate interface {fields[0]}")
         printed.add(fields[0])
@@ -667,7 +667,7 @@ def parse_interfaces(raw: str) -> Mapping[str, dict] | c.ParseResult:
             raise PackError(f"{_INTERFACES_WHERE}: duplicate interface {name}")
         address = fields[1]
         if address != "unassigned" and not is_canonical_ipv4(address):
-            raise PackError(f"{where} has an invalid IP-Address {address!r}")
+            raise PackError(f"{where} has an invalid IP-Address (type {type(address).__name__})")
         record = {"vrf": fields[2],
                   "ipv4_address": None if address == "unassigned" else address,
                   "has_ipv4": address != "unassigned",
@@ -694,7 +694,7 @@ def _table_header(lines: list[str], pattern: re.Pattern, where: str) -> tuple[re
     first = text[0][1]
     table = pattern.fullmatch(first)
     if table is None:
-        raise PackError(f"{where}: the output does not start with the table line {first!r}")
+        raise PackError(f"{where}: the output does not start with the table line (type {type(first).__name__})")
     if len(text) < 2 or not text[1][1].startswith("Codes: ") or \
             _LEGEND.fullmatch(text[1][1]) is None:
         raise PackError(f"{where}: the table line is not followed by the codes legend")
@@ -744,12 +744,12 @@ def parse_connected(raw: str) -> Mapping[str, object] | c.ParseResult:
                 gateway = None if gate["gateway"] is None else {
                     "gateway": gate["gateway"], "network": gate["network"]}
             elif _LEGEND.fullmatch(text) is None:
-                raise PackError(f"{where}: unrecognized legend line {text!r}")
+                raise PackError(f"{where}: unrecognized legend line (type {type(text).__name__})")
             continue
         header = _SUBNETTED.fullmatch(text) or _VARIABLE.fullmatch(text)
         if header is not None:
             if not is_canonical_ipv4(header["net"]):
-                raise PackError(f"{where}: invalid network in {text!r}")
+                raise PackError(f"{where}: invalid network in (type {type(text).__name__})")
             subnet = (header["net"], _int(header["length"]), header.re is _SUBNETTED)
             continue
         prefix, record = _connected_route(text, subnet, where, parts)
@@ -776,14 +776,14 @@ def _route_interface(record: dict, printed: str, where: str, prefix: str, text: 
 def _connected_route(text: str, subnet, where: str, parts: list) -> tuple[str, dict]:
     match = _ROUTE.fullmatch(text)
     if match is None:
-        raise PackError(f"{where}: unrecognized line {text!r}")
+        raise PackError(f"{where}: unrecognized line (type {type(text).__name__})")
     code = match["code"]
     if code not in _CONNECTED_CODES:
-        raise PackError(f"{where}: route code {code!r} is not a connected or local route "
-                        f"in {text!r}")
+        raise PackError(f"{where}: route code (type {type(code).__name__}) is not a connected or local route "
+                        f"in (type {type(text).__name__})")
     direct = _DIRECT.fullmatch(match["rest"])
     if direct is None:
-        raise PackError(f"{where}: unrecognized route line {text!r}")
+        raise PackError(f"{where}: unrecognized route line (type {type(text).__name__})")
     written = match["prefix"]
     if "/" in written:
         prefix = f.checked(where, f.prefix, written)
@@ -837,7 +837,7 @@ def parse_connected6(raw: str) -> Mapping[str, object] | c.ParseResult:
         match = _ROUTE6.fullmatch(text)
         if in_legend and match is None:
             if _LEGEND.fullmatch(text) is None:
-                raise PackError(f"{where}: unrecognized legend line {text!r}")
+                raise PackError(f"{where}: unrecognized legend line (type {type(text).__name__})")
             continue
         in_legend = False
         if match is not None:
@@ -847,7 +847,7 @@ def parse_connected6(raw: str) -> Mapping[str, object] | c.ParseResult:
             continue
         via = _VIA6.fullmatch(text)
         if via is None or pending is None:
-            raise PackError(f"{where}: unrecognized line {text!r}")
+            raise PackError(f"{where}: unrecognized line (type {type(text).__name__})")
         prefix, code = pending
         kind, expected = _CONNECTED6_CODES[code]
         if via["kind"] != expected:
@@ -864,10 +864,10 @@ def parse_connected6(raw: str) -> Mapping[str, object] | c.ParseResult:
 def _route6(match: re.Match, text: str, routes: dict, where: str) -> tuple[str, str]:
     code = match["code"]
     if code not in _CONNECTED6_CODES:
-        raise PackError(f"{where}: route code {code!r} is not a connected or local route "
-                        f"in {text!r}")
+        raise PackError(f"{where}: route code (type {type(code).__name__}) is not a connected or local route "
+                        f"in (type {type(text).__name__})")
     if match["rest"]:
-        raise PackError(f"{where}: unrecognized route line {text!r}")
+        raise PackError(f"{where}: unrecognized route line (type {type(text).__name__})")
     prefix = f.checked(where, f.prefix, match["prefix"])
     if prefix in routes:
         raise PackError(f"{where}: duplicate route {prefix}")
@@ -928,12 +928,12 @@ def _blocks(raw: object, where: str) -> list[tuple[re.Match, list[str]]]:
         if not text:
             continue
         if text.startswith("%"):
-            raise PackError(f"{where}: the device printed an error {text!r}")
+            raise PackError(f"{where}: the device printed an error (type {type(text).__name__})")
         header = _IF_HEADER.fullmatch(text)
         if header is not None:
             blocks.append((header, []))
         elif not blocks:
-            raise PackError(f"{where}: text before the first interface {text!r}")
+            raise PackError(f"{where}: text before the first interface (type {type(text).__name__})")
         else:
             blocks[-1][1].append(text)
     return blocks
@@ -964,7 +964,7 @@ def _interface_blocks(raw: object, where: str, read_block) -> Mapping[str, dict]
             continue
         at = f"{where} interface {name}"
         if name != shown:
-            raise PackError(f"{at}: the header name {shown!r} is not in canonical form")
+            raise PackError(f"{at}: the header name (type {type(shown).__name__}) is not in canonical form")
         record = {"status": header["status"], "protocol": header["protocol"], "vrf": None,
                   "unnumbered_from": None, "_unnumbered": False}
         unread: set[str] = set()
@@ -992,7 +992,7 @@ def _common_line(text: str, record: dict, at: str, name: str, parts: list,
     if "VPN Routing/Forwarding" in text:
         if any(pattern.fullmatch(text) for pattern in _OTHER_VRF_LINES):
             return "other"
-        raise PackError(f"{at}: unrecognized VPN Routing/Forwarding line {text!r}")
+        raise PackError(f"{at}: unrecognized VPN Routing/Forwarding line (type {type(text).__name__})")
     match = _UNNUMBERED.fullmatch(text)
     if match is not None:
         if record["_unnumbered"]:
@@ -1007,7 +1007,7 @@ def _common_line(text: str, record: dict, at: str, name: str, parts: list,
             parts.append(part.unreadable())
             unread.add("unnumbered_from")
         if match["address"] is not None and not is_canonical_ipv4(match["address"]):
-            raise PackError(f"{at} has an invalid unnumbered address in {text!r}")
+            raise PackError(f"{at} has an invalid unnumbered address in (type {type(text).__name__})")
         return "unnumbered"
     return None
 
@@ -1015,7 +1015,7 @@ def _common_line(text: str, record: dict, at: str, name: str, parts: list,
 def _address4(match: re.Match, at: str) -> str:
     address, length = match["address"], match["length"]
     if not is_canonical_ipv4(address) or length != str(int(length)) or not 0 < int(length) <= 32:
-        raise PackError(f"{at} has an invalid address {address}/{length}")
+        raise PackError(f"{at} has an invalid address (type {type(address).__name__})/(type {type(length).__name__})")
     return f.checked(at, f.interface_address, address, int(length))
 
 
@@ -1050,7 +1050,7 @@ def _ip_block(body: list[str], record: dict, at: str, name: str, parts: list,
             record["negotiated_by"] = match["method"]
             continue
         if text.startswith(_FIELDS4):
-            raise PackError(f"{at}: unrecognized line {text!r}")
+            raise PackError(f"{at}: unrecognized line (type {type(text).__name__})")
     if len(sources) != 1:
         stated = ", ".join(sources) if sources else "none"
         raise PackError(f"{at} must state exactly one IPv4 address line; it states {stated}")
@@ -1106,9 +1106,8 @@ def _address6(match: re.Match, at: str) -> tuple[str, tuple[str, ...], list[str]
             raise ValueError(address)
         value = IPv6Interface(f"{address}/{length}")
         printed = f.prefix(f"{network}/{length}")
-    except (ValueError, f.FieldFormError) as error:
-        raise PackError(f"{at} has an invalid address {address}, subnet {network}/{length}") \
-            from error
+    except (ValueError, f.FieldFormError):
+        raise PackError(f"{at} has an invalid address or subnet (type {type(address).__name__})") from None
     if str(value.network) != printed:
         raise PackError(f"{at}: address {address} is not in its printed subnet {printed}")
     return (str(value), *_flags6(match["flags"], at))
@@ -1121,7 +1120,7 @@ def _flags6(flags: str | None, at: str) -> tuple[tuple[str, ...], list[str]]:
     """
     words = () if flags is None else tuple(flags.split("/"))
     if "" in words or len(set(words)) != len(words):
-        raise PackError(f"{at} has empty or repeated address flags {flags!r}")
+        raise PackError(f"{at} has empty or repeated address flags (type {type(flags).__name__})")
     return words, sorted(set(words) - _FLAGS6)
 
 
@@ -1155,7 +1154,7 @@ def _ip6_block(body: list[str], record: dict, at: str, name: str, parts: list,
                 raise PackError(f"{at}: the global unicast heading lists no address")
             if text != _GLOBAL6_END:
                 raise PackError(f"{at}: the global unicast address list is not closed by "
-                                f"{_GLOBAL6_END!r}; unrecognized line {text!r}")
+                                f"{_GLOBAL6_END!r}; unrecognized line (type {type(text).__name__})")
             globals_state = "closed"
             continue
         if _common_line(text, record, at, name, parts, unread) is not None:
@@ -1183,9 +1182,9 @@ def _ip6_block(body: list[str], record: dict, at: str, name: str, parts: list,
             globals_state = "heading" if text == _GLOBAL6_HEAD else "none"
             continue
         if _GLOBAL6.fullmatch(text):
-            raise PackError(f"{at}: global address line outside its heading {text!r}")
+            raise PackError(f"{at}: global address line outside its heading (type {type(text).__name__})")
         if text.startswith(_FIELDS6):
-            raise PackError(f"{at}: unrecognized line {text!r}")
+            raise PackError(f"{at}: unrecognized line (type {type(text).__name__})")
     if globals_state == "heading":
         raise PackError(f"{at}: the global unicast heading lists no address")
     if globals_state == "listed":

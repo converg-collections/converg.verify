@@ -7,6 +7,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.vrf_fields import (
     description_digest,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from test_vrf_categories import captures, clean_spool, global_args, run_actions, task  # noqa: F401
 
 MARKER = 'reviewplaintextcanary'
@@ -43,6 +44,9 @@ def test_table_description_matches_config_digest():
 def test_misplaced_description_is_not_published(monkeypatch, tmp_path, caplog, capsys):
     raw = captures('ios')
     raw['show vrf detail'] = 'Description: ' + MARKER + '\n' + raw['show vrf detail']
+    # The public decoder boundary keeps a fixed refusal even when inner errors are safe.
+    with pytest.raises(PackError, match=r'^IOS VRF table could not be decoded$'):
+        ios_vrf.parse_table_evidence(raw['show vrf detail'])
     _, fragment, result, published = run_actions(
         monkeypatch, tmp_path, task('ios', 'vrf_global', global_args('ios')), raw)
     assert result.status == 'FAIL' and 'OBSERVATION_FAILED' in result.codes

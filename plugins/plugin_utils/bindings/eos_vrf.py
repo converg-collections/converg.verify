@@ -70,7 +70,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
     result = {}
     for key, value in pairs:
         if key in result:
-            raise PackError(f"duplicate JSON key {key!r}")
+            raise PackError(f"duplicate JSON key (type {type(key).__name__})")
         result[key] = value
     return result
 
@@ -270,14 +270,14 @@ def parse_interfaces(raw: str) -> Mapping[str, dict] | c.ParseResult:
             continue
         where = f"{_INTERFACES_WHERE} interface {name}"
         if key != name:
-            raise PackError(f"{where}: the device key {key!r} is not in canonical form")
+            raise PackError(f"{where}: the device key (type {type(key).__name__}) is not in canonical form")
         if _field(data, "name", str, where) != key:
             raise PackError(f"{where}: the name field does not match its key")
         if name in records:
             raise PackError(f"{_INTERFACES_WHERE}: duplicate interface {name}")
         vrf = _field(data, "vrf", str, where)
         if not vrf or vrf != vrf.strip():
-            raise PackError(f"{where} has an invalid vrf {vrf!r}")
+            raise PackError(f"{where} has an invalid vrf (type {type(vrf).__name__})")
         protocol = _word(data, "lineProtocolStatus", where)
         address = _field(data, "interfaceAddress", dict, where)
         primary = _address(_field(address, "primaryIp", dict, where), where)
@@ -307,7 +307,7 @@ def _address(data: Any, where: str) -> str | None:
     if (address, length) == _UNSET:
         return None
     if not is_canonical_ipv4(address) or address == _UNSET[0] or not 0 < length <= 32:
-        raise PackError(f"{where} has an invalid address {address!r}/{length!r}")
+        raise PackError(f"{where} has an invalid address (type {type(address).__name__})/(type {type(length).__name__})")
     return f.checked(where, f.interface_address, address, length)
 
 
@@ -375,7 +375,7 @@ def _connected(raw: str, where_read: str, version: int) -> Mapping[str, dict] | 
         for written, route in _field(data, "routes", dict, where).items():
             prefix = f.checked(where, f.prefix, written)
             if prefix != written:
-                raise PackError(f"{where}: route key {written!r} is not in canonical form")
+                raise PackError(f"{where}: route key (type {type(written).__name__}) is not in canonical form")
             if ip_network(prefix).version != version:
                 raise PackError(f"{where}: route {prefix} is not an IPv{version} prefix")
             routes[prefix] = _route(route, f"{where} route {prefix}", prefix, parts)
@@ -392,10 +392,10 @@ def _connected(raw: str, where_read: str, version: int) -> Mapping[str, dict] | 
 def _missing_table(payload: dict, where: str, version: int) -> Mapping[str, dict]:
     errors = _field(payload, "errors", list, where)
     if set(payload) != {"errors"} or len(errors) != 1 or not isinstance(errors[0], str):
-        raise PackError(f"{where}: the device returned errors {errors!r}")
+        raise PackError(f"{where}: the device returned errors (type {type(errors).__name__})")
     missing = _NO_TABLE[version].fullmatch(errors[0])
     if missing is None:
-        raise PackError(f"{where}: the device returned the error {errors[0]!r}")
+        raise PackError(f"{where}: the device returned the error (type {type(errors[0]).__name__})")
     return {missing["name"]: {"table_exists": False, "routing_disabled": None,
                               "all_programmed_hardware": None,
                               "all_programmed_kernel": None, "routes": {}}}
@@ -404,7 +404,7 @@ def _missing_table(payload: dict, where: str, version: int) -> Mapping[str, dict
 def _route(data: Any, where: str, prefix: str, parts: list) -> dict:
     route_type = _field(data, "routeType", str, where)
     if route_type != "connected":
-        raise PackError(f"{where} has route type {route_type!r}, which a connected read "
+        raise PackError(f"{where} has route type (type {type(route_type).__name__}), which a connected read "
                         "never prints")
     vias = _field(data, "vias", list, where)
     if len(vias) != 1:

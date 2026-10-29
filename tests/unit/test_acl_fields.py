@@ -216,7 +216,7 @@ def _argspec(collection, vendor):
 
 
 def test_a_name_outside_the_table_is_refused_never_guessed():
-    with pytest.raises(f.EntryError, match="ssh"):
+    with pytest.raises(f.EntryError, match="is not in the IOS UDP port name table"):
         rule("permit udp any eq ssh any")
     with pytest.raises(AdapterFieldError, match="destination.port_protocol.eq"):
         ios({"grant": "permit", "protocol": "udp", "source": {"any": True},

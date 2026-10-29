@@ -318,7 +318,7 @@ def interface_name(platform: str, printed: Any, where: str) -> str:
 def decode_state(value: Any, where: str) -> dict[str, bool]:
     """Decode an LACP state byte into the eight named bits."""
     if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFF:
-        raise PackError(f"{where} has an invalid LACP state byte {value!r}")
+        raise PackError(f"{where} has an invalid LACP state byte (type {type(value).__name__})")
     return {name: bool(value >> bit & 1) for bit, name in enumerate(STATE_BITS)}
 
 
@@ -326,7 +326,7 @@ def state_byte(raw: Any, where: str) -> int:
     """Read an IOS port state rendering such as `0x3D` or `0xF` into an int."""
     match = _HEX.fullmatch(raw) if isinstance(raw, str) else None
     if match is None or len(match["digits"]) > 2:
-        raise PackError(f"{where} has an invalid LACP port state {raw!r}")
+        raise PackError(f"{where} has an invalid LACP port state (type {type(raw).__name__})")
     return int(match["digits"], 16)
 
 
@@ -343,7 +343,7 @@ def state_from_booleans(raw: Any, where: str) -> dict[str, bool]:
     extra = sorted(str(name) for name in raw if name not in STATE_BITS)
     if missing or extra:
         raise PackError(
-            f"{where} has an LACP state with missing bits {missing} and unknown bits {extra}")
+            f"{where} has an LACP state with missing bits {missing} and unknown bits (type {type(extra).__name__})")
     if not all(isinstance(raw[name], bool) for name in STATE_BITS):
         raise PackError(f"{where} has an LACP state bit that is not a boolean")
     return {name: raw[name] for name in STATE_BITS}
@@ -354,7 +354,7 @@ def hex_number(raw: Any, where: str, field: str, *, bits: int = 16) -> int:
     match = _HEX.fullmatch(raw) if isinstance(raw, str) else None
     value = int(match["digits"], 16) if match is not None else None
     if value is None or value >= 1 << bits:
-        raise PackError(f"{where} has an invalid {field} {raw!r}")
+        raise PackError(f"{where} has an invalid {field} (type {type(raw).__name__})")
     return value
 
 
@@ -365,9 +365,9 @@ def unsigned(raw: Any, where: str, field: str, *, limit: int = 1 << 16) -> int:
     elif isinstance(raw, int) and not isinstance(raw, bool):
         value = raw
     else:
-        raise PackError(f"{where} has an invalid {field} {raw!r}")
+        raise PackError(f"{where} has an invalid {field} (type {type(raw).__name__})")
     if not 0 <= value < limit:
-        raise PackError(f"{where} has an out of range {field} {raw!r}")
+        raise PackError(f"{where} has an out of range {field} (type {type(raw).__name__})")
     return value
 
 
@@ -389,7 +389,7 @@ def canonical_mac(raw: Any, where: str) -> str:
         if digits is not None:
             digits = digits.lower()
             return ":".join(digits[i:i + 2] for i in range(0, 12, 2))
-    raise PackError(f"{where} has an invalid MAC address {raw!r}")
+    raise PackError(f"{where} has an invalid MAC address (type {type(raw).__name__})")
 
 
 def system_id(raw: Any, platform: str, where: str) -> tuple[int, str]:
@@ -409,10 +409,10 @@ def system_id(raw: Any, platform: str, where: str) -> tuple[int, str]:
     pattern, mac_form = forms
     match = pattern.fullmatch(raw) if isinstance(raw, str) else None
     if match is None or mac_form.fullmatch(match["mac"]) is None:
-        raise PackError(f"{where} has an invalid LACP system id {raw!r}")
+        raise PackError(f"{where} has an invalid LACP system id (type {type(raw).__name__})")
     priority = int(match["priority"], 16 if platform == "eos" else 10)
     if priority > 0xFFFF:
-        raise PackError(f"{where} has an out of range LACP system priority {raw!r}")
+        raise PackError(f"{where} has an out of range LACP system priority (type {type(raw).__name__})")
     return priority, canonical_mac(match["mac"], where)
 
 
@@ -443,7 +443,7 @@ class UnknownWord(PackError):
         self.text = text[:_TEXT_LIMIT]
         self.closes = closes
         super().__init__(
-            f"{where} has an unknown {what} {word!r} on {key}; "
+            f"{where} has an unknown {what} (type {type(word).__name__}) on {key}; "
             f"{', '.join(sorted(self.fields))} not read until {closes}")
 
     def part(self) -> Unreadable:
@@ -491,7 +491,7 @@ def eos_member_state(listed: str, actor_port_status: str | None, where: str, *,
     refused and a later round decides.
     """
     if listed not in {"active", "inactive"}:
-        raise ValueError(f"listed must be 'active' or 'inactive', not {listed!r}")
+        raise ValueError(f"listed must be 'active' or 'inactive', not (type {type(listed).__name__})")
     if actor_port_status is not None:
         bundled = eos_actor_port_status(actor_port_status, where, key=key)
         if bundled != (listed == "active"):
@@ -570,7 +570,7 @@ def eos_member_mode(where: str, *, key: str, summary_mode: str | None = None,
     found: list[tuple[str, str]] = []
     if summary_mode is not None:
         if summary_mode not in MODES:
-            raise ValueError(f"summary_mode must be one of {sorted(MODES)}, not {summary_mode!r}")
+            raise ValueError(f"summary_mode must be one of {sorted(MODES)}, not (type {type(summary_mode).__name__})")
         found.append((SUMMARY_READ, summary_mode))
     if actor_state is not None:
         activity = actor_state.get("activity")
@@ -600,12 +600,12 @@ def ios_member_mode(where: str, *, key: str, internal_flags: str | None = None,
     if internal_flags is not None:
         if not isinstance(internal_flags, str) or len(internal_flags) != 2 \
                 or internal_flags[1] not in "AP":
-            raise PackError(f"{where}: {key} has invalid LACP flags {internal_flags!r}")
+            raise PackError(f"{where}: {key} has invalid LACP flags (type {type(internal_flags).__name__})")
         found.append((LACP_INTERNAL_READ, "active" if internal_flags[1] == "A" else "passive"))
     if bundle_members_mode is not None:
         if bundle_members_mode not in {"active", "passive"}:
             raise ValueError("bundle_members_mode must be 'active' or 'passive', "
-                             f"not {bundle_members_mode!r}")
+                             f"not (type {type(bundle_members_mode).__name__})")
         found.append((BUNDLE_MEMBERS_READ, bundle_members_mode))
     if config_mode is not None:
         found.append((PLATFORM_INTERFACES_READ, _config_mode(config_mode, where, key)))
@@ -617,7 +617,7 @@ def _json_text(name: str, value: object) -> str:
     try:
         rendered = json.dumps({name: value})[1:-1]
     except (TypeError, ValueError):
-        rendered = f"{name!r}: {value!r}"
+        rendered = f"{name!r}: (type {type(value).__name__})"
     return rendered[:_TEXT_LIMIT]
 
 
@@ -633,11 +633,11 @@ def ios_member_duration(rendering: Any, where: str) -> dict:
     """
     match = _IOS_DHMS.fullmatch(rendering) if isinstance(rendering, str) else None
     if match is None:
-        raise PackError(f"{where} has an unknown member duration {rendering!r}")
+        raise PackError(f"{where} has an unknown member duration (type {type(rendering).__name__})")
     days, hours, minutes, seconds = (int(match[name])
                                      for name in ("days", "hours", "minutes", "seconds"))
     if hours >= 24 or minutes >= 60 or seconds >= 60:
-        raise PackError(f"{where} has an out of range member duration {rendering!r}")
+        raise PackError(f"{where} has an out of range member duration (type {type(rendering).__name__})")
     return {
         "seconds": ((days * 24 + hours) * 60 + minutes) * 60 + seconds,
         "semantics": "member_state_duration",
@@ -651,7 +651,7 @@ def ios_member_duration(rendering: Any, where: str) -> dict:
 def _check_slack(slack: Any) -> None:
     if not isinstance(slack, (int, float)) or isinstance(slack, bool) \
             or not math.isfinite(slack) or slack < 0:
-        raise ValueError(f"slack must be a finite non-negative number, not {slack!r}")
+        raise ValueError(f"slack must be a finite non-negative number, not (type {type(slack).__name__})")
 
 
 def partner_fresh(actor_state: Mapping[str, bool] | None,
@@ -743,7 +743,7 @@ def eos_partner_age(clock_utc: float, last_rx: Mapping, where: str) -> float:
     """
     if not isinstance(clock_utc, (int, float)) or isinstance(clock_utc, bool) \
             or not math.isfinite(clock_utc):
-        raise PackError(f"{where} has an invalid clock reading {clock_utc!r}")
+        raise PackError(f"{where} has an invalid clock reading (type {type(clock_utc).__name__})")
     if last_rx["never"]:
         return math.inf
     age = clock_utc - last_rx["epoch"]

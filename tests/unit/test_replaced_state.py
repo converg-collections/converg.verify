@@ -179,7 +179,7 @@ def test_classification_reads_the_adapters_own_states(probe):
     refused = classify.classify(planning.captured_task(task(1, MERGING, "replaced", {"mtu": 1})), network)
     assert (refused.klass, refused.availability_reason) == (classify.UNSUPPORTED, "unsupported_state")
     assert refused.reason.endswith(
-        "used state 'replaced', which converg does not support. Supported states are merged. "
+        "used state (type str), which converg does not support. Supported states are merged. "
         "The probe needs a stronger read.")
     for state in ("overridden", "deleted"):
         result = classify.classify(planning.captured_task(task(1, REPLACING, state, {"mtu": 1})), network)

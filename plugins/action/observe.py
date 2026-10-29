@@ -140,7 +140,7 @@ class ActionModule(ActionBase):
         platform = (plan.get("packs") or {}).get(device)
         pack = packs.for_platform(platform)
         if pack is None:
-            raise AnsibleError(f"converg has no pack for platform {platform!r}")
+            raise AnsibleError(f"converg has no pack for platform (type {type(platform).__name__})")
 
         obligations = plan.get("obligations")
         if not isinstance(obligations, list):

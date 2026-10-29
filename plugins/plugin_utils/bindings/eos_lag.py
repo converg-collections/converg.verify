@@ -297,7 +297,7 @@ def parse_sys_id(raw: str) -> Mapping[str, object]:
                              "priority")
         address = _required(details, "address", _SYS_ID_WHERE)
         if not isinstance(address, str) or _COLON_MAC.fullmatch(address) is None:
-            raise PackError(f"{_SYS_ID_WHERE} has an invalid address {address!r}")
+            raise PackError(f"{_SYS_ID_WHERE} has an invalid address (type {type(address).__name__})")
         if (stated, address) != (priority, mac):
             raise PackError(f"{_SYS_ID_WHERE}: systemId {system!r} disagrees with details "
                             f"priority {stated} and address {address!r}")
@@ -323,7 +323,7 @@ def _counters_member(bundle: str, member: str, detail: dict, where: str, parts: 
     for key, field in _COUNTERS.items():
         value = _required(detail, key, where)
         if isinstance(value, bool) or not isinstance(value, int):
-            raise PackError(f"{where} has an invalid {key} {value!r}")
+            raise PackError(f"{where} has an invalid {key} (type {type(value).__name__})")
         record[field] = f.unsigned(value, where, key, limit=_COUNTER_LIMIT)
     return record
 
@@ -348,7 +348,7 @@ def _actor_port_status(detail: dict, member: str, where: str, parts: list) -> di
 def _word(value: Any, where: str, key: str) -> str:
     """A vocabulary word must be printed as a string; any other JSON type is refused."""
     if not isinstance(value, str):
-        raise PackError(f"{where} has an invalid {key} {value!r}: not a string")
+        raise PackError(f"{where} has an invalid {key} (type {type(value).__name__}): not a string")
     return value
 
 
@@ -387,7 +387,7 @@ def _no_orphans(payload: dict, where: str) -> None:
 
 def _canonical_key(name: Any, where: str) -> None:
     if f.interface_name(_PLATFORM, name, where) != name:
-        raise PackError(f"{where}: the device key {name!r} is not in canonical form")
+        raise PackError(f"{where}: the device key (type {type(name).__name__}) is not in canonical form")
 
 
 def _member_key(name: Any, where: str) -> bool:
@@ -400,7 +400,7 @@ def _member_key(name: Any, where: str) -> bool:
     if canonical is None:
         return False
     if canonical != name:
-        raise PackError(f"{where}: the device key {name!r} is not in canonical form")
+        raise PackError(f"{where}: the device key (type {type(name).__name__}) is not in canonical form")
     return True
 
 
@@ -408,7 +408,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
     result = {}
     for key, value in pairs:
         if key in result:
-            raise PackError(f"duplicate JSON key {key!r}")
+            raise PackError(f"duplicate JSON key (type {type(key).__name__})")
         result[key] = value
     return result
 
@@ -416,7 +416,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
 def _load(raw: str, where: str) -> dict:
     if isinstance(raw, str) and raw.startswith("% "):
         raise PackError(f"{where}: the device refused the command: "
-                        f"{raw.splitlines()[0].strip()!r}")
+                        f"(type {type(raw.splitlines()[0].strip()).__name__})")
     try:
         payload = json.loads(raw, object_pairs_hook=_unique_object)
     except (TypeError, ValueError) as error:
@@ -448,14 +448,14 @@ def _optional_text(data: dict, key: str, where: str, *, empty: bool = False) -> 
         return None
     value = data[key]
     if not isinstance(value, str) or not (value or empty):
-        raise PackError(f"{where} has an invalid {key} {value!r}")
+        raise PackError(f"{where} has an invalid {key} (type {type(value).__name__})")
     return value
 
 
 def _json_count(value: Any, where: str, key: str) -> int:
     """A JSON integer, as the devices print these fields. A string is refused."""
     if isinstance(value, bool) or not isinstance(value, int):
-        raise PackError(f"{where} has an invalid {key} {value!r}")
+        raise PackError(f"{where} has an invalid {key} (type {type(value).__name__})")
     return f.unsigned(value, where, key)
 
 
@@ -467,7 +467,7 @@ def _optional_bool(data: dict, key: str, where: str) -> bool | None:
     if key not in data:
         return None
     if not isinstance(data[key], bool):
-        raise PackError(f"{where} has an invalid {key} {data[key]!r}")
+        raise PackError(f"{where} has an invalid {key} (type {type(data[key]).__name__})")
     return data[key]
 
 
@@ -494,7 +494,7 @@ def _optional_epoch(data: dict, key: str, where: str) -> dict | None:
     value = data[key]
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
             or not math.isfinite(value) or value < 0:
-        raise PackError(f"{where} has an invalid {key} {value!r}")
+        raise PackError(f"{where} has an invalid {key} (type {type(value).__name__})")
     if value == 0:
         return {"epoch": None, "never": True}
     return {"epoch": float(value), "never": False}

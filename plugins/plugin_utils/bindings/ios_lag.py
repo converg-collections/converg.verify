@@ -217,7 +217,7 @@ def parse_summary(raw: str) -> Mapping[str, object] | ParseResult:
             _once(aggregators is not None, "aggregators line", _SUMMARY_WHERE)
             aggregators = int(match["count"])
         elif _LEGEND.fullmatch(text) is None:
-            raise PackError(f"{_SUMMARY_WHERE}: unrecognized line {text!r}")
+            raise PackError(f"{_SUMMARY_WHERE}: unrecognized line (type {type(text).__name__})")
     if not table_started:
         raise PackError(f"{_SUMMARY_WHERE}: the output has no channel-group table")
     if trailer is not None and trailer < len(_S_TRAILER):
@@ -237,11 +237,11 @@ def parse_summary(raw: str) -> Mapping[str, object] | ParseResult:
 
 def _trailer_line(line: str, read: int) -> int:
     if read == len(_S_TRAILER):
-        raise PackError(f"{_SUMMARY_WHERE}: unrecognized line after the trailer {line.strip()!r}")
+        raise PackError(f"{_SUMMARY_WHERE}: unrecognized line after the trailer (type {type(line.strip()).__name__})")
     if line.rstrip() != _S_TRAILER[read]:
         raise PackError(
             f"{_SUMMARY_WHERE}: expected the trailer line {_S_TRAILER[read]!r}, "
-            f"found {line.strip()!r}")
+            f"found (type {type(line.strip()).__name__})")
     return read + 1
 
 
@@ -249,9 +249,9 @@ def _summary_table_line(line, text, current, bundles, members, parts):
     if not line[:1].isspace():
         row = _S_ROW.fullmatch(text)
         if row is None:
-            raise PackError(f"{_SUMMARY_WHERE}: unrecognized line {text!r}")
+            raise PackError(f"{_SUMMARY_WHERE}: unrecognized line (type {type(text).__name__})")
         if row["protocol"] is None and row["members"] and not _S_MEMBER.fullmatch(row["members"].split()[0]):
-            raise PackError(f"{_SUMMARY_WHERE}: unrecognized line {text!r}")
+            raise PackError(f"{_SUMMARY_WHERE}: unrecognized line (type {type(text).__name__})")
         printed = row["bundle"]
         name = f.interface_name(_PLATFORM, printed, _SUMMARY_WHERE)
         if name in bundles:
@@ -271,7 +271,7 @@ def _summary_table_line(line, text, current, bundles, members, parts):
         _summary_members((row["members"] or "").split(), name, bundles, members, text, parts)
         return name
     if current is None:
-        raise PackError(f"{_SUMMARY_WHERE}: continuation line before any group {text!r}")
+        raise PackError(f"{_SUMMARY_WHERE}: continuation line before any group (type {type(text).__name__})")
     if not bundles[current]["raw_protocol"]:
         raise PackError(f"{_SUMMARY_WHERE} {current}: members continue a row that "
                         "prints no protocol")
@@ -296,7 +296,7 @@ def _summary_members(tokens, bundle, bundles, members, text, parts):
     for token in tokens:
         match = _S_MEMBER.fullmatch(token)
         if match is None:
-            raise PackError(f"{where} has an unrecognized member entry {token!r}")
+            raise PackError(f"{where} has an unrecognized member entry (type {type(token).__name__})")
         name = f.interface_key(_PLATFORM, match["name"], where)
         if name is None:
             f.uncertified_member(parts, match["name"], text, where)
@@ -364,7 +364,7 @@ def parse_lacp_internal(raw: str) -> Mapping[str, dict] | ParseResult:
         elif expected is None and _LEGEND.fullmatch(text):
             continue
         else:
-            raise PackError(f"{_INTERNAL_WHERE}: unrecognized line {text!r}")
+            raise PackError(f"{_INTERNAL_WHERE}: unrecognized line (type {type(text).__name__})")
     if expected is not None and expected != "row":
         raise PackError(f"{_INTERNAL_WHERE} channel group {group} is truncated")
     _some_group(lines, groups, _INTERNAL_WHERE)
@@ -455,7 +455,7 @@ def _parse_detail(raw, where, group_line, information_line, block_lines, store) 
             match = pattern.fullmatch(text)
             if match is None:
                 raise PackError(
-                    f"{where} channel group {group}: expected the {name} line, found {text!r}")
+                    f"{where} channel group {group}: expected the {name} line, found (type {type(text).__name__})")
             block.append(match)
             position += 1
             if position == len(block_lines):
@@ -475,7 +475,7 @@ def _parse_detail(raw, where, group_line, information_line, block_lines, store) 
         elif phase == "legend" and _LEGEND.fullmatch(text):
             continue
         else:
-            raise PackError(f"{where}: unrecognized line {text!r}")
+            raise PackError(f"{where}: unrecognized line (type {type(text).__name__})")
     if position is not None and position < len(block_lines):
         raise PackError(f"{where} channel group {group}: the last block is truncated")
     if phase == "information":
@@ -610,7 +610,7 @@ def parse_sys_id(raw: str) -> Mapping[str, object]:
         raise PackError(f"{_SYS_ID_WHERE}: expected one line, found {len(lines)}")
     match = _SYS_ID.fullmatch(lines[0])
     if match is None:
-        raise PackError(f"{_SYS_ID_WHERE}: unrecognized line {lines[0]!r}")
+        raise PackError(f"{_SYS_ID_WHERE}: unrecognized line (type {type(lines[0]).__name__})")
     priority, mac = f.system_id(lines[0], "ios", _SYS_ID_WHERE)
     return {"system_priority": priority, "system_mac": mac, "raw": lines[0]}
 
@@ -659,7 +659,7 @@ def parse_counters(raw: str) -> Mapping[str, dict] | ParseResult:
             else:
                 records[name] = record
         else:
-            raise PackError(f"{_COUNTERS_WHERE}: unrecognized line {text!r}")
+            raise PackError(f"{_COUNTERS_WHERE}: unrecognized line (type {type(text).__name__})")
     if lines and phase != "rows":
         raise PackError(f"{_COUNTERS_WHERE}: the counters table is truncated")
     _some_group(lines, groups, _COUNTERS_WHERE)
@@ -718,7 +718,7 @@ def parse_bundle_members(raw: str) -> Mapping[str, object] | ParseResult:
         if port is not None:
             if match is None:
                 raise PackError(f"{_MEMBERS_WHERE} member {port}: expected the LACP Mode "
-                                f"line, found {text!r}")
+                                f"line, found (type {type(text).__name__})")
             if static:
                 raise PackError(f"{_MEMBERS_WHERE} member {port}: an LACP Mode line after "
                                 "a member that printed none")
@@ -761,7 +761,7 @@ def parse_bundle_members(raw: str) -> Mapping[str, object] | ParseResult:
                                      or _B_BUCKETS.fullmatch(text)):
             continue
         else:
-            raise PackError(f"{_MEMBERS_WHERE}: unrecognized line {text!r}")
+            raise PackError(f"{_MEMBERS_WHERE}: unrecognized line (type {type(text).__name__})")
     if port is not None or phase != "buckets":
         raise PackError(f"{_MEMBERS_WHERE}: the output is truncated")
     _bundle_member_counts(configured, listed, counts)
@@ -826,14 +826,14 @@ def parse_member_resets(raw: str) -> Mapping[str, object]:
     header = _R_HEADER.fullmatch(lines[0]) if lines else None
     if header is None:
         raise PackError(f"{_RESETS_WHERE}: the output does not start with an interface "
-                        f"status line: {lines[0].strip()!r}")
+                        f"status line: (type {type(lines[0].strip()).__name__})")
     found: dict[str, re.Match] = {}
     for line in lines[1:]:
         for key, pattern in (("header", _R_HEADER), ("resets", _R_RESETS),
                              ("clearing", _R_CLEARING)):
             if (match := pattern.fullmatch(line)) is not None:
                 if key in found or key == "header":
-                    raise PackError(f"{_RESETS_WHERE}: repeated {key} line {line.strip()!r}")
+                    raise PackError(f"{_RESETS_WHERE}: repeated {key} line (type {type(line.strip()).__name__})")
                 found[key] = match
     missing = sorted({"resets", "clearing"} - set(found))
     if missing:
@@ -866,7 +866,7 @@ def _lines(raw: str, where: str, *, empty_is_zero: bool = False) -> list[str]:
     lines = raw.splitlines()
     for line in lines:
         if line.startswith("% "):
-            raise PackError(f"{where}: the device refused the command: {line.strip()!r}")
+            raise PackError(f"{where}: the device refused the command: (type {type(line.strip()).__name__})")
     return lines
 
 

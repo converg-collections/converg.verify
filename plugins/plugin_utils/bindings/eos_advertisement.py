@@ -47,7 +47,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
     result = {}
     for key, value in pairs:
         if key in result:
-            raise PackError(f"duplicate JSON key {key!r}")
+            raise PackError(f"duplicate JSON key (type {type(key).__name__})")
         result[key] = value
     return result
 

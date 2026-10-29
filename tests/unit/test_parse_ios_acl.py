@@ -120,7 +120,7 @@ def test_the_extended_ipv4_block_of_the_mixed_sample():
 def test_an_ipv6_header_in_the_ipv4_read_is_refused():
     # A header of a kind the read does not print is structural: taken as a line of the
     # list above it, it would hide the list it opens.
-    with pytest.raises(PackError, match="unrecognised list header 'IPv6 access list ipv6_acl'"):
+    with pytest.raises(PackError, match='unrecognised list header \\(type str\\)'):
         ios_acl.parse_ipv4_lists(read("ios_acl_mixed_published_genie_show_access_lists.txt"))
 
 
@@ -297,7 +297,7 @@ def test_a_mac_list_is_a_record_of_its_own_kind():
 
 
 @pytest.mark.parametrize(("text", "reason"), [
-    ("Extended MAC access list M\n    permit any\n", r"mac M line 'permit any'"),
+    ("Extended MAC access list M\n    permit any\n", r"mac M line \(type str\)"),
     ("Extended MAC access list M\n    10 permit any any\n    deny any any\n",
      "mixes numbered and unnumbered rules"),
     ("Extended MAC access list M\n    10 permit any any\n    10 deny any any\n",
@@ -337,7 +337,7 @@ def test_the_ios_read_ids_are_the_confirmed_ones():
 def test_the_ipv4_read_refuses_a_mac_header():
     # SYNTHETIC: a MAC block appended to an IPv4 list. 17.06 prints MAC lists only under
     # `show access-lists` (P-I10r), so in `show ip access-lists` it is an unknown header.
-    with pytest.raises(PackError, match="unrecognised list header 'Extended MAC access list M'"):
+    with pytest.raises(PackError, match='unrecognised list header \\(type str\\)'):
         ios_acl.parse_ipv4_lists("Extended IP access list A\nExtended MAC access list M \n"
                                  "    permit any any\n")
 
@@ -528,18 +528,18 @@ def test_an_unexpressed_entry_before_an_expressed_one_is_kept_in_place():
     ("Extended IP access list A\nStandard IP access list A\n", "duplicate list name A"),
     ("    10 permit ip any any\n", "text before the first list header"),
     ("Extended IP access list A\n    permit ip any any\n", "unplaceable line"),
-    ("Extended IP access list A\n    10 permit ip any any bogus\n", "unrecognised word 'bogus'"),
+    ("Extended IP access list A\n    10 permit ip any any bogus\n", r"unrecognised word \(type str\)"),
     ("Extended IP access list A (dynamic)\n", "unknown annotation"),
-    ("Extended IP access list A\n    0 permit ip any any\n", "sequence 0 is outside"),
+    ("Extended IP access list A\n    0 permit ip any any\n", "sequence is outside"),
     ("Reflexive IP access list R\n", "reflexive R: reflexive list R holds 0 sessions"),
     ("Reflexive IP access list R\n    10 permit ip any any\n",
      "reflexive R: reflexive list R has an unplaceable line"),
-    ("Standard IP access list 1\n    10 permit ip any any\n", "'ip' is not an IPv4 address"),
+    ("Standard IP access list 1\n    10 permit ip any any\n", r"\(type str\) is not an IPv4 address"),
     ("Extended IP access list A\nStandard MAC access list M\n",
-     "unrecognised list header 'Standard MAC access list M'"),
+     'unrecognised list header \\(type str\\)'),
     (("Extended IP access list A\n    10 Dynamic D permit ip any any\n"
       "Extended IP access list B\n    10 permit udp any any eq ssh\n"),
-     "1 unreadable part: B: list B: 'ssh'"),
+     r"1 unreadable part: B: list B: \(type str\)"),
     ("Extended IP access list A B\n", "unknown annotation|unrecognised list header"),
     ("Extended IP access list A\n    10 permit ip any any time-range T (active) (inactive)\n",
      "two time-range states"),
@@ -558,7 +558,7 @@ def test_ipv4_hostile_inputs_refuse_the_read(text, reason):
     ("IPv6 access list A\n    permit ipv6 any any\n", "unplaceable line"),
     ("IPv6 access list A\n    10 permit ipv6 any any\n", "unplaceable line"),
     ("IPv6 access list A\nIPv6 access list A\n", "duplicate list name A"),
-    ("IPv6 access list A\n    permit ip any any sequence 10\n", "'ip' is not in the IOS IPv6"),
+    ("IPv6 access list A\n    permit ip any any sequence 10\n", r"\(type str\) is not in the IOS IPv6"),
 ])
 def test_ipv6_hostile_inputs_refuse_the_read(text, reason):
     if reason.startswith(("duplicate",)):

@@ -108,7 +108,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
     result = {}
     for key, value in pairs:
         if key in result:
-            raise PackError(f"duplicate JSON key {key!r}")
+            raise PackError(f"duplicate JSON key (type {type(key).__name__})")
         result[key] = value
     return result
 
@@ -142,7 +142,7 @@ def _field(data: Any, key: str, where: str) -> Any:
 def _text(data: Any, key: str, where: str) -> str:
     value = _field(data, key, where)
     if not isinstance(value, str) or not value:
-        raise PackError(f"{where} has an invalid {key} {value!r}")
+        raise PackError(f"{where} has an invalid {key} (type {type(value).__name__})")
     return value
 
 
@@ -193,7 +193,7 @@ def _uptime(epoch: Any, where: str) -> dict:
     """Keep stateTime raw. It is a device epoch and no device clock read is certified."""
     if isinstance(epoch, bool) or not isinstance(epoch, (int, float)) or not (
             math.isfinite(epoch) and epoch >= 0):
-        raise PackError(f"{where} has an invalid stateTime {epoch!r}")
+        raise PackError(f"{where} has an invalid stateTime (type {type(epoch).__name__})")
     return {
         "seconds": None, "semantics": "since_last_state_change", "granularity_seconds": None,
         "certified": False, "basis": "eos_epoch", "transition_epoch": epoch,
@@ -207,11 +207,11 @@ def _interface(name: str, data: Any, process: str) -> tuple[dict, list]:
     raw_area = _field(data, "area", where)
     mask = _field(data, "interfaceMask", where)
     if isinstance(mask, bool) or not isinstance(mask, int) or not 0 <= mask <= 32:
-        raise PackError(f"{where} has an invalid interfaceMask {mask!r}")
+        raise PackError(f"{where} has an invalid interfaceMask (type {type(mask).__name__})")
     priority, cost = data.get("priority"), data.get("cost")
     passive = data.get("passive")
     if passive is not None and not isinstance(passive, bool):
-        raise PackError(f"{where} has an invalid passive {passive!r}")
+        raise PackError(f"{where} has an invalid passive (type {type(passive).__name__})")
     network = _text(data, "interfaceType", where)
     return record.values({
         "interface": name,
@@ -477,13 +477,13 @@ def _interface_v3(name: str, data: Any) -> tuple[dict, list]:
     where = f"{_INTERFACE_WHERE} interface {name}"
     record = f.Record(name)
     if _field(data, "vrf", where) != "default":
-        raise PackError(f"{where} names VRF {data['vrf']!r} inside the default VRF section")
+        raise PackError(f"{where} names VRF (type {type(data['vrf']).__name__}) inside the default VRF section")
     raw_state = _text(data, "state", where)
     raw_area = _field(data, "area", where)
     priority, cost = data.get("priority"), data.get("cost")
     passive = data.get("passive")
     if passive is not None and not isinstance(passive, bool):
-        raise PackError(f"{where} has an invalid passive {passive!r}")
+        raise PackError(f"{where} has an invalid passive (type {type(passive).__name__})")
     network = _text(data, "interfaceType", where)
     return record.values({
         "interface": name,

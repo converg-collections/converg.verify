@@ -136,7 +136,7 @@ def test_eos_unreadable_diagnostic_keeps_existing_storage_sanitization(tmp_path,
         'FutureReason password=do-not-retain')
     decision = deciding.reconcile(sealed, [fragment])
     assert 'do-not-retain' not in decision.summary
-    assert '[redacted]' in decision.summary
+    assert 'unknown_word' in decision.summary and 'FutureReason' not in decision.summary
     spool.close_run()
     try:
         run = decided_run(tmp_path, monkeypatch, sealed, [fragment])
@@ -156,7 +156,7 @@ def test_eos_unreadable_live_summary_keeps_existing_sanitization():
     decision = deciding.reconcile(sealed, [fragment])
     assert 'EVIDENCE_UNAVAILABLE' in decision.codes
     assert 'do-not-retain' not in decision.summary
-    assert '[redacted]' in decision.summary
+    assert 'unknown_word' in decision.summary and 'FutureReason' not in decision.summary
 
 
 @pytest.mark.parametrize("name,digest", [

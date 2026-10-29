@@ -134,7 +134,7 @@ def parse_mac_lists(raw: str) -> Mapping[str, dict]:
         name = header.group("name")
         note = header.group("note")
         if note is not None and note not in f.GENERATED_ANNOTATIONS:
-            raise PackError(f"{_MAC_WHERE}: list {name} has an unknown annotation ({note})")
+            raise PackError(f"{_MAC_WHERE}: list {name} has an unknown annotation (type {type(note).__name__})")
         key = _key(kind, name, _MAC_WHERE)
         if key in records:
             raise PackError(f"{_MAC_WHERE}: duplicate list name {key}")
@@ -158,9 +158,9 @@ def _blocks(raw, headers, where):
                 break
         else:
             if _HEADER_LIKE.fullmatch(text) is not None:
-                raise PackError(f"{where}: unrecognised list header {text!r}")
+                raise PackError(f"{where}: unrecognised list header (type {type(text).__name__})")
             if not blocks:
-                raise PackError(f"{where}: text before the first list header {text!r}")
+                raise PackError(f"{where}: text before the first list header (type {type(text).__name__})")
             blocks[-1][3].append(text)
     return blocks
 
@@ -173,7 +173,7 @@ def _lists(raw, afi, headers, entry_pattern, where) -> dict[str, dict]:
         name = header.group("name")
         note = header.group("note")
         if note is not None and note not in f.GENERATED_ANNOTATIONS:
-            raise PackError(f"{where}: list {name} has an unknown annotation ({note})")
+            raise PackError(f"{where}: list {name} has an unknown annotation (type {type(note).__name__})")
         if kind == _FQDN:
             if name in fqdn:
                 raise PackError(f"{where}: duplicate FQDN list name {name}")
@@ -251,7 +251,7 @@ def _ip_entries(record, lines, entry_pattern, afi, where, parts, *, role_based) 
         except f.EntryError as error:
             parts.append(_unreadable_entries(record, f.UNPLACEABLE_LINE, text,
                                              _CLOSES_LINE[afi],
-                                             f"list {record['key']} line {text!r}: {error}"))
+                                             f"list {record['key']} line (type {type(text).__name__}): {error}"))
             return
         entries.append({"seq": seq, **entry})
         raw[seq] = match.group("rule")
@@ -313,7 +313,7 @@ def _mac(name, note, lines, where, parts) -> dict:
         except f.EntryError as error:
             parts.append(_unreadable_entries(record, f.UNPLACEABLE_LINE, text,
                                              "a capture of this MAC rule form",
-                                             f"list {record['key']} line {text!r}: {error}"))
+                                             f"list {record['key']} line (type {type(text).__name__}): {error}"))
             return record
         entries.append(entry)
     numbered = {"seq" in entry for entry in entries}

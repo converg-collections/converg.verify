@@ -61,8 +61,8 @@ class UnknownInterfaceType(InterfaceNameError):
         self.platform = platform
         self.name = name
         self.kind = kind
-        super().__init__(f"{platform} interface name {name!r} is not recognised: no declared "
-                         f"interface type {kind!r}")
+        super().__init__(f"{platform} interface name (type {type(name).__name__}) is not recognised: no declared "
+                         f"interface type (type {type(kind).__name__})")
 
 
 @dataclass(frozen=True)
@@ -100,7 +100,7 @@ _REGISTRY = _build((ios_interfaces.TABLE, eos_interfaces.TABLE))
 def _table(platform: object) -> NameTable:
     resolved = packs.canonical(platform) if isinstance(platform, str) else None
     if resolved is None or resolved not in _REGISTRY:
-        raise InterfaceNameError(f"no interface name table for platform {platform!r}")
+        raise InterfaceNameError(f"no interface name table for platform (type {type(platform).__name__})")
     return _REGISTRY[resolved]
 
 
@@ -109,10 +109,10 @@ def _resolve(platform: object, name: object) -> tuple[InterfaceType, str, str]:
     name_table = _table(platform)
     where = name_table.platform
     if not isinstance(name, str):
-        raise InterfaceNameError(f"{where} interface name {name!r} is not text")
+        raise InterfaceNameError(f"{where} interface name (type {type(name).__name__}) is not text")
     match = _SPLIT.fullmatch(name)
     if match is None:
-        raise InterfaceNameError(f"{where} interface name {name!r} is not recognised")
+        raise InterfaceNameError(f"{where} interface name (type {type(name).__name__}) is not recognised")
     kind, number = match["kind"], match["number"]
     found = [(entry, "canonical") for entry in name_table.types if kind == entry.canonical]
     found += [(entry, "abbreviation") for entry in name_table.types
@@ -126,11 +126,11 @@ def _resolve(platform: object, name: object) -> tuple[InterfaceType, str, str]:
         raise UnknownInterfaceType(where, name, kind)
     if len(found) > 1:
         types = ", ".join(item[0].canonical for item in found)
-        raise InterfaceNameError(f"{where} interface name {name!r} is ambiguous: {types}")
+        raise InterfaceNameError(f"{where} interface name (type {type(name).__name__}) is ambiguous: {types}")
     entry, form = found[0]
     if entry.number.fullmatch(number) is None:
         raise InterfaceNameError(
-            f"{where} interface name {name!r} has an invalid {entry.canonical} number")
+            f"{where} interface name (type {type(name).__name__}) has an invalid {entry.canonical} number")
     # A device never prints the space form, so it is an intake form like a fold.
     return entry, number, "folded" if " " in name else form
 

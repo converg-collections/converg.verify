@@ -188,4 +188,4 @@ def test_task_unsupported_is_no_longer_a_known_code():
     assert "TASK_UNSUPPORTED" not in verdict.KNOWN_CODES
     decision = decide_observations([], [], [("TASK_UNSUPPORTED", "unknown task")])
     assert decision.codes[0] == "INTEGRITY_FAILED"
-    assert "unrecognized failure code 'TASK_UNSUPPORTED'" in decision.summary
+    assert "unrecognized failure code (type str)" in decision.summary

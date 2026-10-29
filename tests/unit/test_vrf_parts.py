@@ -304,7 +304,7 @@ def test_an_unnumbered_source_of_an_unknown_type_is_a_part_and_still_unnumbered(
 
 def test_a_known_type_in_a_short_form_header_is_still_refused():
     raw = capture(IP_INTERFACE).replace("Loopback102 is up", "Lo102 is up")
-    with pytest.raises(PackError, match="header name 'Lo102' is not in canonical form"):
+    with pytest.raises(PackError, match='header name \\(type str\\) is not in canonical form'):
         ios_vrf.parse_ip_interface(raw)
 
 

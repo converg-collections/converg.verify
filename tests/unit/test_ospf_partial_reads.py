@@ -265,12 +265,12 @@ def test_the_row_on_a_part_is_unavailable_and_every_other_row_verifies(monkeypat
     unavailable = findings[ids[0]]
     assert unavailable.code == "EVIDENCE_UNAVAILABLE"
     reason = 'unplaceable_line' if case in {'ios trailing text on the DR line', 'ios unreadable hello timer'} else 'unknown_word'
-    for words in (f"unreadable ({reason})", key, field, text, closes, DEVICE[platform]):
+    for words in (f"unreadable ({reason})", key, field, closes, DEVICE[platform]):
         assert words in unavailable.detail
     # The key was read, so the subject is present, and the other rows verify.
     assert all(findings[i].status == "met" for i in ids[1:]), result.findings
     assert f"{read_id} on {DEVICE[platform]}: {key} unreadable" in result.summary
-    assert text in result.summary
+    assert text not in result.summary
 
 
 def test_a_part_no_row_touches_is_listed_without_changing_the_verdict(monkeypatch):
@@ -280,7 +280,8 @@ def test_a_part_no_row_touches_is_listed_without_changing_the_verdict(monkeypatc
         (NEIGHBOR_READ, "10.100.255.2/GigabitEthernet5", {"state": "FULL"})])
     assert result.status == "PASS", result
     assert "10.100.255.3/GigabitEthernet5 unreadable" in result.summary
-    assert "uptime: Neighbor is up for NEVER" in result.summary
+    assert "uptime: Neighbor is up for NEVER" not in result.summary
+    assert "unplaceable_line" in result.summary
 
 
 def test_a_part_on_a_record_that_disagrees_elsewhere_still_refutes(monkeypatch):

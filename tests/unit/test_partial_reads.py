@@ -63,7 +63,7 @@ def test_unreadable_field_never_proves(monkeypatch):
     finding = next(f for f in result.findings if f.obligation_id == session['obligation_id'])
     assert result.status == 'FAIL'
     assert finding.code == 'EVIDENCE_UNAVAILABLE'
-    for text in ('unreadable (unknown_word)', '10.100.0.2', 'ios-01', 'state opaque', 'P-probe'):
+    for text in ('unreadable (unknown_word)', '10.100.0.2', 'ios-01', 'P-probe'):
         assert text in finding.detail
     assert session['obligation_id'] in result.scope['intent']['obligations']
     assert any(f.status == 'met' for f in result.findings)
@@ -116,7 +116,7 @@ def test_untouched_parts_are_in_summary_without_changing_verdict(monkeypatch):
     sealed, fragment, _, _ = probe(monkeypatch, [part('untouched'), part(fields=['prefixes'])])
     result = deciding.reconcile(sealed, [fragment])
     assert result.status == 'PASS', result
-    for text in ('10.100.0.3', 'P-other', 'state opaque', 'P-probe'):
+    for text in ('10.100.0.3', 'P-other', 'P-probe'):
         assert text in result.summary
 
 

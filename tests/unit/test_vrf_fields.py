@@ -191,7 +191,7 @@ def test_the_unknown_interface_part_carries_what_the_partial_read_needs():
     assert isinstance(part, PackError)
     assert (part.key, part.fields, part.word, part.reason) == (
         "CV_A", frozenset({"interfaces"}), "Nve1", "uncertified_name")
-    assert len(part.text) == 200 and "Nve" in str(part) and "interfaces of CV_A" in str(part)
+    assert len(part.text) == 200 and "interface type (type str)" in str(part) and "interfaces of CV_A" in str(part)
     with pytest.raises(f.UnknownInterfacePart) as caught:
         f.interface(ios.PLATFORM.platform, "Nve1", "where")
     assert (caught.value.key, caught.value.fields, caught.value.text) == ("Nve1", None, "Nve1")

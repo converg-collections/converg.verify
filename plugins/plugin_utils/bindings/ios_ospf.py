@@ -129,7 +129,7 @@ class _Broken(NamedTuple):
     def refusal(self, where: str) -> PackError:
         if self.trailing is not None:
             return f.UnreadText(where, self.claim.name, self.trailing)
-        return PackError(f"{where} has a malformed {self.claim.name} line {self.text!r}")
+        return PackError(f"{where} has a malformed {self.claim.name} line (type {type(self.text).__name__})")
 
     def unread(self, record: f.Record) -> object:
         """Make the claim's fields a part on `record` and return UNREAD."""
@@ -302,9 +302,9 @@ def _blocks(raw, start_pattern, *, indented_start, where):
         if match is not None:
             blocks.append((match, []))
         elif indented_start and starts_block:
-            raise PackError(f"{where}: unrecognized line {text!r}")
+            raise PackError(f"{where}: unrecognized line (type {type(text).__name__})")
         elif not blocks:
-            raise PackError(f"{where}: text before the first block {text!r}")
+            raise PackError(f"{where}: text before the first block (type {type(text).__name__})")
         else:
             blocks[-1][1].append(text)
     return blocks
@@ -486,7 +486,7 @@ def _interface(start: re.Match, lines: list[str]) -> tuple[dict, list]:
     raw_network = process["network_type"]
     network = record.word(raw_network, _NETWORK_TYPES, where, "network type",
                           ("network_type", *_SHAPED), {raw_network: (
-                              f"a capture of an OSPF interface of network type {raw_network!r}, "
+                              f"a capture of an OSPF interface of network type (type {type(raw_network).__name__}), "
                               "which adds the word to the word table and certifies its block "
                               "shape")})
     if network is f.UNREAD:
@@ -813,7 +813,7 @@ def _v3_header(lines, where) -> tuple[re.Match, list[str]]:
         raise PackError(f"{where} prints more than one OSPFv3 process header")
     header = _V3_HEADER.fullmatch(first)
     if header is None:
-        raise PackError(f"{where} has a malformed OSPFv3 process header {first!r}")
+        raise PackError(f"{where} has a malformed OSPFv3 process header (type {type(first).__name__})")
     return header, body
 
 
@@ -886,7 +886,7 @@ def _interface_v3(start: re.Match, lines: list[str]) -> tuple[dict, list]:
     raw_network = network["network_type"]
     word = record.word(raw_network, _NETWORK_TYPES_V3, where, "network type",
                        ("network_type", *_SHAPED_V3), {raw_network: (
-                           f"a capture of an OSPFv3 interface of network type {raw_network!r}, "
+                           f"a capture of an OSPFv3 interface of network type (type {type(raw_network).__name__}), "
                            "which adds the word to the word table and certifies its block shape")})
     if word is f.UNREAD:
         shaped.update(raw_network_type=raw_network, cost=int(network["cost"]))

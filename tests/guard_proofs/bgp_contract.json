@@ -98,17 +98,17 @@
     "tests/unit/test_eos_admin_shutdown.py::test_eos_admin_reason_requires_idle_state"
   ],
   [
-    "unreadable-diagnostic-sanitized",
-    "plugins/plugin_utils/verdict.py",
-    "summary=base + \"; \" + sanitize_message(unreadable)",
-    "summary=base + \"; \" + unreadable",
+    "unreadable-diagnostic-omits-raw-text",
+    "plugins/plugin_utils/facts.py",
+    "f\"({part.reason}{_detail(part)}; closes {part.closes})\"",
+    "f\"({part.reason}; {part.text}{_detail(part)}; closes {part.closes})\"",
     "tests/unit/test_eos_admin_shutdown.py::test_eos_unreadable_diagnostic_keeps_existing_storage_sanitization"
   ],
   [
-    "unreadable-summary-sanitized",
-    "plugins/plugin_utils/verdict.py",
-    "summary=base + \"; \" + sanitize_message(unreadable)",
-    "summary=base + \"; \" + unreadable",
+    "unreadable-summary-omits-raw-text",
+    "plugins/plugin_utils/facts.py",
+    "f\"({part.reason}{_detail(part)}; closes {part.closes})\"",
+    "f\"({part.reason}; {part.text}{_detail(part)}; closes {part.closes})\"",
     "tests/unit/test_eos_admin_shutdown.py::test_eos_unreadable_live_summary_keeps_existing_sanitization"
   ]
 ]

@@ -273,12 +273,12 @@ def test_part_detail_is_printed_only_when_present():
     explained = replace(plain, key="10.100.0.3", detail="port name bootpc is not in the certified table")
     index = FactIndex([instance], [observed(instance, c.ParseResult(value(), (plain, explained)))], [])
     assert index.unreadable_summary() == (
-        "bgp.summary on ios-01: 10.100.0.2 unreadable (unknown_word; Opaque; closes P-probe); "
-        "bgp.summary on ios-01: 10.100.0.3 unreadable (unknown_word; Opaque; "
+        "bgp.summary on ios-01: 10.100.0.2 unreadable (unknown_word; closes P-probe); "
+        "bgp.summary on ios-01: 10.100.0.3 unreadable (unknown_word; "
         "port name bootpc is not in the certified table; closes P-probe)")
     assert index.unreadable_detail(c.SubjectKey("ios-01", bgp.CELL, "10.100.0.2")) == (
-        "unknown_word: Opaque; closes P-probe; "
-        "unknown_word: Opaque; port name bootpc is not in the certified table; closes P-probe")
+        "unknown_word; closes P-probe; "
+        "unknown_word; port name bootpc is not in the certified table; closes P-probe")
 
 
 def kind_line(rendered, platform, kind):

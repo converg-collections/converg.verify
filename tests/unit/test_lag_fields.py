@@ -76,7 +76,7 @@ def test_eos_state_object_needs_all_eight_boolean_bits():
     trimmed = {k: v for k, v in IN_SYNC.items() if k not in {"defaulted", "expired"}}
     with pytest.raises(PackError, match=r"missing bits \['defaulted', 'expired'\]"):
         f.state_from_booleans(trimmed, W)
-    with pytest.raises(PackError, match=r"unknown bits \['churn'\]"):
+    with pytest.raises(PackError, match=r"unknown bits \(type list\)"):
         f.state_from_booleans(dict(IN_SYNC, churn=False), W)
     with pytest.raises(PackError, match="not a boolean"):
         f.state_from_booleans(dict(IN_SYNC, expired=0), W)

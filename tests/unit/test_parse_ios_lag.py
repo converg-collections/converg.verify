@@ -303,7 +303,7 @@ def test_synthetic_unknown_port_channel_flags_are_an_unreadable_part_on_that_bun
 
 def test_synthetic_unplaceable_member_entry_is_refused():
     raw = summary_csr_without_trailer().replace("Gi3(bndl)", "Gi3")
-    with pytest.raises(PackError, match="unrecognized member entry 'Gi3'"):
+    with pytest.raises(PackError, match='unrecognized member entry \\(type str\\)'):
         ios_lag.parse_summary(raw)
 
 
@@ -419,7 +419,7 @@ def test_synthetic_row_before_its_headers_is_refused():
     raw = INTERNAL_TEXT.replace(
         "Channel group 1\n", "Channel group 1\nGi9       SA      bndl      32768         0x1"
         "       0x1     0x1         0x3D\n")
-    with pytest.raises(PackError, match="unrecognized line 'Gi9"):
+    with pytest.raises(PackError, match='unrecognized line \\(type str\\)'):
         ios_lag.parse_lacp_internal(raw)
 
 
@@ -431,7 +431,7 @@ def test_synthetic_legend_line_after_a_group_is_refused():
 
 def test_synthetic_oversized_state_byte_is_refused():
     raw = edit_line(INTERNAL_TEXT, "Gi2 ", "0x3D", "0x13D")
-    with pytest.raises(PackError, match="invalid LACP port state '0x13D'"):
+    with pytest.raises(PackError, match='invalid LACP port state \\(type str\\)'):
         ios_lag.parse_lacp_internal(raw)
 
 
@@ -460,7 +460,7 @@ def test_neighbor_detail_parses_partner_system_age_and_decoded_bits():
 
 
 def test_the_published_timestamp_lines_are_refused_not_skipped():
-    with pytest.raises(PackError, match="unrecognized line 'Load for five secs"):
+    with pytest.raises(PackError, match='unrecognized line \\(type str\\)'):
         ios_lag.parse_lacp_neighbor_detail(published(NEIGHBOR, "show lacp neighbor detail"))
 
 

@@ -29,9 +29,9 @@ def derive(intents):
         try:
             name = item.category
         except AttributeError as error:
-            raise ObligationDerivationError(f"intent {item!r} has no category") from error
+            raise ObligationDerivationError(f"intent (type {type(item).__name__}) has no category") from error
         if not isinstance(name, str) or not name:
-            raise ObligationDerivationError(f"intent {item!r} has no category")
+            raise ObligationDerivationError(f"intent (type {type(item).__name__}) has no category")
         if isinstance(item, AssertionSet):
             try:
                 validate_assertions(get(name), bindings.get(name, item.platform), item)

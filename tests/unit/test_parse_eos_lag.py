@@ -132,8 +132,8 @@ def test_the_veos_text_form_prints_always_where_the_json_prints_zero():
 @pytest.mark.parametrize(("change", "error"), [
     ({"lacpMode": "off", "protocol": "lacp"}, "which disagree"),
     ({"lacpMode": "active", "protocol": "static"}, "which disagree"),
-    ({"lacpMode": None, "protocol": "static"}, "invalid lacpMode None: not a string"),
-    ({"protocol": 3}, "invalid protocol 3: not a string"),
+    ({"lacpMode": None, "protocol": "static"}, 'invalid lacpMode \\(type NoneType\\): not a string'),
+    ({"protocol": 3}, 'invalid protocol \\(type int\\): not a string'),
 ])
 def test_synthetic_mode_pairs_that_disagree_or_are_not_words_are_refused(change, error):
     # A string outside the tables is an unreadable part (test_lag_parts.py); a known pair
@@ -169,7 +169,7 @@ def test_synthetic_member_both_active_and_inactive_is_refused():
 def test_synthetic_duplicate_json_key_is_refused():
     raw = read("eos_port_channel_detailed_static.json").replace(
         '"minLinks": 0,', '"minLinks": 0,\n"minLinks": 1,', 1)
-    with pytest.raises(PackError, match="duplicate JSON key 'minLinks'"):
+    with pytest.raises(PackError, match='duplicate JSON key \\(type str\\)'):
         eos_lag.parse_port_channel(raw)
 
 
@@ -182,7 +182,7 @@ def test_synthetic_non_empty_rx_ports_is_refused():
 
 def test_synthetic_non_canonical_member_key_is_refused():
     raw = read("eos_port_channel_detailed_static.json").replace('"Ethernet3"', '"Et3"')
-    with pytest.raises(PackError, match="'Et3' is not in canonical form"):
+    with pytest.raises(PackError, match='\\(type str\\) is not in canonical form'):
         eos_lag.parse_port_channel(raw)
 
 
@@ -398,7 +398,7 @@ def test_synthetic_partner_fields_of_another_form_are_refused(key, value, messag
 
 def test_synthetic_duplicate_member_json_key_is_refused():
     raw = read("eos_lacp_peer_detailed_silent.json").replace('"Ethernet3"', '"Ethernet2"')
-    with pytest.raises(PackError, match="duplicate JSON key 'Ethernet2'"):
+    with pytest.raises(PackError, match='duplicate JSON key \\(type str\\)'):
         eos_lag.parse_lacp_peer(raw)
 
 

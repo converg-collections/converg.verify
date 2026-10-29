@@ -187,8 +187,9 @@ def test_duplicate_json_keys_fail_closed(raw, key):
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
     pack = packs.for_platform("arista.eos.eos")
-    with pytest.raises(packs.PackError, match=key):
+    with pytest.raises(packs.PackError, match=r"duplicate JSON key \(type str\)") as caught:
         bindings.normalize(pack.platform, "bgp.summary", raw)
+    assert key not in str(caught.value)
     item = Obligation("a" * 16, "eos-01", "bgp.session.established", "10.100.0.1",
                       {"remote_as": 65001}, 1, cell=bgp.CELL, category=bgp.CATEGORY.name)
     observed, count = observing.observe_device(
@@ -199,4 +200,4 @@ def test_duplicate_json_keys_fail_closed(raw, key):
     assert count == 0
     assert result.status == "FAIL"
     assert result.codes == ["OBSERVATION_FAILED"]
-    assert key in result.summary
+    assert "duplicate JSON key (type str)" in result.summary

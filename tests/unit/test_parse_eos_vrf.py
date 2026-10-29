@@ -111,14 +111,14 @@ def table_without(key):
     (table_with(interfaces=["Gi2", "Gi2"], interfacesV4=[]), "lists Gi2 twice"),
     (table_with(interfaces=["Ethernet2", "Ethernet1"], interfacesV4=["Gi2"]),
      r"lists \['Gi2'\] per family but not in interfaces"),
-    (table_with(interfaces=["Ethernet1", "Nve 2"]), "'Nve 2' is not recognised"),
+    (table_with(interfaces=["Ethernet1", "Nve 2"]), '\\(type str\\) is not recognised'),
     (table_with(vrfId=True), "vrfId has the wrong type"),
     (table_with(interfacesV6=None), "interfacesV6 has the wrong type"),
     (table_without("vrfState"), "has no vrfState field"),
     (table_without("interfacesV4"), "has no interfacesV4 field"),
     (json.dumps({"vrfs": {"x": []}}), "VRF x is not an object"),
     (json.dumps({"vrf": {}}), "has no vrfs field"),
-    ('{"vrfs": {}, "vrfs": {}}', "duplicate JSON key 'vrfs'"),
+    ('{"vrfs": {}, "vrfs": {}}', 'duplicate JSON key \\(type str\\)'),
     ("[]", "JSON is not an object"),
     ("% Invalid input", "did not return valid JSON"),
     ("", "did not return valid JSON"),
@@ -132,7 +132,7 @@ def test_duplicate_keys_inside_a_vrf_are_refused():
     # SYNTHETIC: the published text with a second vrfState key typed into one VRF.
     raw = read("published_batfish_ceos_vrf_two.json").replace(
         '"vrfState": "up",', '"vrfState": "up", "vrfState": "up",', 1)
-    with pytest.raises(PackError, match="duplicate JSON key 'vrfState'"):
+    with pytest.raises(PackError, match='duplicate JSON key \\(type str\\)'):
         eos_vrf.parse_table(raw)
 
 
@@ -188,7 +188,7 @@ def test_every_rfc_2863_word_is_admitted_and_only_up_is_up(word, protocol):
 @pytest.mark.parametrize(("raw", "reason"), [
     (interface_with(lineProtocolStatus=""), "has an empty lineProtocolStatus"),
     (interface_with(lineProtocolStatus=None), "lineProtocolStatus has the wrong type"),
-    (interface_with(vrf=""), "invalid vrf ''"),
+    (interface_with(vrf=""), 'invalid vrf \\(type str\\)'),
     (interface_with(vrf=" CV_A"), "invalid vrf"),
     (interface_with(name="Management1"), "name field does not match"),
     (interface_with(interfaceStatus=None), "interfaceStatus has the wrong type"),
@@ -203,7 +203,7 @@ def test_every_rfc_2863_word_is_admitted_and_only_up_is_up(word, protocol):
      "unset or repeated secondary"),
     (json.dumps({"interfaces": {"management0": {"name": "management0"}}}),
      "not in canonical form"),
-    (json.dumps({"interfaces": {"Nve 1": {"name": "Nve 1"}}}), "'Nve 1' is not recognised"),
+    (json.dumps({"interfaces": {"Nve 1": {"name": "Nve 1"}}}), '\\(type str\\) is not recognised'),
     (json.dumps({"interfaces": []}), "interfaces has the wrong type"),
 ])
 def test_synthetic_hostile_interface_reads_are_refused(raw, reason):
@@ -222,7 +222,7 @@ def test_missing_vrf_key_is_refused_not_defaulted():
 
 
 def test_ceos_full_table_with_bgp_routes_is_not_a_connected_read():
-    with pytest.raises(PackError, match="route type 'eBGP', which a connected read never"):
+    with pytest.raises(PackError, match='route type \\(type str\\), which a connected read never'):
         eos_vrf.parse_connected(read("published_batfish_ceos_route_vrf_all.json"))
 
 
@@ -274,8 +274,8 @@ def edited(change):
     (edited(lambda v, r: r.update(vias=[{"interface": "Ethernet1"}] * 2)), "has 2 vias"),
     (edited(lambda v, r: r.update(vias=["Ethernet1"])), "via with a next hop"),
     (edited(lambda v, r: r.update(vias=[{}])), "has no interface field"),
-    (edited(lambda v, r: r.update(vias=[{"interface": "Gi 2/"}])), "'Gi 2/' is not recognised"),
-    (edited(lambda v, r: r.update(routeType="static")), "route type 'static'"),
+    (edited(lambda v, r: r.update(vias=[{"interface": "Gi 2/"}])), '\\(type str\\) is not recognised'),
+    (edited(lambda v, r: r.update(routeType="static")), 'route type \\(type str\\)'),
     (edited(lambda v, r: r.update(hardwareProgrammed="yes")),
      "hardwareProgrammed has the wrong type"),
     (edited(lambda v, r: r.pop("routeLeaked")), "has no routeLeaked field"),

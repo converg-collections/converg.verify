@@ -87,35 +87,35 @@ class NonContiguousWildcard(FieldFormError):
 
 def _extended_value(raw: object, what: str) -> str:
     if not isinstance(raw, str):
-        raise FieldFormError(f"{what} {raw!r} is not text")
+        raise FieldFormError(f"{what} (type {type(raw).__name__}) is not text")
     match = _IPV4.fullmatch(raw)
     if match is not None:
         try:
             address = IPv4Address(match["ip"])
-        except ValueError as error:
-            raise FieldFormError(f"{what} {raw!r} has an invalid IPv4 administrator") from error
+        except ValueError:
+            raise FieldFormError(f"{what} (type {type(raw).__name__}) has an invalid IPv4 administrator") from None
         if int(match["nn"]) > _TWO_BYTE:
-            raise FieldFormError(f"{what} {raw!r}: an IPv4 administrator allows a 2-byte number")
+            raise FieldFormError(f"{what} (type {type(raw).__name__}): an IPv4 administrator allows a 2-byte number")
         return f"{address}:{int(match['nn'])}"
     match = _ASDOT.fullmatch(raw)
     if match is not None:
         high, low = int(match["high"]), int(match["low"])
         if high > _TWO_BYTE or low > _TWO_BYTE:
-            raise FieldFormError(f"{what} {raw!r} has an invalid asdot AS number")
+            raise FieldFormError(f"{what} (type {type(raw).__name__}) has an invalid asdot AS number")
         return _as_value(high * 65536 + low, int(match["nn"]), raw, what)
     match = _ASPLAIN.fullmatch(raw)
     if match is not None:
         return _as_value(int(match["asn"]), int(match["nn"]), raw, what)
-    raise FieldFormError(f"{what} {raw!r} is not ASN:NN or A.B.C.D:NN")
+    raise FieldFormError(f"{what} (type {type(raw).__name__}) is not ASN:NN or A.B.C.D:NN")
 
 
 def _as_value(asn: int, nn: int, raw: str, what: str) -> str:
     if asn > _FOUR_BYTE:
-        raise FieldFormError(f"{what} {raw!r} has an AS number above 4 bytes")
+        raise FieldFormError(f"{what} (type {type(raw).__name__}) has an AS number above 4 bytes")
     if asn > _TWO_BYTE and nn > _TWO_BYTE:
-        raise FieldFormError(f"{what} {raw!r}: a 4-byte AS number allows a 2-byte number")
+        raise FieldFormError(f"{what} (type {type(raw).__name__}): a 4-byte AS number allows a 2-byte number")
     if nn > _FOUR_BYTE:
-        raise FieldFormError(f"{what} {raw!r} has an assigned number above 4 bytes")
+        raise FieldFormError(f"{what} (type {type(raw).__name__}) has an assigned number above 4 bytes")
     return f"{asn}:{nn}"
 
 
@@ -134,8 +134,8 @@ def route_target(raw: object) -> str:
 def _network(text: str, what: str) -> IPv4Network | IPv6Network:
     try:
         return ip_network(text, strict=True)
-    except ValueError as error:
-        raise FieldFormError(f"{what} {text!r} is not a network prefix") from error
+    except ValueError:
+        raise FieldFormError(f"{what} (type {type(text).__name__}) is not a network prefix") from None
 
 
 def prefix(raw: object) -> str:
@@ -145,18 +145,18 @@ def prefix(raw: object) -> str:
     dotted mask after the slash, and read a wildcard as a host mask.
     """
     if not isinstance(raw, str) or _LENGTH.search(raw) is None:
-        raise FieldFormError(f"prefix {raw!r} has no decimal length")
+        raise FieldFormError(f"prefix (type {type(raw).__name__}) has no decimal length")
     return str(_network(raw, "prefix"))
 
 
 def host(raw: object) -> str:
     """A host address as a /32 or /128 prefix."""
     if not isinstance(raw, str):
-        raise FieldFormError(f"host address {raw!r} is not text")
+        raise FieldFormError(f"host address (type {type(raw).__name__}) is not text")
     try:
         address = ip_address(raw)
-    except ValueError as error:
-        raise FieldFormError(f"host address {raw!r} is not an IP address") from error
+    except ValueError:
+        raise FieldFormError(f"host address (type {type(raw).__name__}) is not an IP address") from None
     return f"{address}/{address.max_prefixlen}"
 
 
@@ -170,7 +170,7 @@ def _leading_ones(value: int) -> int | None:
 
 def _dotted_value(text: object, what: str) -> int:
     if not isinstance(text, str) or not _dotted(text):
-        raise FieldFormError(f"{what} {text!r} is not a dotted quad")
+        raise FieldFormError(f"{what} (type {type(text).__name__}) is not a dotted quad")
     return int(IPv4Address(text))
 
 
@@ -178,7 +178,7 @@ def from_mask(address: object, mask: object) -> str:
     """Prefix from an IPv4 network address and a dotted netmask (`255.255.255.0`)."""
     length = _leading_ones(_dotted_value(mask, "netmask"))
     if length is None:
-        raise FieldFormError(f"netmask {mask!r} is not contiguous")
+        raise FieldFormError(f"netmask (type {type(mask).__name__}) is not contiguous")
     return str(_network(f"{_dotted_address(address)}/{length}", "prefix"))
 
 
@@ -187,37 +187,37 @@ def from_wildcard(address: object, wildcard: object) -> str:
     length = _leading_ones(_dotted_value(wildcard, "wildcard") ^ _FOUR_BYTE)
     if length is None:
         raise NonContiguousWildcard(
-            f"wildcard {wildcard!r} is not contiguous and has no prefix length")
+            f"wildcard (type {type(wildcard).__name__}) is not contiguous and has no prefix length")
     return str(_network(f"{_dotted_address(address)}/{length}", "prefix"))
 
 
 def _dotted_address(address: object) -> str:
     if not isinstance(address, str) or not _dotted(address):
-        raise FieldFormError(f"address {address!r} is not a dotted quad")
+        raise FieldFormError(f"address (type {type(address).__name__}) is not a dotted quad")
     return address
 
 
 def interface_address(address: object, length: object) -> str:
     """An interface address with its length, host bits kept: `10.201.1.1/24`."""
     if not isinstance(address, str) or isinstance(length, bool) or not isinstance(length, int):
-        raise FieldFormError(f"interface address {address!r}/{length!r} is not address and length")
+        raise FieldFormError(f"interface address (type {type(address).__name__})/(type {type(length).__name__}) is not address and length")
     try:
         value = ip_interface(f"{address}/{length}")
-    except ValueError as error:
-        raise FieldFormError(f"interface address {address}/{length} is invalid") from error
+    except ValueError:
+        raise FieldFormError(f"interface address (type {type(address).__name__})/(type {type(length).__name__}) is invalid") from None
     if str(value.ip) != address:
-        raise FieldFormError(f"interface address {address!r} is not in canonical form")
+        raise FieldFormError(f"interface address (type {type(address).__name__}) is not in canonical form")
     return str(value)
 
 
 def connected_prefix(address_with_length: object) -> str:
     """The network an interface address sits in: `10.201.1.1/24` gives `10.201.1.0/24`."""
     if not isinstance(address_with_length, str) or _LENGTH.search(address_with_length) is None:
-        raise FieldFormError(f"interface address {address_with_length!r} has no decimal length")
+        raise FieldFormError(f"interface address (type {type(address_with_length).__name__}) has no decimal length")
     try:
         return str(ip_interface(address_with_length).network)
-    except ValueError as error:
-        raise FieldFormError(f"interface address {address_with_length!r} is invalid") from error
+    except ValueError:
+        raise FieldFormError(f"interface address (type {type(address_with_length).__name__}) is invalid") from None
 
 
 class SlotConflict(FieldFormError):
@@ -252,15 +252,15 @@ def ipv4_unicast_import(import_config: object) -> dict | None:
     if import_config is None:
         return None
     if not isinstance(import_config, dict):
-        raise FieldFormError(f"import_config {import_config!r} is not a mapping")
+        raise FieldFormError(f"import_config (type {type(import_config).__name__}) is not a mapping")
     plain = import_config.get("map")
     unicast = (import_config.get("ipv4") or {}).get("unicast") or {}
     if not isinstance(unicast, dict):
-        raise FieldFormError(f"import_config.ipv4.unicast {unicast!r} is not a mapping")
+        raise FieldFormError(f"import_config.ipv4.unicast (type {type(unicast).__name__}) is not a mapping")
     named = unicast.get("map")
     for value in (plain, named):
         if value is not None and (not isinstance(value, str) or not value):
-            raise FieldFormError(f"import route-map name {value!r} is not text")
+            raise FieldFormError(f"import route-map name (type {type(value).__name__}) is not text")
     if plain is not None and named is not None and plain != named:
         raise ImportSlotConflict(
             "IOS keeps one import route-map per address family; the task names "
@@ -284,15 +284,15 @@ def ipv4_unicast_export(export: object) -> dict | None:
     if export is None:
         return None
     if not isinstance(export, dict):
-        raise FieldFormError(f"export {export!r} is not a mapping")
+        raise FieldFormError(f"export (type {type(export).__name__}) is not a mapping")
     plain = export.get("map")
     unicast = (export.get("ipv4") or {}).get("unicast") or {}
     if not isinstance(unicast, dict):
-        raise FieldFormError(f"export.ipv4.unicast {unicast!r} is not a mapping")
+        raise FieldFormError(f"export.ipv4.unicast (type {type(unicast).__name__}) is not a mapping")
     named = unicast.get("map")
     for value in (plain, named):
         if value is not None and (not isinstance(value, str) or not value):
-            raise FieldFormError(f"export route-map name {value!r} is not text")
+            raise FieldFormError(f"export route-map name (type {type(value).__name__}) is not text")
     if plain is not None and named is not None and plain != named:
         raise ExportSlotConflict(
             "IOS keeps one export route-map per address family; the task names "

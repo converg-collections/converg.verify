@@ -690,7 +690,7 @@ def test_synthetic_uncaptured_hello_timer_rendering_leaves_passive_unread(render
 def test_synthetic_damaged_hello_timer_beside_a_good_one_is_refused():
     raw = INTERFACE.replace("    Hello due in 00:00:02",
                             "    Hello due in NEVER\n    Hello due in 00:00:02")
-    with pytest.raises(PackError, match="malformed hello due line 'Hello due in NEVER'"):
+    with pytest.raises(PackError, match='malformed hello due line \\(type str\\)'):
         ios_ospf.parse_interface(raw)
 
 
@@ -906,7 +906,7 @@ def test_synthetic_adjacency_role_that_contradicts_the_dr_line_is_refused():
     ("Interface address 10.100.0.2", "BDR interface address"),
 ])
 def test_synthetic_invalid_elected_router_interface_address_is_refused(line, label):
-    with pytest.raises(PackError, match=f"invalid {label} 'fe80::1'"):
+    with pytest.raises(PackError, match=rf"invalid {label} \(type str\)"):
         ios_ospf.parse_interface(INTERFACE.replace(line, "Interface address fe80::1"))
 
 

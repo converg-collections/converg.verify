@@ -95,7 +95,7 @@ def _mapping(
     valid = actual <= fields if allow_subset else actual == fields
     if not valid:
         raise ArtifactError(
-            f"{label} has invalid fields: expected {sorted(fields)!r}, got {sorted(actual)!r}"
+            f"{label} has invalid fields: expected {sorted(fields)!r}"
         )
     return value
 

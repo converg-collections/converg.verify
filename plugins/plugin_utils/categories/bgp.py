@@ -330,7 +330,7 @@ def decode(device, values, cell=CELL, unreadable=None):
             raise ValueError("invalid normalized neighbor key or record")
         state, prefixes = neighbor.get("state"), neighbor.get("prefixes")
         if state not in _declared("state").values:
-            raise ValueError(f"normalized neighbor {peer} has invalid state {state!r}")
+            raise ValueError(f"normalized neighbor {peer} has invalid state (type {type(state).__name__})")
         if state == "Established" and type(prefixes) is not int:
             raise ValueError(f"normalized Established neighbor {peer} has invalid prefixes")
         if state in {"Idle", "Idle (Admin)"} and prefixes is not None:

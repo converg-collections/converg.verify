@@ -67,7 +67,7 @@ class UnknownWord(PackError):
     def __init__(self, where: str, field: str, word: str) -> None:
         self.field = field
         self.word = word
-        super().__init__(f"{where} has an unknown OSPF {field} {word!r}")
+        super().__init__(f"{where} has an unknown OSPF {field} (type {type(word).__name__})")
 
 
 class UnreadText(PackError):
@@ -86,7 +86,7 @@ class UnreadText(PackError):
         self.line = line
         self.text = text
         super().__init__(
-            f"{where} has a malformed {line} line with unread trailing text {text!r}")
+            f"{where} has a malformed {line} line with unread trailing text (type {type(text).__name__})")
 
 
 def word(raw: Any, table: dict[str, str], where: str, field: str) -> str:
@@ -96,7 +96,7 @@ def word(raw: Any, table: dict[str, str], where: str, field: str) -> str:
     word missing from the table raises UnknownWord.
     """
     if not isinstance(raw, str) or not raw:
-        raise PackError(f"{where} has an invalid OSPF {field} {raw!r}")
+        raise PackError(f"{where} has an invalid OSPF {field} (type {type(raw).__name__})")
     if raw not in table:
         raise UnknownWord(where, field, raw)
     return table[raw]
@@ -112,7 +112,7 @@ def state(raw: Any, where: str, aliases: dict[str, str] | None = None) -> str:
     counterexample into a pass.
     """
     if not isinstance(raw, str) or not raw:
-        raise PackError(f"{where} has an invalid OSPF state {raw!r}")
+        raise PackError(f"{where} has an invalid OSPF state (type {type(raw).__name__})")
     if aliases is not None and raw in aliases:
         return aliases[raw]
     if raw.upper() in STATES:
@@ -124,19 +124,19 @@ def area(raw: Any, where: str) -> str:
     """Return an area id as a dotted quad. Accepts the decimal and dotted forms."""
     try:
         return ospf.normalize_area(raw)
-    except ValueError as error:
-        raise PackError(f"{where} has an invalid OSPF area {raw!r}") from error
+    except ValueError:
+        raise PackError(f"{where} has an invalid OSPF area (type {type(raw).__name__})") from None
 
 
 def ipv4(raw: Any, where: str, field: str) -> str:
     if not is_canonical_ipv4(raw):
-        raise PackError(f"{where} has an invalid {field} {raw!r}")
+        raise PackError(f"{where} has an invalid {field} (type {type(raw).__name__})")
     return raw
 
 
 def counter(raw: Any, where: str, field: str) -> int:
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
-        raise PackError(f"{where} has an invalid {field} {raw!r}")
+        raise PackError(f"{where} has an invalid {field} (type {type(raw).__name__})")
     return raw
 
 
@@ -151,7 +151,7 @@ def link_local(raw: Any, where: str, field: str) -> str:
     except ValueError:
         address = None
     if address is None or not address.is_link_local or address.scope_id is not None:
-        raise PackError(f"{where} has an invalid {field} {raw!r}")
+        raise PackError(f"{where} has an invalid {field} (type {type(raw).__name__})")
     return address.compressed
 
 
@@ -219,7 +219,7 @@ UNREAD = _Unread()
 
 
 def closes_word(field: str, word: Any) -> str:
-    return f"a capture that prints the {field} word {word!r}, which adds it to the word table"
+    return f"a capture that prints the {field} word (type {type(word).__name__}), which adds it to the word table"
 
 
 def closes_line(line: str) -> str:

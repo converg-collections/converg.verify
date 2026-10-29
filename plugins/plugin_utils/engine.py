@@ -61,7 +61,7 @@ def _admitted_state(category, state, attributes):
     semantics = STATE_SEMANTICS.get(state)
     kinds = {category.attribute(name).kind for name in attributes}
     if semantics is None or not semantics.admitted_kinds or not kinds <= semantics.admitted_kinds:
-        raise ValueError(f"state {state!r} is not admitted")
+        raise ValueError(f"state (type {type(state).__name__}) is not admitted")
     return semantics
 
 

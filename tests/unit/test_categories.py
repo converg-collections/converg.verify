@@ -78,13 +78,13 @@ def test_category_cannot_return_an_empty_or_nontext_description(description):
 @pytest.mark.parametrize('category', [None, ''])
 def test_derivation_requires_a_named_category(category):
     item = SimpleNamespace(device='named-device', category=category)
-    with pytest.raises(obligations.ObligationDerivationError, match='named-device.*no category'):
+    with pytest.raises(obligations.ObligationDerivationError, match='intent \\(type SimpleNamespace\\) has no category'):
         obligations.derive([item])
 
 
 def test_derivation_names_an_item_that_has_no_category():
     item = SimpleNamespace(device='named-device')
-    with pytest.raises(obligations.ObligationDerivationError, match='named-device.*no category'):
+    with pytest.raises(obligations.ObligationDerivationError, match='intent \\(type SimpleNamespace\\) has no category'):
         obligations.derive([item])
 
 

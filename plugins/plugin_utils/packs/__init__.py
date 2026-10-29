@@ -55,7 +55,7 @@ def get(platform: str) -> Platform:
     try:
         return REGISTRY[platform]
     except (KeyError, TypeError) as error:
-        raise ValueError(f"unknown platform {platform!r}") from error
+        raise ValueError(f"unknown platform (type {type(platform).__name__})") from error
 
 
 def names() -> tuple[str, ...]:

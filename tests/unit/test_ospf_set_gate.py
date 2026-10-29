@@ -290,7 +290,7 @@ def test_interface_part_marks_its_members(monkeypatch):
     assert '10.100.255.2/GigabitEthernet2' in result.summary
     assert 'unreadable (unknown_word)' in result.summary
     assert 'ospf.interface on ios-01: GigabitEthernet2 unreadable' in result.summary
-    assert 'NEWROLE' in result.summary and result.scope['intent']['proven'] == []
+    assert 'NEWROLE' not in result.summary and 'unknown_word' in result.summary and result.scope['intent']['proven'] == []
     index = FactIndex(plan.reads, observed, plan.obligations)
     entry = index.history(plan.obligations[0])[-1]
     assert entry.error is None
@@ -357,7 +357,7 @@ def test_unmatched_interface_part_is_reported_without_inventing_a_member(monkeyp
                              [raw('ios_ospf_neighbor_detail_absent.txt')] * 3)
     assert result.status == 'FAIL' and result.codes == ['CONVERGENCE_TIMEOUT']
     assert 'ospf.interface on ios-01: GigabitEthernet2 unreadable' in result.summary
-    assert 'NEWROLE' in result.summary
+    assert 'NEWROLE' not in result.summary and 'unknown_word' in result.summary
 
 
 @pytest.mark.parametrize('hidden', ['state', 'counter', 'membership'])

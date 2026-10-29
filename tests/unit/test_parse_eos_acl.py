@@ -139,7 +139,7 @@ def test_the_standard_flag_sets_the_type_and_the_grammar():
     result = eos_acl.parse_ipv4_lists(payload(acl("S", [standard], standard=True)))
     assert json_shape(result["S"]["type"]) == "standard"
     assert json_shape(result["S"]["entries"]) == json_shape((entry(10, action="permit", src="192.0.2.0/24"),))
-    parts_message(eos_acl.parse_ipv4_lists(payload(acl("S", [standard]))), match="'192.0.2.0/24' is not in the EOS IPv4 protocol")
+    parts_message(eos_acl.parse_ipv4_lists(payload(acl("S", [standard]))), match=r"\(type str\) is not in the EOS IPv4 protocol")
 
 
 def test_system_comes_from_the_flags_not_the_name():
@@ -244,7 +244,7 @@ def test_a_name_outside_the_table_is_an_unreadable_part_that_names_its_capture()
     raw = payload(acl("A", [rule(10, "permit tcp any any eq cvnoport", protocol=6,
                                  protoMask=255)]), acl("B", []))
     message = parts_message(eos_acl.parse_ipv4_lists(raw))
-    assert "1 unreadable part: A: list A rule 10: 'cvnoport' is not in the EOS TCP port" in message
+    assert "1 unreadable part: A: list A rule 10: (type str) is not in the EOS TCP port" in message
     assert "uncertified_name, closed by a P-E6t and P-E6n capture" in message
 
 
@@ -335,11 +335,11 @@ def test_the_anta_samples_lack_the_list_keys_eos_prints_and_are_refused():
     ("", "did not return valid JSON"),
     ("[]", "no aclList array"),
     ('{"aclList": {}}', "no aclList array"),
-    ('{"aclList": [], "aclList": []}', "duplicate JSON key 'aclList'"),
+    ('{"aclList": [], "aclList": []}', 'duplicate JSON key \\(type str\\)'),
     ('{"aclList": [1]}', "not an object"),
     ('{"aclList": [{"sequence": []}]}', "invalid name"),
     (payload({**acl("A", []), "sequence": None}), "has no list 'sequence'"),
-    (payload(acl("A", [], type_="Ip6Acl")), "has type 'Ip6Acl', not 'Ip4Acl'"),
+    (payload(acl("A", [], type_="Ip6Acl")), "has type \\(type str\\), not 'Ip4Acl'"),
     (payload({**acl("A", []), "standard": "false"}), "has no bool 'standard'"),
     (payload({**acl("A", []), "readonly": 0}), "has no bool 'readonly'"),
     (payload(acl("A", [{"text": "permit ip any any"}])), "has no int 'sequenceNumber'"),
@@ -348,12 +348,12 @@ def test_the_anta_samples_lack_the_list_keys_eos_prints_and_are_refused():
     (payload(acl("A", [rule(10, "permit ip any any"), rule(10, "deny ip any any")])),
      "duplicate sequence number 10"),
     (payload(acl("A", []), acl("A", [])), "duplicate list name A"),
-    (payload(acl("A", [rule(10, "permit ip any any counters")])), "unrecognised word 'counters'"),
-    (payload(acl("A", [rule(0, "permit ip any any")])), "sequence 0 is outside"),
+    (payload(acl("A", [rule(10, "permit ip any any counters")])), r"unrecognised word \(type str\)"),
+    (payload(acl("A", [rule(0, "permit ip any any")])), "sequence is outside"),
     (payload(acl("A B", [])), "invalid name"),
 ])
 def test_hostile_json_refuses_the_read(raw, reason):
-    if reason not in ("unrecognised word 'counters'", "sequence 0 is outside"):
+    if reason not in (r"unrecognised word \(type str\)", "sequence is outside"):
         with pytest.raises(PackError, match=reason):
             eos_acl.parse_ipv4_lists(raw)
     else:
@@ -382,8 +382,8 @@ def test_ipv6_standard_lists_follow_the_flag():
                                        entry(20, action="deny", src=f.ANY)))
     parts_message(eos_acl.parse_ipv6_lists(payload(acl("A", [{"sequenceNumber": 10,
                                                    "text": "permit ip any any"}],
-                                             type_="Ip6Acl"))), match="'ip' is not in the EOS IPv6")
-    with pytest.raises(PackError, match="has type 'Ip4Acl', not 'Ip6Acl'"):
+                                             type_="Ip6Acl"))), match=r"\(type str\) is not in the EOS IPv6")
+    with pytest.raises(PackError, match=r"has type \(type str\), not 'Ip6Acl'"):
         eos_acl.parse_ipv6_lists(payload(acl("A", [])))
 
 

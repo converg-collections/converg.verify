@@ -244,11 +244,11 @@ def test_an_unrecognized_problem_code_becomes_an_integrity_failure():
     assert result.problems == [
         (
             "INTEGRITY_FAILED",
-            "unrecognized failure code 'TOTALLY_MADE_UP': x",
+            "unrecognized failure code (type str): x",
         )
     ]
     assert result.summary.split("; scope: ", 1)[0] == (
-        "INTEGRITY_FAILED: unrecognized failure code 'TOTALLY_MADE_UP': x"
+        "INTEGRITY_FAILED: unrecognized failure code (type str): x"
     )
 
 
@@ -314,7 +314,8 @@ def test_non_normalized_state_is_integrity_failure(state):
     result = decide_observations([item], observations_for([item], value=value), [])
     assert result.codes == ["INTEGRITY_FAILED"]
     assert "invalid state" in result.findings[0].detail
-    assert state in result.findings[0].detail
+    assert "invalid state (type str)" in result.findings[0].detail
+    assert state not in result.findings[0].detail
 
 
 def test_forged_streak_is_recomputed_from_full_sample_predicates():

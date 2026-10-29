@@ -207,9 +207,9 @@ def replace(lines, old, new):
 
 
 @pytest.mark.parametrize(("raw", "reason"), [
-    (synthetic(body=[*BODY[:2], "  Surprise line", *BODY[2:]]), "unrecognized line 'Surprise"),
+    (synthetic(body=[*BODY[:2], "  Surprise line", *BODY[2:]]), 'unrecognized line \\(type str\\)'),
     (synthetic(af=[*AF[:2], "  Connected addresses are not in global routing table", *AF[2:]]),
-     "unrecognized line 'Connected addresses"),
+     'unrecognized line \\(type str\\)'),
     (synthetic(body=[*BODY, "    Loopback101"]), "Loopback101 is also listed in VRF CV_A"),
     (synthetic(body=["  Description: a", "  Description: b", *BODY]),
      "repeats the description line"),
@@ -222,7 +222,7 @@ def replace(lines, old, new):
     (synthetic(extra=AF[:1]), "duplicate address family ipv4 unicast"),
     (synthetic(af=replace(AF, AF[3], "    RT:65001:101             RT:65001:101")),
      "duplicate export route target 65001:101"),
-    (synthetic(af=replace(AF, AF[3], "    RT:65001:1x1")), "route target '65001:1x1'"),
+    (synthetic(af=replace(AF, AF[3], "    RT:65001:1x1")), 'route target \\(type str\\)'),
     (synthetic(af=[a for a in AF if a != AF[3]]), "export route-target heading lists no value"),
     (synthetic(af=AF[:2] + AF[4:]), "states no export route-target line"),
     (synthetic(af=[*AF[:6], "  No Import VPN route-target communities", *AF[6:]]),
@@ -249,7 +249,7 @@ def replace(lines, old, new):
      "names another address family"),
     (synthetic(af=[*AF, "Address family ipv6 unicast not active"]),
      "duplicate address family ipv6 unicast"),
-    (synthetic(af=[*AF, "  Flags: 0x0"]), "unrecognized line 'Flags: 0x0'"),
+    (synthetic(af=[*AF, "  Flags: 0x0"]), 'unrecognized line \\(type str\\)'),
     (synthetic(af=[*AF[:-1], "  VRF label allocation mode: per-vrf", AF[-1]]),
      "repeats the label allocation mode line"),
     (synthetic(head=HEAD.replace("65001:101", "65001:0101")), "route distinguisher"),
@@ -331,7 +331,7 @@ V_HEADER = "Interface              IP-Address      VRF                          
       "Loopback101            10.201.1.1      CV_A      up"], "duplicate interface Loopback101"),
     (["Nve101                 10.201.1.1      CV_A      up",
       "Nve101                 10.201.1.1      CV_A      up"], "duplicate interface Nve101"),
-    ([V_HEADER], "'Interface' is not recognised"),
+    ([V_HEADER], '\\(type str\\) is not recognised'),
 ])
 def test_synthetic_hostile_membership_rows_are_refused(rows, reason):
     with pytest.raises(PackError, match=reason):
@@ -388,8 +388,8 @@ def test_missing_table_wordings_match_exactly(line):
 
 
 @pytest.mark.parametrize(("name", "reason"), [
-    ("published_batfish_csr_route_vrf_bgp.txt", "route code 'B' is not a connected"),
-    ("published_batfish_csr_route_vrf_eigrp.txt", "route code 'D' is not a connected"),
+    ("published_batfish_csr_route_vrf_bgp.txt", 'route code \\(type str\\) is not a connected'),
+    ("published_batfish_csr_route_vrf_eigrp.txt", 'route code \\(type str\\) is not a connected'),
 ])
 def test_full_tables_with_other_protocols_are_not_a_connected_read(name, reason):
     with pytest.raises(PackError, match=reason):
@@ -461,8 +461,8 @@ def test_synthetic_lab_shaped_connected_table():
     (routes("C        10.201.1.0/24 is directly connected, 00:01:02, Loopback101"),
      "unrecognized route line"),
     (routes("C +      10.201.1.0/24 is directly connected, Loopback101"),
-     "route code 'C \\+' is not"),
-    (routes("S*       0.0.0.0/0 [1/0] via 10.50.15.1"), "route code 'S\\*' is not"),
+     'route code \\(type str\\) is not'),
+    (routes("S*       0.0.0.0/0 [1/0] via 10.50.15.1"), 'route code \\(type str\\) is not'),
     (routes("C        10.201.1.0/24 is directly connected, Lo0101"),
      "invalid Loopback number"),
     (routes("                      [110/20] via 10.1.1.2"), "unrecognized line"),
@@ -486,7 +486,7 @@ def test_synthetic_hostile_connected_tables_are_refused(raw, reason):
 
 
 def test_genie_ipv6_table_with_neighbour_discovery_routes_is_refused():
-    with pytest.raises(PackError, match="route code 'ND' is not a connected"):
+    with pytest.raises(PackError, match='route code \\(type str\\) is not a connected'):
         ios_vrf.parse_connected6(read("published_genie_ios_ipv6_route_vrf.txt"))
 
 
@@ -536,7 +536,7 @@ def test_synthetic_lab_shaped_ipv6_connected_table():
     (six("C   2001:DB8::/64 [0/0], tag 1", "     via Lo1, directly connected"),
      "unrecognized route line"),
     (six("B   2001:DB8::/64 [20/0]", "     via Lo1, directly connected"),
-     "route code 'B' is not"),
+     'route code \\(type str\\) is not'),
     (six("C   2001:DB8::/64 [0/0]", "     via Lo1, directly connected",
          "C   2001:db8::/64 [0/0]", "     via Lo1, directly connected"), "duplicate route"),
     (six("C   2001:DB8::1/64 [0/0]", "     via Lo1, directly connected"), "not a network"),

@@ -250,7 +250,7 @@ class NameTable:
         try:
             return self.entries[word]
         except KeyError:
-            raise UncertifiedName(f"{word!r} is not in the {self.name} table",
+            raise UncertifiedName(f"(type {type(word).__name__}) is not in the {self.name} table",
                                   self.certified_by) from None
 
 
@@ -567,7 +567,7 @@ def system_list(name: str, kind: str, *, module_set=frozenset(), annotation: str
 def list_key(kind: str, name: str) -> str:
     """The subject key: the name for an IP list, `<prefix> <name>` for another kind."""
     if not isinstance(name, str) or not name or any(c.isspace() for c in name):
-        raise EntryError(f"list name {name!r} is empty or holds a space")
+        raise EntryError(f"list name (type {type(name).__name__}) is empty or holds a space")
     if kind == KIND_IP:
         return name
     return f"{KEY_PREFIX[kind]} {name}"
@@ -580,15 +580,15 @@ _DIGITS = re.compile(r"[0-9]+")
 
 def number(word: Any, low: int, high: int, what: str) -> int:
     if isinstance(word, bool):
-        raise EntryError(f"{what} {word!r} is not a number")
+        raise EntryError(f"{what} (type {type(word).__name__}) is not a number")
     if isinstance(word, int):
         value = word
     elif isinstance(word, str) and _DIGITS.fullmatch(word):
         value = int(word)
     else:
-        raise EntryError(f"{what} {word!r} is not a number")
+        raise EntryError(f"{what} (type {type(word).__name__}) is not a number")
     if not low <= value <= high:
-        raise EntryError(f"{what} {value} is outside {low} to {high}")
+        raise EntryError(f"{what} is outside {low} to {high}")
     return value
 
 
@@ -596,14 +596,14 @@ def _ipv4(text: Any) -> IPv4Address:
     try:
         return IPv4Address(text)
     except ValueError:
-        raise EntryError(f"{text!r} is not an IPv4 address") from None
+        raise EntryError(f"(type {type(text).__name__}) is not an IPv4 address") from None
 
 
 def _ipv6(text: Any) -> IPv6Address:
     try:
         return IPv6Address(text)
     except ValueError:
-        raise EntryError(f"{text!r} is not an IPv6 address") from None
+        raise EntryError(f"(type {type(text).__name__}) is not an IPv6 address") from None
 
 
 def _network(network) -> str:
@@ -620,7 +620,7 @@ def host(afi: str, text: Any) -> str:
 def prefix(afi: str, text: Any) -> str:
     """A prefix, with host bits cleared. A zero-length prefix is `any`."""
     if not isinstance(text, str) or text.count("/") != 1:
-        raise EntryError(f"{text!r} is not a prefix")
+        raise EntryError(f"(type {type(text).__name__}) is not a prefix")
     address, length = text.split("/")
     try:
         if afi == "ipv4":
@@ -629,8 +629,8 @@ def prefix(afi: str, text: Any) -> str:
         else:
             network = IPv6Network((_ipv6(address), number(length, 0, 128, "prefix length")),
                                   strict=False)
-    except ValueError as error:
-        raise EntryError(str(error)) from None
+    except ValueError:
+        raise EntryError("invalid network prefix") from None
     return _network(network)
 
 
@@ -704,7 +704,7 @@ def parse_rule(text: str, dialect: Dialect, afi: str, *, standard: bool | None,
         _dynamic_words(words, entry, dialect, standard, role_based)
     action = words.take("action")
     if action not in ("permit", "deny"):
-        raise EntryError(f"{action!r} is not permit or deny")
+        raise EntryError(f"(type {type(action).__name__}) is not permit or deny")
     entry["action"] = action
     if role_based:
         if dialect is not IOS:
@@ -750,7 +750,7 @@ def split_time_range_state(text: str) -> tuple[str, str | None]:
 
 def _finish(words: _Words) -> None:
     if not words.done():
-        raise EntryError(f"unrecognised word {words.peek()!r}")
+        raise EntryError(f"unrecognised word (type {type(words.peek()).__name__})")
 
 
 def _remark(text: str, dialect: Dialect) -> dict:
@@ -795,7 +795,7 @@ def _standard(words: _Words, entry: dict, dialect: Dialect, afi: str) -> dict:
     while not words.done():
         keyword = words.take("option")
         if keyword != "log" or "log" in entry:
-            raise EntryError(f"unrecognised word {keyword!r} in a standard rule")
+            raise EntryError(f"unrecognised word (type {type(keyword).__name__}) in a standard rule")
         entry["log"] = _log_value(words, dialect)
     return entry
 
@@ -870,11 +870,11 @@ def _address(words: _Words, dialect: Dialect, afi: str):
         if "/" in word:
             return prefix(afi, word)
         if dialect is not IOS:
-            raise EntryError(f"{word!r} is not a prefix")
+            raise EntryError(f"(type {type(word).__name__}) is not a prefix")
         return wildcard(word, words.take("wildcard"), "ipv6")
     if "/" in word:
         if not dialect.ipv4_prefix_length:
-            raise EntryError(f"{word!r}: this vendor prints IPv4 masks as wildcards")
+            raise EntryError(f"(type {type(word).__name__}): this vendor prints IPv4 masks as wildcards")
         return prefix(afi, word)
     return wildcard(word, words.take("wildcard"))
 
@@ -884,7 +884,7 @@ def port_value(word: Any, protocol: int, dialect: Dialect) -> int:
         return number(word, 0, 65535, "port")
     table = dialect.ports.get(protocol)
     if table is None:
-        raise EntryError(f"port name {word!r} for protocol {protocol} has no name table")
+        raise EntryError(f"port name (type {type(word).__name__}) for protocol {protocol} has no name table")
     return table.value(word)
 
 
@@ -925,7 +925,7 @@ def operator_value(operator: str, values) -> tuple:
         if len(values) != 1:
             raise EntryError(f"{operator} takes one value")
         return (operator, (values[0],))
-    raise EntryError(f"{operator!r} is not an operator")
+    raise EntryError(f"(type {type(operator).__name__}) is not an operator")
 
 
 def _icmp_words(words: _Words, entry: dict, table: NameTable) -> None:
@@ -951,7 +951,7 @@ def _igmp_words(words: _Words, entry: dict) -> None:
     elif word in IOS_IGMP.entries:
         entry["igmp"] = IOS_IGMP.value(words.take("igmp name"))
     elif word in IOS_IGMP_REFUSED:
-        raise UncertifiedName(f"IGMP type {word!r} is not in the {IOS_IGMP.name} table",
+        raise UncertifiedName(f"IGMP type (type {type(word).__name__}) is not in the {IOS_IGMP.name} table",
                               IOS_IGMP_REFUSED[word])
 
 
@@ -965,10 +965,10 @@ def _vlan_words(words: _Words):
 def vlan_value(inner: bool, vlan_id: Any, mask: Any):
     vlan = number(vlan_id, 0, 4095, "vlan id")
     if not isinstance(mask, str) or re.fullmatch(r"0[xX][0-9a-fA-F]+|[0-9]+", mask) is None:
-        raise EntryError(f"vlan mask {mask!r} is not a number")
+        raise EntryError(f"vlan mask (type {type(mask).__name__}) is not a number")
     value = int(mask, 16) if mask[:2].lower() == "0x" else int(mask)
     if value > 0xFFF:
-        raise EntryError(f"vlan mask {mask!r} is wider than 12 bits")
+        raise EntryError(f"vlan mask (type {type(mask).__name__}) is wider than 12 bits")
     return (inner, vlan, value)
 
 
@@ -986,7 +986,7 @@ def _options(words: _Words, entry: dict, dialect: Dialect, afi: str) -> None:
     while not words.done():
         keyword = words.take("option")
         if keyword not in allowed:
-            raise EntryError(f"unrecognised word {keyword!r}")
+            raise EntryError(f"unrecognised word (type {type(keyword).__name__})")
         if keyword in seen:
             raise EntryError(f"{keyword!r} appears twice")
         seen.add(keyword)
@@ -1058,7 +1058,7 @@ _MAC_ALL = (1 << 48) - 1
 
 def _mac_value(word: Any) -> int:
     if not isinstance(word, str) or _MAC.fullmatch(word) is None:
-        raise EntryError(f"{word!r} is not a MAC address in dotted form")
+        raise EntryError(f"(type {type(word).__name__}) is not a MAC address in dotted form")
     return int(word.replace(".", ""), 16)
 
 
@@ -1085,10 +1085,10 @@ def _mac_side(words: _Words):
 
 def _hex_number(word: Any, high: int, what: str) -> int:
     if not isinstance(word, str) or _HEX.fullmatch(word) is None:
-        raise EntryError(f"{what} {word!r} is not a number")
+        raise EntryError(f"{what} (type {type(word).__name__}) is not a number")
     value = int(word, 16) if word[:2].lower() == "0x" else int(word)
     if value > high:
-        raise EntryError(f"{what} {word!r} is above {high}")
+        raise EntryError(f"{what} (type {type(word).__name__}) is above {high}")
     return value
 
 
@@ -1108,7 +1108,7 @@ def parse_mac_rule(text: str) -> dict:
     words = _Words(text)
     action = words.take("action")
     if action not in ("permit", "deny"):
-        raise EntryError(f"{action!r} is not permit or deny")
+        raise EntryError(f"(type {type(action).__name__}) is not permit or deny")
     entry: dict[str, Any] = {"kind": "entry", "action": action, "src": _mac_side(words),
                              "dst": _mac_side(words)}
     following = words.peek()
@@ -1126,7 +1126,7 @@ def parse_mac_rule(text: str) -> dict:
     while not words.done():
         keyword = words.take("option")
         if keyword not in ("cos", "vlan"):
-            raise EntryError(f"unrecognised word {keyword!r}")
+            raise EntryError(f"unrecognised word (type {type(keyword).__name__})")
         key = "cos" if keyword == "cos" else "vlan_id"
         if key in entry:
             raise EntryError(f"{keyword!r} appears twice")

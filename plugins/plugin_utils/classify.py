@@ -210,7 +210,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         return Classification(
             UNSUPPORTED,
             f"{_task_reference(task)} targets network host {task.host}, which declares "
-            f"unsupported platform {declared_platform!r}. converg cannot select a pack "
+            f"unsupported platform (type {type(declared_platform).__name__}). converg cannot select a pack "
             "for that host.",
             availability_reason="no_pack_for_platform",
         )
@@ -274,7 +274,7 @@ def classify(task: CapturedTask, network_hosts: dict[str, str]) -> Classificatio
         reason = adapter.state_reasons.get(state) if isinstance(state, str) else None
         return Classification(
             UNSUPPORTED,
-            f"{_task_reference(task)} on {task.host} used state {state!r}, which converg "
+            f"{_task_reference(task)} on {task.host} used state (type {type(state).__name__}), which converg "
             f"does not support. Supported states are "
             f"{', '.join(sorted(adapter.states))}."
             + (f" {reason}" if reason else ""),
