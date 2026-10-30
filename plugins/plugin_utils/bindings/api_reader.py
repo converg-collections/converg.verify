@@ -28,7 +28,8 @@ def _private_client():
 class Reader:
     """Load only the explicitly declared host kubeconfig, never ambient credentials."""
 
-    def __init__(self, variables):
+    def __init__(self, variables, *, now=time.monotonic):
+        self._now = now
         self.path = variables.get("converg_kubeconfig")
         self.context = variables.get("converg_context")
         declared = variables.get("converg_credential_source", "converg-reader")
@@ -99,12 +100,12 @@ class Reader:
         if command not in {r.command for (platform, _name, _cell), r in bindings._READ_REGISTRY.items()
                            if platform == PLATFORM.platform}:
             raise RuntimeError("cluster_request_refused: request is not declared")
-        started = time.monotonic()
+        started = self._now()
         if self.client is None:
             self._connect()
         if command == IDENTITY_COMMAND:
             namespace, date = self._get("/api/v1/namespaces/kube-system", timeout)
-            remaining = timeout - (time.monotonic() - started)
+            remaining = timeout - (self._now() - started)
             if remaining <= 0:
                 raise RuntimeError("cluster_request_failed: request budget exhausted")
             version, _date = self._get("/apis/config.openshift.io/v1/clusterversions/version", remaining)

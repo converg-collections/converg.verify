@@ -27,6 +27,8 @@ extension, or an ancestor at least two directories below the top-level folder
 also propagate. Unreferenced data outside plugins/ selects nothing and is
 reported. Guards match changed target files or changed test files. Their test
 nodes are always included; their five-field entries are copied unchanged.
+--round keeps this test selection but runs only guards anchored in changed
+source files, including when the test plan is FULL.
 
 --json prints the plan as one object. --run prints first, then runs pytest and
 the guard sweep sequentially, attempting both even if one fails. Empty targeted
@@ -35,11 +37,14 @@ are read or changed. Run from anywhere inside the repository.
 --workers controls pytest workers when its Python can import pytest-xdist;
 otherwise pytest runs serially with a notice. The same count controls isolated
 guard workers.
+Each heavy step holds /tmp/converg-gate.lock. A wrapper that already owns that
+lock must set CONVERG_GATE_LOCK_HELD=1; child steps inherit the same marker.
 """
 from __future__ import annotations
 
 import argparse
 import ast
+import fcntl
 import fnmatch
 import json
 import os
@@ -49,11 +54,12 @@ import sys
 import tempfile
 import tokenize
 from collections import defaultdict
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 COLLECTION = "ansible_collections.converg.verify."
 CORE = {f"plugins/plugin_utils/{name}.py" for name in (
-    "engine", "contract", "planning", "artifact", "intent", "classify",
+    "engine", "contract", "planning", "artifact", "intent", "classify", "preservation",
 )}
 CONFIG = {"conftest.py", "pyproject.toml", "setup.cfg", "pytest.ini", "tox.ini", "galaxy.yml"}
 GENERIC = {"README.md", "__init__.py", "main.yml", "molecule.yml", "converge.yml",
@@ -63,6 +69,24 @@ LOADERS = {"import_module", "__import__", "load_module", "find_spec", "find_load
 PYTEST = ["setsid", "-w", ".venv-dev/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 SWEEP = ["setsid", "-w", ".venv-dev/bin/python", "tests/guard_proofs/run.py"]
 DEFAULT_WORKERS = 6
+GATE_LOCK = Path("/tmp/converg-gate.lock")
+GATE_LOCK_ENV = "CONVERG_GATE_LOCK_HELD"
+
+
+@contextmanager
+def _gate_lock():
+    """Hold the machine gate for one step and mark its child environment."""
+    environment = os.environ.copy()
+    if environment.get(GATE_LOCK_ENV) == "1":
+        yield environment
+        return
+    with GATE_LOCK.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            environment[GATE_LOCK_ENV] = "1"
+            yield environment
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def _workers(value: str) -> int:
@@ -301,7 +325,8 @@ def _guards(root: Path) -> tuple[list[str], list[list]]:
     return specs, guards
 
 
-def select(root: Path, base: str, *, full: bool = False, guards_out: Path | None = None) -> dict:
+def select(root: Path, base: str, *, full: bool = False, round_mode: bool = False,
+           guards_out: Path | None = None) -> dict:
     """Build a reviewable plan and write the runner's unchanged guard format."""
     changed = changed_files(root, base)
     sources, trees, reasons = _sources(root)
@@ -337,13 +362,16 @@ def select(root: Path, base: str, *, full: bool = False, guards_out: Path | None
     selected_guards = []
     for guard in guards:
         name, targets, _old, _new, test = guard
-        triggers = set(targets if isinstance(targets, list) else [targets]) | {test.split("::", 1)[0]}
-        hits = triggers.intersection(changed)
-        if reasons or hits:
-            selected_guards.append(guard)
+        anchors = set(targets if isinstance(targets, list) else [targets])
+        test_hits = (anchors | {test.split("::", 1)[0]}).intersection(changed)
+        hits = anchors.intersection(changed) if round_mode else test_hits
+        if reasons or test_hits:
             tests.add(test)
+        if hits or (reasons and not round_mode):
+            selected_guards.append(guard)
         for path in hits:
             selections[path]["guards"].append(name)
+        for path in test_hits:
             selections[path]["tests"] = sorted(set(selections[path]["tests"]) | {test})
     if reasons:
         tests.update(all_tests)
@@ -360,8 +388,8 @@ def select(root: Path, base: str, *, full: bool = False, guards_out: Path | None
     # The JSON retains every guard node. Do not rerun nodes covered by a whole file.
     arguments = sorted(test for test in tests if "::" not in test or test.split("::", 1)[0] not in tests)
     test_command = PYTEST + ([] if reasons else arguments) if reasons or tests else None
-    guard_command = SWEEP + (specs if reasons else [str(guards_out)]) if selected_guards else None
-    return {"mode": "FULL" if reasons else "TARGETED", "reasons": sorted(set(reasons)),
+    guard_command = SWEEP + (specs if reasons and not round_mode else [str(guards_out)]) if selected_guards else None
+    return {"mode": "FULL" if reasons else "TARGETED", "reasons": sorted(set(reasons)), "round": round_mode,
             "changed": selections, "tests": sorted(tests), "guards_file": str(guards_out),
             "guard_count": len(selected_guards), "guard_total": len(guards), "unread": unread,
             "test_count": len({test.split("::", 1)[0] for test in tests}), "test_total": len(all_tests),
@@ -372,7 +400,7 @@ def report(plan: dict) -> str:
     lines = [plan["mode"]]
     if plan["reasons"]:
         lines.extend(f"  {reason}" for reason in plan["reasons"])
-    else:
+    if not plan["reasons"] or plan["round"]:
         for path, selected in plan["changed"].items():
             lines.append(f"  {path}")
             lines.extend(f"    test: {test}" for test in selected["tests"])
@@ -395,6 +423,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True, help="compare this ref's merge base to HEAD")
     parser.add_argument("--full", action="store_true", help="force the full local gates")
+    parser.add_argument("--round", action="store_true", help="run only guards anchored in changed files")
     parser.add_argument("--guards-out", type=Path, help="write selected guard entries here (default: new temp file)")
     parser.add_argument("--json", action="store_true", help="print one JSON plan")
     parser.add_argument("--run", action="store_true", help="run both steps sequentially after printing")
@@ -404,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         root = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
         output = args.guards_out.absolute() if args.guards_out else None
-        plan = select(root, args.base, full=args.full, guards_out=output)
+        plan = select(root, args.base, full=args.full, round_mode=args.round, guards_out=output)
     except (OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
         detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else str(error)
         parser.exit(2, f"Cannot select gates: {detail}\n")
@@ -425,7 +454,9 @@ def main(argv: list[str] | None = None) -> int:
         for command in plan["commands"].values():
             if command:
                 try:
-                    result = subprocess.run(command, cwd=root, check=False, stdout=sys.stderr if args.json else None)
+                    with _gate_lock() as environment:
+                        result = subprocess.run(command, cwd=root, check=False, env=environment,
+                                                stdout=sys.stderr if args.json else None)
                     failed |= result.returncode != 0
                 except OSError as error:
                     print(f"Cannot run {shlex.join(command)}: {error}", file=sys.stderr)

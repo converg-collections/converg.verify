@@ -13,7 +13,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import deciding, ob
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import api_reader
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
 from support.ledger import anchor_run
-from test_cluster_advertisement import bodies, execute, plan_for
+from test_cluster_advertisement import bodies, execute
 from test_cluster_reader import kubeconfig as reader_config
 from test_deciding import PLAN, action, fragment, seal
 
@@ -36,9 +36,7 @@ def test_tls_trust_through_observe(monkeypatch, tmp_path, kubeconfig, trust):
         cluster['certificate-authority'] = certifi.where()
     path.write_text(json.dumps(value))
     data = bodies()
-    plan = plan_for(data)
-    plan.sampling_policy = replace(plan.sampling_policy, read_timeout=5, acquisition_budget=5, deadline=5, overall_horizon=10)
-    result, calls, observed, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=plan)
+    result, calls, observed, _ = execute(monkeypatch, tmp_path, kubeconfig, data)
     if trust == 'disabled':
         assert calls == []
         assert result.status == 'FAIL'

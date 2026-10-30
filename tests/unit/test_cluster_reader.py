@@ -8,6 +8,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import bindings, ob
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.api_reader import Reader
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import openshift
 from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
+from test_observing import Clock
 
 TOKEN = 'test-token'
 UID = '225752c3-544a-426b-8ab2-e6d9599664cc'
@@ -76,6 +77,38 @@ def test_token_through_real_observe(monkeypatch, kubeconfig, failure, capsys):
     if failure is None:
         value = observations[0].rounds[0].value
         assert value['namespace_uid'] == UID and value['credential'] == 'converg-reader'
+
+
+@pytest.mark.parametrize('elapsed', [0.02, 0.1, 0.11])
+def test_identity_request_budget_uses_the_observation_clock(monkeypatch, kubeconfig, elapsed):
+    from kubernetes.client.rest import RESTClientObject
+
+    clock = Clock()
+    bodies = identity_bodies()
+    timeouts = []
+
+    def http(self, method, url, **kwargs):
+        timeouts.append(kwargs['_request_timeout'])
+        clock.sleep(elapsed if len(timeouts) == 1 else 0.005)
+        return SimpleNamespace(data=json.dumps(bodies.pop(0)).encode(), getheader=lambda name: None,
+                               release_conn=lambda: None)
+
+    monkeypatch.setattr(RESTClientObject, 'request', http)
+    read = openshift.IDENTITY
+    instance = ReadInstance.create('sno', openshift.PLATFORM.platform, read.read_id, read.cell, {}, read.command)
+    observations, rounds = observing.observe_device(
+        'sno', openshift.PACK, [], Reader(kubeconfig, now=clock.now), reads=[instance], started_at=clock.now(),
+        policy=observing.SamplingPolicy(initial_delay=0, interval=0, deadline=0.2,
+                                       acquisition_budget=0.2, overall_horizon=1, read_timeout=0.1),
+        now=clock.now, sleep=clock.sleep)
+    if elapsed < 0.1:
+        assert rounds == 1
+        assert timeouts == pytest.approx([0.1, 0.1 - elapsed])
+        assert observations[0].rounds[0].value['namespace_uid'] == UID
+    else:
+        assert rounds == 0
+        assert timeouts == [0.1]
+        assert observations[0].error == 'read failed: RuntimeError: cluster_request_failed: request budget exhausted'
 
 
 def test_identity_is_shared_and_non_enumerating():

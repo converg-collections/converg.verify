@@ -3,8 +3,8 @@ import json
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
-from time import monotonic
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -20,6 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     spool,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.bindings import api_reader
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     openshift_advertisement as binding,
 )
@@ -40,6 +41,7 @@ from test_deciding import action, enforce_action
 FIXTURES = Path(__file__).parent / 'fixtures' / 'cluster'
 SECRET = 'test-secret'
 OBSERVE_DEVICE = observing.observe_device
+API_READER = api_reader.Reader
 
 
 @pytest.fixture
@@ -83,8 +85,6 @@ def sealed_plan(intents):
 
 def collect_baseline(monkeypatch, kubeconfig, data, clock):
     """The converg.verify.baseline document for sno, read from recorded bodies before the change."""
-    from ansible_collections.converg.verify.plugins.plugin_utils.bindings.api_reader import Reader
-
     paths = dict(zip(binding.PATHS, category.READ_NAMES))
 
     def http(self, method, url, **kwargs):
@@ -101,7 +101,8 @@ def collect_baseline(monkeypatch, kubeconfig, data, clock):
                                release_conn=lambda: None)
 
     monkeypatch.setattr(RESTClientObject, 'request', http)
-    return baseline_record.collect('sno', 'openshift', Reader(kubeconfig), now=lambda: clock.value)
+    return baseline_record.collect('sno', 'openshift', API_READER(kubeconfig, now=lambda: clock.value),
+                                   now=lambda: clock.value)
 
 
 def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None, change=None, tamper=None,
@@ -111,7 +112,8 @@ def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None,
     paths = dict(zip(binding.PATHS, category.READ_NAMES))
     calls = []
     round_number = -1
-    clock = SimpleNamespace(value=monotonic())
+    clock = SimpleNamespace(value=1000.0)
+    monkeypatch.setattr(api_reader, 'Reader', partial(API_READER, now=lambda: clock.value))
 
     def observe(*args, **kwargs):
         return OBSERVE_DEVICE(*args, **kwargs, now=lambda: clock.value,

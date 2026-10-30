@@ -3,6 +3,11 @@
 # Run the full sanity gate against the installed collection tarball.
 set -euo pipefail
 
+# Wrappers that already hold this lock pass the same marker to avoid taking it twice.
+if [[ "${CONVERG_GATE_LOCK_HELD:-}" != 1 ]]; then
+    exec flock /tmp/converg-gate.lock env CONVERG_GATE_LOCK_HELD=1 "$0" "$@"
+fi
+
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 venv_bin="$repo_root/.venv-dev/bin"
 python_version=$("$venv_bin/python" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')

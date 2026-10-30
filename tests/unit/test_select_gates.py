@@ -2,11 +2,14 @@
 """Check local gate selection against small repositories and the real guard reader."""
 from __future__ import annotations
 
+import fcntl
 import importlib.util
 import json
 import os
+import select
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -46,6 +49,12 @@ def _commit(root):
     _git(root, "add", ".")
     _git(root, "commit", "-qm", "fixture")
     return _git(root, "rev-parse", "HEAD")
+
+
+@pytest.fixture(autouse=True)
+def isolated_gate_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(select_gates, "GATE_LOCK", tmp_path / "gate.lock")
+    monkeypatch.delenv(select_gates.GATE_LOCK_ENV, raising=False)
 
 
 @pytest.fixture
@@ -104,6 +113,62 @@ def test_core_change_is_full_and_lists_every_reason(repository):
     assert plan["guard_count"] == plan["guard_total"] == 3
     assert plan["commands"]["tests"] == select_gates.PYTEST
     assert plan["commands"]["guards"] == select_gates.SWEEP + ["tests/guard_proofs/a.json", "tests/guard_proofs/b.json"]
+
+
+@pytest.mark.parametrize("round_mode", [False, True])
+def test_preservation_is_shared_core(repository, round_mode):
+    path = "plugins/plugin_utils/preservation.py"
+    _write(repository, path, "VALUE = 1\n")
+    plan = _select(repository, round_mode=round_mode)
+    assert plan["mode"] == "FULL"
+    assert plan["reasons"] == [f"shared core module changed: {path}"]
+    assert plan["test_count"] == plan["test_total"]
+    assert plan["commands"]["tests"] == select_gates.PYTEST
+    assert plan["guard_count"] == (0 if round_mode else 3)
+    if round_mode:
+        assert plan["commands"]["guards"] is None
+
+
+@pytest.mark.parametrize("cause", [None, "--full", CORE, "pyproject.toml", "tests/guard_proofs/run.py"])
+def test_round_keeps_test_selection_and_only_changed_source_guards(repository, cause):
+    _touch(repository, BINDING)
+    _touch(repository, "tests/unit/test_other.py")
+    if cause not in (None, "--full"):
+        _write(repository, cause, "# changed\n")
+    ordinary = _select(repository, full=cause == "--full")
+    plan = _select(repository, full=cause == "--full", round_mode=True)
+    assert plan["mode"] == ordinary["mode"] == ("TARGETED" if cause is None else "FULL")
+    assert plan["reasons"] == ordinary["reasons"]
+    assert plan["tests"] == ordinary["tests"]
+    assert plan["commands"]["tests"] == ordinary["commands"]["tests"]
+    assert plan["guard_count"] == 2
+    assert json.loads(Path(plan["guards_file"]).read_text()) == [SINGLE, MULTI]
+    assert plan["commands"]["guards"] == select_gates.SWEEP + [plan["guards_file"]]
+    assert plan["changed"][BINDING]["guards"] == ["single", "multi"]
+    assert plan["changed"]["tests/unit/test_other.py"]["guards"] == []
+    report = select_gates.report(plan)
+    assert f"  {BINDING}\n" in report
+    assert "    guard: single\n    guard: multi" in report
+    assert "guard: other" not in report
+
+
+def test_round_selects_a_guard_from_its_second_source_anchor(repository):
+    _touch(repository, CATEGORY)
+    plan = _select(repository, full=True, round_mode=True)
+    assert json.loads(Path(plan["guards_file"]).read_text()) == [MULTI]
+    assert plan["changed"][CATEGORY]["guards"] == ["multi"]
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_round_without_changed_anchors_skips_guards_but_keeps_tests(repository, full):
+    _touch(repository, "tests/unit/test_guard.py")
+    ordinary = _select(repository, full=full)
+    plan = _select(repository, full=full, round_mode=True)
+    assert plan["commands"]["tests"] == ordinary["commands"]["tests"]
+    assert plan["tests"] == ordinary["tests"]
+    assert plan["guard_count"] == 0
+    assert plan["commands"]["guards"] is None
+    assert json.loads(Path(plan["guards_file"]).read_text()) == []
 
 
 @pytest.mark.parametrize("path", [
@@ -410,13 +475,15 @@ def test_invalid_guard_spec_fails_instead_of_silently_skipping_it(repository):
         _select(repository)
 
 
-def test_cli_json_from_subdirectory(repository, tmp_path):
+@pytest.mark.parametrize("options", [[], ["--round", "--full"]])
+def test_cli_json_from_subdirectory(repository, tmp_path, options):
     _touch(repository, BINDING)
     output = tmp_path / "cli-guards.json"
-    result = subprocess.run([sys.executable, str(SCRIPT), "--base", "HEAD", "--json", "--guards-out", str(output)],
+    result = subprocess.run([sys.executable, str(SCRIPT), "--base", "HEAD", "--json", "--guards-out", str(output), *options],
                             cwd=repository / "tests", check=True, capture_output=True, text=True, timeout=30)
     plan = json.loads(result.stdout)
-    assert plan["mode"] == "TARGETED"
+    assert plan["mode"] == ("FULL" if options else "TARGETED")
+    assert plan["round"] is bool(options)
     assert plan["guards_file"] == str(output)
     assert plan["guard_count"] == 2
     assert set(plan) >= {"mode", "reasons", "changed", "tests", "guards_file", "guard_count", "unread"}
@@ -439,6 +506,10 @@ def test_run_prints_first_and_attempts_both_steps_sequentially(repository, monke
             assert plan["mode"] == "TARGETED"
         calls.append(command)
         assert kwargs["stdout"] is sys.stderr
+        assert kwargs["env"][select_gates.GATE_LOCK_ENV] == "1"
+        assert select_gates.GATE_LOCK_ENV not in os.environ
+        with select_gates.GATE_LOCK.open("a") as contender, pytest.raises(BlockingIOError):
+            fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return SimpleNamespace(returncode=test_code if len(calls) == 1 else guard_code)
 
     monkeypatch.setattr(select_gates.subprocess, "run", run)
@@ -446,6 +517,114 @@ def test_run_prints_first_and_attempts_both_steps_sequentially(repository, monke
     assert len(calls) == 2
     assert calls[0][:len(select_gates.PYTEST)] == select_gates.PYTEST
     assert calls[1][:len(select_gates.SWEEP)] == select_gates.SWEEP
+    with select_gates.GATE_LOCK.open("a") as contender:
+        fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def test_run_reuses_a_wrapper_lock(repository, monkeypatch):
+    _touch(repository, BINDING)
+    monkeypatch.chdir(repository)
+    monkeypatch.setenv(select_gates.GATE_LOCK_ENV, "1")
+    monkeypatch.setattr(select_gates, "_xdist_available", lambda root: False)
+    real_run = subprocess.run
+    calls = []
+
+    def run(command, **kwargs):
+        if command[0] == "git":
+            return real_run(command, **kwargs)
+        assert kwargs["env"][select_gates.GATE_LOCK_ENV] == "1"
+        calls.append(command)
+        return SimpleNamespace(returncode=0)
+
+    with select_gates.GATE_LOCK.open("a") as wrapper:
+        fcntl.flock(wrapper, fcntl.LOCK_EX)
+        monkeypatch.setattr(select_gates.subprocess, "run", run)
+        monkeypatch.setattr(select_gates.fcntl, "flock", lambda *args: pytest.fail("wrapper lock taken again"))
+        assert select_gates.main(["--base", "HEAD", "--run"]) == 0
+    assert len(calls) == 2
+
+
+def test_concurrent_runs_serialize_each_heavy_step(repository, tmp_path):
+    _touch(repository, BINDING)
+    events = tmp_path / "events"
+    active = tmp_path / "active"
+    python = _write(repository, ".venv-dev/bin/python", f"#!{sys.executable}\n" + textwrap.dedent(f"""\
+        import os
+        import sys
+        import time
+        from pathlib import Path
+
+        if sys.argv[1] == '-c':
+            sys.exit(1)
+        assert os.environ['CONVERG_GATE_LOCK_HELD'] == '1'
+        step = 'pytest' if sys.argv[1] == '-m' else 'guards'
+        label = os.environ['CONVERG_TEST_RUN'] + ' ' + step
+        active = Path({str(active)!r})
+        active.mkdir()
+        with open({str(events)!r}, 'a') as log:
+            log.write(label + ' start\\n')
+        time.sleep(0.1)
+        with open({str(events)!r}, 'a') as log:
+            log.write(label + ' end\\n')
+        active.rmdir()
+        """))
+    python.chmod(0o755)
+    # Use an isolated lock while exercising the real CLI in two processes.
+    launcher = textwrap.dedent("""\
+        import importlib.util
+        import os
+        import sys
+        from pathlib import Path
+
+        spec = importlib.util.spec_from_file_location('selector', sys.argv[1])
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.GATE_LOCK = Path(sys.argv[2])
+        flock = module.fcntl.flock
+        def acquire(handle, operation):
+            if operation == module.fcntl.LOCK_EX:
+                os.write(int(sys.argv[3]), b'x')
+            return flock(handle, operation)
+        module.fcntl.flock = acquire
+        sys.exit(module.main(sys.argv[4:]))
+        """)
+    ready_read, ready_write = os.pipe()
+    processes = []
+    try:
+        with select_gates.GATE_LOCK.open("a") as wrapper:
+            fcntl.flock(wrapper, fcntl.LOCK_EX)
+            for index in range(2):
+                command = [sys.executable, "-c", launcher, str(SCRIPT), str(select_gates.GATE_LOCK), str(ready_write),
+                           "--base", "HEAD", "--run", "--json", "--workers", "1"]
+                processes.append(subprocess.Popen(command, cwd=repository, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                                  text=True, pass_fds=(ready_write,),
+                                                  env={**os.environ, "CONVERG_TEST_RUN": str(index)}))
+            # Both invocations must reach the held lock before either heavy step runs.
+            ready = b""
+            while len(ready) < 2:
+                assert select.select([ready_read], [], [], 30)[0], "selectors did not reach the gate lock"
+                ready += os.read(ready_read, 2 - len(ready))
+            assert not events.exists()
+        for process in processes:
+            stdout, stderr = process.communicate(timeout=60)
+            assert process.returncode == 0, (stdout, stderr)
+            assert json.loads(stdout)["guard_count"] == 2
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+        os.close(ready_read)
+        os.close(ready_write)
+    lines = events.read_text().splitlines()
+    assert len(lines) == 8
+    for start, end in zip(lines[::2], lines[1::2]):
+        assert start.endswith(" start")
+        assert end == start.removesuffix(" start") + " end"
+    for index in range(2):
+        assert [line for line in lines if line.startswith(f"{index} ")] == [
+            f"{index} pytest start", f"{index} pytest end", f"{index} guards start", f"{index} guards end",
+        ]
 
 
 @pytest.mark.parametrize("workers", [None, 2, 6])
