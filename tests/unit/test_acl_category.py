@@ -24,6 +24,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import a
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Acquisition, Observation
 from read_fixtures import timing
 from support.ledger import anchor_run
+from test_capture_arguments import callback as callback  # noqa: PLC0414
 from test_deciding import action, enforce_action
 from test_seal_logic import HOSTVARS
 from test_structured_expected import publish
@@ -239,11 +240,15 @@ def test_unreadable_entries_map_to_derived_order_fields(platform):
 
 
 @pytest.mark.parametrize('side,field', [('source', 'src_ports'), ('destination', 'dst_ports')])
-def test_eos_string_port_range_is_claimed(side, field):
+def test_eos_string_port_range_is_claimed(callback, monkeypatch, tmp_path, side, field):
+    from eos_acl_live import arguments, capture, publish_record
+
+    # SYNTHETIC raw task against an unchanged capture with different port bounds.
     ace = permit(20)
     ace[side] = {'any': True, 'port_protocol': {'range': '20 30'}}
-    raw_task = task(EOS, [ace])
-    plan = plan_for(raw_task)
+    raw_task, _, _ = capture(callback, monkeypatch, arguments(ace))
+    plan = planning.build_plan([raw_task], {'device-01': {'ansible_network_os': EOS}},
+                               preservation_enabled=False)
     leaf = f'config[0].acls[0].aces[0].{side}.port_protocol.range'
     coverage = next(item for item in plan.coverage if item.get('path') == leaf)
     assert coverage['disposition'] == 'verified'
@@ -252,6 +257,9 @@ def test_eos_string_port_range_is_claimed(side, field):
     assert f.json_value(assertions[0].value)[0][field] == ['range', [20, 30]]
     entries = next(item for item in plan.obligations if item.kind == acl.ORDERED)
     assert f.json_value(entries.expected['entries'])[0][field] == ['range', [20, 30]]
+    published = publish_record(tmp_path, monkeypatch, raw_task,
+                               {f.LIST: 'eos_acl_ipv4_veos_pe1.json'}, 'FAIL')
+    assert all(item['disposition'] == 'verified' for item in published['coverage'])
 
 
 # Field tasks are written independently of the text parser. The keys are device

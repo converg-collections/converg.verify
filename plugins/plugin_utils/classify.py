@@ -356,6 +356,29 @@ def _task_reference(task: CapturedTask) -> str:
     return f"task {task.sequence} ({task.action})"
 
 
+def _opaque_claims(adapter) -> frozenset[str]:
+    """Resolve container claims from the vendor spec without crossing secret options."""
+    import importlib
+
+    try:
+        module = importlib.import_module(adapter.argspec_module)
+        argument_spec = getattr(module, adapter.argspec_class).argument_spec
+        opaque = set()
+        for path in adapter.claimed_fields:
+            options = argument_spec
+            for part in path.split("."):
+                definition = options.get(part.removesuffix("[]")) if isinstance(options, dict) else None
+                if not isinstance(definition, dict) or definition.get("no_log"):
+                    break
+                options = definition.get("options")
+            else:
+                if definition.get("type") == "dict" and "options" not in definition:
+                    opaque.add(path)
+        return frozenset(opaque)
+    except Exception:  # noqa: BLE001
+        return frozenset()
+
+
 def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
     """Account for the task and each captured leaf without retaining argument values."""
     adapter = adapters.for_action(task.action)
@@ -383,13 +406,16 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
         return records
     paths = dict.fromkeys((*fields.get("leaf_paths", fields.get("shape", ())),
                            *fields.get("alias_conflicts", ())))
+    opaque = _opaque_claims(adapter) if disposition == "verified" else frozenset()
     for path in paths:
         if not coverage.spellable_path(path):
             # Retain the task identity without publishing an unspellable argument key.
             unspellable = True
             continue
         leaf = {**base, "path": path}
-        if disposition == "verified" and re.sub(r"\[\d+\]", "[]", path) not in adapter.claimed_fields:
+        generic = re.sub(r"\[\d+\]", "[]", path)
+        if disposition == "verified" and generic not in adapter.claimed_fields and not any(
+                generic.startswith((f"{claimed}.", f"{claimed}[")) for claimed in opaque):
             leaf.update(disposition="unclaimed", reason="no_admission_for_leaf")
         if path in leaf_reasons:
             leaf.update(disposition="unclaimed", reason=leaf_reasons[path])

@@ -1,0 +1,23 @@
+[
+  [
+    "coverage-container-claim-widened",
+    "plugins/plugin_utils/classify.py",
+    "definition.get(\"type\") == \"dict\" and \"options\" not in definition",
+    "definition.get(\"type\") == \"dict\"",
+    "tests/unit/test_opaque_claim_coverage.py::test_container_boundary_does_not_cover_leaf[options]"
+  ],
+  [
+    "coverage-opaque-no-log-covered",
+    "plugins/plugin_utils/classify.py",
+    "not isinstance(definition, dict) or definition.get(\"no_log\")",
+    "not isinstance(definition, dict)",
+    "tests/unit/test_opaque_claim_coverage.py::test_container_boundary_does_not_cover_leaf[no_log]"
+  ],
+  [
+    "coverage-opaque-admitted-leaf-unclaimed",
+    "plugins/plugin_utils/classify.py",
+    "opaque = _opaque_claims(adapter) if disposition == \"verified\" else frozenset()",
+    "opaque = frozenset()",
+    "tests/unit/test_opaque_claim_coverage.py::test_opaque_container_covers_admitted_leaf"
+  ]
+]

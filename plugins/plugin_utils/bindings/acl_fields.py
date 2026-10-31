@@ -45,6 +45,7 @@ from __future__ import annotations
 # pylint: disable=unidiomatic-typecheck
 import hashlib
 import re
+import socket
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
@@ -1503,6 +1504,8 @@ def eos_entry(ace: Mapping, afi: str, standard: bool,
         entry["vlan"] = _field(f"{path}.vlan", _vlan_text, ace["vlan"])
     if standard:
         entry["src"] = _eos_address(ace.get("source"), afi, f"{path}.source")
+        if _set(ace["source"].get("port_protocol")):
+            raise _EosOpaqueError(f"{path}.source.port_protocol", "eos_port_protocol_unsupported")
         if "log" in ace:
             entry["log"] = True
         return entry
@@ -1529,7 +1532,8 @@ def _eos_extended(ace: Mapping, entry: dict, afi: str, path: str) -> None:
         entry[key] = _eos_address(spec, afi, f"{path}.{side}")
         ports = (spec or {}).get("port_protocol")
         if _set(ports):
-            entry[f"{key}_ports"] = _eos_ports(ports, protocol, f"{path}.{side}.port_protocol")
+            entry[f"{key}_ports"] = _eos_ports(ports, protocol, f"{path}.{side}.port_protocol",
+                                               source=side == "source")
     options = ace.get("protocol_options")
     if options is not None:
         _eos_protocol_options(options, entry, afi, protocol, f"{path}.protocol_options")
@@ -1538,7 +1542,7 @@ def _eos_extended(ace: Mapping, entry: dict, afi: str, path: str) -> None:
     if "hop_limit" in ace:
         if afi != "ipv6":
             raise AdapterFieldError(f"{path}.hop_limit")
-        entry["hop_limit"] = _bounded(ace["hop_limit"], 255, f"{path}.hop_limit")
+        entry["hop_limit"] = _eos_hop_limit(ace["hop_limit"], f"{path}.hop_limit")
     for key in ("fragments", "log", "tracked"):
         if key in ace:
             if ace[key] is not True:
@@ -1564,15 +1568,72 @@ def _eos_address(spec: Any, afi: str, path: str):
     return _field(f"{path}.wildcard_bits", wildcard, spec["address"], spec["wildcard_bits"])
 
 
-def _eos_ports(spec: Any, protocol, path: str):
-    if protocol not in PORT_PROTOCOLS:
-        raise AdapterFieldError(path)
-    spec = _only(spec, path, _OPERATORS)
+class _EosOpaqueError(AdapterFieldError):
+    """A closed diagnostic code and trusted container path, never an opaque value."""
+
+    def __init__(self, path: str, reason: str) -> None:
+        super().__init__(path)
+        self.reason = reason
+        self.args = (f"field {path} is not verifiable: {reason}",)
+
+
+def _eos_operator(spec, path, allowed, domain):
+    if not isinstance(spec, Mapping):
+        raise _EosOpaqueError(path, f"eos_{domain}_container_invalid")
+    # Check every key, including keys whose values would be removed by remove_empties.
+    if any(key not in allowed for key in spec):
+        raise _EosOpaqueError(path, f"eos_{domain}_operator_unsupported")
     if len(spec) != 1:
-        raise AdapterFieldError(path)
+        raise _EosOpaqueError(path, f"eos_{domain}_operator_count")
     (operator, value), = spec.items()
-    return _field(f"{path}.{operator}", _ports_from_value, operator,
-                  value.replace("_", "-") if isinstance(value, str) else value, protocol, EOS)
+    if not isinstance(value, str):
+        raise _EosOpaqueError(f"{path}.{operator}", f"eos_{domain}_value_not_string")
+    return operator, value
+
+
+def _eos_ports(spec: Any, protocol, path: str, *, source: bool = False):
+    if protocol not in PORT_PROTOCOLS:
+        raise _EosOpaqueError(path, "eos_port_protocol_unsupported")
+    operator, value = _eos_operator(spec, path, _OPERATORS, "port")
+    field_path = f"{path}.{operator}"
+    # The module renders one flat string. Do not accept nested ranges, line breaks,
+    # extra CLI words, or a list longer than the device's ten-port limit.
+    if re.fullmatch(r"[A-Za-z0-9_-]+(?: +[A-Za-z0-9_-]+)*", value) is None:
+        raise _EosOpaqueError(field_path, "eos_port_value_invalid")
+    count = len(value.split())
+    if not (1 <= count <= 10 if operator in {"eq", "neq"}
+            else count == (2 if operator == "range" else 1)):
+        raise _EosOpaqueError(field_path, "eos_port_value_count")
+    try:
+        if source and value.isdigit():
+            numeric = number(value, 0, 65535, "port")
+            try:
+                rendered = socket.getservbyport(numeric).replace("_", "-")
+            except OSError:
+                rendered = value
+            try:
+                mapped = port_value(rendered, protocol, EOS)
+            except EntryError:
+                raise _EosOpaqueError(field_path, "eos_port_name_unmapped") from None
+            if mapped != numeric:
+                raise _EosOpaqueError(field_path, "eos_port_name_unmapped")
+            value = rendered
+        return _ports_from_value(operator, value.replace("_", "-"), protocol, EOS)
+    except UncertifiedName:
+        raise _EosOpaqueError(field_path, "eos_port_name_unmapped") from None
+    except EntryError:
+        raise _EosOpaqueError(field_path, "eos_port_value_invalid") from None
+
+
+def _eos_hop_limit(spec: Any, path: str):
+    operator, value = _eos_operator(spec, path, {"eq", "neq", "gt", "lt"}, "hop_limit")
+    field_path = f"{path}.{operator}"
+    if _DIGITS.fullmatch(value) is None:
+        raise _EosOpaqueError(field_path, "eos_hop_limit_value_invalid")
+    try:
+        return operator_value(operator, [number(value, 0, 255, "hop limit")])
+    except EntryError:
+        raise _EosOpaqueError(field_path, "eos_hop_limit_value_invalid") from None
 
 
 def _eos_protocol_options(options: Any, entry: dict, afi: str, protocol, path: str) -> None:
@@ -1738,10 +1799,15 @@ class AclsAdapter:
                     result["lists"].append(item)
                 except (AdapterFieldError, ValueError, TypeError) as error:
                     result["invalid"].append(error.field if isinstance(error, AdapterFieldError) else path)
+                    if isinstance(error, _EosOpaqueError):
+                        result.setdefault("refusals", {})[error.field] = error.reason
         return result
 
     def invalid_fields(self, fields):
-        return tuple(fields.get("invalid", ())) + tuple(fields.get("alias_conflicts", ()))
+        refusals = fields.get("refusals", {})
+        invalid = tuple(f"{path} ({refusals[path]})" if path in refusals else path
+                        for path in fields.get("invalid", ()))
+        return invalid + tuple(fields.get("alias_conflicts", ()))
 
     def supports(self, fields):
         return fields.get("state") in self.states and not self.invalid_fields(fields)
@@ -1927,29 +1993,19 @@ CLAIMED_FIELDS = {
         'config[].afi',
     ),
     "eos": (
+        'config[].acls[].aces[].source.port_protocol',
+        'config[].acls[].aces[].destination.port_protocol',
+        'config[].acls[].aces[].hop_limit',
         'state',
         'config[].acls[].aces[].destination.address',
         'config[].acls[].aces[].destination.any',
         'config[].acls[].aces[].destination.host',
-        'config[].acls[].aces[].destination.port_protocol.eq',
-        'config[].acls[].aces[].destination.port_protocol.gt',
-        'config[].acls[].aces[].destination.port_protocol.lt',
-        'config[].acls[].aces[].destination.port_protocol.neq',
-        'config[].acls[].aces[].destination.port_protocol.range',
-        'config[].acls[].aces[].destination.port_protocol.range.start',
-        'config[].acls[].aces[].destination.port_protocol.range.end',
         'config[].acls[].aces[].destination.subnet_address',
         'config[].acls[].aces[].destination.wildcard_bits',
         'config[].acls[].aces[].fragment_rules',
         'config[].acls[].aces[].fragments',
         'config[].acls[].aces[].grant',
         'config[].acls[].aces[].line',
-        'config[].acls[].aces[].hop_limit.eq',
-        'config[].acls[].aces[].hop_limit.gt',
-        'config[].acls[].aces[].hop_limit.lt',
-        'config[].acls[].aces[].hop_limit.neq',
-        'config[].acls[].aces[].hop_limit.range.start',
-        'config[].acls[].aces[].hop_limit.range.end',
         'config[].acls[].aces[].log',
         'config[].acls[].aces[].protocol',
         'config[].acls[].aces[].protocol_options.icmp.administratively_prohibited',
@@ -2037,13 +2093,6 @@ CLAIMED_FIELDS = {
         'config[].acls[].aces[].source.address',
         'config[].acls[].aces[].source.any',
         'config[].acls[].aces[].source.host',
-        'config[].acls[].aces[].source.port_protocol.eq',
-        'config[].acls[].aces[].source.port_protocol.gt',
-        'config[].acls[].aces[].source.port_protocol.lt',
-        'config[].acls[].aces[].source.port_protocol.neq',
-        'config[].acls[].aces[].source.port_protocol.range',
-        'config[].acls[].aces[].source.port_protocol.range.start',
-        'config[].acls[].aces[].source.port_protocol.range.end',
         'config[].acls[].aces[].source.subnet_address',
         'config[].acls[].aces[].source.wildcard_bits',
         'config[].acls[].aces[].tracked',

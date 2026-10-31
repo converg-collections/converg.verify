@@ -93,15 +93,15 @@
   [
     "acl-eos-source-range-coverage",
     "plugins/plugin_utils/bindings/acl_fields.py",
-    "        'config[].acls[].aces[].source.port_protocol.range',",
-    "        'config[].acls[].aces[].source.port_protocol.unclaimed_range',",
+    "        'config[].acls[].aces[].source.port_protocol',",
+    "        'config[].acls[].aces[].source.unclaimed_port_protocol',",
     "tests/unit/test_acl_category.py::test_eos_string_port_range_is_claimed[source-src_ports]"
   ],
   [
     "acl-eos-destination-range-coverage",
     "plugins/plugin_utils/bindings/acl_fields.py",
-    "        'config[].acls[].aces[].destination.port_protocol.range',",
-    "        'config[].acls[].aces[].destination.port_protocol.unclaimed_range',",
+    "        'config[].acls[].aces[].destination.port_protocol',",
+    "        'config[].acls[].aces[].destination.unclaimed_port_protocol',",
     "tests/unit/test_acl_category.py::test_eos_string_port_range_is_claimed[destination-dst_ports]"
   ],
   [

@@ -1,0 +1,37 @@
+[
+  [
+    "eos-acl-opaque-claim-unresolved",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "        'config[].acls[].aces[].source.port_protocol',\n        'config[].acls[].aces[].destination.port_protocol',\n        'config[].acls[].aces[].hop_limit',\n",
+    "        'config[].acls[].aces[].source.port_protocol.eq',\n        'config[].acls[].aces[].source.port_protocol.gt',\n        'config[].acls[].aces[].source.port_protocol.lt',\n        'config[].acls[].aces[].source.port_protocol.neq',\n        'config[].acls[].aces[].source.port_protocol.range',\n        'config[].acls[].aces[].source.port_protocol.range.start',\n        'config[].acls[].aces[].source.port_protocol.range.end',\n        'config[].acls[].aces[].destination.port_protocol.eq',\n        'config[].acls[].aces[].destination.port_protocol.gt',\n        'config[].acls[].aces[].destination.port_protocol.lt',\n        'config[].acls[].aces[].destination.port_protocol.neq',\n        'config[].acls[].aces[].destination.port_protocol.range',\n        'config[].acls[].aces[].destination.port_protocol.range.start',\n        'config[].acls[].aces[].destination.port_protocol.range.end',\n        'config[].acls[].aces[].hop_limit.eq',\n        'config[].acls[].aces[].hop_limit.gt',\n        'config[].acls[].aces[].hop_limit.lt',\n        'config[].acls[].aces[].hop_limit.neq',\n        'config[].acls[].aces[].hop_limit.range.start',\n        'config[].acls[].aces[].hop_limit.range.end',\n",
+    "tests/unit/test_eos_acl_live.py::test_plain_permit_rebuilds"
+  ],
+  [
+    "eos-acl-port-operator-unchecked",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "if any(key not in allowed for key in spec):",
+    "if False:",
+    "tests/unit/test_eos_acl_live.py::test_invalid_ports_are_refused"
+  ],
+  [
+    "eos-acl-source-port-name-guessed",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "if source and value.isdigit():",
+    "if False:",
+    "tests/unit/test_eos_acl_live.py::test_source_digit_unmapped_name"
+  ],
+  [
+    "eos-acl-hop-limit-form-unchecked",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "entry[\"hop_limit\"] = _eos_hop_limit(ace[\"hop_limit\"], f\"{path}.hop_limit\")",
+    "entry[\"hop_limit\"] = _bounded(ace[\"hop_limit\"], 255, f\"{path}.hop_limit\")",
+    "tests/unit/test_eos_acl_live.py::test_invalid_hop_limit_is_refused"
+  ],
+  [
+    "eos-acl-source-port-number-changed",
+    "plugins/plugin_utils/bindings/acl_fields.py",
+    "if mapped != numeric:",
+    "if False:",
+    "tests/unit/test_eos_acl_live.py::test_source_name_must_map_to_same_number[ssh]"
+  ]
+]
