@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_process.py::test_networks_with_router_id_have_no_assertion_or_row[cisco.ios.ios]","sha256":{"/assertion_sets":"d6409e463200e3931e4a2313e5512adf","/context":"ccbbd76eb79871cc7489127e0b94582f","/named_assertions":"777dccf574fce777caee93784ac9cab4","/obligations":"8bcef019589023ac79c2e77b2681ced5"}}

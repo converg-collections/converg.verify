@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_device_schedule.py::test_reconcile_refuses_a_round_at_the_sealed_horizon_inside_the_budget","sha256":{"/context":"7ac5b688c2e756c82b54cc59162a04c8","/row_outcomes":"b0748a4ac12f8a3c4ff3470146e87d62","/verdicts":"91adf9b7a3f1914beee125d8a901a04a"}}

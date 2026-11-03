@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_vrf.py::test_full_tables_with_other_protocols_are_not_a_connected_read[published_batfish_csr_route_vrf_eigrp.txt-route code \\\\(type str\\\\) is not a connected]","sha256":{"/context":"efb81c8e421d95aaf5d9c0bec467d020"}}

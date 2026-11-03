@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[arista.eos.eos-config.processes[].adjacency.exchange_start.threshold]","sha256":{"/assertion_sets":"00978fd9aee0f6502c57f65409a856fb","/context":"3d351a7b7a82dbf5941004eb8d36d71a","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

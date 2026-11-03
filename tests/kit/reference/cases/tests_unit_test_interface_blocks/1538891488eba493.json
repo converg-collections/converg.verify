@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_interface_blocks.py::test_hostile_inputs_refuse_the_read[interface Gi2\\n ip address 192.0.2.1 255.255.255.0\\nrouter ospf 1\\n-line outside any interface block-parse_eos_blocks]","sha256":{"/context":"783eb99b1d7c6bf38a7a410654e892d1"}}

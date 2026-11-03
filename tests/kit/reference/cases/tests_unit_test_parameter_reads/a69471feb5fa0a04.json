@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parameter_reads.py::test_planted_parameter_never_builds_a_command[CV(x)]","sha256":{"/classification":"ab58f5903872db932b469a967308f148","/context":"2ec6faeb37739de4dc2fb213d2210dbe","/coverage":"67a4ad266c1018797efa8cc890474b72","/plans":"a2541c4252893edbbc3f12238f5413a8"}}

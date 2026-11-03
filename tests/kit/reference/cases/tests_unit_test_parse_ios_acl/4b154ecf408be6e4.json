@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_the_fold_fails_closed_for_that_name[FQDN IP access list X\\nStandard IP access list X\\n    10 permit any\\n-X: FQDN list X has no extended list of the same name]","sha256":{"/context":"411bf6f4ed51e3e0f639380cb4a658f6"}}

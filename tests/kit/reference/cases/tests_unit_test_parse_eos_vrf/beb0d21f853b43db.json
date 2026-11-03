@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_eos_vrf.py::test_synthetic_hostile_interface_reads_are_refused[{\"interfaces\": {\"Nve 1\": {\"name\": \"Nve 1\"}}}-\\\\(type str\\\\) is not recognised]","sha256":{"/context":"143c5840823bc9746fa0fd338ae923ac"}}

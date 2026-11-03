@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_extra_line_in_a_loopback_block_is_refused[Loopback interface is a stub-malformed stub host line]","sha256":{"/context":"b5fb6166adf3e4e47cd12e153520e67b"}}

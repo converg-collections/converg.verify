@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_classify.py::test_include_import_and_meta_actions_are_structural[ansible.builtin.import_role]","sha256":{"/classification":"097a4c5a924fa9e3ccb44058f3909fc2","/context":"1ebd07f1802dc4e6dc3eb3b0ddfffc2c"}}

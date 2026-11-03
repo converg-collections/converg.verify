@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[cisco.ios.ios-config.processes[].manet.peering.redundancy]","sha256":{"/assertion_sets":"21da259b76af1c7f8a36a8e807977af4","/context":"08bea5707137aa5357aaad489c0b950b","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

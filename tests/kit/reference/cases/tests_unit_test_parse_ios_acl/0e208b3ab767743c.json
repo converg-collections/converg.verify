@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_attachment_hostile_inputs_refuse_the_read[interface Gi2\\n ip access-group A in\\n ip access-group B in\\n-duplicate projected field]","sha256":{"/context":"ef24f16cd8bfe4774556e0e7bfc6b1b9"}}

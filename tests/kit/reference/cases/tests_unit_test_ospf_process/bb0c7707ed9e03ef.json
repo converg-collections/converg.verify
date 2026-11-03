@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_process.py::test_process_intent_survives_real_vendor_validation[arista.eos.eos]","sha256":{"/assertion_sets":"adbd357547548bbf8b1488c802c9652c","/context":"a05c14bad30c94d563103eb6d4857081","/named_assertions":"de6c53c8d941f4778c375ef931eb3342"}}

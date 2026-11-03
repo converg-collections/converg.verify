@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[cisco.ios.ios-config.processes[].auto_cost.reference_bandwidth]","sha256":{"/assertion_sets":"c4f003d769069dad42c4cf88a9712821","/context":"106e15dcbaa22089533605b34edfaf4f","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

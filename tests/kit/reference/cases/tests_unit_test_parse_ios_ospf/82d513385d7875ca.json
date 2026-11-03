@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_bdr_line_on_a_dr_interface_is_not_read_as_no_bdr","sha256":{"/context":"cd06ff693d73f24dbe24bb5a8eda0cd0"}}

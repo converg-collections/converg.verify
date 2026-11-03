@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_evidence_hardening.py::test_malformed_sealed_read_is_integrity_failure[device]","sha256":{"/context":"80aa55ae419fe3b74b453945d474e0fd","/verdicts":"77a6bffbfcec46ffe911c2d800e44f68"}}

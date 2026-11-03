@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_evidence_text.py::test_ordinary_task_names_produce_writable_failure_evidence[Apply BGP community lists]","sha256":{"/classification":"80926c90ddcca85598b3c51cec4e4256","/context":"bd1b67743e818a79e68a940e2e6aee43","/coverage":"7b5a235d6940b8d83c120dba5843d4bc","/plans":"b7539b538f66cb0a2cb6a2329ed38cfc","/published":"83625b43a92e081c7df133372c701674"}}

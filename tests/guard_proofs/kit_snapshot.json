@@ -1,0 +1,37 @@
+[
+  [
+    "kit-snapshot-registry-order",
+    "plugins/plugin_utils/categories/__init__.py",
+    "_MODULES = (bgp, ospf, acl,",
+    "_MODULES = (ospf, bgp, acl,",
+    "tests/kit/test_differential.py::test_registry_order"
+  ],
+  [
+    "kit-snapshot-coverage-leaf",
+    "plugins/plugin_utils/classify.py",
+    "        records.append(leaf)",
+    "        if path != \"aggregate[0].state\":\n            records.append(leaf)",
+    "tests/kit/test_differential.py::test_coverage_leaf"
+  ],
+  [
+    "kit-snapshot-row",
+    "plugins/plugin_utils/contract.py",
+    "        result = {**self.__dict__, \"subject\": self.subject.to_dict(), \"polarity\": self.polarity.value,\n                  \"expected\": self.expected.to_dict()}",
+    "        result = {**self.__dict__, \"subject\": self.subject.to_dict(), \"polarity\": self.polarity.value,\n                  \"expected\": self.expected.to_dict(), \"human_read\": \"changed row field\"}",
+    "tests/kit/test_differential.py::test_row_field"
+  ],
+  [
+    "kit-snapshot-corpus-closed",
+    "tests/kit/fixtures.py",
+    "    for source in SOURCES:",
+    "    for source in SOURCES[1:]:",
+    "tests/kit/test_differential.py::test_new_fixture_enters_corpus[jsonl-tests/unit/fixtures]"
+  ],
+  [
+    "kit-snapshot-dynamic-fixture",
+    "tests/kit/recording.py",
+    "            visit(definition.cached_result[0])",
+    "            pass",
+    "tests/kit/test_recording.py::test_dynamic_fixture_discovery"
+  ]
+]

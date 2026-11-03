@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_capture_arguments.py::test_a_literal_equal_to_a_vault_value_is_withheld_too[invocation]","sha256":{"/classification":"396b34bb5cbbbd79c3667d91b7bf6e82","/context":"1bbd23ce5a90353672081db70b6f3198","/coverage":"a6310275da5a8ab1ad9b468d5f07a795"}}

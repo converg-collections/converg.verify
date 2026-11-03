@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_category.py::test_withheld_leaf_has_no_assertion_or_row[arista.eos.eos-ospfv2-config.processes[].timers[].throttle.attr]","sha256":{"/assertion_sets":"7ba50df65906eb3e852a0ec57fcc21e1","/context":"9f3cb5581556d35986bb561d815fe107","/named_assertions":"33bf3013b475e4d6e020ca431eeae19d","/obligations":"5c16630d80eeccc0f1f63c1deab050b7"}}

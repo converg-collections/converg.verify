@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_lag_captures.py::test_every_parser_refuses_a_refused_command_never_an_empty_table[lag.summary-ios_etherchannel_detail_refused.txt]","sha256":{"/context":"1868b7eea354314fa9a2f8e08ca6aa44"}}

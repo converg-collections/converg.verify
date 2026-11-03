@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_capture_arguments.py::test_a_vaulted_unclaimed_leaf_changes_nothing[invocation]","sha256":{"/assertion_sets":"cbbb5389636f06066dae299710b1e0be","/classification":"c9f3ba4dc083b5e749bc3814230806b5","/context":"e467c45463fd959f5ae52c391ba2e56d","/coverage":"cddc0bda09d5776e452692fdd40b763b","/named_assertions":"3fc5c4a4bc3c44dc8c9a1ea88496e51e"}}

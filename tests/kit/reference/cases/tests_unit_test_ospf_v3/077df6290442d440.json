@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[cisco.ios.ios-config.processes[].graceful_restart.disable]","sha256":{"/assertion_sets":"50ab0474b9c9c111688b5053b21ba648","/context":"309fc3a7a2b5fd0a348c4c3438f460b5","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

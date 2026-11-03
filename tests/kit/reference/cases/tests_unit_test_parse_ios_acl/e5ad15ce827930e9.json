@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_ipv6_hostile_inputs_refuse_the_read[IPv6 access list A\\nIPv6 access list A\\n-duplicate list name A]","sha256":{"/context":"b9e9f38c4456eebf9ed6fcf3f6a22ebc"}}

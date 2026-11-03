@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_each_full_capture_parses_to_one_neighbor_keyed_by_router_id_and_interface[ios_ospf_neighbor_detail_1d.txt-age1]","sha256":{"/context":"f93b63f273d1d8957a71a7f4dc4e06c8"}}

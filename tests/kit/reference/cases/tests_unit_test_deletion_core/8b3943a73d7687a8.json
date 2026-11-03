@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_deletion_core.py::test_undeclared_context_on_a_deletion_is_refused_not_dropped","sha256":{"/context":"a4f4c190e2e50a0258ff2b4bbb0ae59e","/named_assertions":"d7f4dd786be41658202b209c52f412af"}}

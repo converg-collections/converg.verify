@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_process.py::test_empty_process_is_absence_but_malformed_json_is_not","sha256":{"/context":"c7a43bb0fe9e32f252187b4a04dfc5c0"}}

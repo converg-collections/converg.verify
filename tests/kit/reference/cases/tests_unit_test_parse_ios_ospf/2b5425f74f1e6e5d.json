@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_extra_line_in_a_loopback_block_is_refused[Hello due NEVER-LOOPBACK block with a hello due line]","sha256":{"/context":"ad4ea510e6e62744045516c146e2cd27"}}

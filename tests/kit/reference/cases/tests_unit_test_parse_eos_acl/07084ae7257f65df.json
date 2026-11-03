@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_eos_acl.py::test_hostile_json_refuses_the_read[{\"aclList\": [{\"type\": \"Ip6Acl\", \"name\": \"A\", \"readonly\": false, \"standard\": false, \"dynamic\": false, \"countersEnabled\": false, \"implicitRule\": [], \"sequence\": []}]}-has type \\\\(type str\\\\), not 'Ip4Acl']","sha256":{"/context":"5479a4f16d70bac32ed5d6f70ca98e1b"}}

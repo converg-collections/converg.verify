@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_interface_line_is_refused_not_skipped[suppress hello-Suppress hello for all neighbors]","sha256":{"/context":"f643b6d71b98498d3514a26c047d5648"}}

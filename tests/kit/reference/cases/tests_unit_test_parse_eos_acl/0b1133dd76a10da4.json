@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_eos_acl.py::test_hostile_json_refuses_the_read[{\"aclList\": [1]}-not an object]","sha256":{"/context":"2f93e207a6eb0fb197a0df0beb5ebb5f"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_partial_reads.py::test_the_row_on_a_part_is_unavailable_and_every_other_row_verifies[eos unknown interface state]","sha256":{"/context":"3c5f337edf6eaca7aa44fc07494e0f50","/row_outcomes":"e377f05b7529f35122bceb44fd606416","/verdicts":"c3c43fc75ef9197429746a48e8d5e43b"}}

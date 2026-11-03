@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_evidence_text.py::test_external_error_is_sanitized_before_spool_and_evidence[pack-timeout\\r\\nSee the connection log-\\n]","sha256":{"/context":"dc33ba04f5dc86b313f581474cf48e7a","/published":"89be892926b9fd94531dc2e90d2385b2"}}

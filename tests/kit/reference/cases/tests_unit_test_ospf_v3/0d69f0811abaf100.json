@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[arista.eos.eos-config.processes[].address_family[].auto_cost.reference_bandwidth]","sha256":{"/assertion_sets":"51801b1dafe52d0ec1374a05af6f9338","/context":"94000d7ea8a51c48964b1d103f7d7400","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

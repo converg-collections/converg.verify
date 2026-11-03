@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_coverage.py::test_every_written_leaf_is_accounted_for[ios/vrf_interfaces/vrf_name]","sha256":{"/assertion_sets":"a27422ebb0b92248b437777fd97f03c3","/classification":"b919a31b9978709eae9e93d4f6b6ccfb","/context":"b4339ac50a0f39fb0c6f112393a295be","/coverage":"5ce0325ea60a37f9ec579b2a04cf7a89","/named_assertions":"d29db7d628c2b15b75c1551ae4cd5140"}}

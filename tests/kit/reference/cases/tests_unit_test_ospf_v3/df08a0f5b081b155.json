@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_parsers_refuse_other_shapes[parse_neighbor_detail_v3-ios_ospf_neighbor_detail_full.txt-has no OSPFv3 process header]","sha256":{"/context":"df161c593dad5d5eda16cfdfc57be6cb"}}

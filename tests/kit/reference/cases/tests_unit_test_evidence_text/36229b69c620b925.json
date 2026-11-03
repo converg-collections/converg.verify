@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_evidence_text.py::test_ordinary_task_names_produce_writable_failure_evidence[Configure router bgp]","sha256":{"/classification":"baa5a9dcb6a1e24a254d0b86f06ba6b1","/context":"f54855be7aabca31a868f12154c711e9","/coverage":"7b5a235d6940b8d83c120dba5843d4bc","/plans":"02af57f2188bf8c877f5b2fb92a5b1fc","/published":"2293a7a37fec086d159b90ca90f0b37c"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_adapters.py::test_ios_shutdown_set_preserves_enabled_tri_state[shutdown2-False]","sha256":{"/assertion_sets":"011631476a18ad8a8fac62a0298fc7e6","/context":"16556469e777aad8f9c0d96067c8f088","/named_assertions":"5099483311efd7e0f5c023774638d2f7"}}

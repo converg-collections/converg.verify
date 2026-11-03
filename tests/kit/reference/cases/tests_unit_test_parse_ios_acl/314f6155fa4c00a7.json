@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_ipv4_hostile_inputs_refuse_the_read[Standard IP access list 1\\n    10 permit ip any any\\n-\\\\(type str\\\\) is not an IPv4 address]","sha256":{"/context":"898cf9860322e495c3be547f7d2623a4"}}

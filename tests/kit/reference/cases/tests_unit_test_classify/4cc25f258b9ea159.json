@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_classify.py::test_an_unknown_action_on_a_network_host_is_unsupported_and_names_the_task","sha256":{"/classification":"f0b3e309dd2b7cacaee92dd0579ad338","/context":"3ad0a352afd94e4cb5be96b031977401"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_capture_arguments.py::test_a_skipped_task_is_irrelevant_whatever_its_arguments[non-mapping]","sha256":{"/classification":"5343219a06ad41c04696ce35f22395f7","/context":"47a9abf47714adf10acb8b11634dc83e","/coverage":"c8b1fd464308f3e920562e5063fdf5eb"}}

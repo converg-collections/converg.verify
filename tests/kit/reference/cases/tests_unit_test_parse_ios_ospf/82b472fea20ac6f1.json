@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_interface_line_is_refused_not_skipped[stub host-Loopback interface is treated as a stub Host (new rendering)]","sha256":{"/context":"6031d37ca8f99e7e69b50765e1575674"}}

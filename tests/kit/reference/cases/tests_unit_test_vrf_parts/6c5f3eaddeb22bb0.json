@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_parts.py::test_a_disagreement_between_the_membership_reads_is_refused[edits1-vrf.interfaces puts GigabitEthernet2 in VRF clab-mgmt; vrf.table lists it in no VRF]","sha256":{"/context":"c7ba98131032bf5916304662f924214e"}}

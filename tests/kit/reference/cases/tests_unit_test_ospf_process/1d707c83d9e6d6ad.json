@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_process.py::test_networks_with_router_id_have_no_assertion_or_row[arista.eos.eos]","sha256":{"/assertion_sets":"6610a241527b2520a00f583788f561b6","/context":"51061a9eeb6d1fd29f68ac859cdd8983","/named_assertions":"de6c53c8d941f4778c375ef931eb3342","/obligations":"c54867454ca6d59cf129b99089c798fe"}}

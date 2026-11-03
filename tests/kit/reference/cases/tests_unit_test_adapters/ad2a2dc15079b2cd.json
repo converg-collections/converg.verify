@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_adapters.py::test_each_vendor_reads_its_canonical_key_once[arista.eos.eos_bgp_global-eos_args-neighbor-10.100.0.1]","sha256":{"/assertion_sets":"f3df64fae38e00ca5d42a3a96588d238","/context":"3eb15813ae8e69b29fb17552e3e949c9","/named_assertions":"bc8d22ee8b55f8e0611ac29d5568d2af"}}

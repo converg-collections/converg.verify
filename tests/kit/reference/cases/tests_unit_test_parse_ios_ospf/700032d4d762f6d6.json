@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_interface_line_is_refused_not_skipped[internet address and area-Internet Address 10.100.9.1/30, Area 0]","sha256":{"/context":"9bd3312e56152ff6ecbbf414ddf444cc"}}

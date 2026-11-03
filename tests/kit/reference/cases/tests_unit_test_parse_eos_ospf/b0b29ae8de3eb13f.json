@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_eos_ospf.py::test_transitional_captures_read_the_state_words_and_a_null_role_as_no_role[eos_ospf_neighbor_detail_full_no_dr.json-expected2]","sha256":{"/context":"0a52238ee827c170fe422750999eb1f9"}}

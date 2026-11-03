@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_contract.py::test_a_default_assertion_needs_a_declared_fill_for_its_own_platform","sha256":{"/assertion_sets":"eeb15d170f7712cfc6a86a5fbb100767","/composed":"2e8e9155eba6ca79193456fcbac7baae","/composition_steps":"2e8e9155eba6ca79193456fcbac7baae","/context":"b9597849beed8645a45296b669f248cf","/named_assertions":"8b34c8a86a4aa80cd574fd88831794d1"}}

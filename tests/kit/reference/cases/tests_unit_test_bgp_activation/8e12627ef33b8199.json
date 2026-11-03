@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_activation.py::test_a_gap_belongs_to_the_replaced_task_that_reset_it","sha256":{"/assertion_sets":"69e859e53d39f1925c558088d52f003b","/composed":"6d1a17f80e8ae43a18c44c8372a29b08","/composition_steps":"6d1a17f80e8ae43a18c44c8372a29b08","/context":"80a21e0d90b788d8a6a89cf03a719666","/named_assertions":"70bd3d3f18a19595fd0827860c27124e"}}

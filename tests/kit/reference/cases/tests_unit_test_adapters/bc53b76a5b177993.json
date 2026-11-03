@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_adapters.py::test_non_canonical_ipv4_intent_names_the_unsupported_task[cisco.ios.ios_bgp_global-neighbors-Ethernet1]","sha256":{"/classification":"faea07961d7a5c15d47d2d43ce481033","/context":"71c8f3df973b09c4993cd5b2df25679b","/coverage":"768c24024755c4f50e8b719d39a538e3","/plans":"78dc7cf4a234a107afaad2a7d1033287"}}

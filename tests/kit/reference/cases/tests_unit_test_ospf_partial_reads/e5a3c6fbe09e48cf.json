@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_partial_reads.py::test_a_part_no_row_touches_is_listed_without_changing_the_verdict","sha256":{"/context":"e91008163d2a4ed7997fb41dc4432e57","/row_outcomes":"991efc3d847b37a07aacabe4542c50f4","/verdicts":"e2e2c673fe98f79886821cbd2d2501ac"}}

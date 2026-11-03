@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_coverage.py::test_every_legacy_argspec_leaf_has_written_coverage[ios/delay]","sha256":{"/assertion_sets":"fc7524324af9bbc48b5892d9d298ef9c","/classification":"fd6cce08d1669ab48d684c6a075f689a","/context":"08ea5667895353b164e49587cfb7c9b5","/coverage":"a69bd2eb5a03679776b1a5bccd3a6e43","/named_assertions":"814d76716d10a28dea6287bdf6451a26"}}

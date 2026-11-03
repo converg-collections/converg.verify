@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_refused_read_names_numbers_only[arista.eos.eos-vrf instance markerzebraquartz extra\\n-line 1 opens VRF definition block 1 with a name this parser cannot read]","sha256":{"/context":"67937a354727b7c8622c242b16e7a7c4"}}

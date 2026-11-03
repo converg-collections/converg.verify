@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_coverage.py::test_every_written_leaf_is_accounted_for[ios/l3_interfaces/autostate]","sha256":{"/assertion_sets":"4b389ab23d7fae1f57f74a2718d2ef02","/classification":"0ec807843c2bb9e6a71c850e75d5396e","/context":"23110280552d41f589a627aed13097e3","/coverage":"5c56b44b4d9c69131d69d579230e73f8","/named_assertions":"19bccfc78fbc686774777bb428217d6e"}}

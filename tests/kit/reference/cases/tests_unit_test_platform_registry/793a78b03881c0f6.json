@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_platform_registry.py::test_unsupported_delegated_actions_keep_their_availability_result[ansible_collections.converg.verify.plugins.plugin_utils.packs.eos-host_platform1]","sha256":{"/classification":"716b1c6c433ff17614cd1ebb841065c7","/context":"f735b14e6cf3c9a535719ed519c98225"}}

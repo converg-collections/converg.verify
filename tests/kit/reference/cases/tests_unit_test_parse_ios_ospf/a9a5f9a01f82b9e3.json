@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_trailing_text_on_a_neighbor_line_is_an_unreadable_part[Neighbor priority is 1, State is FULL, 6 state changes-fields0-priority and state-changes0]","sha256":{"/context":"b103d100e12e17b3bfa09fa261f51288"}}

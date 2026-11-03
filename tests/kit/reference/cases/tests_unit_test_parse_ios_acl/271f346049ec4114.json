@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_ipv4_hostile_inputs_refuse_the_read[Extended IP access list A\\n    0 permit ip any any\\n-sequence is outside]","sha256":{"/context":"32aecc213b6179cdc06cbed2eda32e1a"}}

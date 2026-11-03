@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_ipv6_hostile_inputs_refuse_the_read[IPv6 access list A\\n    permit ipv6 any any sequence 10\\n    deny ipv6 any any sequence 10\\n-duplicate sequence number 10]","sha256":{"/context":"89ead5b7bd2c651af6c0e18c18a17f21"}}

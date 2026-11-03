@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_interface_line_is_refused_not_skipped[backup designated router-Backup Designated router (ID) 10.100.255.9]","sha256":{"/context":"8ca96bb6f2fd299614bc4b13feac36fb"}}

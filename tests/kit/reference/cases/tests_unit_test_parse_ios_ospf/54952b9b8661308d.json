@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_sole_malformed_neighbor_line_is_an_unreadable_part[DR is 10.100.0.2 BDR is 10.100.0.1-DR is 10.100.0.2-fields1-DR and BDR: DR is 10.100.0.2-changes1]","sha256":{"/context":"46368bdbd39219954ca2d5070f52af2e"}}

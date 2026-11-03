@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_intent.py::test_affected_devices_are_the_devices_with_intent","sha256":{"/assertion_sets":"d8e53ee012411863ec3c1bf3dfa4a7f5","/composed":"619bc0687948e1cc3fce5c8b85353274","/composition_steps":"619bc0687948e1cc3fce5c8b85353274","/context":"cfaf992d7c0eccc097791e3130808848","/named_assertions":"0b41410e391e9e7971c8f4fbf2d8d14b"}}

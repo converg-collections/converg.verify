@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_config.py::test_neighbor_line_this_parser_cannot_key_makes_the_read_incomplete[neighbor interface Ethernet1 peer-group SPINES remote-as 65000-cisco.ios.ios]","sha256":{"/context":"80cad9a453ac0e257662430a47810154"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_adjacency_line_without_its_role_against_a_wrong_count_is_refused","sha256":{"/context":"5b59c58f46ee9fe998b4f21d64335b41"}}

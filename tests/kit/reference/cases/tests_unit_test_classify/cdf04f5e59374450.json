@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_classify.py::test_actions_that_can_hide_or_make_changes_are_unsupported[ansible.builtin.script]","sha256":{"/classification":"5114eca5e1775205e3b3f1831bb5f452","/context":"d8d25e362e0c7e5eb1d1080a9cfba5d3"}}

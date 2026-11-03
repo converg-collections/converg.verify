@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_ipv6_hostile_inputs_refuse_the_read[IPv6 access list A\\n    permit ipv6 any any\\n-unplaceable line]","sha256":{"/context":"88a596a7ea1e28f30a1176b8d0933e81"}}

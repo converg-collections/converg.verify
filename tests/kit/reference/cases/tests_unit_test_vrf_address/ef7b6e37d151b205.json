@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_address.py::test_invalid_addresses_name_the_exact_option_path[ipv6-items4-config[0].ipv6[0].address]","sha256":{"/classification":"beb7daf02dcd649d5bae0778212f70a5","/context":"560873bf3941556ce1e55cacc5a2fc4c","/coverage":"3daad8c94208fdee27768d18847abc6c","/plans":"3e80cc34fb3307d6e10ad2ac625b8ba5"}}

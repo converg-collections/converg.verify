@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_activation.py::test_neighbor_identity_must_be_a_canonical_address[neighbor1-config.address_family[0].neighbor[0].peer]","sha256":{"/classification":"e70c1ae78790cd0a2256e458864b05ff","/context":"fa07a7b2c29e4124b280db90e65f2daf"}}

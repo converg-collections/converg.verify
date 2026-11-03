@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_interface_line_is_refused_not_skipped[process and router id-Process ID 1, Router ID 10.100.255.9, Network Type BROADCAST]","sha256":{"/context":"dd8ebd8fb806251a36550023c63467bf"}}

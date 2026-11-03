@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_parts.py::test_a_disagreement_between_the_membership_reads_is_refused[edits0-vrf.interfaces puts Loopback101 in VRF CV_B; vrf.table lists it in VRF CV_A]","sha256":{"/context":"dbbfa02a088c050b1262ebe7ec1da7c1"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_category.py::test_withheld_leaf_has_no_assertion_or_row[cisco.ios.ios-ospfv2-config.processes[].areas[].sham_link.cost]","sha256":{"/assertion_sets":"ffc11cee549c1aea49c083320facf091","/context":"a608b68e6bb1ca9f191a79c421652412","/named_assertions":"4c41ab9412548815523fc140196502b8","/obligations":"f2a7645824b1d474e501d5d6e2e7e53f"}}

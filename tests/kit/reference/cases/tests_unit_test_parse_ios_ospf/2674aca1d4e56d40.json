@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_trailing_text_on_an_interface_line_is_an_unreadable_part[Internet Address 10.100.1.1/29, Interface ID 11, Area 0-fields0-internet address and area]","sha256":{"/context":"e37557997b960acd3160422f124a078d"}}

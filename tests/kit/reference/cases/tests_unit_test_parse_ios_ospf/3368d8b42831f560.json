@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_neighbor_line_is_refused_not_skipped[neighbor start-Neighbor 10.100.255.3, interface addr]","sha256":{"/context":"06e6aa98531b21c4dbf900ec72208833"}}

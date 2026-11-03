@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_neighbor_line_is_refused_not_skipped[area and interface-In the area 0 via interface GigabitEthernet2 (new rendering)]","sha256":{"/context":"010cf8c0ee761074b54f47d082ebf55e"}}

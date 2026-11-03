@@ -1,0 +1,1 @@
+{"nodeid":"tests/integration/test_capture_integration.py::test_scope_captures_everything_a_named_playbook_imports","sha256":{"/classification":"6ee39635b469d2191d6d633ffb1d111e","/context":"2f100300a424dbaa5587d85316145a2b","/coverage":"111840a51f35afcb25c815fbd2686569","/plans":"b90613b8217a58b8f3260014b5873baa","/recordings":"e624fc091115a53da7d95176a977dc15"}}

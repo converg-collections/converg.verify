@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_interface_line_is_refused_not_skipped[neighbor adjacency-Adjacent with neighbor]","sha256":{"/context":"9460560ff69e7420a750b8606c454efb"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_classify.py::test_a_supported_action_that_extracts_no_intent_is_unsupported","sha256":{"/assertion_sets":"0a6cee9116efb8179c7b9b1e5e671d78","/classification":"0ee8f69e359b24b1f06b3ace62a5e9af","/context":"f85f7dc0efdefdfbb0165e5ca0555a9c"}}

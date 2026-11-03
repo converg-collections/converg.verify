@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_cluster_intake.py::test_absent_without_projectable_selectors_is_withheld[name_only_without_uid]","sha256":{"/classification":"e4989b705275e11a8ee76b81e3697df9","/context":"6d7923f15a7fcc0201504c3ed287e41f"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_adapters.py::test_vendor_alias_spellings_produce_one_supported_peer[arista.eos.eos_bgp_global-eos_args-payload1]","sha256":{"/assertion_sets":"f3df64fae38e00ca5d42a3a96588d238","/context":"dc16c398faa749655820eb5431612dcc","/named_assertions":"bc8d22ee8b55f8e0611ac29d5568d2af"}}

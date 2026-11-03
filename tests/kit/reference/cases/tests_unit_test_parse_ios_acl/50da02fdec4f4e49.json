@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_attachment_hostile_inputs_refuse_the_read[interface Gi2\\n ipv6 traffic-filter A sideways\\n-unreadable attachment line]","sha256":{"/context":"2be7befb6f9647211f4dda248b6bcbfe"}}

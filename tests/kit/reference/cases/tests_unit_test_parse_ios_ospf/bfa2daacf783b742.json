@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_extra_line_in_a_loopback_block_is_refused[Internet Address 10.100.251.1/32-malformed internet address and area line]","sha256":{"/context":"8149609aabf341f42189f5ae2ee059af"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_refused_read_names_numbers_only[cisco.ios.ios-vrf definition CV_A\\n address-family ipv4\\n exit-address-family\\n address-family ipv4 unicast\\n-VRF definition block 1 repeats an address family at line 4]","sha256":{"/context":"a07a516fec2342cf9c2d98f4bdf13a98"}}

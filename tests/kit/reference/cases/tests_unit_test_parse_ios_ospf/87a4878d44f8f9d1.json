@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_neighbor_line_is_refused_not_skipped[priority and state-neighbor priority is 1, state is BROKEN, 7 state changes]","sha256":{"/context":"24c34eaa42b85a3203f02b84740bc7e0"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_lag_bundle.py::test_adapter_retains_controls_and_claims_only_ios_bundles","sha256":{"/assertion_sets":"34888cca5e7337efc3560677e58c8487","/classification":"f1335260e3c1ca5387df187164dc9fc6","/context":"a7d6c94ce2b5aaa5652b0ebc286082b8","/coverage":"1578cc343df9af840b329c20d0bb4bac","/named_assertions":"3d116767aa79a91102622328c3de9ffa"}}

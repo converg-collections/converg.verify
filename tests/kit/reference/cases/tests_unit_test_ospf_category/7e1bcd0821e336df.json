@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_category.py::test_withheld_leaf_has_no_assertion_or_row[cisco.ios.ios-ospfv2-config.processes[].neighbor.priority]","sha256":{"/assertion_sets":"109ced6a1524d17d2397d98118a26d23","/context":"8c85837653a1ac63a8cae2003bd8c89b","/named_assertions":"4c41ab9412548815523fc140196502b8","/obligations":"f2a7645824b1d474e501d5d6e2e7e53f"}}

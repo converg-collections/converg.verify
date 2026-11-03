@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[arista.eos.eos-config.processes[].max_metric.router_lsa.on_startup.wait_for_bgp]","sha256":{"/assertion_sets":"291703629768cb8bcecf330b77e35d1c","/context":"b212650c7105186bcf7429e055d35ab1","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_interface_blocks.py::test_hostile_inputs_refuse_the_read[interface Gi2\\n!\\n ip access-group A in\\n-indented line outside any interface block-parse_eos_blocks]","sha256":{"/context":"45777281f3e518ed2d42bf156fd46e96"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_activation.py::test_af_replaced_then_global_merged_keeps_the_narrow_reset","sha256":{"/assertion_sets":"68d9e65bd09e0a7ffe94e3567edbef5d","/composed":"7a42bfeb21c935ca0c9e58a040041229","/composition_steps":"7a42bfeb21c935ca0c9e58a040041229","/context":"18fcbd7188fbb0910eccc1bc6228f9d8","/named_assertions":"6129c359a826f0889f87ea69b2deddfe"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_config.py::test_a_vrf_without_configuration_is_an_empty_family_without_a_process","sha256":{"/context":"dc5429575892f85bb8806b598f9a5516"}}

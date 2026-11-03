@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_integrity_probes.py::test_an_edit_that_turns_fail_into_pass_is_refused[decide-final-bracket]","sha256":{"/context":"470f26665b1134ab4b9d80e64d9ea2f4","/published":"a31cff88f67bb45a9087df4290b2b839","/row_outcomes":"0b567526511d4afb1b9d58cb7b9408f2","/verdicts":"373bb398a953b3b00df7b755a6cfc2b9"}}

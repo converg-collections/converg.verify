@@ -39,6 +39,8 @@ otherwise pytest runs serially with a notice. The same count controls isolated
 guard workers.
 Each heavy step holds /tmp/converg-gate.lock. A wrapper that already owns that
 lock must set CONVERG_GATE_LOCK_HELD=1; child steps inherit the same marker.
+--kit runs only the full snapshot differential as a separate tier, with at most
+four recording workers and no outer pytest workers. Its reference pins its base.
 """
 from __future__ import annotations
 
@@ -424,14 +426,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", required=True, help="compare this ref's merge base to HEAD")
     parser.add_argument("--full", action="store_true", help="force the full local gates")
     parser.add_argument("--round", action="store_true", help="run only guards anchored in changed files")
+    parser.add_argument("--kit", action="store_true", help="run the separate snapshot tier (default: 4 workers)")
     parser.add_argument("--guards-out", type=Path, help="write selected guard entries here (default: new temp file)")
     parser.add_argument("--json", action="store_true", help="print one JSON plan")
     parser.add_argument("--run", action="store_true", help="run both steps sequentially after printing")
-    parser.add_argument("--workers", type=_workers, default=DEFAULT_WORKERS,
+    parser.add_argument("--workers", type=_workers,
                         help=f"pytest and isolated guard workers (default: {DEFAULT_WORKERS})")
     args = parser.parse_args(argv)
+    args.workers = args.workers or (4 if args.kit else DEFAULT_WORKERS)
+    if args.kit and (args.full or args.round or args.guards_out or args.workers > 4):
+        parser.error("--kit is a separate tier; use 1 to 4 workers and no --full, --round, or --guards-out")
     try:
         root = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+        if args.kit:
+            if not (root / "scripts/kit_snapshot.py").is_file():
+                raise ValueError("this checkout has no snapshot tier")
+            command = [*PYTEST[:3], "scripts/kit_snapshot.py", "--workers", str(args.workers)]
+            print(json.dumps({"mode": "KIT", "commands": {"kit": command}}) if args.json
+                  else "KIT\n" + shlex.join(command), flush=True)
+            if not args.run:
+                return 0
+            with _gate_lock() as environment:
+                return subprocess.run(command, cwd=root, check=False, env=environment,
+                                      stdout=sys.stderr if args.json else None).returncode
         output = args.guards_out.absolute() if args.guards_out else None
         plan = select(root, args.base, full=args.full, round_mode=args.round, guards_out=output)
     except (OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_seal_logic.py::test_a_failed_task_is_an_automation_problem_even_if_ignored[False]","sha256":{"/classification":"81a74fbab02d93c19c5d6b18a9562969","/context":"61bbf983dd8f762b800271f903af8b01","/coverage":"ec69940c027c8f0d528d0e6467b2c1d3","/plans":"88c906fc4f2c01fb003420c7bb07b00e"}}

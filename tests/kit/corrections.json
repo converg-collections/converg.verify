@@ -1,0 +1,122 @@
+[
+  {
+    "changes": [
+      {
+        "case": "oracle/acl4.json",
+        "current": [],
+        "field": "/known_defect_probes/C1/removal_obligations"
+      }
+    ],
+    "fixed_in": null,
+    "id": "C1",
+    "note": "Unparsed EOS ACL replacement loses removal debt. Corrected obligations must retain the earlier removal."
+  },
+  {
+    "changes": [
+      {
+        "case": "oracle/vrf4.json",
+        "corrected": null,
+        "current": "65001:101",
+        "field": "/known_defect_probes/C2/retained_rd"
+      }
+    ],
+    "fixed_in": null,
+    "id": "C2",
+    "note": "Named override must clear the earlier RD and description using the certified native defaults."
+  },
+  {
+    "changes": [
+      {
+        "case": "probes.json",
+        "corrected": true,
+        "current": false,
+        "field": "/eos_acl_live_intake/arguments_available"
+      }
+    ],
+    "fixed_in": "6354d97",
+    "id": "C3",
+    "note": "EOS ACL live arguments are available after validating claimed paths through opaque vendor containers."
+  },
+  {
+    "changes": [
+      {
+        "case": "probes.json",
+        "current": "verified",
+        "field": "/coverage/aggregate_state/2/disposition"
+      },
+      {
+        "case": "probes.json",
+        "current": [
+          "state"
+        ],
+        "field": "/coverage/empty_fields/leaf_paths"
+      }
+    ],
+    "fixed_in": null,
+    "id": "C4",
+    "note": "The aggregate state control leaf is overclaimed. Explicit null and empty containers are also missing from /coverage/empty_fields/leaf_paths; each new leaf must receive its own exact approved transition."
+  },
+  {
+    "changes": [
+      {
+        "case": "oracle/vrf4.json",
+        "corrected": "UNKNOWN",
+        "current": "PROVEN",
+        "field": "/known_defect_probes/C5/outcome/status"
+      }
+    ],
+    "fixed_in": null,
+    "id": "C5",
+    "note": "A missing baseline member must remain missing evidence rather than proving an empty EACH population."
+  },
+  {
+    "changes": [
+      {
+        "case": "probes.json",
+        "corrected": "supported_config",
+        "current": "unsupported",
+        "field": "/absence_read_union/klass"
+      }
+    ],
+    "fixed_in": null,
+    "id": "classify-absence-read-union",
+    "note": "Only the exact absence claim proof reads should control admission. The reason and availability fields must also be approved explicitly when fixed."
+  },
+  {
+    "changes": [
+      {
+        "case": "probes.json",
+        "current": "point",
+        "field": "/negative_fixture/accepted_ceiling"
+      }
+    ],
+    "fixed_in": null,
+    "id": "negative_fixture",
+    "note": "A nonexistent negative fixture currently validates. Certificates must reject missing proof input; the future refusal shape is not known."
+  },
+  {
+    "changes": [
+      {
+        "case": "probes.json",
+        "current": true,
+        "field": "/family_facts/enumerated"
+      }
+    ],
+    "fixed_in": null,
+    "id": "FamilyFacts.enumerated",
+    "note": "Completeness must be explicit. The fixing batch must record whether omission refuses construction or yields false."
+  },
+  {
+    "changes": [
+      {
+        "case": "probes.json",
+        "corrected": "conflicting remote_as for ios-01 neighbor 10.100.0.2 in sequences 1 and 2: 65002 and 65003",
+        "current": "conflicting remote_as for ios-01 neighbor 10.100.0.2 in sequences 1 and 2: 65002 and 65003",
+        "field": "/core_conflict/0/1"
+      }
+    ],
+    "fixed_in": null,
+    "id": "core-bgp-word",
+    "note": "Stale spec claim at 1110472: this core message already has no BGP word. No output correction is authorized by this entry."
+  }
+]

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_adapters.py::test_asdot_numbers_are_converted_to_32_bit_values[cisco.ios.ios_bgp_global-neighbors]","sha256":{"/assertion_sets":"de2070244545bd317cd9912a9d06d8a2","/context":"de72288bcf2a5f3800a0e33773e51f98","/named_assertions":"841f77c7688a79c817749ea1d4467148"}}

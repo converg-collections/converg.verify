@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_every_family_line_form_is_modelled[ipv4 unicast-route-replicate from vrf CV_B unicast bgp 65000 route-map RR]","sha256":{"/context":"c78262fc193a050f4085e46caa4ba448"}}

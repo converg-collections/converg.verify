@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_unplaced_ios_line_is_a_part_with_numbers_only[vrf definition CV_X\\n address-family ipv4\\n  route-replicate from unicast all 1 route-map markerzebraquartz\\n exit-address-family\\n-3]","sha256":{"/context":"cdbbd504e7b9e76ffd7669aaa32ce91e"}}

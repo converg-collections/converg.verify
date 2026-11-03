@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_lag_captures.py::test_synthetic_mixed_static_and_lacp_members_are_refused[  Port: GigabitEthernet3\\n    LACP Mode: Active\\n-  Port: GigabitEthernet3\\n]","sha256":{"/context":"79855c9e7aa8dd7ec644f6f319e461a9"}}

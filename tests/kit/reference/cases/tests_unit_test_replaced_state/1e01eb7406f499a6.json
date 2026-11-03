@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_replaced_state.py::test_composed_block_survives_a_narrow_replacement_and_ends_with_deletion","sha256":{"/composition_steps":"35df8e002ddaa4186af2805ce412c7d3","/context":"97ba5c84e3ccaae23396a1026a217c35","/named_assertions":"c22b34416b36518aca78722310376131"}}

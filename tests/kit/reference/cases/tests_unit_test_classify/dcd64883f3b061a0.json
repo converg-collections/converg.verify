@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_classify.py::test_an_unrendered_delegated_host_is_ambiguous_and_fails_closed","sha256":{"/classification":"64cd97cf07fe3f5a4239802ed296681b","/context":"5f646caf2ebd66f8a9ca65dfa3e7d24b"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv2_parsers_refuse_ospfv3_captures[parse_interface-ios_ospfv3_interface.txt-has no process and router id line]","sha256":{"/context":"91e3c2877a9df1cc3154f2b111ef52d8"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_eos_lag.py::test_synthetic_mode_pairs_that_disagree_or_are_not_words_are_refused[change2-invalid lacpMode \\\\(type NoneType\\\\): not a string]","sha256":{"/context":"1e59d299643c72debfb36bc93bb2b406"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/integration/test_capture_integration.py::test_real_multi_playbook_invocation_uses_one_run","sha256":{"/classification":"7c0cb94ebc570c711e4c4fe15294b4a9","/context":"5dc2dd6ad360aec9ac9ae66aabde53b0","/coverage":"111840a51f35afcb25c815fbd2686569","/plans":"b90613b8217a58b8f3260014b5873baa","/recordings":"99b05d0227bd7b317965873726b09fde"}}

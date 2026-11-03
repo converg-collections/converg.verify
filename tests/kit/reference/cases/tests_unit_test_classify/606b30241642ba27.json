@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_classify.py::test_short_network_platform_names_are_supported[arista.eos.eos_bgp_global-eos-short-eos]","sha256":{"/assertion_sets":"a02e8da0bc687cdf1ba932d581ba4284","/classification":"4b87cbc110a5e0168081bed61c907ece","/context":"5479c85991bd5a0ad35aaf1ec2e9ad2b","/named_assertions":"76e2b2dd015e68e8b5af91d74576a6ea"}}

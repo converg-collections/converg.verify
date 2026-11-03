@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_ipv4_hostile_inputs_refuse_the_read[Reflexive IP access list R\\n    10 permit ip any any\\n-reflexive R: reflexive list R has an unplaceable line]","sha256":{"/context":"6195eae2e4628ccc37ef6a1c30dce63b"}}

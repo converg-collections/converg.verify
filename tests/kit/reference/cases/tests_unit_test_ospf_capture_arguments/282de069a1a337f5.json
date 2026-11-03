@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_capture_arguments.py::test_rebuilt_valid_arguments_are_claimed_and_verified[cisco.ios.ios-ospfv2]","sha256":{"/assertion_sets":"7424910c8ed4667e8d390b46845737cc","/classification":"a6d46d62dd0d12b6b3db3949dbca4f04","/context":"55e4320ce7108269b81d69d797daa262","/named_assertions":"24fc727982cc3894521ebf35087d3903"}}

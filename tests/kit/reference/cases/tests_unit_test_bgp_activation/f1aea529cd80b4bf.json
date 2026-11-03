@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_activation.py::test_two_entries_for_one_afi_and_vrf_are_refused","sha256":{"/assertion_sets":"b880f47c78bb12f197f13bbd03780ad7","/classification":"a9bf4091f21cd333b2d7b04fbfdf7953","/context":"f219add11255840b6f586c81022934b7","/named_assertions":"0afc3a9f0af72e62be7fb4cc33397ed9"}}

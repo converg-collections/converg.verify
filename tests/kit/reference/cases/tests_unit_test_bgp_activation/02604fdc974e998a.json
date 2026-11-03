@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_activation.py::test_a_narrow_reset_fills_no_default_it_did_not_reset","sha256":{"/composition_steps":"d4affa63106c0aa0230ab9605002bd23","/context":"4f8193866f52749bb36b5ff98906cf73","/named_assertions":"8c9fa45f3953ce9d5709bf0364dad03f"}}

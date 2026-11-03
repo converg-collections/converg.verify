@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_unplaced_ios_line_is_a_part_with_numbers_only[vrf definition CV_X\\n rd 65000:1\\n rd 65000:2\\n-3]","sha256":{"/context":"8036a429c852ff5a6fd947528c3dd60c"}}

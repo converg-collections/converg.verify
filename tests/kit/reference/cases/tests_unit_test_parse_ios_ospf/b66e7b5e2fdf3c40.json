@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_the_down_header_words_are_parts_until_an_ospf_capture_of_a_shut_interface[is administratively down, line protocol is down-parts0]","sha256":{"/context":"7aed87da7c7c690495eae5c44a7fd1d2"}}

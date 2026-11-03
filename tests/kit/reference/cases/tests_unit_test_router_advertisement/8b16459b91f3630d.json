@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_router_advertisement.py::test_rib_with_no_vrf_section_leaves_the_cell_unread","sha256":{"/context":"9523f643ba091ab1c0140ea7312e4938","/published":"aaaf83ba5a4f9398950e318823fa72c0","/replay":"95f3cd89f24ef0c60bc979e627126812","/row_outcomes":"b004fd8ba1c23b63f1659d60d64c1854","/verdicts":"df59937833a9888895e186f577250e96"}}

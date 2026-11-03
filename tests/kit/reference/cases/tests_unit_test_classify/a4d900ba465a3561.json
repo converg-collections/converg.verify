@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_classify.py::test_a_failed_task_is_an_automation_failure_even_when_ignored","sha256":{"/classification":"b8ce08acc94e7e6cfafdd83276d28d0f","/context":"e2f95a1ccfa840c63b212e00bd24d80d"}}

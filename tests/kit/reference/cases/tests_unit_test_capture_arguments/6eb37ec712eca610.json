@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_capture_arguments.py::test_a_vaulted_no_log_option_is_masked_twice[rebuilt]","sha256":{"/assertion_sets":"bcf9e63f23fbfb59faf7e0346d612092","/classification":"5122c0824441d32c773762256a1b01ab","/context":"4ca75d65d2e3fe98599e481be86ffaf2","/coverage":"62a1301429b55ae364a7eae71f236c58","/named_assertions":"3fc5c4a4bc3c44dc8c9a1ea88496e51e"}}

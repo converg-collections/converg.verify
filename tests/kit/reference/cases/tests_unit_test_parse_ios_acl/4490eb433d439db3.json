@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_mac_list_hostile_inputs[Extended MAC access list M\\n    10 permit any any\\n    deny any any\\n-mixes numbered and unnumbered rules]","sha256":{"/context":"9ad661ce81024dfeabca8ebb3e9aedc6"}}

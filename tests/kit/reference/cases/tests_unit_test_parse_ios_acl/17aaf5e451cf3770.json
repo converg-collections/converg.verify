@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_mac_list_hostile_inputs[Extended MAC access list M\\n    permit any\\n-mac M line \\\\(type str\\\\)]","sha256":{"/context":"9c3c8fb0665bc38110653b05c80af18d"}}

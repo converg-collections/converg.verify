@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_coverage.py::test_every_legacy_argspec_leaf_has_written_coverage[ios/rd]","sha256":{"/assertion_sets":"ebf5681c48a4bd6ff015bae17e6584f2","/classification":"0cb063b504094568c19cb51e0984db24","/context":"68aa0301f1b159db786382cfb4b35ccb","/coverage":"8ae33d532ccd103df7a49c712531b75f","/named_assertions":"814d76716d10a28dea6287bdf6451a26"}}

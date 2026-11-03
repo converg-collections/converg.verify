@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_neighbor_line_is_refused_not_skipped[retransmission scan time-Last retransmission scan time is NEVER]","sha256":{"/context":"dcba363c62acb1b472e94261526099bf"}}

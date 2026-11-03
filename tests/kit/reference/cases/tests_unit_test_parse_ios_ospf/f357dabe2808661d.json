@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_sole_malformed_neighbor_line_is_an_unreadable_part[Neighbor is up for 00:34:31-Neighbor is up for-fields2-uptime: Neighbor is up for-changes2]","sha256":{"/context":"75e5927a0b95dba546eea47d59ff2fd9"}}

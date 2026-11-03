@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_parsers_refuse_other_shapes[parse_interface_v3-ios_ospf_interface_dr.txt-has a malformed internet address line]","sha256":{"/context":"fd36fe4c1dd20ba673ca986c320f4eae"}}

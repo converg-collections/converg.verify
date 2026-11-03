@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_replaced.py::test_global_replaced_is_supported_and_resets_only_what_the_module_writes[cisco.ios.ios]","sha256":{"/assertion_sets":"a7b0c2532e1bbd4ba0ca9ed60b0b8cfa","/classification":"fde2fa86e941e41685333640dc36a3bc","/context":"e9627a89cbddfd02269aabb4f4d6a702","/named_assertions":"c4ec05d71753e69a877bd45159c4a64a"}}

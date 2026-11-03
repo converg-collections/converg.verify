@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_ipv4_hostile_inputs_refuse_the_read[Extended IP access list A\\nStandard MAC access list M\\n-unrecognised list header \\\\(type str\\\\)]","sha256":{"/context":"5ed285247b04cf5d50b6f7ac7acc6049"}}

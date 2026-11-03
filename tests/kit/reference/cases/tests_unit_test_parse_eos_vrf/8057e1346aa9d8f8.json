@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_eos_vrf.py::test_synthetic_hostile_connected_tables_are_refused[{\"vrfs\": {\"CV_A\": {\"routes\": []}}}-routes has the wrong type]","sha256":{"/context":"b001161049e233c5a8a18f96cf636a79"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_activation.py::test_resets_survive_the_artifact_round_trip","sha256":{"/assertion_sets":"48173304048c825b1ecd7cd2462acbb2","/composed":"ba7aeb4478b05a81adeac763788bc0fb","/composition_steps":"ba7aeb4478b05a81adeac763788bc0fb","/context":"08d73c45f75befaa5f4d70b4d17a8173","/named_assertions":"efa230d3e224ed9e857bbda674dd1732"}}

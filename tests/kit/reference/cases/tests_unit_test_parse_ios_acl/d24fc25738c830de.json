@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_acl.py::test_ipv4_hostile_inputs_refuse_the_read[Extended IP access list A\\n    10 Dynamic D permit ip any any\\nExtended IP access list B\\n    10 permit udp any any eq ssh\\n-1 unreadable part: B: list B: \\\\(type str\\\\)]","sha256":{"/context":"7b8c5226af5a51eca3586ab4e672cf63"}}

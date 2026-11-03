@@ -40,6 +40,7 @@ build_ignore:
   - tests/requirements
   - tests/unit
   - tests/integration
+  - tests/kit
   - tests/guard_proofs
   - tests/output
   # Files that converg and Molecule write when the shipped example runs.

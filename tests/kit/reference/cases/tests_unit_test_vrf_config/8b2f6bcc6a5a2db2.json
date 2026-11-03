@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_refused_read_names_numbers_only[cisco.ios.ios-vrf definition\\n-line 1 opens VRF definition block 1 with a name this parser cannot read]","sha256":{"/context":"10ffda87ef1efca43a10f84b01215b09"}}

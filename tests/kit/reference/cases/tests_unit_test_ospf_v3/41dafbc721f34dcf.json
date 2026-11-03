@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_parsers_refuse_other_shapes[parse_interface_v3-eos_ospf_interface_bdr.json-the OSPFv3 instance must be instance 0]","sha256":{"/context":"447de6d40260769c1fe7aaeb8bf42461"}}

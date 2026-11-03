@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_baseline_preservation.py::test_counter_delta_starts_at_baseline[counts1-UNKNOWN-counter_reset_in_window]","sha256":{"/context":"e16d50dd4cd79f2ca7b9dd18d60fb803","/row_outcomes":"08a05b117d1abe400ddefdab6d0a9276","/verdicts":"44bd0c87bc6bd277492c2afcdcfa94a3"}}

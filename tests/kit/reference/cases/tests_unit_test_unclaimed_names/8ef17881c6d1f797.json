@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_unclaimed_names.py::test_entry_too_long_for_evidence_text_keeps_only_its_task_and_reason","sha256":{"/context":"a80a532f1aa8ce5cbddd86a81843ce6c","/row_outcomes":"c7771e73bc1669e23c004ebe22ac5dd4","/verdicts":"3c0430bd3521afb4367aabab1756b328"}}

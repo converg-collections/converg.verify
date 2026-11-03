@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_unknown_state_word_on_a_full_neighbor_keeps_its_record_age_certified","sha256":{"/context":"40c9ac43000ed7cf1e26a7bba9ea9015"}}

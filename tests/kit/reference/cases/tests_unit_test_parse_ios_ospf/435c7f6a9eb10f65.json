@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_interface_line_is_refused_not_skipped[interface start-GigabitEthernet3 is up, line protocol is up]","sha256":{"/context":"a57152ef4d83d1ea002fd147076ed3bb"}}

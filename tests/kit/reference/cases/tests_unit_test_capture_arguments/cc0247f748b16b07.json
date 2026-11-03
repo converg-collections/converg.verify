@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_capture_arguments.py::test_skipped_checks_are_named_when_arguments_cannot_be_rebuilt[None-non_mapping]","sha256":{"/classification":"c590652f099e5fa0be3403e77ef344a5","/context":"698ad305686a0fda4e3868cb179b2fd5","/coverage":"56781dd0d64e0cfdd8f39c47ad211fee"}}

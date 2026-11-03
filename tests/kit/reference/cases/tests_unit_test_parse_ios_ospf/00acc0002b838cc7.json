@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_dr_line_on_a_drother_interface_is_not_read_as_no_dr","sha256":{"/context":"cb8155242ec4d10a4ed2be0bc7087e58"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_adapters.py::test_asdot_numbers_are_converted_to_32_bit_values[arista.eos.eos_bgp_global-neighbor]","sha256":{"/assertion_sets":"58911ff8597eccb2741ae3ac7e4b3172","/context":"5c30d59a56b1281d3af9658953651cb5","/named_assertions":"cf4badc85244f6afbf966da816819e14"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_unplaced_ios_line_is_a_part_with_numbers_only[vrf definition CV_X\\n address-family ipv4\\n address-family ipv6\\n exit-address-family\\n-3]","sha256":{"/context":"a89c81e49699fd1f521d60dfdd45fa9c"}}

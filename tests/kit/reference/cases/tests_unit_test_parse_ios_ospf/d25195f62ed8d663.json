@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_trailing_text_on_an_interface_line_is_an_unreadable_part[Designated Router (ID) 10.100.255.2, Interface address 10.100.1.2-fields1-designated router]","sha256":{"/context":"8c92169c130959d683391c5758964964"}}

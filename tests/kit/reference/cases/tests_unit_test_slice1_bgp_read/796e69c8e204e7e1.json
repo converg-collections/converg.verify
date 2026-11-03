@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_slice1_bgp_read.py::test_ascii_control_fails_before_discarding_text[ neighbor 10.0.0.9 description {}-4-cisco.ios.ios]","sha256":{"/context":"0156c00e636b5d1161ba328690c6c75d"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_coverage.py::test_every_written_leaf_is_accounted_for[ios/l3_interfaces/ipv6/enable]","sha256":{"/assertion_sets":"4b47ef150f6962ff9be50e097d5246f7","/classification":"803e012ddefa54cb8173e10e0c1c54a4","/context":"5667d7e4597272d4194be0d5e2f63d73","/coverage":"0a7f0dfb2964c465e44067307e32a0ee","/named_assertions":"19bccfc78fbc686774777bb428217d6e"}}

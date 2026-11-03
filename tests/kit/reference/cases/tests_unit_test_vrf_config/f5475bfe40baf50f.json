@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_refused_read_names_numbers_only[arista.eos.eos-vrf instance CV_A\\nvrf instance CV_B\\nvrf instance CV_A\\n-VRF definition block 3 repeats block 1]","sha256":{"/context":"8b66e576ee293e5252f228663e3be3df"}}

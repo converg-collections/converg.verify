@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_presence_gaps.py::test_presence_only_named_availability_survives_actions[baseline_read_failed]","sha256":{"/context":"84065ce67a5f1ad02fbe9802c15e1776","/published":"8ad33d1b139a888accfeaeacaeb10265","/replay":"2be2d5cb97c0ce757d16ddf912d48f96","/row_outcomes":"3492f30ec3ff55d682e3c7ef7c157845","/verdicts":"19325b7a6ae83b719f28e3f9cfa1be82"}}

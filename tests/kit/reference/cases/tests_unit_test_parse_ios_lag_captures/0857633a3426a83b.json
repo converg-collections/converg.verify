@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_lag_captures.py::test_synthetic_member_resets_breaks_are_refused[     10 unknown protocol drops\\n-     0 output errors, 0 collisions, 9 interface resets\\n-repeated resets line]","sha256":{"/context":"ba7160e849ef1e82f9eb1a5fb4e07cfe"}}

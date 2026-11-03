@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_process.py::test_withheld_passive_leaf_does_not_change_process_assertions[passive0-passive_interface]","sha256":{"/assertion_sets":"221e786c2883beb0d3935adf57eaae0b","/context":"2d7aacb73fa79f241abd2da34b739b10","/named_assertions":"777dccf574fce777caee93784ac9cab4","/obligations":"8bcef019589023ac79c2e77b2681ced5"}}

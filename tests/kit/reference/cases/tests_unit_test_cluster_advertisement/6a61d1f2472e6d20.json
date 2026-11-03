@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_cluster_advertisement.py::test_unreadable_baseline_object_never_falls_back_to_the_definition[configuration]","sha256":{"/context":"f2d5c99fa6c048dc5c96deff5e8e54bf","/named_assertions":"3e012efa8af95aa9a519211796bbd41f","/row_outcomes":"47521a4a9795b3734b058c2865c62143","/set_row_outcomes":"e5bfa7288866f94594f171a28ceffbc4"}}

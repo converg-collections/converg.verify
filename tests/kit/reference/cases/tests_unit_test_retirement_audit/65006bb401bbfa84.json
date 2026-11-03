@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_retirement_audit.py::test_vrf_absence_cannot_cover_a_vrf_the_rewrite_named","sha256":{"/assertion_sets":"dbd9933e69423a955f16e37342213a98","/composed":"3a6b395c2bbbf0e995060f12b5ffdcb9","/composition_steps":"3a6b395c2bbbf0e995060f12b5ffdcb9","/context":"429c7c8c33fc2b592719afac03cdf1b8","/named_assertions":"917076796fb7405dc98708adad958237"}}

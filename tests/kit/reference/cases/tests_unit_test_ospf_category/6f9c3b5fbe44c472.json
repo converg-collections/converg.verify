@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_category.py::test_passive_intent_suppresses_adjacency_after_composition","sha256":{"/assertion_sets":"2dd16edc9c45758dcca7ace3d0bdfdba","/composition_steps":"400cc40f462705d8eed47ff70b46f902","/context":"c5363f7eb9cd858e153d42604917102d","/named_assertions":"ffa79b39e2ea3f2d8ca07e0ed05753ce","/obligations":"f2e6d71020c9b2bfcf72b7c30ec8ea8c"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_process_intent_is_named_unclaimed[cisco.ios.ios-process0]","sha256":{"/assertion_sets":"0b1b7573edb0315d69190cb5fd2e64c5","/classification":"ed27a79d40417eb67c429d30a9cf07a0","/context":"1e762d462c051e5c343c859187992a38","/coverage":"d0a38e96c9a6a61ad26066cd96b3599c"}}

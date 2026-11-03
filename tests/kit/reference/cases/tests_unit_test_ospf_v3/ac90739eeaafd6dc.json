@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[cisco.ios.ios-config.processes[].timers.throttle.spf.receive_delay]","sha256":{"/assertion_sets":"ea3a1d2fa161a6746328152399a0b7b0","/context":"7a83fb0157effe04d0b0dec0a7576480","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

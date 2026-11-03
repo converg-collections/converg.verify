@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_fragment_schedule.py::test_schedule_uses_previous_round_end_across_all_device_reads","sha256":{"/context":"3a4fe248073076b3d39277c5f1b073aa","/row_outcomes":"7956ed7b0bdf50699c7a0b40f27cd812","/verdicts":"51a671533c72f04df26048b41d82fff3"}}

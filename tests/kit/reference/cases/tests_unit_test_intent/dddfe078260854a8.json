@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_intent.py::test_assertion_set_serializes_only_an_explicit_block","sha256":{"/assertion_sets":"242da598d3236260bad21c430cc85570","/composed":"9cb3c1c738d68bbbda16faf97f02e4c1","/composition_steps":"9cb3c1c738d68bbbda16faf97f02e4c1","/context":"7e568a86dadda3af8f438a74014abf56","/named_assertions":"1024be00a5534e3adec0f5d47cf46483"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_malformed_extra_neighbor_line_is_refused_not_skipped[link state retransmission-Link State retransmission due in NEVER]","sha256":{"/context":"818e4088169924cc717829158f38adc8"}}

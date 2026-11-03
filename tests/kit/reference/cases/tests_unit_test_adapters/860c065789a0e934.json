@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_adapters.py::test_each_vendor_reads_its_canonical_key_once[cisco.ios.ios_bgp_global-ios_args-neighbors-10.100.0.2]","sha256":{"/assertion_sets":"3e601c1aa00393326e551151a54347e2","/context":"a46602488ed5ed97af2a9af55e380563","/named_assertions":"b3ef8042300483b523b3398ea11b994f"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_eos_vrf.py::test_synthetic_hostile_interface_reads_are_refused[{\"interfaces\": {\"management0\": {\"name\": \"management0\"}}}-not in canonical form]","sha256":{"/context":"da181dd5cd47ce0cac1c3144e644304b"}}

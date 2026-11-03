@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_same_router_twice_on_one_interface_is_refused_even_with_new_addresses","sha256":{"/context":"61c2e653206b08beed868b5c52840168"}}

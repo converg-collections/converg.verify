@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_cluster_advertisement.py::test_baseline_scope_matches_by_uid_and_reads_its_target_vrf","sha256":{"/context":"25ac417e183ab1c3b6154b554f993d53","/named_assertions":"e7c8e7fad26a773f731a58bb0374c5de"}}

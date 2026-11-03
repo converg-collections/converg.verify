@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_classify.py::test_short_network_platform_names_are_supported[cisco.ios.ios_bgp_global-ios-short-ios]","sha256":{"/assertion_sets":"9bbbde3b20de1f778273d9c4affa6a88","/classification":"b4bd577941d3ca4552bff94aa32f4b55","/context":"67a67932743b345bb8741f75b73e970e","/named_assertions":"62d9834ffa84bef08064f087a5757217"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_category.py::test_named_passive_process_adapter[arista.eos.eos]","sha256":{"/assertion_sets":"2eb3f8699eb578f7352c7c80503c3ab5","/context":"ead41c79e0c56cebbda7e3a5c8c6aa7e","/named_assertions":"33bf3013b475e4d6e020ca431eeae19d","/obligations":"5c16630d80eeccc0f1f63c1deab050b7"}}

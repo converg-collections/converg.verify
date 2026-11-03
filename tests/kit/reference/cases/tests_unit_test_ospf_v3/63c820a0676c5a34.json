@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_parsers_refuse_other_shapes[parse_neighbor_detail_v3-ios_ospfv3_neighbor_detail_ospfv3_form.txt-has a malformed OSPFv3 process header]","sha256":{"/context":"4ba298808eaa1f1df310bbaa19839212"}}

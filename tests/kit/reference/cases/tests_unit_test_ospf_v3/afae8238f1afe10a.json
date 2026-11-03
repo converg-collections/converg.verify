@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[cisco.ios.ios-config.processes[].address_family[].log_adjacency_changes.set]","sha256":{"/assertion_sets":"9a0f0ebdea7c9de31970d28b62b0f756","/context":"0dec7506b432a543c39862a181d995b1","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

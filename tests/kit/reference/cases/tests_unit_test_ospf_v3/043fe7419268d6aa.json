@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_leaf_has_no_assertion_and_names_its_reason[arista.eos.eos-config.processes[].address_family[].distance]","sha256":{"/assertion_sets":"a9ddd64fea74e0b67581f4648f4435f4","/context":"a0299f1be6bbd9cde51a3b893f242f81","/obligations":"93a632246f28a39eedc6577fda8be826"},"values":{"/obligations":[[]]}}

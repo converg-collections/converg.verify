@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_capture_arguments.py::test_rebuilt_valid_arguments_are_claimed_and_verified[arista.eos.eos-ospf_interfaces]","sha256":{"/assertion_sets":"e9171a7201e9c9e5ba2589a0708c1abb","/classification":"addcd58eb047ae0778e006c12c0f2734","/context":"d4d438fc67361f928a3589c3af863de4","/named_assertions":"475c8d18545e1e2ab058f56697e0dc01"}}

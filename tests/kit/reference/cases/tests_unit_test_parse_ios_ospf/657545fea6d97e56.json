@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_ios_ospf.py::test_synthetic_trailing_text_on_a_neighbor_line_is_an_unreadable_part[DR is 10.100.1.2 BDR is 0.0.0.0-fields1-DR and BDR-changes1]","sha256":{"/context":"419e60a1ac2c0f42aacb4655d0576c97"}}

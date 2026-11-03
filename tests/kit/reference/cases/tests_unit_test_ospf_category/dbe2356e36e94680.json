@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_category.py::test_withheld_leaf_has_no_assertion_or_row[arista.eos.eos-ospfv2-config.processes[].max_lsa.reset_time]","sha256":{"/assertion_sets":"69d24dd760d9f45a3421aae4d061db74","/context":"67fdc4640cd5b7830352de7d8eec9cd7","/named_assertions":"33bf3013b475e4d6e020ca431eeae19d","/obligations":"5c16630d80eeccc0f1f63c1deab050b7"}}

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_config.py::test_neighbor_line_this_parser_cannot_key_makes_the_read_incomplete[neighbor fe80::1%Ethernet1 remote-as 65000-cisco.ios.ios]","sha256":{"/context":"fc2b29a5285ca531845ae7a314a5d7a9"}}

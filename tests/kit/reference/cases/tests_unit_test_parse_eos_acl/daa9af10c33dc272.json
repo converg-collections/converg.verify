@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_parse_eos_acl.py::test_a_text_and_rule_filter_disagreement_refuses_the_list[30-('ruleFilter', 'dstPort', 'ports')-[3785]-dst_ports]","sha256":{"/context":"adefb38c20a6e45f9c298e4fd2248a00"}}

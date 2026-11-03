@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vrf_config.py::test_unplaced_ios_line_is_a_part_with_numbers_only[vrf definition CV_X\\n route-target export 65000:1\\n route-target export 65000:1\\n-3]","sha256":{"/context":"d9d89f9367f51c4ccc8233b187d3645a"}}

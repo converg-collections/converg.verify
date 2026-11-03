@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_capture.py::test_delegated_unknown_mutation_stays_in_the_plan[localhost-ansible.builtin.shell]","sha256":{"/classification":"4e7534be111573d716b4c2892e18f224","/context":"471f54130d53fb5049ef0f4c9ad900da","/coverage":"e91bd208a52b504212251b570b984dd8","/plans":"2d501464265d5d52d3004b2187f17236"}}

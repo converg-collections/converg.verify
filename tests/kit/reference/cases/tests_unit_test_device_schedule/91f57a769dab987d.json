@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_device_schedule.py::test_late_device_that_never_settles_is_a_convergence_timeout","sha256":{"/context":"4bb5f0cc68adfeae2d1aca0b0c1ee4da","/row_outcomes":"939b997564c53b2817627366e9bf54ff","/verdicts":"ea0e0a38929eba38742d2714341f78c0"}}

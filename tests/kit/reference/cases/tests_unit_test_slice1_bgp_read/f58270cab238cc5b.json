@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_slice1_bgp_read.py::test_ascii_control_fails_before_discarding_text[ neighbor 10.0.0.9 description {}-12-arista.eos.eos]","sha256":{"/context":"4ed84cea992cc8dc5fc98614b41f5ed0"}}
