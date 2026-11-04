@@ -398,7 +398,7 @@ def test_integration_capture_without_a_plan_is_computed(tmp_path, monkeypatch):
         path=snapshot.ROOT / "tests/integration/test_capture_integration.py",
         nodeid="test_capture_integration.py::test_example",
         funcargs={"tmp_path": tmp_path},
-        config=SimpleNamespace(_tmp_path_factory=SimpleNamespace(getbasetemp=lambda: tmp_path)),
+        config=SimpleNamespace(_tmp_path_factory=SimpleNamespace(getbasetemp=lambda: tmp_path.parent)),
     )
     hook = recording.pytest_runtest_call(item)
     next(hook)

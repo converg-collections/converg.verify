@@ -110,6 +110,82 @@ def test_second(request):
     assert "2 passed" in result.stdout
 
 
+def test_import_loader_reads_do_not_change_fixture_dependencies(tmp_path):
+    integration = tmp_path / "tests/integration"
+    integration.mkdir(parents=True)
+    (integration / "capture.txt").write_text("captured")
+    (integration / "test_shared.py").write_text(
+        "from pathlib import Path\n"
+        "CAPTURE = Path(__file__).with_name('capture.txt').read_bytes()\n"
+        "def read_fixture():\n"
+        "    return Path(__file__).with_name('capture.txt').read_text()\n"
+    )
+    source = integration / "test_consumer.py"
+    source.write_text(
+        "from pathlib import Path\n"
+        "import test_shared\n"
+        "def test_fixture_read():\n"
+        "    assert test_shared.CAPTURE == b'captured'\n"
+        "    assert test_shared.read_fixture() == 'captured'\n"
+        "def test_explicit_source_read():\n"
+        "    assert 'def read_fixture' in Path(test_shared.__file__).read_text()\n"
+    )
+    (tmp_path / "conftest.py").write_text(
+        """import json
+import os
+import sys
+from pathlib import Path
+import pytest
+from tests.kit import recording
+
+root = Path(__file__).parent
+sys.path.insert(0, str(root / 'tests/integration'))
+pytest.register_assert_rewrite('test_shared')
+cases = {}
+
+def pytest_configure(config):
+    recording.ROOT = root
+    recording.READS = {}
+    recording.ACTIVE = None
+    Path.read_text = recording.tracked_read
+    Path.read_bytes = recording.tracked_read_bytes
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    recording.ACTIVE = {'fixtures': set()}
+    yield
+    fixtures = recording.ACTIVE['fixtures']
+    fixtures.update(recording.READS.get(str(item.path), set()))
+    cases[item.name] = sorted(fixtures)
+    recording.ACTIVE = None
+
+def pytest_sessionfinish(session):
+    Path(os.environ['READ_REPORT']).write_text(json.dumps(cases))
+"""
+    )
+    environment = dict(os.environ, PYTHONPATH=str(snapshot.ROOT))
+    environment.pop("PYTHONDONTWRITEBYTECODE", None)
+    environment.pop("PYTHONPYCACHEPREFIX", None)
+    reports = []
+    for state in ("cold", "warm"):
+        report = tmp_path / (state + ".json")
+        environment["READ_REPORT"] = str(report)
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(source)],
+            cwd=tmp_path, env=environment, text=True, capture_output=True, check=False, timeout=60,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        reports.append(json.loads(report.read_text()))
+        assert list((integration / "__pycache__").glob("test_shared.*.pyc"))
+    expected = {
+        "test_fixture_read": ["tests/integration/capture.txt"],
+        "test_explicit_source_read": [
+            "tests/integration/capture.txt", "tests/integration/test_shared.py",
+        ],
+    }
+    assert reports == [expected, expected]
+
+
 def test_fixture_walk_keeps_depth_cycles_and_temporary_boundary(tmp_path):
     base = tmp_path / "base"
     inside = base / "inside"
@@ -121,6 +197,10 @@ def test_fixture_walk_keeps_depth_cycles_and_temporary_boundary(tmp_path):
     for _ in range(6):
         nested = [nested]
     cycle = {"outside": outside, "symlink": base / "escape", "deep": nested}
+    cycle["worker_base"] = base
+    base_link = tmp_path / "base_link"
+    base_link.symlink_to(base, target_is_directory=True)
+    cycle["worker_base_link"] = base_link
     cycle["cycle"] = cycle
     item = synthetic_item(base, {"cycle": cycle})
     assert recording.fixture_roots(item) == []

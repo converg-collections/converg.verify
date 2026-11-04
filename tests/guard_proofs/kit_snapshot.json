@@ -33,5 +33,19 @@
     "            visit(definition.cached_result[0])",
     "            pass",
     "tests/kit/test_recording.py::test_dynamic_fixture_discovery"
+  ],
+  [
+    "kit-fixture-root-strict-descendant",
+    "tests/kit/recording.py",
+    "if value.is_dir() and base in value.resolve().parents:",
+    "if value.is_dir() and value.resolve().is_relative_to(base):",
+    "tests/kit/test_recording.py::test_fixture_walk_keeps_depth_cycles_and_temporary_boundary"
+  ],
+  [
+    "kit-fixture-import-cache",
+    "tests/kit/recording.py",
+    "if sys._getframe(2).f_globals.get(\"__name__\") == \"_pytest.assertion.rewrite\":",
+    "if False:",
+    "tests/kit/test_recording.py::test_import_loader_reads_do_not_change_fixture_dependencies"
   ]
 ]

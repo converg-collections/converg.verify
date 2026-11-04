@@ -286,6 +286,10 @@ def profile(frame, event, result):
 
 
 def record_fixture_read(path):
+    # Pytest reads test source when its compiled cache is missing. Exclude that
+    # loader read so cache state cannot change the recorded fixture dependencies.
+    if sys._getframe(2).f_globals.get("__name__") == "_pytest.assertion.rewrite":
+        return
     try:
         relative = str(path.resolve().relative_to(ROOT))
     except (ValueError, TypeError):
@@ -511,7 +515,7 @@ def fixture_roots(item):
         ) or inspect.ismodule(value):
             return
         if isinstance(value, Path):
-            if value.is_dir() and value.resolve().is_relative_to(base):
+            if value.is_dir() and base in value.resolve().parents:
                 roots.add(value.resolve())
         elif isinstance(value, Mapping):
             for key, child in value.items():
