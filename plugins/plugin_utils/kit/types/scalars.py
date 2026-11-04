@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Parameterized scalar, range, text and reviewed-codec contracts."""
+# Canonical domains keep booleans distinct from integers.
+# pylint: disable=unidiomatic-typecheck
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field

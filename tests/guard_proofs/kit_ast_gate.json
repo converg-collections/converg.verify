@@ -1,0 +1,79 @@
+[
+  [
+    "kit-declaration-constructor",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "if not _constructor(_qualified(node.func, names)):",
+    "if False:",
+    "tests/kit/test_ast_gate.py::test_declaration_rejects"
+  ],
+  [
+    "kit-hook-import-source",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "                    _reject(path, node, \"import_source\")\n                if alias.name == \"*\":",
+    "                    pass\n                if alias.name == \"*\":",
+    "tests/kit/test_ast_gate.py::test_hook_forbidden_imports"
+  ],
+  [
+    "kit-hook-module-setattr",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "if any(_within(target, module) for module in imported):",
+    "if False:",
+    "tests/kit/test_ast_gate.py::test_hook_refuses_module_setattr"
+  ],
+  [
+    "kit-hook-call-ban",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "FORBIDDEN_HOOK_CALLS = frozenset({\n    \"open\", \"print\", \"eval\", \"exec\", \"compile\", \"__import__\", \"globals\",\n    \"vars\", \"locals\", \"breakpoint\", \"input\", \"delattr\",\n})",
+    "FORBIDDEN_HOOK_CALLS = frozenset()",
+    "tests/kit/test_ast_gate.py::test_hook_forbidden_calls"
+  ],
+  [
+    "kit-hook-builtins-name",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "if isinstance(node, ast.Name) and node.id == \"__builtins__\":",
+    "if False:",
+    "tests/kit/test_ast_gate.py::test_hook_refuses_dunder_access"
+  ],
+  [
+    "kit-hook-dunder-attribute",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "if isinstance(node, ast.Attribute) and _dunder(node.attr):",
+    "if False:",
+    "tests/kit/test_ast_gate.py::test_hook_refuses_dunder_access"
+  ],
+  [
+    "kit-hook-dunder-import",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "if any(_dunder(part) for part in alias.name.split(\".\")) or alias.asname == \"__builtins__\":",
+    "if False:",
+    "tests/kit/test_ast_gate.py::test_hook_refuses_dunder_access"
+  ],
+  [
+    "kit-hook-attribute-lookup",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "if call in {\"getattr\", \"setattr\", \"hasattr\"}:",
+    "if False:",
+    "tests/kit/test_ast_gate.py::test_hook_refuses_dynamic_attribute_access"
+  ],
+  [
+    "kit-hook-dunder-lookup",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "if _dunder(attribute.value):",
+    "if False:",
+    "tests/kit/test_ast_gate.py::test_hook_refuses_dunder_access"
+  ],
+  [
+    "kit-runtime-import-source",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "return _within(module, \"kit.types\")",
+    "return _within(module, \"kit\")",
+    "tests/kit/test_ast_gate.py::test_hook_refuses_build_module_imports"
+  ],
+  [
+    "kit-root-import-symbol",
+    "plugins/plugin_utils/kit/ast_gate.py",
+    "return symbol is None or symbol in CONSTRUCTORS | CONSTANTS | {\"types\"}",
+    "return True",
+    "tests/kit/test_ast_gate.py::test_hook_refuses_build_module_imports"
+  ]
+]
