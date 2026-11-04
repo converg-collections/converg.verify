@@ -3,34 +3,16 @@
 from inspect import Parameter, signature
 
 from ansible_collections.converg.verify.plugins.plugin_utils import categories, packs
-from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
-    eos_acl,
-    eos_acl_attachment,
-    eos_advertisement,
-    eos_bgp,
-    eos_lag,
-    eos_ospf,
-    eos_vrf,
-    ios_acl,
-    ios_acl_attachment,
-    ios_bgp,
-    ios_lag,
-    ios_ospf,
-    ios_vrf,
-    openshift_advertisement,
-)
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Binding,
     Cell,
     ReadUnavailableError,
     Role,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.manifest import binding_modules
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 
-_MODULES = (
-    ios_bgp, eos_bgp, ios_ospf, eos_ospf, ios_acl, eos_acl, ios_acl_attachment, eos_acl_attachment, ios_lag, eos_lag,
-    openshift_advertisement, eos_advertisement, ios_vrf, ios_vrf.AF, ios_vrf.INTERFACE, eos_vrf, eos_vrf.INTERFACE,
-)
+_MODULES = binding_modules()
 
 
 def _build_registry(modules) -> dict[tuple[str, str], Binding]:

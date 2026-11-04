@@ -28,6 +28,13 @@
     "tests/kit/test_ast_gate.py::test_hook_forbidden_calls"
   ],
   [
+    "kit-declaration-location",
+    "plugins/plugin_utils/kit/manifest_build.py",
+    "        if hook:\n            ast_gate.check_hooks(path)",
+    "        if hook or path.stem.endswith(\"_hooks\"):\n            ast_gate.check_hooks(path)",
+    "tests/kit/test_manifest.py::test_declaration_cannot_select_hook_rules_by_its_name"
+  ],
+  [
     "kit-hook-builtins-name",
     "plugins/plugin_utils/kit/ast_gate.py",
     "if isinstance(node, ast.Name) and node.id == \"__builtins__\":",

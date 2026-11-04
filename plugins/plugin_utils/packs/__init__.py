@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Platform
-from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios, openshift
+from ansible_collections.converg.verify.plugins.plugin_utils.manifest import platform_modules
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import Pack, PackError
 
 __all__ = [
@@ -21,7 +21,7 @@ __all__ = [
     "supported_platforms",
 ]
 
-_MODULES = (ios, eos, openshift)
+_MODULES = platform_modules()
 
 
 def _build_registry(modules) -> dict[str, Platform]:

@@ -1,9 +1,9 @@
 [
   [
     "kit-snapshot-registry-order",
-    "plugins/plugin_utils/categories/__init__.py",
-    "_MODULES = (bgp, ospf, acl,",
-    "_MODULES = (ospf, bgp, acl,",
+    "plugins/plugin_utils/manifest.py",
+    "        bgp,\n        ospf,",
+    "        ospf,\n        bgp,",
     "tests/kit/test_differential.py::test_registry_order"
   ],
   [
