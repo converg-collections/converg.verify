@@ -24,6 +24,13 @@ ROOT = Path(__file__).resolve().parents[2]
 PLATFORM_LITERAL_EXEMPTIONS = (
     Path("plugin_utils/packs"),
     Path("plugin_utils/bindings"),
+    Path("plugin_utils/services"),
+    Path("plugin_utils/platforms"),
+    Path("plugin_utils/manifest.py"),
+    # The transition builder retains old module order. Only the device-form table
+    # may name platforms inside the new value types; the rest of the kit stays neutral.
+    Path("plugin_utils/kit/manifest_build.py"),
+    Path("plugin_utils/kit/types/tables.py"),
 )
 
 

@@ -1,0 +1,51 @@
+[
+  [
+    "kit-unique-category",
+    "plugins/plugin_utils/kit/registration.py",
+    "if name in categories:",
+    "if False:",
+    "tests/kit/test_ownership.py::test_planted_duplicate_owner[category]"
+  ],
+  [
+    "kit-category-registry-unique",
+    "plugins/plugin_utils/categories/__init__.py",
+    "if category.name in registry:",
+    "if False:",
+    "tests/kit/test_ownership.py::test_category_registry_itself_refuses_duplicates"
+  ],
+  [
+    "kit-unique-action",
+    "plugins/plugin_utils/kit/registration.py",
+    "if name in actions:",
+    "if False:",
+    "tests/kit/test_ownership.py::test_planted_duplicate_owner[action]"
+  ],
+  [
+    "kit-unique-read-identity",
+    "plugins/plugin_utils/kit/registration.py",
+    "if key in reads and reads[key] is not read:",
+    "if False:",
+    "tests/kit/test_ownership.py::test_planted_duplicate_owner[read]"
+  ],
+  [
+    "kit-one-read-owner",
+    "plugins/plugin_utils/kit/registration.py",
+    "if key in owners:",
+    "if False:",
+    "tests/kit/test_ownership.py::test_repeated_read_owner_is_not_a_consumer"
+  ],
+  [
+    "kit-fresh-manifest",
+    "plugins/plugin_utils/kit/manifest_build.py",
+    "    if check:\n        raise ManifestError(\"stale_manifest\")",
+    "    if False:\n        raise ManifestError(\"stale_manifest\")",
+    "tests/kit/test_manifest.py::test_stale_manifest_is_refused_without_values"
+  ],
+  [
+    "kit-core-platform-neutral",
+    "plugins/plugin_utils/kit/registration.py",
+    "\"\"\"Frozen registration records for the transition from existing modules.\"\"\"",
+    "\"\"\"Frozen registration records for ios modules.\"\"\"",
+    "tests/unit/test_platform_registry.py::test_platform_literals_stay_in_declaration_directories"
+  ]
+]
