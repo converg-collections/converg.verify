@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Verified canonical digest of a committed fixture hash"
+condition = "AND"
+regexTarget = "secret"
+paths = ['^tests/kit/reference/corpus\.json$']
+regexes = ['^77abb23a415a3a297e44bf2cd75469d7$']

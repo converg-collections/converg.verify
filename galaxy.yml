@@ -28,6 +28,7 @@ build_ignore:
   - .git
   - .github
   - .gitignore
+  - .gitleaks.toml
   # Only docs/docsite ships. It holds the user guide for the collection docsite.
   - docs/*.md
   - docs/proof
