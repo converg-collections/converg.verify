@@ -100,6 +100,10 @@ jobs:
             sleep "$pause"
           done
           .venv-dev/bin/ansible-galaxy collection list -p ~/.ansible/collections
+          # Cluster replay and copied guard workers use the checkout collection tree.
+          test -d "$HOME/.ansible/collections/ansible_collections/kubernetes/core"
+          mkdir -p .collections/ansible_collections
+          ln -s "$HOME/.ansible/collections/ansible_collections/kubernetes" .collections/ansible_collections/kubernetes
       - name: Import vendor plugins
         run: .venv-dev/bin/python scripts/check_vendor_imports.py ~/.ansible/collections
       - name: Unit and integration tests

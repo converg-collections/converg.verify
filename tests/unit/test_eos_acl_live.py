@@ -85,7 +85,7 @@ def test_source_digit_known_name(callback, monkeypatch, tmp_path):
     assert socket.getservbyport(179) == 'bgp'
     ace = control_plane_ace(210, source={'any': True, 'port_protocol': {'eq': '179'}})
     record, published = admitted(callback, monkeypatch, tmp_path,
-                                arguments(ace, name='default-control-plane-acl'), V4)
+                                 arguments(ace, name='default-control-plane-acl'), V4)
     assert record['fields']['lists'][0]['entries'][0]['src_ports'] == ['eq', [179]]
     entries = [item['expected']['entries'] for item in published['obligations']
                if 'entries' in item['expected']]
@@ -132,7 +132,9 @@ def refused(callback, monkeypatch, tmp_path, raw, reason, *, hidden=()):
 
 
 def test_source_digit_unmapped_name(callback, monkeypatch, tmp_path):
-    name = socket.getservbyport(8082).replace('_', '-')
+    # Pin the synthetic service mapping instead of relying on the host database.
+    name = 'us-cli'
+    monkeypatch.setattr(socket, 'getservbyport', lambda number: name)
     assert name not in f.EOS.ports[6].entries
     raw = arguments()
     raw['config'][0]['acls'][0]['aces'][0]['source']['port_protocol'] = {'eq': '8082'}
