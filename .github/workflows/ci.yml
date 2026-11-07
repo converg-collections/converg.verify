@@ -126,23 +126,6 @@ jobs:
         run: .venv-dev/bin/python scripts/check_vendor_imports.py ~/.ansible/collections
       - name: Unit, integration, and framework tests
         run: .venv-dev/bin/python -m pytest -n 4 --dist loadfile tests/unit tests/integration tests/kit -rs --junitxml=test-results.xml
-      - name: Compare recorded behavior with the reference
-        if: matrix.ansible-core == '2.21' && matrix.python == '3.14' && matrix.collections == 'floor'
-        env:
-          TMPDIR: ${{ runner.temp }}/reference-recording
-        run: |
-          mkdir -p "$TMPDIR"
-          .venv-dev/bin/python scripts/kit_snapshot.py --workers 4
-      - name: Retain reference diagnostics
-        if: always() && matrix.ansible-core == '2.21' && matrix.python == '3.14' && matrix.collections == 'floor'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: reference-diagnostics
-          path: |
-            ${{ runner.temp }}/reference-recording/converg-kit-*/actual.log
-            ${{ runner.temp }}/reference-recording/converg-kit-*/actual-metrics.json
-          if-no-files-found: ignore
-          retention-days: 14
       - name: Retain test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -154,6 +137,72 @@ jobs:
       - name: ansible-test sanity
         if: matrix.collections == 'floor'
         run: ./scripts/sanity.sh
+
+  reference:
+    name: recorded behavior
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14.8"
+      # This environment reproduces the reference. The test matrix above checks
+      # compatibility with every supported Ansible version and its latest patch.
+      - name: Create the reference environment
+        run: |
+          python -m venv .venv-dev
+          .venv-dev/bin/python -m pip install "ansible-core==2.20.8" -r requirements-dev.txt -r requirements-openshift.txt
+          .venv-dev/bin/python --version
+          .venv-dev/bin/ansible --version
+          .venv-dev/bin/python -m pip freeze
+      - name: Install vendor collections
+        # Galaxy sometimes answers with a transient gateway error. Try the
+        # install up to three times; a failed third attempt fails the step
+        # with the install's own exit code.
+        run: |
+          for attempt in 1 2 3; do
+            status=0
+            .venv-dev/bin/ansible-galaxy collection install \
+              -r tests/requirements/collections-floor.yml \
+              -p ~/.ansible/collections || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::ansible-galaxy collection install failed 3 times (exit $status)"
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 1 ]; then pause=10; else pause=30; fi
+            echo "ansible-galaxy collection install failed (exit $status), attempt $attempt of 3; retrying in ${pause}s"
+            sleep "$pause"
+          done
+          .venv-dev/bin/ansible-galaxy collection list -p ~/.ansible/collections
+          # Cluster replay and copied guard workers use the checkout collection tree.
+          test -d "$HOME/.ansible/collections/ansible_collections/kubernetes/core"
+          mkdir -p .collections/ansible_collections
+          ln -s "$HOME/.ansible/collections/ansible_collections/kubernetes" .collections/ansible_collections/kubernetes
+      - name: Import vendor plugins
+        run: .venv-dev/bin/python scripts/check_vendor_imports.py ~/.ansible/collections
+      - name: Compare recorded behavior with the reference
+        env:
+          TMPDIR: /tmp/converg-reference-recording
+        run: |
+          mkdir -p "$TMPDIR"
+          .venv-dev/bin/python scripts/kit_snapshot.py --workers 4
+      - name: Retain full reference evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: reference-evidence
+          path: /tmp/converg-reference-recording/converg-kit-*/
+          if-no-files-found: warn
+          retention-days: 14
 
   security:
     name: security
@@ -186,7 +235,7 @@ jobs:
   checks:
     name: checks
     if: always()
-    needs: [plan, lint, test, security]
+    needs: [plan, lint, test, reference, security]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

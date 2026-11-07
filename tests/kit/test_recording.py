@@ -303,3 +303,97 @@ def test_recording_errors_fail_write_and_comparison(tmp_path, error):
     assert {p.relative_to(target): p.read_bytes() for p in target.rglob("*.json")} == reference
     with pytest.raises(ValueError, match="recording_error.*synthetic"):
         list(snapshot.compare_reference(target, source))
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_fixture_replay_order_is_independent_of_directory_enumeration(tmp_path, monkeypatch, reverse):
+    from ansible_collections.converg.verify.plugins.plugin_utils import artifact, deciding
+
+    from tests.kit import fixtures
+
+    root = tmp_path / "runs"
+    root.mkdir()
+    for name, sealed in (("z-sealed", True), ("a-sealed", True), ("z-capture", False), ("a-capture", False)):
+        directory = root / name
+        directory.mkdir()
+        # Reversed task identities must remain in this order within each fixture.
+        (directory / "tasks.jsonl").write_text(json.dumps({"task": 2, "fixture": name}) + "\n"
+                                              + json.dumps({"task": 1, "fixture": name}) + "\n")
+        if sealed:
+            (directory / "plan.json").write_text(json.dumps({"fixture": name}))
+    original = Path.rglob
+
+    def enumerated(path, pattern):
+        return iter(sorted(original(path, pattern), reverse=reverse))
+
+    calls = []
+
+    def compute(records, *args):
+        calls.append([(row["fixture"], row["task"]) for row in records])
+        return records
+
+    monkeypatch.setattr(Path, "rglob", enumerated)
+    monkeypatch.setattr(fixtures, "compute_tasks", compute)
+    monkeypatch.setattr(deciding, "reconcile", lambda *args, **kwargs: {})
+    monkeypatch.setattr(deciding, "build_body_and_counts", lambda *args: ({}, {}))
+    monkeypatch.setattr(artifact, "recomputed_result", lambda *args: {})
+    monkeypatch.setattr(recording, "ACTIVE", {})
+    monkeypatch.setattr(recording, "ROOT", snapshot.ROOT)
+    item = synthetic_item(tmp_path, {"run": root})
+    hook = recording.pytest_runtest_call(item)
+    next(hook)
+    with pytest.raises(StopIteration):
+        next(hook)
+    assert calls == [[(name, 2), (name, 1)] for name in
+                     ("a-sealed", "z-sealed", "a-capture", "z-capture")]
+    assert len(recording.ACTIVE["recordings"]) == 4
+
+
+@pytest.mark.parametrize("source,names", [
+    ("test_evidence_witness_integration.py", ["ios-ignored_failure-enforce", "ios-witness-enforce", "ios-rescue-enforce"]),
+    ("test_cluster_replay_integration.py", ["case-c10-stuck-stale", "case-c8-router-has-better-static-route", "baseline"]),
+    ("test_evidence_integrity_integration.py", ["ios-role-enforce", "ios-clean-enforce"]),
+    ("test_molecule_example.py", ["bgp-neighbor", "bgp-hidden-failure"]),
+    ("test_templated_arguments_integration.py", ["ios-templated-enforce", "ios-clean-enforce", "ios-vault_plain_as-enforce", "ios-vault_matched-enforce", "ios-vault_unmatched-enforce"]),
+])
+def test_reference_fixture_order_keeps_unknown_directories_and_nested_runs(tmp_path, monkeypatch, source, names):
+    from tests.kit.fixture_order import fixture_paths
+
+    for name in [*reversed(names), "new-fixture"]:
+        for run in ("second", "first"):
+            path = tmp_path / name / "spool" / run / "plan.json"
+            path.parent.mkdir(parents=True)
+            path.write_text("{}")
+    original = Path.rglob
+    monkeypatch.setattr(Path, "rglob", lambda path, pattern: iter(sorted(original(path, pattern), reverse=True)))
+    paths = fixture_paths(tmp_path, "plan.json", source)
+    assert [(path.relative_to(tmp_path).parts[0], path.parent.name) for path in paths] == [
+        (name, run) for name in [*names, "new-fixture"] for run in ("first", "second")]
+
+
+@pytest.mark.parametrize("cached", [False, True])
+@pytest.mark.parametrize("case,expected", [
+    ("test_directory_mode_refuses_an_older_run_on_the_last_line", ("pass_run", "fail_run")),
+    ("test_directory_mode_fail_line_last", ("fail_run", "pass_run")),
+])
+def test_copied_witness_runs_follow_fixture_identity_instead_of_random_ids(tmp_path, cached, case, expected):
+    from tests.kit.fixture_order import copied_runs, fixture_paths
+
+    names = {"pass_run": "f" * 32, "fail_run": "a" * 32}
+    values = {name: SimpleNamespace(run=tmp_path / "original" / token) for name, token in names.items()}
+    item = SimpleNamespace(
+        path=Path("tests/integration/test_evidence_witness_integration.py"),
+        nodeid="test_evidence_witness_integration.py::" + case,
+        funcargs={} if cached else values,
+        _request=SimpleNamespace(_fixture_defs={
+            name: SimpleNamespace(cached_result=(value, None, None)) for name, value in values.items()
+        } if cached else {}),
+    )
+    for token in [*names.values(), "0" * 32]:
+        path = tmp_path / "copied" / ".converg" / token / "plan.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("{}")
+    copies = copied_runs(item)
+    assert copies == tuple(names[name] for name in expected)
+    paths = fixture_paths(tmp_path / "copied", "plan.json", item.path, copies=copies)
+    assert [path.parent.name for path in paths] == [*copies, "0" * 32]

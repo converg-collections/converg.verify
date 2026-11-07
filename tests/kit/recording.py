@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from scripts.kit_snapshot import corpus, encoded, known_defects, source_fingerprint
+from tests.kit.fixture_order import copied_runs, fixture_paths
 
 # Runtime metadata is excluded by name, never by value. Missing and present metadata
 # keep their distinction. Policy intervals, deadlines and row semantics stay intact.
@@ -576,8 +577,11 @@ def pytest_runtest_call(item):
 
     recordings = []
     item._kit_roots = fixture_roots(item)
+    copies = copied_runs(item)
     for root in item._kit_roots:
-        for path in root.rglob("plan.json"):
+        # Fixture discovery order must not depend on the host filesystem.
+        # Calls and task lists within each recording retain their execution order.
+        for path in fixture_paths(root, "plan.json", item.path, copies=copies):
             try:
                 plan = json.loads(path.read_text())
                 tasks = path.with_name("tasks.jsonl")
@@ -615,7 +619,7 @@ def pytest_runtest_call(item):
                 )
         # Callback-only integration tests publish tasks without sealing a plan.
         # Their capture streams still need classification, coverage and intent.
-        for path in root.rglob("tasks.jsonl"):
+        for path in fixture_paths(root, "tasks.jsonl", item.path, copies=copies):
             if path.with_name("plan.json").exists():
                 continue
             try:
@@ -627,7 +631,7 @@ def pytest_runtest_call(item):
                 recordings.append(
                     {"recording_error": type(error).__name__, "detail": canonical(str(error))}
                 )
-        for path in root.rglob("converg-*.json"):
+        for path in fixture_paths(root, "converg-*.json", item.path, copies=copies):
             try:
                 payload = json.loads(path.read_text())
                 if payload.get("schema_version") == "converg.v1":

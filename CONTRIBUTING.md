@@ -47,8 +47,11 @@ flock /tmp/converg-gate.lock .venv-dev/bin/python -m pytest -n 4 --dist loadfile
 ./scripts/sanity.sh
 ```
 
-The current-core cell with the lowest supported collections also compares
-recorded behavior against the committed reference.
+A separate job compares recorded behavior against the committed reference. It uses
+Python 3.14.8, ansible-core 2.20.8 and the lowest supported collections, which
+reproduce the reference. Other Ansible versions can expose different invocation
+metadata. The compatibility matrix still tests every supported version. CI retains
+full reference recordings, logs and metrics for 14 days, including failed attempts.
 
 CI also checks for secrets and known vulnerabilities in the optional OpenShift
 Python dependencies. These checks do not certify live device behavior.
