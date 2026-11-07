@@ -1,7 +1,6 @@
 # Contributing to converg
 
-Thank you for helping. This file says how to set up, what to run before a pull
-request, and what a change must include.
+Use this guide to set up the development environment and prepare a reviewed change.
 
 Everyone in project spaces follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -20,13 +19,16 @@ you write code.
 
 The tests and `scripts/sanity.sh` run Ansible from a virtual environment named
 `.venv-dev` in the repository root. Use a supported ansible-core and Python pair
-from the [README](README.md#compatibility).
+from the [compatibility guide](docs/compatibility.md).
 
 ```sh
 python3.13 -m venv .venv-dev
-.venv-dev/bin/python -m pip install "ansible-core~=2.20.0" pytest pytest-xdist ruff
+.venv-dev/bin/python -m pip install "ansible-core~=2.20.0" -r requirements-dev.txt
+.venv-dev/bin/python -m pip install -r requirements-openshift.txt
 .venv-dev/bin/ansible-galaxy collection install \
     -r tests/requirements/collections-floor.yml -p ~/.ansible/collections
+mkdir -p .collections/ansible_collections
+ln -s "$HOME/.ansible/collections/ansible_collections/kubernetes" .collections/ansible_collections/kubernetes
 ```
 
 `collections-floor.yml` pins the lowest vendor collection versions converg is
@@ -34,19 +36,22 @@ tested with. `collections-newest.yml` installs the newest releases.
 
 ## Checks
 
-Run these from the repository root. CI runs the same checks on every
-supported ansible-core and Python pair for pushes to `main` and for pull
-requests from forks. A push to any other branch runs them on the oldest and
-the newest supported pair only, so run the full set locally when a change
-could depend on the version.
+Run these from the repository root. CI runs the full supported matrix on main,
+on every pull request, on the weekly schedule, and on manual dispatch. Other
+branch pushes run the oldest and newest supported combinations.
 
 ```sh
 .venv-dev/bin/ruff check .
-.venv-dev/bin/python -m pytest tests/unit tests/integration
-.venv-dev/bin/python -m pytest -n 6 --dist loadfile tests/unit tests/integration
+flock /tmp/converg-gate.lock .venv-dev/bin/python -m pytest -n 4 --dist loadfile tests/unit tests/integration tests/kit
 .venv-dev/bin/python scripts/check_vendor_imports.py
 ./scripts/sanity.sh
 ```
+
+The current-core cell with the lowest supported collections also compares
+recorded behavior against the committed reference.
+
+CI also checks for secrets and known vulnerabilities in the optional OpenShift
+Python dependencies. These checks do not certify live device behavior.
 
 `check_vendor_imports.py` imports every vendor module converg reads through.
 It catches a vendor collection that installs cleanly but cannot load with the
@@ -74,7 +79,7 @@ A change must never let converg report PASS on evidence it did not read.
 The supported ansible-core range is `requires_ansible` in `meta/runtime.yml`.
 To change it, update `meta/runtime.yml`, the support window in
 `scripts/ci_plan.py`, the `tests/sanity/ignore-*.txt` files, the
-compatibility table in the README and a changelog fragment together.
+compatibility guide and a changelog fragment together.
 
 ## Commits and pull requests
 
@@ -83,3 +88,16 @@ Use a conventional commit type such as `feat:`, `fix:`, `docs:`, `ci:` or
 
 By contributing you agree that your contribution is licensed under
 GPL-3.0-or-later, the license of this project.
+
+## Recorded test evidence
+
+Historical oracle sources are archived with their original commit IDs and file
+hashes. See [the source record](tests/kit/oracle/SOURCES.md). The reference comparison
+keeps its original metadata and resolves the same baseline tree through a checked
+history map. Use a full clone when explaining a reference difference.
+
+Intentional test identity changes are listed separately in
+[`tests/kit/metadata-corrections.json`](tests/kit/metadata-corrections.json).
+Each change names one exact collection entry. The comparison restores that entry
+and checks the original whole-list digest, so other membership changes still fail.
+Raw recordings and the original reference remain unchanged.

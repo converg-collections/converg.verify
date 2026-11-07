@@ -26,8 +26,8 @@ Requirements
 - The vendor collection for each platform you change: ``cisco.ios`` for
   IOS-XE and ``arista.eos`` for EOS.
 
-The README lists the ansible-core, Python and vendor collection versions that
-converg is tested with.
+The repository compatibility guide lists the ansible-core, Python and vendor
+collection versions that converg is tested with. The README links to that guide.
 
 Enable the capture callback
 ---------------------------

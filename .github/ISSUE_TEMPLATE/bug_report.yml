@@ -1,0 +1,28 @@
+name: Bug report
+description: Report incorrect behavior or an unexpected verification result.
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: "For sensitive reports, follow SECURITY.md. Do not attach secrets or private device output."
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include the verdict and its stated scope when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide a minimal playbook and synthetic configuration.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit, Ansible, Python, collection versions, device platform, and device software.
+    validations:
+      required: true
