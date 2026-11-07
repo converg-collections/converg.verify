@@ -107,7 +107,7 @@ def test_two_categories_and_cells_keep_populations_separate(probe):
 ])
 def test_preservation_without_bgp_uses_declared_health_and_witness(probe, monkeypatch,
                                                                healthy, elapsed, status):
-    monkeypatch.delitem(categories.REGISTRY, 'bgp')
+    monkeypatch.setattr(categories, 'REGISTRY', {name: value for name, value in categories.REGISTRY.items() if name != 'bgp'})
     item, obs = probe_input(probe, healthy=healthy, elapsed=elapsed)
     result = preservation_evaluate(context(), ['ios-01'], [obs], [item])
     finding = result['findings'][0]

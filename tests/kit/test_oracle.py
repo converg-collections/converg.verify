@@ -3,7 +3,7 @@
 import hashlib
 import json
 import re
-import subprocess
+import tarfile
 
 import pytest
 
@@ -25,12 +25,23 @@ def test_oracle_matches_held_source(source, commit):
     assert value["test_files_sha256"] == snapshot.field_fingerprint(value["test_files"])
     assert value["probe_provenance"].startswith("SYNTHETIC")
     assert value["probe_source_sha256"] == snapshot.digest(snapshot.ROOT / "tests/kit/held.py")
+    source = json.loads((root / "sources.json").read_text())[source]
+    assert source["source_commit"] == commit
+    archive_path = root / source["archive"]
+    assert snapshot.digest(archive_path) == source["sha256"]
+    with tarfile.open(archive_path) as archive:
+        members = archive.getmembers()
+        assert all(member.isfile() for member in members)
+        assert len(members) == len({member.name for member in members})
+        assert {member.name for member in members} == set(source["files"])
+        contents = {member.name: archive.extractfile(member).read() for member in members}
     checked = {}
 
     def source_digest(name):
         if name not in checked:
-            data = subprocess.check_output(["git", "show", f"{commit}:{name}"], cwd=snapshot.ROOT)
+            data = contents[name]
             checked[name] = hashlib.sha256(data).hexdigest()
+            assert checked[name] == source["files"][name]
         return checked[name]
 
     for name, expected in value["test_files"].items():

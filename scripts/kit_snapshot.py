@@ -219,6 +219,28 @@ def compare_compact(name, reference, actual, ledger=()):
             yield f"{name} {field}: stored value does not match its digest"
 
 
+def comparison_ledger(root=ROOT):
+    """Load exact product corrections and separately bounded test identity changes."""
+    runtime_path = root / "tests/kit/corrections.json"
+    ledger = json.loads(runtime_path.read_text()) if runtime_path.exists() else []
+    metadata_path = root / "tests/kit/metadata-corrections.json"
+    metadata = json.loads(metadata_path.read_text()) if metadata_path.exists() else []
+    for entry in metadata:
+        for change in entry["changes"]:
+            field = change["field"]
+            if (
+                change["case"] != "collection.json"
+                or not isinstance(field, str)
+                or not field.startswith("/")
+                or not field[1:].isascii()
+                or not field[1:].isdigit()
+                or any(not isinstance(change[key], str) or not change[key].startswith("tests/")
+                       for key in ("current", "corrected"))
+            ):
+                raise ValueError("metadata corrections require exact collected test identities")
+    return ledger + metadata
+
+
 def compare_reference(reference, actual, ledger=()):
     metadata = json.loads((reference / "format.json").read_text())
     if metadata != {"format": FORMAT, "base_commit": BASE}:
@@ -361,9 +383,30 @@ def machine_gate():
         yield
 
 
+def historical_commit(commit):
+    """Locate the same source tree after commit metadata has been rewritten."""
+    history = json.loads((ROOT / "tests/kit/history.json").read_text())
+    if history.get("format") != 1:
+        raise ValueError("unknown historical source map")
+    entry = history["commits"].get(commit)
+    if entry is None:
+        return commit
+    resolved, expected_tree = entry["commit"], entry["tree"]
+    if any(len(value) != 40 or any(char not in "0123456789abcdef" for char in value)
+           for value in (resolved, expected_tree)):
+        raise ValueError("invalid historical source identity")
+    tree = subprocess.check_output(
+        ["git", "rev-parse", "--verify", resolved + "^{tree}"], cwd=ROOT, text=True
+    ).strip()
+    if tree != expected_tree:
+        raise ValueError("historical source tree changed")
+    return resolved
+
+
 @contextmanager
 def base_checkout(commit):
     """Use an owned detached checkout, with its own collection link, then remove it."""
+    commit = historical_commit(commit)
     directory = Path(tempfile.mkdtemp(prefix="converg-kit-explain-")) / "base"
     subprocess.run(
         ["git", "worktree", "add", "--detach", str(directory), commit], cwd=ROOT, check=True
@@ -513,8 +556,7 @@ def main():
         write_compact(actual_path, target)
         print(f"wrote {len(actual_files)} reference files")
         return 0
-    ledger_path = ROOT / "tests/kit/corrections.json"
-    ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else []
+    ledger = comparison_ledger()
     failures = list(islice(compare_reference(target, actual_path, ledger), 81))
     print("\n".join(failures[:80]) if failures else f"{len(actual_files)} reference files match")
     if len(failures) > 80:
