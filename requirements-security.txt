@@ -1,0 +1,2 @@
+# Tool used by the dependency audit job.
+pip-audit==2.10.1

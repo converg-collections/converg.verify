@@ -1,0 +1,4 @@
+# Local and CI test tools. Ansible is selected separately for each support pair.
+pytest==9.1.1
+pytest-xdist==3.8.0
+ruff==0.16.8

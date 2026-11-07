@@ -1,0 +1,15 @@
+[
+  {
+    "id": "CI1",
+    "fixed_in": "ci: test merge results and check dependency security",
+    "note": "The same-repository pull request test now expects the full merge-result matrix. Only its generated test identity changes; all other collected tests retain the original whole-list digest.",
+    "changes": [
+      {
+        "case": "collection.json",
+        "field": "/1225",
+        "current": "tests/unit/test_ci_plan.py::test_plan_for_each_event_and_ref[pull_request-refs/pull/7/merge-coverg/converg-False-cells6]",
+        "corrected": "tests/unit/test_ci_plan.py::test_plan_for_each_event_and_ref[pull_request-refs/pull/7/merge-coverg/converg-True-cells6]"
+      }
+    ]
+  }
+]

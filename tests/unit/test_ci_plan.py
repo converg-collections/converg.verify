@@ -45,7 +45,7 @@ CORNERS = _cells(("2.19", "3.11", "floor"), ("2.21", "3.14", "newest"))
     ("schedule", "refs/heads/main", "", True, FULL),
     ("workflow_dispatch", "refs/heads/main", "", True, FULL),
     ("workflow_dispatch", "refs/heads/feature/ospf", "", True, FULL),
-    ("pull_request", "refs/pull/7/merge", OWN, False, []),
+    ("pull_request", "refs/pull/7/merge", OWN, True, FULL),
     ("pull_request", "refs/pull/8/merge", FORK, True, FULL),
 ])
 def test_plan_for_each_event_and_ref(event, ref, head, run, cells):

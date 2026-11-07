@@ -10,8 +10,7 @@ name: CI
   # any other branch runs the two corner cells. Tag pushes do not run it.
   push:
     branches: ["**"]
-  # Pull requests from forks run the full matrix. A pull request from a branch
-  # of this repository runs nothing, because the branch push already ran CI.
+  # Test the merge result for every pull request with the full matrix.
   pull_request:
   schedule:
     # Weekly, so a new vendor collection release is tested even without a push.
@@ -22,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,11 +29,14 @@ jobs:
     name: plan
     # Pinned so a change of the ubuntu-latest image cannot change results unnoticed.
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       run: ${{ steps.plan.outputs.run }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
@@ -48,25 +50,41 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
-      - run: python -m pip install ruff==0.16.8
+      - run: python -m pip install -r requirements-dev.txt
       - run: ruff check .
+      - name: Validate workflows
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
 
   test:
     name: core ${{ matrix.ansible-core }}, py ${{ matrix.python }}, ${{ matrix.collections }} collections
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python }}
       # The integration tests and scripts/sanity.sh run Ansible from .venv-dev.
@@ -76,7 +94,7 @@ jobs:
         run: |
           python -m venv .venv-dev
           .venv-dev/bin/python -m pip install --upgrade pip
-          .venv-dev/bin/python -m pip install "ansible-core~=${{ matrix.ansible-core }}.0" pytest==9.1.1
+          .venv-dev/bin/python -m pip install "ansible-core~=${{ matrix.ansible-core }}.0" -r requirements-dev.txt
           .venv-dev/bin/python -m pip install -r requirements-openshift.txt
       - name: Install vendor collections
         # Galaxy sometimes answers with a transient gateway error. Try the
@@ -106,8 +124,83 @@ jobs:
           ln -s "$HOME/.ansible/collections/ansible_collections/kubernetes" .collections/ansible_collections/kubernetes
       - name: Import vendor plugins
         run: .venv-dev/bin/python scripts/check_vendor_imports.py ~/.ansible/collections
-      - name: Unit and integration tests
-        run: .venv-dev/bin/python -m pytest tests/unit tests/integration -rs
+      - name: Unit, integration, and framework tests
+        run: .venv-dev/bin/python -m pytest -n 4 --dist loadfile tests/unit tests/integration tests/kit -rs --junitxml=test-results.xml
+      - name: Compare recorded behavior with the reference
+        if: matrix.ansible-core == '2.21' && matrix.python == '3.14' && matrix.collections == 'floor'
+        env:
+          TMPDIR: ${{ runner.temp }}/reference-recording
+        run: |
+          mkdir -p "$TMPDIR"
+          .venv-dev/bin/python scripts/kit_snapshot.py --workers 4
+      - name: Retain reference diagnostics
+        if: always() && matrix.ansible-core == '2.21' && matrix.python == '3.14' && matrix.collections == 'floor'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: reference-diagnostics
+          path: |
+            ${{ runner.temp }}/reference-recording/converg-kit-*/actual.log
+            ${{ runner.temp }}/reference-recording/converg-kit-*/actual-metrics.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Retain test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tests-core-${{ matrix.ansible-core }}-python-${{ matrix.python }}-${{ matrix.collections }}
+          path: test-results.xml
+          if-no-files-found: ignore
+          retention-days: 14
       - name: ansible-test sanity
         if: matrix.collections == 'floor'
         run: ./scripts/sanity.sh
+
+  security:
+    name: security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Scan the checkout for secrets
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            --output "$archive"
+          echo "${GITLEAKS_SHA256}  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir . --redact --no-banner
+      - name: Audit optional runtime dependencies
+        run: |
+          python -m pip install -r requirements-security.txt
+          pip-audit --strict -r requirements-openshift.txt
+
+  checks:
+    name: checks
+    if: always()
+    needs: [plan, lint, test, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PYCODE'
+          import json
+          import os
+          import sys
+          results = json.loads(os.environ["RESULTS"])
+          failed = [name for name, job in results.items() if job["result"] != "success"]
+          if failed:
+              print("Required checks did not pass: " + ", ".join(failed))
+              sys.exit(1)
+          PYCODE

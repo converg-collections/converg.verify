@@ -2,12 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Choose whether CI runs and which test matrix it runs.
 
-The full matrix runs on pushes to main, on the weekly schedule, on manual
-dispatch and on pull requests from forks. A push to any other branch runs the
-two corner cells only: the oldest ansible-core on its oldest Python with the
-lowest tested vendor collections, and the newest ansible-core on its newest
-Python with the newest vendor collections. A pull request from a branch of this
-repository runs nothing, because the push of that branch already ran CI.
+The full matrix runs on main, every pull request, the weekly schedule and manual
+dispatch. Other branch pushes run the oldest and newest supported combinations.
+Pull requests test the merge result, including changes from the target branch.
 
 The inputs come from the environment: EVENT, REF, REPOSITORY and HEAD_REPOSITORY
 (the head repository of a pull request, empty otherwise). The script writes
@@ -24,7 +21,7 @@ MAIN = "refs/heads/main"
 
 # The controller Pythons each supported ansible-core accepts. This is the support
 # window. Keep it equal to requires_ansible in meta/runtime.yml, the
-# tests/sanity/ignore-*.txt files and the compatibility table in the README.
+# tests/sanity/ignore-*.txt files and the compatibility guide.
 CONTROLLER_PYTHONS = {
     "2.19": ("3.11", "3.12", "3.13"),
     "2.20": ("3.12", "3.13", "3.14"),
@@ -57,8 +54,6 @@ def corner_matrix() -> list[dict[str, str]]:
 def plan(event: str, ref: str, repository: str, head_repository: str) -> tuple[bool, list]:
     """Return whether CI runs and the test cells it runs."""
     if event == "pull_request":
-        if head_repository == repository:
-            return False, []
         return True, full_matrix()
     if event in ("schedule", "workflow_dispatch"):
         return True, full_matrix()

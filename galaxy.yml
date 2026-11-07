@@ -31,11 +31,14 @@ build_ignore:
   - .gitleaks.toml
   # Only docs/docsite ships. It holds the user guide for the collection docsite.
   - docs/*.md
+  - docs/*.html
   - docs/proof
   - docs/reference
   - docs/theory
   - lab
   - pyproject.toml
+  - requirements-dev.txt
+  - requirements-security.txt
   - scripts
   - tests/conftest.py
   - tests/requirements
