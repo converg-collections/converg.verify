@@ -24,6 +24,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp impo
     ACTIVATION_READ,
     CELL,
     CONFIG_READ,
+    GROUP_MEMBER,
+    GROUP_MEMBER_JUSTIFICATION,
     KNOWN_FAMILIES,
     NEIGHBOR_ACTIVATED,
     NEIGHBOR_NOT_ACTIVATED,
@@ -331,7 +333,10 @@ ADMISSIONS = tuple(
     "vrfs", "configured_vrfs",
     "S-configured-vrf-blocks: the router bgp configuration lists every configured VRF block",
     "tests/unit/fixtures/bgp_config/eos_vrf_noif.txt",
-    "show running-config section router bgp / vrf blocks"),)
+    "show running-config section router bgp / vrf blocks"), c.Admission(
+    GROUP_MEMBER, "configured_through", GROUP_MEMBER_JUSTIFICATION,
+    "tests/unit/fixtures/eos_running_bgp_established.txt",
+    f"{CONFIG_COMMAND} / neighbor peer group line"),)
 ADAPTERS = {
     "arista.eos.eos_bgp_global": BgpGlobalAdapter(
         action="arista.eos.eos_bgp_global",

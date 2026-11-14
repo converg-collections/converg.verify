@@ -319,6 +319,7 @@ def _build_plan(
     except obligations_module.ObligationIdCollision as error:
         plan.problems.append(("INTEGRITY_FAILED", str(error)))
         return plan
+    _withdrawn_coverage(plan, applied)
 
     reads: dict[str, ReadInstance] = {}
     dependencies: set[tuple[str, str]] = set()
@@ -515,6 +516,30 @@ def _default_gap_coverage(intents, applied: list[CapturedTask]) -> list[dict]:
                             "path": name if action is not None else None,
                             "disposition": "unclaimed", "reason": "no_platform_default"})
     return records
+
+
+def _withdrawn_coverage(plan: Plan, applied: list[CapturedTask]) -> None:
+    """Relabel each verified row whose claim the composed intent withdrew, as its adapter names it.
+
+    An adapter hook returns (sequence, path, reason) for its task's rows. A task row then stays
+    verified only while one of its leaves does. Without a hook nothing changes.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+
+    withdrawn = {}
+    for task in applied:
+        hook = getattr(adapters.for_action(task.action), "withdrawn_rows", None)
+        for sequence, path, reason in (hook(task, plan.intents) if hook is not None else ()):
+            if sequence == task.sequence and reason in coverage_record.AVAILABILITY_REASONS:
+                withdrawn[sequence, path] = reason
+    for item in plan.coverage:
+        if item["disposition"] == "verified" and (item["sequence"], item["path"]) in withdrawn:
+            item.update(disposition="unclaimed", reason=withdrawn[item["sequence"], item["path"]])
+    touched = {sequence for sequence, _path in withdrawn} - {
+        item["sequence"] for item in plan.coverage if item["path"] is not None and item["disposition"] == "verified"}
+    for item in plan.coverage:
+        if item["path"] is None and item["disposition"] == "verified" and item["sequence"] in touched:
+            item.update(disposition="unclaimed", reason="no_subject_in_scope")
 
 
 def _capture_failure_detail(reason: str) -> str:

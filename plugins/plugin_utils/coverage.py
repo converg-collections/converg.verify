@@ -14,6 +14,11 @@ AVAILABILITY_REASONS = frozenset({
     "host_unresolved", "host_not_declared", "arguments_withheld", "no_subject_in_scope",
     "no_platform_default",
     "vaulted_value",
+    # A BGP neighbor that takes its remote AS from a peer group, and an entry that names a
+    # peer group instead of a neighbor address. converg verifies neither yet.
+    "remote_as_from_peer_group", "peer_group_entry",
+    # A BGP neighbor whose remote AS no task of the run names.
+    "remote_as_not_named",
     "written_leaf_and_alias_checks_skipped_non_mapping",
     "written_leaf_and_alias_checks_skipped_template",
 })

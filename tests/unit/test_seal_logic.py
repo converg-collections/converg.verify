@@ -406,8 +406,14 @@ def test_incomplete_playbook_intent_seals_a_writable_failure(shape, missing, tmp
     result = sealer.run(task_vars={"hostvars": HOSTVARS})
     assert result["converg_devices"] == []
     stored = spool.read_document(run, "plan")
-    assert stored["problems"][0]["code"] == "NO_VERIFIABLE_INTENT"
-    assert missing in stored["problems"][0]["detail"]
+    if shape == "shutdown":
+        # A neighbor whose remote AS the run never names claims nothing and voids nothing.
+        assert stored["problems"] == [] and stored["obligations"] == []
+        assert {item["reason"] for item in stored["coverage"] if item["path"] and "neighbors" in item["path"]} == {
+            "remote_as_not_named"}
+    else:
+        assert stored["problems"][0]["code"] == "NO_VERIFIABLE_INTENT"
+        assert missing in stored["problems"][0]["detail"]
     decider = object.__new__(decide.ActionModule)
     decider._task = SimpleNamespace(args={"artifact_dir": str(tmp_path / "evidence")})
     anchor_run(run)

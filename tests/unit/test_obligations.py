@@ -125,7 +125,7 @@ def test_unspecified_presence_cannot_be_derived_as_absence():
 
 @pytest.mark.parametrize(
     ("local_as", "remote_as", "missing"),
-    [(None, 65002, "local_as"), (65001, None, "remote_as")],
+    [(None, 65002, "local_as")],
 )
 def test_none_as_expectations_are_refused(local_as, remote_as, missing):
     incomplete = bgp_intent(
@@ -139,6 +139,15 @@ def test_none_as_expectations_are_refused(local_as, remote_as, missing):
 
     with pytest.raises(obligations.ObligationDerivationError, match=missing):
         bgp.omega([incomplete])
+
+
+def test_a_neighbor_with_no_remote_as_yields_no_obligation_and_raises_nothing():
+    # No task of the run names its remote AS: converg names it unclaimed instead of
+    # failing every other claim of the run.
+    incomplete = bgp_intent(device="ios-01", peer="10.100.0.2", local_as=65001, remote_as=None,
+                            present=True, cell=bgp.CELL)
+    assert bgp.unclaimed_reason(incomplete) == "remote_as_not_named"
+    assert bgp.omega([incomplete]) == []
 
 
 def test_the_expected_as_numbers_are_carried_on_summary_obligations():

@@ -1,0 +1,268 @@
+[
+  [
+    "peer-group-member-no-raise",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if unclaimed_reason(intent) is not None:\n            continue\n        # An address family task",
+    "        if False:\n            continue\n        # An address family task",
+    "tests/unit/test_bgp_peer_groups.py::test_member_only_task_leaves_every_other_claim_of_the_run[two-devices]"
+  ],
+  [
+    "peer-group-member-no-claim",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if unclaimed_reason(intent) is not None:\n            # Named in the unnamed-neighbor claim above; no claim of its own.\n            continue",
+    "        if False:\n            # Named in the unnamed-neighbor claim above; no claim of its own.\n            continue",
+    "tests/unit/test_bgp_peer_groups.py::test_member_only_task_leaves_every_other_claim_of_the_run[two-devices]"
+  ],
+  [
+    "peer-group-member-claims-nothing-once-written",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return intent.get(GROUP_MEMBER) is True\n",
+    "    return intent.get(GROUP_MEMBER) is True and intent.remote_as is None\n",
+    "tests/unit/test_bgp_peer_groups.py::test_replaced_member_after_a_plain_claim_on_the_same_neighbor_claims_nothing[ios]"
+  ],
+  [
+    "peer-group-member-reaches-no-cell",
+    "plugins/plugin_utils/categories/bgp.py",
+    "             if _replaced_by_global(intent) and unclaimed_reason(intent) is None}",
+    "             if _replaced_by_global(intent)}",
+    "tests/unit/test_bgp_peer_groups.py::test_a_member_alone_reaches_no_rewritten_cell"
+  ],
+  [
+    "peer-group-name-rule",
+    "plugins/plugin_utils/categories/bgp.py",
+    "_GROUP_NAME = re.compile(r\"[A-Za-z][A-Za-z0-9_.-]*\")",
+    "_GROUP_NAME = re.compile(r\"\\S+\")",
+    "tests/unit/test_bgp_peer_groups.py::test_group_name_rule_and_invalid_entries"
+  ],
+  [
+    "peer-group-name-not-the-marker",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return isinstance(value, str) and value != WITHHELD and _GROUP_NAME.fullmatch(value) is not None",
+    "    return isinstance(value, str) and _GROUP_NAME.fullmatch(value) is not None",
+    "tests/unit/test_bgp_peer_groups.py::test_group_name_rule_and_invalid_entries"
+  ],
+  [
+    "peer-group-entry-needs-withheld-name",
+    "plugins/plugin_utils/categories/bgp.py",
+    "neighbor.get(GROUP_ENTRY) is True and neighbor.get(key) == WITHHELD",
+    "neighbor.get(GROUP_ENTRY) is True",
+    "tests/unit/test_bgp_peer_groups.py::test_group_name_rule_and_invalid_entries"
+  ],
+  [
+    "peer-group-entry-extracted",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if is_group_name(neighbor.get(\"neighbor_address\")):",
+    "            if False:",
+    "tests/unit/test_bgp_peer_groups.py::test_group_entry_keeps_the_plain_neighbors_of_its_task[alone-ios]"
+  ],
+  [
+    "peer-group-entry-name-withheld",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                neighbor.update(neighbor_address=WITHHELD, **{GROUP_ENTRY: True})",
+    "                neighbor.update(**{GROUP_ENTRY: True})",
+    "tests/unit/test_bgp_peer_groups.py::test_group_name_is_never_stored_and_the_plain_neighbor_is_proven_on_ios[invocation]"
+  ],
+  [
+    "peer-group-member-extracted",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                  and raw_neighbor.get(\"peer_group\")):",
+    "                  and False):",
+    "tests/unit/test_bgp_peer_groups.py::test_member_beside_a_plain_neighbor_is_named_and_claims_nothing[no-shutdown-eos]"
+  ],
+  [
+    "peer-group-entry-not-invalid",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if not is_canonical_ip(peer) and not _group_entry(neighbor, \"neighbor_address\"):",
+    "            if not is_canonical_ip(peer):",
+    "tests/unit/test_bgp_peer_groups.py::test_group_entry_keeps_the_plain_neighbors_of_its_task[alone-eos]"
+  ],
+  [
+    "peer-group-member-marker-checked",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if GROUP_MEMBER in neighbor and (neighbor[GROUP_MEMBER] is not True or \"remote_as\" in neighbor",
+    "            if False and (neighbor[GROUP_MEMBER] is not True or \"remote_as\" in neighbor",
+    "tests/unit/test_bgp_peer_groups.py::test_group_name_rule_and_invalid_entries"
+  ],
+  [
+    "peer-group-entry-no-subject",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if _group_entry(neighbor, \"neighbor_address\"):\n                continue",
+    "            if False:\n                continue",
+    "tests/unit/test_bgp_peer_groups.py::test_group_entry_keeps_the_plain_neighbors_of_its_task[alone-ios]"
+  ],
+  [
+    "peer-group-member-resets-nothing",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    resets=frozenset(), block=self.block if replaced else None))",
+    "                    resets=self.resets, block=self.block if replaced else None))",
+    "tests/unit/test_bgp_peer_groups.py::test_replaced_member_stays_named_with_no_claim_and_no_reset[ios]"
+  ],
+  [
+    "peer-group-member-kept-by-rewrite",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    resets=frozenset(), block=self.block if replaced else None))",
+    "                    resets=frozenset(), block=None))",
+    "tests/unit/test_bgp_peer_groups.py::test_replaced_member_after_a_plain_claim_on_the_same_neighbor_claims_nothing[eos]"
+  ],
+  [
+    "peer-group-member-adds-no-vrf-carrier",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                neighbor.get(\"vrf\", \"default\") for neighbor in fields[\"neighbors\"] if self._claimable(neighbor)",
+    "                neighbor.get(\"vrf\", \"default\") for neighbor in fields[\"neighbors\"]",
+    "tests/unit/test_bgp_peer_groups.py::test_eos_vrf_member_only_keeps_the_vrf_carrier"
+  ],
+  [
+    "peer-group-leaf-reasons",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        return _entry_reasons(fields, entries)\n",
+    "        return UnclaimedReasons(None, {})\n",
+    "tests/unit/test_bgp_peer_groups.py::test_group_entry_keeps_the_plain_neighbors_of_its_task[alone-ios]"
+  ],
+  [
+    "peer-group-member-alone-no-subject",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    others = \"no_subject_in_scope\" if entries and claims_nothing else None",
+    "    others = None",
+    "tests/unit/test_bgp_peer_groups.py::test_member_only_task_leaves_every_other_claim_of_the_run[one-device-eos]"
+  ],
+  [
+    "peer-group-af-entry-extracted",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    if is_group_name(neighbor.get(self.identity_key)):",
+    "                    if False:",
+    "tests/unit/test_bgp_peer_groups.py::test_eos_address_family_group_name_is_never_stored"
+  ],
+  [
+    "peer-group-af-entry-not-invalid",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if not is_canonical_ip(neighbor.get(self.identity_key)) and not group:",
+    "                if not is_canonical_ip(neighbor.get(self.identity_key)):",
+    "tests/unit/test_bgp_peer_groups.py::test_eos_address_family_group_entry_keeps_the_other_activation"
+  ],
+  [
+    "peer-group-af-leaf-reasons",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            neighbor[\"path\"]: GROUP_ENTRY\n",
+    "            neighbor[\"path\"]: \"no_admission_for_leaf\"\n",
+    "tests/unit/test_bgp_peer_groups.py::test_eos_address_family_group_entry_keeps_the_other_activation"
+  ],
+  [
+    "peer-group-reasons-closed",
+    "plugins/plugin_utils/coverage.py",
+    "    \"remote_as_from_peer_group\", \"peer_group_entry\",\n",
+    "",
+    "tests/unit/test_bgp_peer_groups.py::test_group_entry_keeps_the_plain_neighbors_of_its_task[alone-ios]"
+  ],
+  [
+    "no-remote-as-no-claim-alone-on-device",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if unclaimed_reason(intent) is not None:\n            # Named in the unnamed-neighbor claim above; no claim of its own.\n            continue",
+    "        if unclaimed_reason(intent) == GROUP_MEMBER:\n            # Named in the unnamed-neighbor claim above; no claim of its own.\n            continue",
+    "tests/unit/test_bgp_peer_groups.py::test_a_neighbor_without_a_remote_as_alone_on_its_device_adds_no_claim"
+  ],
+  [
+    "no-remote-as-reason",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if intent.present is True and intent.remote_as is None and intent.activated is None:\n        return NO_REMOTE_AS",
+    "    if False:\n        return NO_REMOTE_AS",
+    "tests/unit/test_bgp_peer_groups.py::test_a_task_naming_only_a_neighbor_without_a_remote_as_claims_nothing[ios]"
+  ],
+  [
+    "no-remote-as-only-without-a-remote-as",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if intent.present is True and intent.remote_as is None and intent.activated is None:\n        return NO_REMOTE_AS",
+    "    if intent.present is True and intent.activated is None:\n        return NO_REMOTE_AS",
+    "tests/unit/test_bgp_peer_groups.py::test_a_remote_as_named_by_another_task_keeps_todays_claims[shutdown-first-eos]"
+  ],
+  [
+    "withdrawn-global-entries",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if subject in lost:\n                entries[neighbor.get(\"path\"",
+    "            if False:\n                entries[neighbor.get(\"path\"",
+    "tests/unit/test_bgp_peer_groups.py::test_a_member_on_the_same_address_unlabels_every_task[plain-first-merged-merged-ios]"
+  ],
+  [
+    "withdrawn-global-other-claims",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            else:\n                claims = True\n        process =",
+    "            else:\n                claims = False\n        process =",
+    "tests/unit/test_bgp_peer_groups.py::test_a_neighbor_without_a_remote_as_beside_a_plain_one_keeps_the_run[merged-ios]"
+  ],
+  [
+    "withdrawn-replaced-process-claim",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        process = fields.get(\"state\") == \"replaced\" or (",
+    "        process = False or (",
+    "tests/unit/test_bgp_peer_groups.py::test_a_replaced_task_naming_only_a_member_keeps_its_process_claim[ios]"
+  ],
+  [
+    "withdrawn-merged-vrf-carrier",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        process = fields.get(\"state\") == \"replaced\" or (self.vrf_list_key is not None and fields.get(\"vrfs\"))",
+    "        process = fields.get(\"state\") == \"replaced\"",
+    "tests/unit/test_bgp_peer_groups.py::test_eos_vrf_member_only_keeps_the_vrf_carrier"
+  ],
+  [
+    "withdrawn-af-entries",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if \"activate\" in neighbor and subject in lost:",
+    "            if False:",
+    "tests/unit/test_bgp_peer_groups.py::test_an_address_family_activation_on_a_member_address_is_unlabelled"
+  ],
+  [
+    "withdrawn-af-other-claims",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            elif \"activate\" in neighbor:\n                claims = True",
+    "            elif False:\n                claims = True",
+    "tests/unit/test_bgp_peer_groups.py::test_an_address_family_activation_on_a_member_address_is_unlabelled"
+  ],
+  [
+    "planner-withdrawn-step",
+    "plugins/plugin_utils/planning.py",
+    "    _withdrawn_coverage(plan, applied)\n",
+    "",
+    "tests/unit/test_bgp_peer_groups.py::test_a_member_on_the_same_address_unlabels_every_task[member-first-merged-merged-eos]"
+  ],
+  [
+    "planner-withdrawn-hook-name",
+    "plugins/plugin_utils/planning.py",
+    "hook = getattr(adapters.for_action(task.action), \"withdrawn_rows\", None)",
+    "hook = getattr(adapters.for_action(task.action), \"withdrawn_rows_off\", None)",
+    "tests/unit/test_bgp_peer_groups.py::test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task"
+  ],
+  [
+    "planner-withdrawn-own-task",
+    "plugins/plugin_utils/planning.py",
+    "            if sequence == task.sequence and reason in coverage_record.AVAILABILITY_REASONS:",
+    "            if reason in coverage_record.AVAILABILITY_REASONS:",
+    "tests/unit/test_bgp_peer_groups.py::test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task"
+  ],
+  [
+    "planner-withdrawn-closed-reason",
+    "plugins/plugin_utils/planning.py",
+    "            if sequence == task.sequence and reason in coverage_record.AVAILABILITY_REASONS:",
+    "            if sequence == task.sequence:",
+    "tests/unit/test_bgp_peer_groups.py::test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task"
+  ],
+  [
+    "planner-withdrawn-verified-only",
+    "plugins/plugin_utils/planning.py",
+    "        if item[\"disposition\"] == \"verified\" and (item[\"sequence\"], item[\"path\"]) in withdrawn:",
+    "        if (item[\"sequence\"], item[\"path\"]) in withdrawn:",
+    "tests/unit/test_bgp_peer_groups.py::test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task"
+  ],
+  [
+    "planner-task-row-kept-while-a-leaf-is",
+    "plugins/plugin_utils/planning.py",
+    "    touched = {sequence for sequence, _path in withdrawn} - {\n        item[\"sequence\"] for item in plan.coverage if item[\"path\"] is not None and item[\"disposition\"] == \"verified\"}\n",
+    "    touched = {sequence for sequence, _path in withdrawn}\n",
+    "tests/unit/test_bgp_peer_groups.py::test_a_neighbor_without_a_remote_as_beside_a_plain_one_keeps_the_run[merged-ios]"
+  ],
+  [
+    "planner-task-row-follows-its-leaves",
+    "plugins/plugin_utils/planning.py",
+    "        if item[\"path\"] is None and item[\"disposition\"] == \"verified\" and item[\"sequence\"] in touched:",
+    "        if False:",
+    "tests/unit/test_bgp_peer_groups.py::test_member_only_task_leaves_every_other_claim_of_the_run[one-device-ios]"
+  ]
+]

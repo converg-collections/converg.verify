@@ -66,6 +66,17 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
             assert engine.validate_admission(CATEGORY, binding, admission) == "point"
             assert admission.human_read.startswith(bindings.read_for(pack.platform, CONFIG_READ, CELL).command)
             continue
+        if admission.attribute == "remote_as_from_peer_group":
+            # The member marker derives no claim. Its field is the configuration read's membership
+            # field, and the fixture prints no neighbor configured through a peer group.
+            value = bindings.normalize(pack.platform, CONFIG_READ, Path(admission.negative_fixture).read_text(), CELL)
+            family = CATEGORY.decode("router", {CONFIG_READ: value}, CELL)
+            assert admission.field == "configured_through" and family.records
+            assert all(f.values.get("configured_through") != "peer_group" for f in family.records)
+            assert engine.validate_admission(CATEGORY, binding, admission) == "point"
+            assert admission.human_read.startswith(bindings.read_for(pack.platform, CONFIG_READ, CELL).command)
+            assert all(admission.attribute not in kind.name for kind in CATEGORY.kinds)
+            continue
         value = bindings.normalize(pack.platform, "bgp.summary", Path(admission.negative_fixture).read_text())
         family = CATEGORY.decode("router", {"bgp.summary": value}, CELL)
         ceiling = engine.validate_admission(CATEGORY, bindings.get(CATEGORY.name, binding.platform), admission)

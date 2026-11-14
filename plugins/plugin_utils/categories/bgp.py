@@ -14,11 +14,13 @@ from typing import Any
 from ansible_collections.converg.verify.plugins.plugin_utils import engine, packs
 from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
     AdapterFieldError,
+    UnclaimedReasons,
     _argspec_alias_paths,
     coverage_paths,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ip
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import SubjectKey
+from ansible_collections.converg.verify.plugins.plugin_utils.coverage import spellable_path
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import UNSAFE_MESSAGE
 from ansible_collections.converg.verify.plugins.plugin_utils.obligations import (
     ObligationDerivationError,
@@ -96,8 +98,50 @@ def _replaced_by_global(intent):
     return intent.block is not None
 
 
+GROUP_MEMBER = "remote_as_from_peer_group"
+# Each binding admits the marker so a member can be named; no claim kind reads it.
+GROUP_MEMBER_JUSTIFICATION = (
+    "S-group-member-unclaimed: marks a neighbor that takes its remote AS from a peer group; "
+    "converg derives no claim from it; the router bgp configuration prints its membership line")
+
+
+def _group_member(intent):
+    """Whether the run wrote this neighbor as a peer group member without a remote AS of its own.
+
+    The neighbor then takes its remote AS from the group, which converg does not read yet.
+    Once any task of the run writes it this way, converg claims nothing about the neighbor.
+    """
+    return intent.get(GROUP_MEMBER) is True
+
+
+NO_REMOTE_AS = "remote_as_not_named"
+
+
+def unclaimed_reason(intent):
+    """Why converg claims nothing about this neighbor, or None when it makes its claims.
+
+    A member without a remote AS takes it from a peer group. A neighbor whose composed intent
+    names no remote AS and no activation has no remote AS to claim: no task of the run names
+    it. Both stay named, so a rewrite never claims them absent.
+    """
+    if not intent.peer:
+        return None
+    if _group_member(intent):
+        return GROUP_MEMBER
+    if intent.present is True and intent.remote_as is None and intent.activated is None:
+        return NO_REMOTE_AS
+    return None
+
+
+def _lost(intents):
+    """Each neighbor subject converg claims nothing about, with its reason."""
+    return {item.subject: reason for item in intents if item.category == CATEGORY.name
+            for reason in (unclaimed_reason(item),) if reason is not None}
+
+
 def _reached_cells(intents):
-    cells = {(intent.device, intent.cell) for intent in intents if _replaced_by_global(intent)}
+    cells = {(intent.device, intent.cell) for intent in intents
+             if _replaced_by_global(intent) and unclaimed_reason(intent) is None}
     return sorted(cells, key=lambda item: (item[0], item[1] != CELL, item[1]))
 
 
@@ -105,7 +149,8 @@ def _unnamed_absent(intents):
     """One absence claim per cell a global replaced expression reached.
 
     The claim excludes every neighbor the run names in the cell's VRF on that device, in any
-    family, so it never contradicts a claim the run makes about a named neighbor.
+    family, so it never contradicts a claim the run makes about a named neighbor. A peer group
+    member without a remote AS is named too: the module keeps it, so it is never claimed absent.
     """
     for device, cell in _reached_cells(intents):
         vrf = cell.to_dict().get("vrf")
@@ -136,6 +181,8 @@ def omega(intents, identifier=None):
         if (set(dimensions) != set(CATEGORY.cells) or dimensions.get("afi") not in {"ipv4", "ipv6"}
                 or dimensions.get("safi") != "unicast"):
             raise ObligationDerivationError("BGP has no certified read for this cell")
+        if unclaimed_reason(intent) is not None:
+            continue
         # An address family task names the neighbor by its activation alone; the
         # activation read lists only configured neighbors, so that statement implies presence.
         if intent.peer and intent.present is None and intent.activated is None:
@@ -148,10 +195,6 @@ def omega(intents, identifier=None):
         if intent.local_as is None:
             raise ObligationDerivationError(
                 f"intent for {intent.device} neighbor {intent.peer} has no local_as"
-            )
-        if intent.peer and intent.remote_as is None and intent.activated is None:
-            raise ObligationDerivationError(
-                f"intent for {intent.device} neighbor {intent.peer} has no remote_as"
             )
         existing_local_as = local_as_by_device.get(intent.device)
         if existing_local_as is not None and existing_local_as != intent.local_as:
@@ -185,6 +228,9 @@ def omega(intents, identifier=None):
         add(_make(device, PROCESS_PRESENT, "", {"local_as": local_as_by_device[device]}, cell))
     for intent in intents:
         if not intent.peer:
+            continue
+        if unclaimed_reason(intent) is not None:
+            # Named in the unnamed-neighbor claim above; no claim of its own.
             continue
         if intent.present is False:
             # Merged-only adapters always set present=True, so removal cannot reach here.
@@ -443,6 +489,9 @@ ATTRIBUTES = (
     c.Attribute("present", c.Kind.PRESENCE, _boolean, "boolean"),
     c.Attribute("enabled", c.Kind.SCALAR, _boolean, "boolean"),
     c.Attribute("activated", c.Kind.SCALAR, _boolean, "boolean"),
+    # Only ever true. It marks a neighbor converg names and never claims (see _group_member).
+    # Like presence, it says the run names the subject, so it is never a reset gap.
+    c.Attribute(GROUP_MEMBER, c.Kind.PRESENCE, lambda value: value is True, "true"),
     c.Attribute("router_id", c.Kind.SCALAR,
                 lambda value: value is None or (is_canonical_ip(value) and "." in value), "IPv4 address or null"),
     c.Attribute("log_neighbor_changes", c.Kind.SCALAR, _boolean, "boolean"),
@@ -627,6 +676,41 @@ CATEGORY = c.Category(
 
 MAX_AS_NUMBER = (1 << 32) - 1
 WITHHELD = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"
+# Both vendor modules write a neighbor entry's name as one token after `neighbor`, and the
+# device reads a token that is not an address as a peer group name. converg accepts a strict
+# part of that: an ASCII letter, then ASCII letters, digits, `_`, `.` and `-`. No address in
+# any spelling fits, since each starts with a digit or holds a colon.
+_GROUP_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*")
+GROUP_ENTRY = "peer_group_entry"
+
+
+def is_group_name(value: Any) -> bool:
+    """Whether an entry's name is a peer group name rather than a neighbor address."""
+    return isinstance(value, str) and value != WITHHELD and _GROUP_NAME.fullmatch(value) is not None
+
+
+def _group_entry(neighbor: Any, key: str) -> bool:
+    """A group entry as extraction stores it: its name is withheld and never kept."""
+    return isinstance(neighbor, dict) and neighbor.get(GROUP_ENTRY) is True and neighbor.get(key) == WITHHELD
+
+
+def _entry_reasons(fields: dict[str, Any], entries: dict[str, str], others: str | None = None) -> UnclaimedReasons:
+    """Name every written leaf under each entry path with its reason; `others` names the rest."""
+    reasons = {}
+    for path in fields.get("leaf_paths") or ():
+        if not spellable_path(path):
+            continue
+        reason = next((entries[prefix] for prefix in entries if path.startswith(f"{prefix}.")), others)
+        if reason is not None:
+            reasons[path] = reason
+    return UnclaimedReasons(None, reasons)
+
+
+def _withdrawn(task, fields, entries, claims_nothing):
+    """Rows for the planner: each entry's leaves, and every other leaf when the task claims nothing."""
+    others = "no_subject_in_scope" if entries and claims_nothing else None
+    found = _entry_reasons(fields, entries, others).leaf_reasons
+    return [(task.sequence, path, reason) for path, reason in found.items()]
 
 
 def _as_int(value: Any, field: str) -> int | None:
@@ -735,6 +819,13 @@ class BgpGlobalAdapter:
             for key in ("neighbor_address", "remote_as"):
                 if raw_neighbor.get(key) is not None:
                     neighbor[key] = raw_neighbor[key]
+            if is_group_name(neighbor.get("neighbor_address")):
+                # A group entry. A group name is not an admitted value, so it is never kept.
+                neighbor.update(neighbor_address=WITHHELD, **{GROUP_ENTRY: True})
+            elif (is_canonical_ip(neighbor.get("neighbor_address")) and "remote_as" not in neighbor
+                  and raw_neighbor.get("peer_group")):
+                # The group's name is never kept; only that the neighbor takes its remote AS from it.
+                neighbor[GROUP_MEMBER] = True
 
             shutdown = raw_neighbor.get("shutdown")
             if self.shutdown_is_dict:
@@ -803,8 +894,11 @@ class BgpGlobalAdapter:
                 if type(shutdown) is not bool:
                     invalid.append(f"{prefix}.shutdown")
             peer = neighbor.get("neighbor_address")
-            if not is_canonical_ip(peer):
+            if not is_canonical_ip(peer) and not _group_entry(neighbor, "neighbor_address"):
                 invalid.append(f"{prefix}.neighbor_address")
+            if GROUP_MEMBER in neighbor and (neighbor[GROUP_MEMBER] is not True or "remote_as" in neighbor
+                                             or not is_canonical_ip(peer)):
+                invalid.append(f"{prefix}.peer_group")
             try:
                 _as_int(neighbor.get("remote_as"), f"{prefix}.remote_as")
             except AdapterFieldError as error:
@@ -836,6 +930,43 @@ class BgpGlobalAdapter:
         return withheld
 
     @staticmethod
+    def _claimable(neighbor):
+        """A neighbor entry that is neither a group entry nor a member without a remote AS."""
+        return not _group_entry(neighbor, "neighbor_address") and not (
+            isinstance(neighbor, dict) and neighbor.get(GROUP_MEMBER) is True)
+
+    def unclaimed_reasons(self, fields: dict[str, Any]) -> UnclaimedReasons:
+        """Name the leaves of each group entry and each member without a remote AS."""
+        neighbors = fields.get("neighbors")
+        if fields.get("state") not in self.states or not isinstance(neighbors, (list, tuple)):
+            return UnclaimedReasons(None, {})
+        entries = {}
+        for index, neighbor in enumerate(neighbors):
+            if self._claimable(neighbor):
+                continue
+            path = neighbor.get("path", f"config.{self.neighbor_key}[{index}]")
+            entries[path] = GROUP_ENTRY if _group_entry(neighbor, "neighbor_address") else GROUP_MEMBER
+        return _entry_reasons(fields, entries)
+
+    def withdrawn_rows(self, task, intents):
+        """The rows of this task whose neighbor the composed run claims nothing about.
+
+        Each row is (sequence, path, reason). When no entry of a task without a process cell
+        keeps a claim, its other leaves have no subject in scope.
+        """
+        fields, lost, entries, claims = task.to_dict()["fields"], _lost(intents), {}, False
+        for index, neighbor in enumerate(fields.get("neighbors") or ()):
+            if not isinstance(neighbor, dict) or not is_canonical_ip(neighbor.get("neighbor_address")):
+                continue
+            subject = SubjectKey(task.host, self.neighbor_cell(neighbor), neighbor["neighbor_address"])
+            if subject in lost:
+                entries[neighbor.get("path", f"config.{self.neighbor_key}[{index}]")] = lost[subject]
+            else:
+                claims = True
+        process = fields.get("state") == "replaced" or (self.vrf_list_key is not None and fields.get("vrfs"))
+        return _withdrawn(task, fields, entries, not claims and not process)
+
+    @staticmethod
     def neighbor_cell(neighbor):
         return c.Cell.from_dict({**CELL.to_dict(), "vrf": neighbor.get("vrf", "default")})
 
@@ -860,7 +991,7 @@ class BgpGlobalAdapter:
             cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in fields.get("vrfs", ()) if vrf != "default")
         if not replaced and self.vrf_list_key is not None:
             cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in sorted({
-                neighbor.get("vrf", "default") for neighbor in fields["neighbors"]
+                neighbor.get("vrf", "default") for neighbor in fields["neighbors"] if self._claimable(neighbor)
             } - {"default"}))
         for cell in cells:
             values = {"present": True, **({"local_as": local_as} if local_as is not None else {})}
@@ -872,6 +1003,16 @@ class BgpGlobalAdapter:
                 self.category, binding, SubjectKey(device, cell, ""), values, fields["state"],
                 resets=resets, block=self.block if replaced else None))
         for index, neighbor in enumerate(fields["neighbors"]):
+            if _group_entry(neighbor, "neighbor_address"):
+                continue  # A group entry names no neighbor, and converg does not verify peer groups.
+            if neighbor.get(GROUP_MEMBER) is True:
+                # Named, so a rewrite keeps it and the unnamed-neighbor claim excludes it. It resets
+                # nothing: converg claims nothing about it, not even a reset.
+                subject = SubjectKey(device, self.neighbor_cell(neighbor), neighbor["neighbor_address"])
+                produced.append(engine.assert_named(
+                    self.category, binding, subject, {"present": True, GROUP_MEMBER: True}, fields["state"],
+                    resets=frozenset(), block=self.block if replaced else None))
+                continue
             values = {"present": True}
             if local_as is not None:
                 values["local_as"] = local_as
@@ -958,6 +1099,9 @@ class BgpAddressFamilyAdapter:
                 if isinstance(raw, dict):
                     neighbor.update({key: raw[key] for key in (self.identity_key, *self.carries)
                                      if raw.get(key) is not None})
+                    if is_group_name(neighbor.get(self.identity_key)):
+                        # A group entry. A group name is not an admitted value, so it is never kept.
+                        neighbor.update({self.identity_key: WITHHELD, GROUP_ENTRY: True})
                 else:
                     neighbor["invalid"] = True
                 neighbors.append(neighbor)
@@ -1016,7 +1160,8 @@ class BgpAddressFamilyAdapter:
                 if not isinstance(neighbor, dict) or neighbor.get("invalid"):
                     invalid.append(prefix)
                     continue
-                if not is_canonical_ip(neighbor.get(self.identity_key)):
+                group = _group_entry(neighbor, self.identity_key)
+                if not is_canonical_ip(neighbor.get(self.identity_key)) and not group:
                     invalid.append(f"{prefix}.{self.identity_key}")
                 if "activate" in neighbor and type(neighbor["activate"]) is not bool:
                     invalid.append(f"{prefix}.activate")
@@ -1033,6 +1178,27 @@ class BgpAddressFamilyAdapter:
     def subject_keys(self, device, fields):
         """Name transcript subjects even when a different leaf makes the task unsupported."""
         return tuple(subject for subject, _neighbor in self._named(device, fields))
+
+    def unclaimed_reasons(self, fields: dict[str, Any]) -> UnclaimedReasons:
+        """Name the leaves of each entry that names a peer group; it claims nothing."""
+        families = fields.get("families")
+        if fields.get("state") not in self.states or not isinstance(families, (list, tuple)):
+            return UnclaimedReasons(None, {})
+        return _entry_reasons(fields, {
+            neighbor["path"]: GROUP_ENTRY
+            for family in families if isinstance(family, dict) and isinstance(family.get("neighbors"), (list, tuple))
+            for neighbor in family["neighbors"]
+            if _group_entry(neighbor, self.identity_key) and isinstance(neighbor.get("path"), str)})
+
+    def withdrawn_rows(self, task, intents):
+        """The rows of each activation entry whose neighbor the composed run claims nothing about."""
+        fields, lost, entries, claims = task.to_dict()["fields"], _lost(intents), {}, False
+        for subject, neighbor in self._named(task.host, fields):
+            if "activate" in neighbor and subject in lost:
+                entries[neighbor["path"]] = lost[subject]
+            elif "activate" in neighbor:
+                claims = True
+        return _withdrawn(task, fields, entries, not claims)
 
     def to_assertions(self, device, fields, binding):
         invalid = self.invalid_fields(fields)

@@ -32,6 +32,7 @@ The closed availability reasons are `no_adapter_for_action`,
 `no_reader_for_protocol`, `uncertified_read`, `unparsed_line_argument`,
 `host_unresolved`, `host_not_declared`, `arguments_withheld`,
 `no_subject_in_scope`, `no_platform_default`, `vaulted_value`,
+`remote_as_from_peer_group`, `peer_group_entry`, `remote_as_not_named`,
 `written_leaf_and_alias_checks_skipped_non_mapping`, and
 `written_leaf_and_alias_checks_skipped_template`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
 availability reasons.
@@ -65,6 +66,38 @@ or text joined around it), so such a value is stored and verified as a plain val
 naming it, when the platform declares no default value for it. converg cannot
 say what the device holds for that attribute, so the entry names the task, the
 device and the attribute. It never names the subject or a value.
+
+`remote_as_from_peer_group` names a BGP neighbor that one task of the run writes
+with `peer_group` and no `remote_as`. The neighbor takes its remote AS from the
+peer group, and converg does not verify peer group members yet. converg makes no
+claim about that neighbor, so every leaf of every entry that names it, in every
+task of the run, carries this reason. The neighbor is the same address on the
+same device in the same VRF and family; the same address in another VRF keeps its
+claims. It still counts as a neighbor the run names, so a `replaced` task never
+claims it is absent.
+
+`remote_as_not_named` names a BGP neighbor whose remote AS no task of the run
+names, and that no address family task activates. A task that only shuts a
+neighbor down is an example. converg's neighbor claims need the remote AS, so it
+makes no claim about that neighbor. Every leaf of every entry that names it
+carries this reason, and it still counts as a neighbor the run names. When
+another task of the run names its remote AS, converg makes its usual claims.
+
+When a task loses claims for these two reasons, its task entry stays `verified`
+only while one of its leaves does. When it keeps no claim at all, its other
+leaves and its task entry are `no_subject_in_scope`.
+
+`peer_group_entry` names each leaf of a BGP entry that names a peer group instead
+of a neighbor address: `neighbor_address`, or `peer` in an address family task,
+is a peer group name. converg does not verify peer groups yet, so the entry makes
+no claim and is not a neighbor the run names. A peer group name starts with an
+ASCII letter and holds only ASCII letters, digits, `_`, `.` and `-`. Any other
+value that is not an IP address is still an invalid field. converg never stores
+the name; the task record holds the no_log marker in its place.
+
+These three reasons leave the rest of the task and the run as they would be
+without the entry: the process claim, the other neighbors, other tasks and other
+devices.
 
 For example, an IOS BGP neighbor with `remote_as` and `description` retains the
 existing BGP obligations. Its `config.neighbors[0].remote_as` leaf is admitted;

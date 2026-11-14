@@ -21,6 +21,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_dura
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
     CONFIG_READ,
+    GROUP_MEMBER,
+    GROUP_MEMBER_JUSTIFICATION,
     PROCESS_RESETS,
     BgpGlobalAdapter,
     project_config,
@@ -150,7 +152,9 @@ ADMISSIONS = tuple(
         ("enabled", "state", "S-reader-state; S-timer; S-reset; S-grain; S-clock; S-snapshot",
          "idle", "State/PfxRcd", "age" if read.witnesses else None),
     )
-)
+) + (c.Admission(GROUP_MEMBER, "configured_through", GROUP_MEMBER_JUSTIFICATION,
+                 "tests/unit/fixtures/ios_running_bgp_established.txt",
+                 f"{CONFIG_COMMAND} / neighbor peer-group line"),)
 ADAPTERS = {
     "cisco.ios.ios_bgp_global": BgpGlobalAdapter(
         action="cisco.ios.ios_bgp_global",

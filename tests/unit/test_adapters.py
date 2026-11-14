@@ -327,7 +327,9 @@ def test_every_neighbor_entry_must_have_a_nonempty_address(invalid_neighbor):
         "ios-01", fields, bindings.get(adapter.category.name, adapter.platform))
 
 
-@pytest.mark.parametrize("peer", ["2001:DB8::1", "Ethernet1", "010.100.0.2", "10.0.0.256",
+# A one-word name such as `Ethernet1` is a peer group name to both modules and devices; the
+# peer group tests cover it. An interface with a slash is no group name and stays invalid.
+@pytest.mark.parametrize("peer", ["2001:DB8::1", "Ethernet1/1", "010.100.0.2", "10.0.0.256",
                                   " 10.100.0.2", 1234])
 @pytest.mark.parametrize("action,key", [(IOS_ACTION, "neighbors"), (EOS_ACTION, "neighbor")])
 def test_non_canonical_ipv4_intent_names_the_unsupported_task(peer, action, key):

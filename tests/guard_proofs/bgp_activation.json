@@ -163,7 +163,7 @@
   [
     "af-peer-canonical",
     "plugins/plugin_utils/categories/bgp.py",
-    "                if not is_canonical_ip(neighbor.get(self.identity_key)):",
+    "                if not is_canonical_ip(neighbor.get(self.identity_key)) and not group:",
     "                if False:",
     "tests/unit/test_bgp_activation.py::test_neighbor_identity_must_be_a_canonical_address"
   ],
