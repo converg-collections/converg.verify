@@ -19,7 +19,37 @@ from test_vrf_categories import NEW, af_args, global_args, task
 
 INVENTORY = json.loads((NEW / 'leaf_inventory.json').read_text())
 VENDOR = Path.home() / '.ansible/collections/ansible_collections'
-LEAVES = [(module, leaf) for module, info in INVENTORY.items() for leaf in info['leaves']]
+COLLECTIONS = {'ios': ('cisco', 'ios'), 'eos': ('arista', 'eos')}
+
+
+def installed_version(vendor):
+    """Return the installed vendor collection version, or None when it cannot be read."""
+    namespace, name = COLLECTIONS[vendor]
+    try:
+        manifest = json.loads((VENDOR / namespace / name / 'MANIFEST.json').read_text())
+        return manifest['collection_info']['version']
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def inventory_rows(key, version):
+    """Return the leaf rows measured for one vendor version, or None for an unmeasured one.
+
+    The base list is the floor version. Each measured version names the leaves it adds.
+    """
+    measured = INVENTORY[key]['versions'].get(version)
+    if measured is None:
+        return None
+    return INVENTORY[key]['leaves'] + measured['added']
+
+
+def installed_rows(key):
+    # An unmeasured version keeps the floor rows here; the inventory test fails for it.
+    rows = inventory_rows(key, installed_version(key.split('/')[0]))
+    return INVENTORY[key]['leaves'] if rows is None else rows
+
+
+LEAVES = [(module, leaf) for module in INVENTORY for leaf in installed_rows(module)]
 
 
 def spec_for(key):
@@ -42,9 +72,30 @@ def leaves(options, prefix=''):
 
 @pytest.mark.parametrize('key', INVENTORY)
 def test_inventory_matches_installed_resource_argspec(key):
+    version = installed_version(key.split('/')[0])
+    rows = inventory_rows(key, version)
+    assert rows is not None, f'{key} has no leaf inventory for installed version {version}'
     config = spec_for(key)['config']
-    assert sorted(leaves(config['options'])) == sorted(row[0] for row in INVENTORY[key]['leaves'])
+    assert sorted(leaves(config['options'])) == sorted(row[0] for row in rows)
+    assert len(rows) == INVENTORY[key]['versions'][version]['count']
     assert len(INVENTORY[key]['leaves']) == INVENTORY[key]['count']
+
+
+@pytest.mark.parametrize('key', INVENTORY)
+def test_each_measured_version_lists_distinct_leaves(key):
+    versions = INVENTORY[key]['versions']
+    assert any(not item['added'] and item['count'] == INVENTORY[key]['count'] for item in versions.values())
+    for version, item in versions.items():
+        paths = [row[0] for row in inventory_rows(key, version)]
+        assert len(paths) == len(set(paths)) == item['count'], (key, version)
+
+
+def test_ios_l3_interfaces_versions_differ_by_the_two_mss_leaves():
+    rows = INVENTORY['ios/l3_interfaces']['versions']
+    assert set(rows) == {'11.4.2', '11.7.0'}
+    assert rows['11.4.2']['added'] == []
+    assert rows['11.7.0']['added'] == [['tcp_adjust_mss', 'int', [], None, None],
+                                       ['ipv6_tcp_adjust_mss', 'int', [], None, None]]
 
 
 def merge(left, right):

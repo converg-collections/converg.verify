@@ -103,7 +103,17 @@
       "rendered",
       "overridden",
       "purged"
-    ]
+    ],
+    "versions": {
+      "11.4.2": {
+        "count": 13,
+        "added": []
+      },
+      "11.7.0": {
+        "count": 13,
+        "added": []
+      }
+    }
   },
   "ios/vrf_address_family": {
     "count": 178,
@@ -1369,7 +1379,17 @@
       "replaced",
       "rendered",
       "overridden"
-    ]
+    ],
+    "versions": {
+      "11.4.2": {
+        "count": 178,
+        "added": []
+      },
+      "11.7.0": {
+        "count": 178,
+        "added": []
+      }
+    }
   },
   "ios/vrf_interfaces": {
     "count": 2,
@@ -1397,7 +1417,17 @@
       "gathered",
       "rendered",
       "parsed"
-    ]
+    ],
+    "versions": {
+      "11.4.2": {
+        "count": 2,
+        "added": []
+      },
+      "11.7.0": {
+        "count": 2,
+        "added": []
+      }
+    }
   },
   "eos/vrf_global": {
     "count": 3,
@@ -1433,7 +1463,17 @@
       "rendered",
       "overridden",
       "purged"
-    ]
+    ],
+    "versions": {
+      "12.2.0": {
+        "count": 3,
+        "added": []
+      },
+      "12.3.0": {
+        "count": 3,
+        "added": []
+      }
+    }
   },
   "ios/l3_interfaces": {
     "count": 38,
@@ -1713,7 +1753,32 @@
       "rendered",
       "gathered",
       "parsed"
-    ]
+    ],
+    "versions": {
+      "11.4.2": {
+        "count": 38,
+        "added": []
+      },
+      "11.7.0": {
+        "count": 40,
+        "added": [
+          [
+            "tcp_adjust_mss",
+            "int",
+            [],
+            null,
+            null
+          ],
+          [
+            "ipv6_tcp_adjust_mss",
+            "int",
+            [],
+            null,
+            null
+          ]
+        ]
+      }
+    }
   },
   "eos/l3_interfaces": {
     "count": 5,
@@ -1762,6 +1827,16 @@
       "gathered",
       "rendered",
       "parsed"
-    ]
+    ],
+    "versions": {
+      "12.2.0": {
+        "count": 5,
+        "added": []
+      },
+      "12.3.0": {
+        "count": 5,
+        "added": []
+      }
+    }
   }
 }

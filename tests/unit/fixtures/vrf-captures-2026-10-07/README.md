@@ -9,4 +9,4 @@ The `vr1` detail reads show a plain import map, its replacement by a family impo
 
 The `post2` files are retained populated BGP and OSPF evidence. Those commands are not VRF table or interface reads. This pass cannot use them to prove a VRF definition, AF, or membership row. The original source's timing files identify their commands; the VRF report names this capture gap.
 
-`leaf_inventory.json` is the four VRF resource-module entries from the adopted argspec inventory. Tests compare its 196 leaves to the installed vendor specs. Legacy module leaves are read independently from the installed modules' literal argument definitions.
+`leaf_inventory.json` holds the VRF and L3 interface resource-module entries from the adopted argspec inventory. Each entry's `leaves` list is the floor version. `versions` names every measured vendor version with its leaf count and the leaves it adds to that list: cisco.ios 11.4.2 and 11.7.0, arista.eos 12.2.0 and 12.3.0. Tests compare the list for the installed version to the installed vendor spec, and an unmeasured version fails. Legacy module leaves are read independently from the installed modules' literal argument definitions.
