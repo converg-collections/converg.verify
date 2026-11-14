@@ -641,3 +641,122 @@ def test_stats_prints_the_scope_notice_once(scoped, monkeypatch):
     assert shown == [(notice, (), {})]
     assert errors == []
     assert callback.capture_failed is False
+
+
+class StubLoader:
+    """Stand in for Ansible's module loader and remember what it was asked."""
+
+    def __init__(self, *, resolved=True, fqcn=None, error=None):
+        self.resolved = resolved
+        self.fqcn = fqcn
+        self.error = error
+        self.calls = []
+
+    def find_plugin_with_context(self, name, collection_list=None):
+        self.calls.append((name, collection_list))
+        if self.error is not None:
+            raise self.error
+        return SimpleNamespace(resolved=self.resolved, resolved_fqcn=self.fqcn)
+
+
+def bgp_result(action, *, collections=None, resolved_action=None):
+    result = make_result(action, "ios-01", {
+        "config": {"as_number": "65001",
+                   "neighbors": [{"neighbor_address": "10.100.0.2", "remote_as": "65002"}]},
+        "state": "merged"})
+    result.task.collections = collections
+    result.task.resolved_action = resolved_action or action
+    return result
+
+
+def use_loader(monkeypatch, loader):
+    monkeypatch.setattr(capture_module, "module_loader", loader, raising=False)
+    return loader
+
+
+@pytest.mark.parametrize("written", ["ios_bgp_global", "cisco.ios.bgp_global"])
+def test_a_short_or_redirected_name_records_the_module_ansible_resolved(callback, monkeypatch, written):
+    loader = use_loader(monkeypatch, StubLoader(fqcn="cisco.ios.ios_bgp_global"))
+    collections = ["cisco.ios", "ansible.legacy"]
+
+    callback.v2_runner_on_ok(bgp_result(written, collections=collections,
+                                        resolved_action="cisco.ios.ios_bgp_global"))
+
+    assert callback.capture_failed is False, callback.capture_error
+    record = spool.read_tasks(spool.require_run())[0]
+    assert record["action"] == "cisco.ios.ios_bgp_global"
+    assert record["resolved_action"] == "cisco.ios.ios_bgp_global"
+    assert record["fields"]["as_number"] == "65001"
+    assert loader.calls == [(written, collections)]
+
+
+def test_the_action_plugin_name_never_replaces_the_module_name(callback, monkeypatch):
+    use_loader(monkeypatch, StubLoader(fqcn="community.okd.k8s"))
+
+    callback.v2_runner_on_ok(bgp_result("community.okd.k8s", resolved_action="kubernetes.core.k8s_info"))
+
+    record = spool.read_tasks(spool.require_run())[0]
+    assert record["action"] == "community.okd.k8s"
+    assert record["resolved_action"] == "kubernetes.core.k8s_info"
+
+
+@pytest.mark.parametrize("loader", [
+    pytest.param(StubLoader(resolved=False, fqcn="cisco.ios.ios_bgp_global"), id="unresolved"),
+    pytest.param(StubLoader(error=RuntimeError("loader broke")), id="raises"),
+    pytest.param(StubLoader(fqcn=42), id="not-a-string"),
+    pytest.param(StubLoader(fqcn=None), id="none"),
+    pytest.param(StubLoader(fqcn=""), id="empty"),
+])
+def test_the_written_name_is_kept_when_the_loader_gives_no_module(callback, monkeypatch, loader):
+    use_loader(monkeypatch, loader)
+
+    callback.v2_runner_on_ok(bgp_result("ios_bgp_global", collections=["cisco.ios"]))
+
+    assert callback.capture_failed is False, callback.capture_error
+    record = spool.read_tasks(spool.require_run())[0]
+    assert record["action"] == "ios_bgp_global"
+    assert record["fields"] == {}
+
+
+def test_the_helper_never_raises(monkeypatch):
+    use_loader(monkeypatch, StubLoader(error=ValueError("collection metadata was not loaded")))
+    task = SimpleNamespace(action="ios_bgp_global", collections=["cisco.ios"])
+
+    assert capture_module.recorded_action(task) == "ios_bgp_global"
+
+
+@pytest.mark.parametrize("fqcn", ["ios_bgp_global", "ansible.legacy.ios_bgp_global"])
+def test_a_local_module_with_a_supported_short_name_is_not_adapted(callback, monkeypatch, fqcn):
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters, classify, planning
+
+    use_loader(monkeypatch, StubLoader(fqcn=fqcn))
+
+    callback.v2_runner_on_ok(bgp_result("ios_bgp_global", resolved_action="ios_bgp_global"))
+
+    record = spool.read_tasks(spool.require_run())[0]
+    assert record["action"] == "ansible.legacy.ios_bgp_global"
+    assert adapters.for_action(record["action"]) is None
+    assert record["fields"] == {}
+    hosts = planning.network_hosts({"ios-01": {"ansible_network_os": "ios"}})
+    classified = classify.classify(planning.captured_task(record), hosts)
+    assert classified.klass == classify.UNSUPPORTED
+    assert classified.availability_reason == "no_adapter_for_action"
+
+
+def test_a_short_name_record_classifies_as_a_supported_change(callback, monkeypatch):
+    from ansible_collections.converg.verify.plugins.plugin_utils import classify, planning
+    from vendor_shapes import ios_args
+
+    use_loader(monkeypatch, StubLoader(fqcn="cisco.ios.ios_bgp_global"))
+    args = ios_args({"config": {"as_number": "65001", "neighbors": [
+        {"neighbor_address": "10.100.0.2", "remote_as": "65002"}]}, "state": "merged"})
+    result = make_result("ios_bgp_global", "ios-01", args)
+    result.task.collections = ["cisco.ios", "ansible.legacy"]
+    result.task.resolved_action = "cisco.ios.ios_bgp_global"
+
+    callback.v2_runner_on_ok(result)
+
+    record = spool.read_tasks(spool.require_run())[0]
+    hosts = planning.network_hosts({"ios-01": {"ansible_network_os": "ios"}})
+    classified = classify.classify(planning.captured_task(record), hosts)
+    assert classified.klass == classify.SUPPORTED_CONFIG, classified

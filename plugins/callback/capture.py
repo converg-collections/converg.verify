@@ -73,13 +73,40 @@ from typing import Any
 
 from ansible import context
 from ansible.plugins.callback import CallbackBase
+from ansible.plugins.loader import module_loader
 from ansible_collections.converg.verify.plugins.plugin_utils import adapters, adapting, spool
 
 ANCHORING_ACTIONS = frozenset({
     "converg.verify.baseline", "converg.verify.seal", "converg.verify.observe",
     "converg.verify.decide"})
+LEGACY_PREFIX = "ansible.legacy."
 PR_GET_DUMPABLE = 3
 PR_SET_DUMPABLE = 4
+
+
+def recorded_action(task) -> str:
+    """Return the fully qualified name of the module Ansible ran for a task.
+
+    Adapters match exact names, so a short or redirected name is resolved the way
+    Ansible resolved it, through the module loader and the task's collections. The
+    task's resolved_action is never used: it names the action plugin, which a
+    collection can route to another collection's read-only plugin. A module found only
+    on the local module path has no collection and is recorded under ansible.legacy,
+    so it can never match a vendor adapter. When the loader finds no module, fails, or
+    returns something that is not a name, the name written in the playbook is kept.
+    """
+    written = str(task.action or "")
+    try:
+        found = module_loader.find_plugin_with_context(
+            written, collection_list=getattr(task, "collections", None))
+        resolved = found.resolved_fqcn if found.resolved else None
+    except Exception:  # noqa: BLE001
+        return written
+    if not isinstance(resolved, str) or not resolved:
+        return written
+    if "." not in resolved:
+        return LEGACY_PREFIX + resolved
+    return str(resolved)
 
 
 def _prctl(option: int) -> tuple[int, int]:
@@ -370,7 +397,7 @@ class CallbackModule(CallbackBase):
         if start is not None and start[0] > ended_monotonic:
             start = None
             start_status = "invalid_order"
-        action = str(task.action or "")
+        action = recorded_action(task)
         adapter = adapters.for_action(action)
         args, available, rebuilt = self._arguments(
             payload, task, adapter, rebuild=not (skipped or unreachable)

@@ -2,9 +2,58 @@
   [
     "cluster-intake-original-action",
     "plugins/callback/capture.py",
-    "action = str(task.action or \"\")",
+    "action = recorded_action(task)",
     "action = str(getattr(task, \"resolved_action\", None) or task.action or \"\")",
     "tests/unit/test_cluster_intake.py::test_recorded_intake_classes[intake-02-other-methods.json]"
+  ],
+  [
+    "capture-resolved-module-name",
+    "plugins/callback/capture.py",
+    "action = recorded_action(task)",
+    "action = str(task.action or \"\")",
+    "tests/unit/test_capture.py::test_a_short_or_redirected_name_records_the_module_ansible_resolved[ios_bgp_global]"
+  ],
+  [
+    "capture-resolved-module-collections",
+    "plugins/callback/capture.py",
+    "written, collection_list=getattr(task, \"collections\", None))",
+    "written, collection_list=None)",
+    "tests/unit/test_capture.py::test_a_short_or_redirected_name_records_the_module_ansible_resolved[ios_bgp_global]"
+  ],
+  [
+    "capture-resolved-module-unresolved",
+    "plugins/callback/capture.py",
+    "resolved = found.resolved_fqcn if found.resolved else None",
+    "resolved = found.resolved_fqcn",
+    "tests/unit/test_capture.py::test_the_written_name_is_kept_when_the_loader_gives_no_module[unresolved]"
+  ],
+  [
+    "capture-resolved-module-loader-error",
+    "plugins/callback/capture.py",
+    "    except Exception:  # noqa: BLE001\n        return written\n",
+    "    except ImportError:  # noqa: BLE001\n        return written\n",
+    "tests/unit/test_capture.py::test_the_written_name_is_kept_when_the_loader_gives_no_module[raises]"
+  ],
+  [
+    "capture-resolved-module-not-a-name",
+    "plugins/callback/capture.py",
+    "if not isinstance(resolved, str) or not resolved:",
+    "if resolved is None:",
+    "tests/unit/test_capture.py::test_the_written_name_is_kept_when_the_loader_gives_no_module[not-a-string]"
+  ],
+  [
+    "capture-resolved-module-empty-name",
+    "plugins/callback/capture.py",
+    "if not isinstance(resolved, str) or not resolved:",
+    "if not isinstance(resolved, str):",
+    "tests/unit/test_capture.py::test_the_written_name_is_kept_when_the_loader_gives_no_module[empty]"
+  ],
+  [
+    "capture-resolved-module-local",
+    "plugins/callback/capture.py",
+    "    if \".\" not in resolved:\n        return LEGACY_PREFIX + resolved\n",
+    "    if False:\n        return LEGACY_PREFIX + resolved\n",
+    "tests/unit/test_capture.py::test_a_local_module_with_a_supported_short_name_is_not_adapted[ios_bgp_global]"
   ],
   [
     "cluster-intake-absence",

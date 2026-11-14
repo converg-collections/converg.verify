@@ -272,3 +272,84 @@ def test_scope_naming_the_second_file_records_the_first_as_skipped(tmp_path):
     document = json.loads((run / "run.json").read_text())
     assert document["capture_scope"] == {
         "playbooks": ["second.yml"], "opened_by": "second.yml", "skipped_before_open": ["first.yml"]}
+
+
+VENDOR_COLLECTIONS = Path.home() / ".ansible" / "collections"
+SHORT_NAMES = """\
+---
+- name: Debug spellings
+  hosts: localhost
+  gather_facts: false
+  vars:
+    ansible_connection: local
+  tasks:
+    - name: Short debug
+      debug:
+        msg: short
+    - name: Legacy debug
+      ansible.legacy.debug:
+        msg: legacy
+    - name: Builtin debug
+      ansible.builtin.debug:
+        msg: builtin
+    - name: Local module with a vendor short name
+      ios_bgp_global: {}
+"""
+VENDOR_SHORT_NAME = """\
+- name: Vendor short name
+  hosts: localhost
+  gather_facts: false
+  collections: [cisco.ios]
+  vars:
+    ansible_connection: local
+  tasks:
+    - name: Short vendor module
+      ios_vrf_global:
+        config:
+          vrfs:
+            - name: blue
+        state: merged
+      ignore_errors: true
+"""
+LOCAL_MODULE = """\
+#!/usr/bin/python
+from ansible.module_utils.basic import AnsibleModule
+
+AnsibleModule(argument_spec={}).exit_json(changed=False)
+"""
+
+
+def test_real_run_records_the_module_ansible_resolved(tmp_path):
+    playbook = tmp_path / "names.yml"
+    playbook.write_text(SHORT_NAMES, encoding="utf-8")
+    (tmp_path / "library").mkdir()
+    (tmp_path / "library" / "ios_bgp_global.py").write_text(LOCAL_MODULE, encoding="utf-8")
+    spool_dir = tmp_path / "spool"
+
+    result = _run_playbook(playbook, spool_dir)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    records = _read_capture(spool_dir)
+    assert [record["action"] for record in records] == [
+        "ansible.builtin.debug", "ansible.builtin.debug", "ansible.builtin.debug",
+        "ansible.legacy.ios_bgp_global"]
+    assert [record["resolved_action"] for record in records[:3]] == ["ansible.builtin.debug"] * 3
+    assert records[3]["fields"] == {}
+
+
+def test_real_run_records_a_vendor_short_name_as_its_module(tmp_path):
+    if not (VENDOR_COLLECTIONS / "ansible_collections" / "cisco" / "ios").is_dir():
+        pytest.skip(f"cisco.ios is not installed under {VENDOR_COLLECTIONS}")
+    playbook = tmp_path / "vendor.yml"
+    playbook.write_text(VENDOR_SHORT_NAME, encoding="utf-8")
+    spool_dir = tmp_path / "spool"
+    search = os.pathsep.join([str(REPO / ".collections"), str(VENDOR_COLLECTIONS)])
+
+    result = _run_playbook(playbook, spool_dir, environment_update={"ANSIBLE_COLLECTIONS_PATH": search})
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    [record] = _read_capture(spool_dir)
+    assert "Connection type local is not valid" in result.stdout + result.stderr
+    assert record["failed"] is True and record["ignored"] is True
+    assert record["action"] == "cisco.ios.ios_vrf_global"
+    assert record["resolved_action"] == "cisco.ios.ios_vrf_global"
