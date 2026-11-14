@@ -1,0 +1,740 @@
+{
+ "collections": {
+  "ansible.netcommon": {
+   "8.7.1": {
+    "evidence": "lab_captures",
+    "reached_by": {
+     "arista.eos.eos_acl_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_acls": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_bgp_address_family": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_bgp_global": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_l3_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lacp": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lacp_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lag_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_ospf_interfaces": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_ospfv2": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_ospfv3": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_vrf": [
+      "72ab0a003495c12713a5cfd297701cc17690041ea0a9bb013d81bb77490ebadf"
+     ],
+     "arista.eos.eos_vrf_global": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "cisco.ios.ios_acl_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_acls": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_bgp_global": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_l3_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_lacp": [
+      "feb793847ea41f716fae94e868aee9766c8f68e84dee57f557ed5b9eac3b8a32"
+     ],
+     "cisco.ios.ios_lacp_interfaces": [
+      "feb793847ea41f716fae94e868aee9766c8f68e84dee57f557ed5b9eac3b8a32"
+     ],
+     "cisco.ios.ios_lag_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospf_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospfv2": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospfv3": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf": [
+      "72ab0a003495c12713a5cfd297701cc17690041ea0a9bb013d81bb77490ebadf"
+     ],
+     "cisco.ios.ios_vrf_address_family": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf_global": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ]
+    }
+   },
+   "8.8.0": {
+    "evidence": "option_list_only",
+    "reached_by": {
+     "arista.eos.eos_acl_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_acls": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_bgp_address_family": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_bgp_global": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_l3_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lacp": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lacp_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lag_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_ospf_interfaces": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_ospfv2": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_ospfv3": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_vrf": [
+      "72ab0a003495c12713a5cfd297701cc17690041ea0a9bb013d81bb77490ebadf"
+     ],
+     "arista.eos.eos_vrf_global": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "cisco.ios.ios_acl_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_acls": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_bgp_global": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_l3_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_lacp": [
+      "feb793847ea41f716fae94e868aee9766c8f68e84dee57f557ed5b9eac3b8a32"
+     ],
+     "cisco.ios.ios_lacp_interfaces": [
+      "feb793847ea41f716fae94e868aee9766c8f68e84dee57f557ed5b9eac3b8a32"
+     ],
+     "cisco.ios.ios_lag_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospf_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospfv2": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospfv3": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf": [
+      "72ab0a003495c12713a5cfd297701cc17690041ea0a9bb013d81bb77490ebadf"
+     ],
+     "cisco.ios.ios_vrf_address_family": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf_global": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ]
+    }
+   }
+  },
+  "arista.eos": {
+   "12.2.0": {
+    "actions": {
+     "arista.eos.eos_acl_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "c74c3297d0005747f59741d29bfdf7ab55035a4853144d3a93dc29098162a36a",
+      "resource": "e7c4a8867638b0c3b524a71993180da70d3add00b5d7aab73005bc9f1b54ec83",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_acls": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "2974751a09f088d535b20ec2ecd08491ed776c179dfa75a81291ff4d1735a675",
+      "resource": "bb19614cca5f982d67940823e0a25c905df41577ae8561c9b2a6d0e8dea7d552",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_bgp_address_family": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "e6f383b35153f10b090ef20c51fd19b966d2ebf2fd2352d47db244299f907cde",
+      "resource": "38c97f45b80634ba70ce2bbef73d3052144b68eac4d2fde13372c2897b5cba98",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_bgp_global": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "0dbb328ba0c38f5acc4121a09d3a6499d7e1f3abe07dbcf213f285db6e4bbaf4",
+      "resource": "1de4558f322c621efed0a76e26e6ba2b15e0a396dc99207546a4534bbf8c9fe3",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_l3_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "aea2bdc99a0f4b7fd8c094b2376fcd696087fbf171a2ba74e5c344d3fe2b7098",
+      "resource": "cd02a4e359daf435fd9268bfae9eaa12144f718b2030d8b22e08b8bb0281ea19",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_lacp": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "9783d2b0379cfc14fcc09f19ab0002a3e03d38d7cb3c5796ca3ce93a85381e78",
+      "resource": "ee9f5a68d21763863c5831715bae23ec21641f4d892aa572927ccc9151d384a4",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_lacp_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "1a6855290ac27ccee2a0fd0d22899c129777a13166e33a111438bb3fff595118",
+      "resource": "176cae2787fc307cd13a3e32a22ecbb4550ae6226a479e794b5c3b2371ab3a30",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_lag_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "455b568ee0f5e18e58abb91424c79b78224d6abf0069611f63bcfb685d56f695",
+      "resource": "41840fdc521092b86dd7b646ab2bae0a402ee23c58afbb2de7e2f4269dca7967",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_ospf_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "58f8e549c973c1377d8573caa67bb48aa747accd0561361bceaff08e775e7b8d",
+      "resource": "f0d24b892dd4b59237ed03d18a62e42794e422493a5f3ed5e1ef7d83a43ed8f0",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_ospfv2": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "fcfc2064126b9c3ed7a4728532893d8abab0a03a24d6ef34deb5e43e4bd268a4",
+      "resource": "9036a7469546efe8b17e8db42d7e188524b983df55dae092d89239ae50e02e00",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_ospfv3": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "5194bd828ac5e4a20a4043f6b0cbc6b1ed606ca13ee55ab26da415cfec122f52",
+      "resource": "ce80cd0eb6493acffef7db386c5d7f7dbdfcc8739389b6ea6fbaab7c4d17c252",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_vrf": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "9ab76c79dc8b6bccfc21c5857770813aedab70138a25bf5cb7896fc7701b7cf4",
+      "shared": "54aa5b21498078a25c5b9b844cc8ae026002957dcca37b2e95c10d12623322e3"
+     },
+     "arista.eos.eos_vrf_global": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "98338d40241e2e5fe3379eb7d53720ffcf9fdc25c621c543001039c6b97424dd",
+      "resource": "28240075f6780b9ac8bb11bad5cea9c711f142c7a2d920db5d7af9ef383b6c81",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     }
+    },
+    "evidence": "lab_captures"
+   },
+   "12.3.0": {
+    "actions": {
+     "arista.eos.eos_acl_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "c74c3297d0005747f59741d29bfdf7ab55035a4853144d3a93dc29098162a36a",
+      "resource": "e7c4a8867638b0c3b524a71993180da70d3add00b5d7aab73005bc9f1b54ec83",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_acls": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "2974751a09f088d535b20ec2ecd08491ed776c179dfa75a81291ff4d1735a675",
+      "resource": "cc5e7a781a655f2c72f963a9257997c9f705a47c85931dccd3919a59e5d3c8a5",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_bgp_address_family": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "e6f383b35153f10b090ef20c51fd19b966d2ebf2fd2352d47db244299f907cde",
+      "resource": "38c97f45b80634ba70ce2bbef73d3052144b68eac4d2fde13372c2897b5cba98",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_bgp_global": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "0dbb328ba0c38f5acc4121a09d3a6499d7e1f3abe07dbcf213f285db6e4bbaf4",
+      "resource": "1de4558f322c621efed0a76e26e6ba2b15e0a396dc99207546a4534bbf8c9fe3",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_l3_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "aea2bdc99a0f4b7fd8c094b2376fcd696087fbf171a2ba74e5c344d3fe2b7098",
+      "resource": "cd02a4e359daf435fd9268bfae9eaa12144f718b2030d8b22e08b8bb0281ea19",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_lacp": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "9783d2b0379cfc14fcc09f19ab0002a3e03d38d7cb3c5796ca3ce93a85381e78",
+      "resource": "ee9f5a68d21763863c5831715bae23ec21641f4d892aa572927ccc9151d384a4",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_lacp_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "1a6855290ac27ccee2a0fd0d22899c129777a13166e33a111438bb3fff595118",
+      "resource": "176cae2787fc307cd13a3e32a22ecbb4550ae6226a479e794b5c3b2371ab3a30",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_lag_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "455b568ee0f5e18e58abb91424c79b78224d6abf0069611f63bcfb685d56f695",
+      "resource": "41840fdc521092b86dd7b646ab2bae0a402ee23c58afbb2de7e2f4269dca7967",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_ospf_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "58f8e549c973c1377d8573caa67bb48aa747accd0561361bceaff08e775e7b8d",
+      "resource": "f0d24b892dd4b59237ed03d18a62e42794e422493a5f3ed5e1ef7d83a43ed8f0",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_ospfv2": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "fcfc2064126b9c3ed7a4728532893d8abab0a03a24d6ef34deb5e43e4bd268a4",
+      "resource": "9036a7469546efe8b17e8db42d7e188524b983df55dae092d89239ae50e02e00",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_ospfv3": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "5194bd828ac5e4a20a4043f6b0cbc6b1ed606ca13ee55ab26da415cfec122f52",
+      "resource": "ce80cd0eb6493acffef7db386c5d7f7dbdfcc8739389b6ea6fbaab7c4d17c252",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     },
+     "arista.eos.eos_vrf": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "9ab76c79dc8b6bccfc21c5857770813aedab70138a25bf5cb7896fc7701b7cf4",
+      "shared": "54aa5b21498078a25c5b9b844cc8ae026002957dcca37b2e95c10d12623322e3"
+     },
+     "arista.eos.eos_vrf_global": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "98338d40241e2e5fe3379eb7d53720ffcf9fdc25c621c543001039c6b97424dd",
+      "resource": "28240075f6780b9ac8bb11bad5cea9c711f142c7a2d920db5d7af9ef383b6c81",
+      "shared": "8cce5408edcb0845079ee4e1ea900f4b2d64ba917027b8bdaa860208ef7d923f"
+     }
+    },
+    "evidence": "option_list_only"
+   }
+  },
+  "cisco.ios": {
+   "11.4.2": {
+    "actions": {
+     "cisco.ios.ios_acl_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "36e34dcb1071d5eb1b724a8274f898458a38527a9f632a9b3043a087b845c903",
+      "resource": "288365546679510f74134b07cd663d10eefdca9f09f7059784ac44c5abfbd64c",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_acls": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "e1394adbd11e5cd9cac7905dbe7ada6b9ad324c83dde962bed2dfeba9de0e790",
+      "resource": "0067b8a2e700bfb9239d4f2db49869c03d50f4ad057416318db4a890f9236ea0",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_bgp_global": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "6808fa825a8c878ec21e45f95fc9056bc77e26f99a95fa851b62125969816c26",
+      "resource": "d1a4a4ca87a153aeae9e0db9f2cc6c15d1038bf8e2b934ec253632c5684fe18a",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_l3_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "7ec107489841474e6d8510b491f998501f5762609f83a4f025889aa2e24e8c36",
+      "resource": "52759ab3a2760f560d362db0a296727e2e3b7b31d23e2e02786fc9889cc508c9",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_lacp": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "7b9fdbaa226b2f3c6a3036b691601664681ec5ad06bab2ca1bd24c2533c5d57e",
+      "resource": "7be8bf1af7d1727cd034aad03c8c992c840194a2cdde0a2e2c8d46a4efe0c312",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_lacp_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "66c7aaf162309fcb49ab5b1786ed3a865be03c55880e67acb980f9d249df1d7f",
+      "resource": "6a0fd16d10e98e4b67614cbda8807379e9cb1599a00fc5165c0ee39891232f30",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_lag_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "341d8639e6a5b543c84723fed67f786585030d39e1d32d0dad25e22761857328",
+      "resource": "f17d9949c83fc01757b70e1912e17a1885667483914bfa46977c1e9101e00971",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_ospf_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "5cb41f37138212e7ed0a2f1f967c5dafc3ee96350908450f8f7d0cce26da15d3",
+      "resource": "9158120c5388d82e13143ba6fe6c28e503714f9b5f101bd8e0e878df35105040",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_ospfv2": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "c4bf4daf062efabdc1fe9d1fa4f8afdd6b8a7e3bb036efcc668450594170e8b8",
+      "resource": "02505ca00ecc02c54d49e7f984dbdc65546acef14438fa01b8c3b04471fe8d09",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_ospfv3": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "f1e9167c50b7b2c6f159d2fbfe40619a661cf0307f949645a7815dcc13b71cb1",
+      "resource": "7df21ba83aeb6feb656415f4da01b012b24aa9871769bed543fecd7e767e60b3",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_vrf": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "5d4e7a073d7c6f98968f59c7649d9a960a592cade89cc98db335dc4da3c188b0",
+      "shared": "fad442341a47f789522c04a00e80804c90b0f1ff6556bc187b6403fb8f908cec"
+     },
+     "cisco.ios.ios_vrf_address_family": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "5beb18d69ff7c71d8fc1cc7a687da1766791f5a3f3b5c224b69b11825ed67ae8",
+      "resource": "78d739ff6380eb70fb94df7de559412e330bc4fa2ca1bb745c2103f12bfcbccf",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_vrf_global": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "36fd8a1f92ec254e94294c6f274200428338bad7fb1a6b3084ffba18f1a10765",
+      "resource": "c49752961934b9513bde79218710c51031e3e8035ed4f6f90f1005c4339bcef0",
+      "shared": "b86239fc447388cdfa53b8b9e91bbed019e827441e8e3b2fb0143af1fa38ab0c"
+     },
+     "cisco.ios.ios_vrf_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "30468d42306906885f8e60dee91ad72080f832daeae9e6a93d13479e1840332b",
+      "resource": "67232d226bef1084eaf8026cbcf403fa4d35ad0cc274d99aa4b55ef8769fa42f",
+      "shared": "229639bfa65ef52b887a8645aca80a2b3e322e7f26c78165786c126412872f53"
+     }
+    },
+    "evidence": "lab_captures"
+   },
+   "11.7.0": {
+    "actions": {
+     "cisco.ios.ios_acl_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "b4a3f8c5f2b6666e6b760a724aa60942132a48b65119ad324970a70050cdec35",
+      "resource": "acd4503e2a2f178d92113e9dee5379843c8ea58773449b47d3c2de5c77225f99",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_acls": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "c42f95853cc243d8f38a7fe38f2f61e69e2ee855452bd76548811b375d25aa22",
+      "resource": "7ff525e64d648ffb522c49610e0184fef0b02acd3d9a8a6b64a38cd5a0a3bcd2",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_bgp_global": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "cdebabfeb55f26e991d0bbf6839456763b882038e164e911254643e4853e44c9",
+      "resource": "cc798157337f798aafb416f04ce18bb3a36ffbbfab27dd8b9096f4217debda19",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_l3_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "ae8c9be340239f621f66ae60f2d02677740ffc828efae92ed33b638cb7934292",
+      "resource": "7b6e45101b207df33acfaf169c246fa08b893d3d51d64d013de1d7f6c46ad31a",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_lacp": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "09287a549646125a6ed630c27bd6354de14bd2ba136f5983ea2432bba664515b",
+      "resource": "ae4b6f4b79e6d66dc1731d5526a61f6c3f269fe4b8e2c99229c96c716805e32c",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_lacp_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "838e1965096c26ce64e6f3de5d108bef298e9aa8279bce3fadf6951266741f3c",
+      "resource": "94473c2919a5552718cd777a5731487ed311555ba815ffbeb78b6779630ed7b5",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_lag_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "eb929006baa80a0d5f340da7b94cf2bba8dc9aa07967a63f775a2ecbd9319031",
+      "resource": "178ce49a584d8fe34fa5671ab5706918e46b32e78057a6ba46ab6d2f7dd33f65",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_ospf_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "f9aca038fd7eaaeb02ba52a96e73187fc1403cc0bbb4a7c01f73b102de04c23d",
+      "resource": "a8124881c5110de316e80e589dfcfddb25f6d60595df1edf8f8b53b573aa4713",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_ospfv2": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "c799d8aef5ffc5fdac7117a2cf2c31c297ac80a76dda546c99aded83fdab8549",
+      "resource": "5ffba07afb06ceafaa8d5a95601a59e08469084461b82b04a16392d6203de746",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_ospfv3": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "bcc73d55b5703887312a6c89e69567a294eaeae3807b3f5f3ec0eae26ed7428d",
+      "resource": "ddf2634a84a323de18e2074529c6f28abadaef3de902b3b2cb27e3a49d44457b",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_vrf": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "ff6755a05dfe3abd0dbedf38ef9cf7a5fb7cfaaabc9690cf2bc60b945104640d",
+      "shared": "628dd242df01c94b883472f305057de5f952b78250fb72ed91e7d4336bb3086d"
+     },
+     "cisco.ios.ios_vrf_address_family": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "fdf7954b4ea08c1955356cd14305639ad106536170e2a30520b26cc3fb6cee29",
+      "resource": "85154cae2e8384fd0e524082811fbc6d30087a6841dc581ff5df962d71897258",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_vrf_global": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "ca6cefed688dede19bcce76557e2745c4e6cbbfd466fd21829d30eaac4f2d553",
+      "resource": "5191103d6f468a4d8ea6e5bcf161a97de075eddcb58070f3fb05eda41308f97e",
+      "shared": "3a8e201d2a93584ec459406235088858ea1bcc261ab779d78214ec42901db48f"
+     },
+     "cisco.ios.ios_vrf_interfaces": {
+      "absent": [],
+      "external": [
+       "ansible.netcommon"
+      ],
+      "other_resources": "867cfae68c95e5e1353a5e19da1b5cee02a51f6e5f855096825163353a7d7eaa",
+      "resource": "016676fdb9d56288d017e3c12d284af94ffdcff5e56b97d7f48bceb24cea3472",
+      "shared": "01d5e8566470caafcf6a4b19f5fff70f0c4118390ac9c31ef79519766edd1ec5"
+     }
+    },
+    "evidence": "option_list_only"
+   }
+  },
+  "community.okd": {
+   "6.0.0": {
+    "actions": {
+     "community.okd.k8s": {
+      "absent": [],
+      "external": [
+       "kubernetes.core"
+      ],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "ce35ddf80cd9e44126a082cde99eedfbe92a375c87c7bd38b665a25903eea94c",
+      "shared": "a73aa7a0523338002e8685070599f8143e4b932ea3ae2cde95e0cb09e7514804"
+     }
+    },
+    "evidence": "fingerprint_only"
+   }
+  },
+  "kubernetes.core": {
+   "6.6.0": {
+    "actions": {
+     "kubernetes.core.k8s": {
+      "absent": [
+       "cloud.common"
+      ],
+      "external": [],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "5f85201f70c6c2daedc449cbbf9c4cc79a139ec439f67ea891a899e3ff83e4ad",
+      "shared": "db81f11be5fc784a081bc6eb604e10acbd8a3b514e7a6bd359222c1232d99fa1"
+     },
+     "kubernetes.core.k8s_json_patch": {
+      "absent": [
+       "cloud.common"
+      ],
+      "external": [],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "bb2cc64ad1af9dc9c8849722bf354f5e3712907d241e240da2435b28b6b76819",
+      "shared": "65066eff599f742c8600bdd1387c1892aa71898328fca9c7ba2e75c62d0b4073"
+     }
+    },
+    "evidence": "fingerprint_only",
+    "reached_by": {
+     "community.okd.k8s": [
+      "6c9e67660a23a878855b3123da34bd4a86f1d83c895256c769ceadbd3e665835"
+     ]
+    }
+   }
+  }
+ },
+ "description": "Fingerprints of the vendor files that decide how each adapted module behaves, one record per collection version. scripts/vendor_fingerprint.py writes and reads it.",
+ "normalizer": 1,
+ "schema": 1,
+ "unmeasured": {
+  "redhat.openshift.k8s": "redhat.openshift is published on Automation Hub only, so no release could be read; its k8s module is built from community.okd."
+ }
+}

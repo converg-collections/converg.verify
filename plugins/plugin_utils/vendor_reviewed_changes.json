@@ -1,0 +1,204 @@
+{
+ "changes": [
+  {
+   "after": "3eb4b38b0b0d49ce73f3da8a06a15e07c47012e43b2c15fa7172e6eb8d0a2c1b",
+   "before": "f2273b316941e14848721b9b3416ff431c282959fa082fe25c1e843ffa27e7c5",
+   "collection": "ansible.netcommon",
+   "effect": "none",
+   "path": "plugins/module_utils/network/common/netconf.py",
+   "reason": "Changes how NETCONF replies are parsed (recover and huge_tree); the cisco.ios and arista.eos action plugins accept only network_cli or httpapi connections, so this code does not run for the modules converg adapts.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "8.6.0 to 8.7.0"
+  },
+  {
+   "after": "d4fd35c78a4dc80b8a2595309bc666e29bafb52d71e9aa2a16f691d1a67a2a37",
+   "before": "523dd964a550a2dd355218fa7e06b670f80cb5b61819e67b5de5f639370ae0f5",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/module_utils/network/ios/facts/facts.py",
+   "reason": "Adds the flow_monitor_global, flow_monitor_interfaces and monitor_sessions facts classes to the registry; each resource module gathers facts only for its own resource, so the commands it sends and its result do not change.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.6.0 to 11.7.0"
+  },
+  {
+   "after": "8a1616a450cfbb59d3cabcfb037a8646fdf1762042a9ab68937d5aec12c330fb",
+   "before": "1496b9ab4adb4d8303979474c3cf263b1df1cd3a327734db1a19fa9fd1490448",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/module_utils/network/ios/ios.py",
+   "reason": "Only the import of to_text moves from ansible.module_utils._text to ansible.module_utils.common.text.converters, which provides the same function.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "8d6f0fb963dbeed064f8cf77bbc4bba099e451a7c4fbe356aa5defc103406acc",
+   "before": "339536bf96eb4f08e1a2c904b327b980fba01fdbb7a87a0db7371bacc3b5ddf2",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/module_utils/network/ios/utils/utils.py",
+   "reason": "Only adds three new functions (normalize_bmp_activate, merge_bmp_activate and validate_neighbor_addresses); no existing function changes, so only a file that calls them can behave differently, and those files are judged on their own.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.6.0 to 11.7.0"
+  },
+  {
+   "after": "facbd408a8509fb088b9e26d8e7bd2fb61348929d1331bc6de482c22a6a0762e",
+   "before": "79357eef85457cd1df3bc6e36dddb2c561dfe1914b2fd6f284b496081663fad8",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_acl_interfaces.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "3ee377cff6320b1635a7b64043f90822a43440711f05310d7b79ac9bf79f7206",
+   "before": "14aabb68cb1493667e1bd39949ee74483f9c705ae33927c2ab0b52797833e3f4",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_acls.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "72d1b29d35d95e4bef8bcc9e06d1847f9e324f152aada4ffa2a9e7fb81288f29",
+   "before": "089740ec82f670c2513c0599f413b96c5a3dcb32fde8a61354c5f9ebe3d08d75",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_bgp_global.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "d031acd081b609af7857dba71412cd7a2d4ebc845e0795138c58c3fa107e6839",
+   "before": "c9a3fd1e915babfd75f64833b9d74c3abc0a9606e1f68bdec273a49ec72cda86",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_l3_interfaces.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "68c26c0d4eedca92df74b746f5fc2274c8a24849f45c082f48cdbaddbc267819",
+   "before": "49d7206e43fd4fb6e5088fc97458464aac940b075c8ab7c8148df90b245be363",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_lacp.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "2833c54cbbcafb829eae63e778f84f2e093a0ae3b5e4f9cd3bf316436289cd68",
+   "before": "684c586c18049d402b5ab0b244970a5453a6316144bb321d683d743fd020d5db",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_lacp_interfaces.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "681bdd4117eb608afd03430391810ddf483f9199d2b9ab87a4aa5c0a13e4164f",
+   "before": "dd57087da320d2e7e8ee8216fefc2577b8a020447f29ae15e8971c1c8628a0e1",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_lag_interfaces.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "24f7cf15f9314526beaa0af4c4fd44901dcd74cc78653c7aeb4094ccad16f3ea",
+   "before": "8b0741e9b6afe1624277a566de1f3d0ac71df41368482e68cbd80228ef123c29",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_ospf_interfaces.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "947f9aba86263fcd1fbaf8de41717f6c55b87d7d5204c5a051c2e983bf26cd16",
+   "before": "970438a87af5a6f8c913142d65cc25dcba9191429b81cd8d94e6f4d68850e961",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_ospfv2.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "c86e0fbd435ccc1c2df6acafc6f962f3335d680fc453b27be9a2fb2bc005d253",
+   "before": "ff6d058813711ec57b630e5618e0ba3e456c0e6da419555c78b5b3ecc4b7fc57",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_ospfv3.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "b170e9fab18d4a6406db366022398671318adde8baf18b44fadf575c8c469610",
+   "before": "e5405c02461f0dc3be12ae478bb40d83615be5bc8ab6cb27366edbb6036ae4a8",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_vrf.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "319443c697a306843fb7d5e16c657fecd777690b8b67c0d0bd169aaaf0ce0c7a",
+   "before": "404661a110fa2877b93c2d654b9d3db4f689082fa85cf1d2fb7ab259f19a8daa",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_vrf_address_family.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "e6b1cfe583afefed3ae71681f435cb87bea55353b50e3ffc63c2ca63816a86c5",
+   "before": "7b2f6d54bea518829f854f189b8005f28f6f6e4ea9d55c0a6780934c6b2f56e0",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_vrf_global.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  },
+  {
+   "after": "f6ab2a37e7188121aa551ce1a7f911a6dc417ba864f692cddf08625567ddfb43",
+   "before": "6bcef2afc60f718efc4e875062c95663d1d72d2336fe76d479c8eb25bb83e8b9",
+   "collection": "cisco.ios",
+   "effect": "none",
+   "path": "plugins/modules/ios_vrf_interfaces.py",
+   "reason": "The module now hands its result warnings to module.warn before exit_json, after all commands are sent; changed, failed and the invocation arguments are the same, and converg does not read warnings.",
+   "reviewed": "2026-11-14",
+   "status": "final",
+   "versions": "11.4.2 to 11.5.0"
+  }
+ ],
+ "description": "Reviewed vendor changes. Each record links the normalized hashes of one file before and after a change that was read and found unable to change the commands a module sends or the result fields converg reads. A record with status draft is not counted; a record with status final is.",
+ "schema": 1
+}
