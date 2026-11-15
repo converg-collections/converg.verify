@@ -374,21 +374,23 @@ def test_capture_failure_is_a_digested_integrity_problem_with_recovery_advice(tm
     assert spool.read_document(run, "plan")["digest"] == plan.digest()
 
 
-@pytest.mark.parametrize("shape,missing", [("shutdown", "remote_as"), ("second_task", "local_as")])
+@pytest.mark.parametrize("shape,missing", [("address_only", "remote_as"), ("second_task", "local_as")])
 def test_incomplete_playbook_intent_seals_a_writable_failure(shape, missing, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
     from ansible.plugins.action import ActionBase
     from ansible_collections.converg.verify.plugins.action import decide, seal
 
-    if shape == "shutdown":
+    if shape == "address_only":
+        # A shutdown-only entry is claimed from its session state; an entry naming only the
+        # address names nothing converg can claim.
         task = bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")
         task["fields"]["neighbors"][0].pop("remote_as")
-        task["fields"]["neighbors"][0]["shutdown"] = {"set": True}
         task["fields"]["shape"] = [
-            "config.as_number", "config.neighbors[].neighbor_address",
-            "config.neighbors[].shutdown.set", "state",
+            "config.as_number", "config.neighbors[].neighbor_address", "state",
         ]
+        task["fields"]["leaf_paths"] = [
+            path for path in task["fields"]["leaf_paths"] if not path.endswith(".remote_as")]
         tasks = [task]
     else:
         tasks = [bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"),
@@ -406,7 +408,7 @@ def test_incomplete_playbook_intent_seals_a_writable_failure(shape, missing, tmp
     result = sealer.run(task_vars={"hostvars": HOSTVARS})
     assert result["converg_devices"] == []
     stored = spool.read_document(run, "plan")
-    if shape == "shutdown":
+    if shape == "address_only":
         # A neighbor whose remote AS the run never names claims nothing and voids nothing.
         assert stored["problems"] == [] and stored["obligations"] == []
         assert {item["reason"] for item in stored["coverage"] if item["path"] and "neighbors" in item["path"]} == {

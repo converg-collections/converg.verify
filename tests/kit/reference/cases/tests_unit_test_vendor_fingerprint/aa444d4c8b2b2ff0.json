@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_vendor_fingerprint.py::test_a_different_change_to_the_same_file_is_not_covered","sha256":{"/context":"69eb9bfc61baef4ad22dcdca77d2b89b"}}

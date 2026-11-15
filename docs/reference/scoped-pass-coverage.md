@@ -33,6 +33,8 @@ The closed availability reasons are `no_adapter_for_action`,
 `host_unresolved`, `host_not_declared`, `arguments_withheld`,
 `no_subject_in_scope`, `no_platform_default`, `vaulted_value`,
 `remote_as_from_peer_group`, `peer_group_entry`, `remote_as_not_named`,
+`remote_as_reset_by_replace`, `not_activated_in_family`, `activation_not_named`,
+`superseded_by_later_task`, `graceful_shutdown`,
 `written_leaf_and_alias_checks_skipped_non_mapping`, and
 `written_leaf_and_alias_checks_skipped_template`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
 availability reasons.
@@ -77,15 +79,82 @@ claims. It still counts as a neighbor the run names, so a `replaced` task never
 claims it is absent.
 
 `remote_as_not_named` names a BGP neighbor whose remote AS no task of the run
-names, and that no address family task activates. A task that only shuts a
-neighbor down is an example. converg's neighbor claims need the remote AS, so it
-makes no claim about that neighbor. Every leaf of every entry that names it
-carries this reason, and it still counts as a neighbor the run names. When
-another task of the run names its remote AS, converg makes its usual claims.
+names, whose shutdown setting no task names, and that no address family task
+activates. A task that names only the neighbor's address, or only leaves converg
+does not admit such as `description`, is an example. converg makes no claim
+about that neighbor. Every leaf of every entry that names it carries this
+reason, and it still counts as a neighbor the run names. When another task of
+the run names its remote AS, converg makes its usual claims.
 
-When a task loses claims for these two reasons, its task entry stays `verified`
+A `merged` task that names a neighbor with `shutdown` and no remote AS is
+verified from the session state alone. With `shutdown` true, the neighbor must
+show the administrative shutdown state in the summary; with `shutdown` false,
+its session must reach Established. The claim has no remote AS row and states no
+remote AS. The entry's `neighbor_address` and shutdown leaves are `verified`.
+When the summary has no row for the neighbor, the result says so and does not
+pass.
+
+`remote_as_reset_by_replace` names a BGP neighbor that a `replaced` task names
+with `shutdown` and no remote AS. The module then sends `no neighbor X remote-as`
+with the remote AS the device held, and strips the neighbor's other leaves. What
+the device keeps depends on what it held before, so converg makes no session
+claim about that neighbor. Every leaf of every entry that names it carries this
+reason, unless an address family activation still claims the neighbor; then
+only the shutdown leaf carries it. It still counts as a neighbor the run names,
+so the `replaced` task never claims it is absent.
+
+`not_activated_in_family` names the shutdown leaf of a BGP neighbor that an
+address family task deactivates in the same family, with or without a remote AS.
+The family summary does not list such a neighbor, so converg cannot read its
+session state there and makes no session claim. converg still claims the
+neighbor is not activated, and checks a named remote AS on the activation read,
+so its other leaves stay `verified`.
+
+`activation_not_named` names each leaf of a BGP address family entry that does
+not set `activate`, when no other claim of the run names that neighbor in the same
+VRF and family. converg's claim for an address family entry is its activation, so
+such an entry claims nothing. When another task names the neighbor with a claim in
+that cell, for example a remote AS in a `bgp_global` task or an activation in
+another address family task, the entry's `peer` leaf stays `verified`. When the
+neighbor is a peer group member, the entry takes `remote_as_from_peer_group` instead.
+
+`superseded_by_later_task` names a BGP leaf whose value a later task of the run
+replaced. A later `replaced` task that does not name the neighbor retires it, so
+every leaf of each earlier entry for that neighbor carries this reason. converg
+claims the final state from the later task: the neighbor must be absent from the
+configuration. That absence claim is never taken as proof of the earlier entry. The same reason
+names a `shutdown` or `activate` leaf when a later task writes the other value
+for the same neighbor in the same cell, or a later `replaced` task resets it.
+converg claims only the final value, so only the leaf that wrote it stays
+`verified`. Two tasks that write the same value both stay `verified`. Two tasks
+that write different remote AS values for one neighbor are an intent conflict,
+so that case never reaches coverage. The reason does not make the run fail.
+
+`graceful_shutdown` names the leaves of an IOS BGP neighbor entry whose
+`shutdown` names `graceful`, unless `shutdown.set` is false. The module then sends
+`neighbor X shutdown graceful N`, also when `set` is left out, and the session can
+stay up for N seconds, past converg's observation deadline. converg does not
+verify a graceful shutdown yet, so it makes no claim about the entry: no session
+state and no remote AS. The `graceful` leaf itself stays `no_admission_for_leaf`.
+The neighbor still counts as one the run names, so a `replaced` task never claims
+it is absent. When another task names the same neighbor with a remote AS, that
+task's claims stand as usual.
+
+When a task loses claims for these reasons, its task entry stays `verified`
 only while one of its leaves does. When it keeps no claim at all, its other
 leaves and its task entry are `no_subject_in_scope`.
+
+A BGP task's `as_number` and `state` leaves stay `verified` only while one of its
+entries keeps a claim, or while the run claims the process in a cell the task
+writes. The `vrf` leaf of an EOS VRF entry stays `verified` only while the run
+makes a claim in that VRF. A VRF entry that names no neighbor, or only neighbors
+converg claims nothing about, does not get one by itself, so its `vrf` leaf is
+`no_subject_in_scope`.
+
+The same holds for each family of an address family task. When no entry of a
+family keeps a claim, for example when its only entry names a peer group, that
+family's `afi`, `safi` and `vrf` leaves are `no_subject_in_scope`. The other
+families of the task keep their labels.
 
 `peer_group_entry` names each leaf of a BGP entry that names a peer group instead
 of a neighbor address: `neighbor_address`, or `peer` in an address family task,
@@ -95,7 +164,7 @@ ASCII letter and holds only ASCII letters, digits, `_`, `.` and `-`. Any other
 value that is not an IP address is still an invalid field. converg never stores
 the name; the task record holds the no_log marker in its place.
 
-These three reasons leave the rest of the task and the run as they would be
+These BGP reasons leave the rest of the task and the run as they would be
 without the entry: the process claim, the other neighbors, other tasks and other
 devices.
 

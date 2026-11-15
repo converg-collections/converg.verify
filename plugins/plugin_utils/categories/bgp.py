@@ -115,21 +115,62 @@ def _group_member(intent):
 
 
 NO_REMOTE_AS = "remote_as_not_named"
+REPLACED_NO_REMOTE_AS = "remote_as_reset_by_replace"
+NOT_ACTIVATED = "not_activated_in_family"
+# An address family entry that does not set activate: converg's claim for such an entry is its
+# activation, so the entry claims nothing.
+NO_ACTIVATION = "activation_not_named"
+# A value a later task of the run replaced: a rewrite that retired the neighbor, or a later
+# value or reset of the same leaf. The final state is claimed from the later task.
+SUPERSEDED = "superseded_by_later_task"
+# An IOS neighbor entry whose shutdown names `graceful`. The module then sends
+# `neighbor X shutdown graceful N`, and the session may stay up for N seconds, past the
+# observation deadline. converg does not verify a graceful shutdown yet.
+GRACEFUL = "graceful_shutdown"
+GRACEFUL_MARK = "shutdown_graceful"
+
+
+def _session_withheld(intent):
+    """Why a neighbor without a remote AS gets no session claim, or None when it gets one.
+
+    A named shutdown setting is claimed from the session state alone. A global replaced task
+    strips the remote AS the device held, so what remains depends on the device's earlier
+    configuration and converg claims no session state for it.
+    """
+    if intent.remote_as is not None:
+        return None
+    if intent.enabled is None:
+        return NO_REMOTE_AS
+    if _replaced_by_global(intent):
+        return REPLACED_NO_REMOTE_AS
+    return None
+
+
+def _shutdown_unclaimed(intent):
+    """Why the shutdown leaf of a neighbor converg claims has no session claim behind it.
+
+    Besides the reasons above, a neighbor not activated in the family gets no session claim,
+    with or without a remote AS: the family summary does not list it, so the read cannot show
+    its session state. Its remote AS and activation claims stay.
+    """
+    if intent.activated is False:
+        return NOT_ACTIVATED
+    return _session_withheld(intent)
 
 
 def unclaimed_reason(intent):
     """Why converg claims nothing about this neighbor, or None when it makes its claims.
 
     A member without a remote AS takes it from a peer group. A neighbor whose composed intent
-    names no remote AS and no activation has no remote AS to claim: no task of the run names
-    it. Both stay named, so a rewrite never claims them absent.
+    names no remote AS and no activation has a claim only from a shutdown setting under
+    merged. Each of them stays named, so a rewrite never claims them absent.
     """
     if not intent.peer:
         return None
     if _group_member(intent):
         return GROUP_MEMBER
-    if intent.present is True and intent.remote_as is None and intent.activated is None:
-        return NO_REMOTE_AS
+    if intent.present is True and intent.activated is None:
+        return _session_withheld(intent)
     return None
 
 
@@ -280,14 +321,15 @@ def omega(intents, identifier=None):
             )
         if intent.activated is True:
             add(_make(intent.device, NEIGHBOR_ACTIVATED, intent.peer, {}, intent.cell))
-        if intent.remote_as is None:
-            # An activation statement alone never claims a remote AS it was not told.
+        if _session_withheld(intent) is not None:
+            # An activation statement alone never claims a session it was not told about.
             continue
 
         session_kind = _SESSION_KIND_BY_ENABLED[intent.enabled]
+        # Without a remote AS the claim is the session state alone; it never states a remote AS.
         expected = (
             {"remote_as": intent.remote_as}
-            if session_kind in {SESSION_ESTABLISHED, SESSION_ADMIN_DOWN}
+            if session_kind in {SESSION_ESTABLISHED, SESSION_ADMIN_DOWN} and intent.remote_as is not None
             else {}
         )
         add(
@@ -527,11 +569,21 @@ def rows_for(obligation):
 
     dimensions = subject.cell.to_dict()
     family, vrf = _FAMILY_NAMES.get(dimensions.get("afi"), dimensions.get("afi")), dimensions.get("vrf")
+    no_row = (f"neighbor {peer} has no row in the {family} summary "
+              f"on {subject.device}; it is either not configured or not activated in "
+              f"{family}, and this read cannot tell which.")
     remote = replace(row("remote_as", expected.get("remote_as"),
                          detail=f"neighbor {peer} reports a different remote AS"),
-                     missing_detail=f"neighbor {peer} has no row in the {family} summary "
-                     f"on {subject.device}; it is either not configured or not activated in "
-                     f"{family}, and this read cannot tell which.")
+                     missing_detail=no_row)
+
+    def session(state):
+        """The remote AS row when the claim has one, then the state row.
+
+        Without a remote AS the state row is alone, so it carries the missing-row text.
+        """
+        if "remote_as" in expected:
+            return (remote, state)
+        return (replace(state, missing_detail=no_row, missing_code="STATE_MISMATCH"),)
     # A configured peer that is not activated is listed only by the activation read, so its
     # remote AS is read there.
     configured = (replace(row("remote_as", expected.get("remote_as"), read_id=ACTIVATION_READ,
@@ -553,13 +605,11 @@ def rows_for(obligation):
                         detail=f"neighbor {peer} is activated in {family} on {subject.device}"),
                     missing_detail=f"neighbor {peer} is not configured in VRF {vrf}"),
         ),
-        SESSION_ESTABLISHED: (
-            remote,
+        SESSION_ESTABLISHED: session(
             row("state", "Established", code="CONVERGENCE_TIMEOUT",
                 detail=f"the session to {peer} did not reach Established", temporal="stable", witness="age"),
         ),
-        SESSION_ADMIN_DOWN: (
-            remote,
+        SESSION_ADMIN_DOWN: session(
             row("state", "Idle (Admin)", temporal="samples",
                 detail=f"neighbor {peer} lacks administrative shutdown evidence; "
                 "non-establishment alone cannot distinguish shutdown from connection failure"),
@@ -706,9 +756,14 @@ def _entry_reasons(fields: dict[str, Any], entries: dict[str, str], others: str 
     return UnclaimedReasons(None, reasons)
 
 
+def _derived(intents):
+    """The BGP obligations the composed run derives, so a label can be checked against them."""
+    return omega([item for item in intents if item.category == CATEGORY.name])
+
+
 def _withdrawn(task, fields, entries, claims_nothing):
     """Rows for the planner: each entry's leaves, and every other leaf when the task claims nothing."""
-    others = "no_subject_in_scope" if entries and claims_nothing else None
+    others = "no_subject_in_scope" if claims_nothing else None
     found = _entry_reasons(fields, entries, others).leaf_reasons
     return [(task.sequence, path, reason) for path, reason in found.items()]
 
@@ -746,9 +801,11 @@ class BgpGlobalAdapter:
 
     Under replaced the module rewrites the router bgp block: it removes every neighbor the
     task does not name and strips a named neighbor's leaves the task leaves out, which
-    resets its shutdown and, without a remote AS, removes it. It never touches the address
-    family activation statements, so activation is not reset (measured on both vendor
-    modules with each module's own unit-test harness).
+    resets its shutdown. For a named neighbor without a remote AS it sends
+    `no neighbor X remote-as` with the AS the device held, so what the device keeps depends
+    on its earlier configuration. It never touches the address family activation
+    statements, so activation is not reset (measured on both vendor modules with each
+    module's own unit-test harness).
     """
 
     states = frozenset({"merged", "replaced"})
@@ -831,6 +888,9 @@ class BgpGlobalAdapter:
             if self.shutdown_is_dict:
                 if isinstance(shutdown, dict) and shutdown.get("set") is not None:
                     neighbor["shutdown"] = {"set": shutdown["set"]}
+                if isinstance(shutdown, dict) and shutdown.get("graceful") is not None and shutdown.get("set") is not False:
+                    # The module sends a graceful shutdown, also when `set` is left out. Only that is kept.
+                    neighbor[GRACEFUL_MARK] = True
             elif shutdown is not None:
                 neighbor["shutdown"] = shutdown
             neighbors.append(neighbor)
@@ -899,6 +959,8 @@ class BgpGlobalAdapter:
             if GROUP_MEMBER in neighbor and (neighbor[GROUP_MEMBER] is not True or "remote_as" in neighbor
                                              or not is_canonical_ip(peer)):
                 invalid.append(f"{prefix}.peer_group")
+            if GRACEFUL_MARK in neighbor and (neighbor[GRACEFUL_MARK] is not True or not self.shutdown_is_dict):
+                invalid.append(f"{prefix}.shutdown.graceful")
             try:
                 _as_int(neighbor.get("remote_as"), f"{prefix}.remote_as")
             except AdapterFieldError as error:
@@ -955,16 +1017,75 @@ class BgpGlobalAdapter:
         keeps a claim, its other leaves have no subject in scope.
         """
         fields, lost, entries, claims = task.to_dict()["fields"], _lost(intents), {}, False
+        composed = {item.subject: item for item in intents if item.category == CATEGORY.name}
+        shutdown = []
         for index, neighbor in enumerate(fields.get("neighbors") or ()):
             if not isinstance(neighbor, dict) or not is_canonical_ip(neighbor.get("neighbor_address")):
                 continue
             subject = SubjectKey(task.host, self.neighbor_cell(neighbor), neighbor["neighbor_address"])
+            path = neighbor.get("path", f"config.{self.neighbor_key}[{index}]")
+            if neighbor.get(GRACEFUL_MARK) is True:
+                entries[path] = GRACEFUL
+                continue
             if subject in lost:
-                entries[neighbor.get("path", f"config.{self.neighbor_key}[{index}]")] = lost[subject]
-            else:
-                claims = True
-        process = fields.get("state") == "replaced" or (self.vrf_list_key is not None and fields.get("vrfs"))
-        return _withdrawn(task, fields, entries, not claims and not process)
+                entries[path] = lost[subject]
+                continue
+            if subject not in composed:
+                # A later rewrite retired the neighbor. Its absence claim never proves this entry.
+                entries[path] = SUPERSEDED
+                continue
+            claims = True
+            # A neighbor kept by another claim, such as its activation, may still get no session
+            # claim. Its shutdown leaf then has nothing behind it.
+            withheld = _shutdown_unclaimed(composed[subject]) if subject in composed else None
+            if "shutdown" in neighbor:
+                leaf = f"{path}.shutdown.set" if self.shutdown_is_dict else f"{path}.shutdown"
+                value = neighbor["shutdown"]["set"] if self.shutdown_is_dict else neighbor["shutdown"]
+                if composed[subject].enabled is not (not value):
+                    # A later task wrote the other value or reset it; the claim is about the final value.
+                    shutdown.append((task.sequence, leaf, SUPERSEDED))
+                elif withheld is not None:
+                    shutdown.append((task.sequence, leaf, withheld))
+        derived = _derived(intents)
+        process = any(item.kind == PROCESS_PRESENT and item.device == task.host and item.cell in self._carrier_cells(fields)
+                      for item in derived)
+        return _withdrawn(task, fields, entries, not claims and not process) + shutdown + self._vrf_rows(
+            task, fields, derived)
+
+    def _carrier_cells(self, fields):
+        """The cells this task's process carriers address, as to_assertions builds them."""
+        replaced = fields.get("state") == "replaced"
+        carries_vrfs = self.vrf_list_key is not None and bool(fields.get("vrfs"))
+        cells = [CELL] if replaced or carries_vrfs else []
+        if self.vrf_list_key is not None:
+            names = (fields.get("vrfs", ()) if replaced else {
+                neighbor.get("vrf", "default") for neighbor in fields.get("neighbors") or ()
+                if isinstance(neighbor, dict) and self._claimable(neighbor)})
+            cells.extend(self.neighbor_cell({"vrf": name}) for name in sorted(set(names) - {"default"}))
+        return cells
+
+    def _vrf_rows(self, task, fields, derived):
+        """Each VRF entry's name leaf when no obligation of the run is in that VRF's cell.
+
+        A VRF entry that names no neighbor keeps no name by its index, so it could be any listed
+        VRF that no entry with neighbors names. It stays verified only when each of them has a claim.
+        """
+        if self.vrf_list_key is None:
+            return []
+        known = {neighbor["path"].rsplit(f".{self.neighbor_key}[", 1)[0]: neighbor["vrf"]
+                 for neighbor in fields.get("neighbors") or ()
+                 if isinstance(neighbor, dict) and "path" in neighbor and "vrf" in neighbor}
+        others = set(fields.get("vrfs") or ()) - set(known.values())
+        claimed = {item.cell for item in derived if item.device == task.host}
+        rows = []
+        for path in fields.get("leaf_paths") or ():
+            match = re.fullmatch(rf"(config\.{self.vrf_list_key}\[\d+\])\.vrf", str(path))
+            if match is None:
+                continue
+            names = {known[match.group(1)]} if match.group(1) in known else (others or set(fields.get("vrfs") or ()))
+            if not names or any(self.neighbor_cell({"vrf": name}) not in claimed for name in names):
+                rows.append((task.sequence, path, "no_subject_in_scope"))
+        return rows
 
     @staticmethod
     def neighbor_cell(neighbor):
@@ -1005,6 +1126,14 @@ class BgpGlobalAdapter:
         for index, neighbor in enumerate(fields["neighbors"]):
             if _group_entry(neighbor, "neighbor_address"):
                 continue  # A group entry names no neighbor, and converg does not verify peer groups.
+            if neighbor.get(GRACEFUL_MARK) is True:
+                # Named, so a rewrite keeps it and the unnamed-neighbor claim excludes it. converg
+                # claims nothing else about it: a graceful shutdown is not an immediate state.
+                subject = SubjectKey(device, self.neighbor_cell(neighbor), neighbor["neighbor_address"])
+                produced.append(engine.assert_named(
+                    self.category, binding, subject, {"present": True}, fields["state"],
+                    resets=frozenset(), block=self.block if replaced else None))
+                continue
             if neighbor.get(GROUP_MEMBER) is True:
                 # Named, so a rewrite keeps it and the unnamed-neighbor claim excludes it. It resets
                 # nothing: converg claims nothing about it, not even a reset.
@@ -1191,14 +1320,38 @@ class BgpAddressFamilyAdapter:
             if _group_entry(neighbor, self.identity_key) and isinstance(neighbor.get("path"), str)})
 
     def withdrawn_rows(self, task, intents):
-        """The rows of each activation entry whose neighbor the composed run claims nothing about."""
+        """The rows of each entry that keeps no claim, as the composed run and its obligations show.
+
+        An entry whose neighbor the run claims nothing about takes that reason, whether or not it
+        sets activate. An entry without activate claims nothing itself: it stays verified only
+        while another obligation names its neighbor in the same cell. A family none of whose
+        entries keeps a claim has no subject in scope, so its afi, safi and vrf leaves say so.
+        """
         fields, lost, entries, claims = task.to_dict()["fields"], _lost(intents), {}, False
-        for subject, neighbor in self._named(task.host, fields):
-            if "activate" in neighbor and subject in lost:
-                entries[neighbor["path"]] = lost[subject]
-            elif "activate" in neighbor:
-                claims = True
-        return _withdrawn(task, fields, entries, not claims)
+        derived, written, selectors = _derived(intents), set(fields.get("leaf_paths") or ()), []
+        composed = {item.subject: item for item in intents if item.category == CATEGORY.name}
+        overwritten = []
+        for family in fields.get("families") or ():
+            kept = False
+            for subject, neighbor in self._named(task.host, {"families": [family]}):
+                if subject in lost:
+                    entries[neighbor["path"]] = lost[subject]
+                elif "activate" in neighbor and subject not in composed:
+                    # A later rewrite retired the activation. Its absence claim never proves this entry.
+                    entries[neighbor["path"]] = SUPERSEDED
+                elif "activate" in neighbor and composed[subject].activated is not neighbor["activate"]:
+                    # A later task wrote the other activation or reset it; the peer itself stays claimed.
+                    kept = True
+                    overwritten.append((task.sequence, f"{neighbor['path']}.activate", SUPERSEDED))
+                elif "activate" in neighbor or any(item.subject == subject for item in derived):
+                    kept = True
+                else:
+                    entries[neighbor["path"]] = NO_ACTIVATION
+            if not kept and isinstance(family, dict) and isinstance(family.get("path"), str):
+                selectors.extend((task.sequence, f"{family['path']}.{name}", "no_subject_in_scope")
+                                 for name in ("afi", "safi", "vrf") if f"{family['path']}.{name}" in written)
+            claims = claims or kept
+        return _withdrawn(task, fields, entries, not claims) + selectors + overwritten
 
     def to_assertions(self, device, fields, binding):
         invalid = self.invalid_fields(fields)

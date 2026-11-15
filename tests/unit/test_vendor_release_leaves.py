@@ -86,20 +86,22 @@ def test_integer_local_as_keeps_the_same_named_coverage_on_both_versions(callbac
                      'config.neighbors[0].local_as.set': 'no_admission_for_leaf'}
 
 
-def test_peer_group_declaration_withholds_the_task_and_names_every_leaf(callback):  # noqa: F811
+def test_peer_group_declaration_is_named_and_the_plain_neighbor_keeps_its_claims(callback):  # noqa: F811
     version = installed_version('ios')
     assert version in ACCEPTS_NEW_LEAVES, f'no expectation for cisco.ios {version}'
+    _base_record, base = plan_for(callback, BGP, bgp())
     args = bgp()
     args['config']['neighbors'].append({'neighbor_address': 'PG1', 'peer_group_declaration': True})
     record, plan = plan_for(callback, BGP, args)
-    assert not plan.obligations
     if not ACCEPTS_NEW_LEAVES[version]:
-        assert not record['args_available']
+        assert not record['args_available'] and not plan.obligations
         assert [(item['path'], item['reason']) for item in plan.coverage] == [(None, 'arguments_withheld')]
         return
-    # A peer-group name is not a neighbor address, so the whole task stays unclaimed.
-    assert record['args_available']
-    assert 'config.neighbors[1].peer_group_declaration' in record['fields']['leaf_paths']
-    assert {item['path'] for item in plan.coverage} == {None, *record['fields']['leaf_paths']}
-    assert all(item['disposition'] == 'unclaimed' and item['reason'] == 'no_admission_for_leaf'
-               for item in plan.coverage)
+    # A peer group entry makes no claim. The neighbor beside it is verified as before.
+    assert record['args_available'] and base.obligations
+    assert without_coverage(plan) == without_coverage(base)
+    added = [item for item in plan.coverage if item not in base.coverage]
+    assert [item for item in plan.coverage if item not in added] == base.coverage
+    assert sorted(item['path'] for item in added) == [
+        'config.neighbors[1].neighbor_address', 'config.neighbors[1].peer_group_declaration']
+    assert all(item['disposition'] == 'unclaimed' and item['reason'] == 'peer_group_entry' for item in added), added

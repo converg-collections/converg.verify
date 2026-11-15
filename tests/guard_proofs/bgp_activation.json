@@ -114,8 +114,8 @@
   [
     "activation-alone-claims-no-remote-as",
     "plugins/plugin_utils/categories/bgp.py",
-    "        if intent.remote_as is None:\n            # An activation statement alone never claims a remote AS it was not told.\n            continue",
-    "        if False:\n            # An activation statement alone never claims a remote AS it was not told.\n            continue",
+    "        if _session_withheld(intent) is not None:\n            # An activation statement alone never claims a session it was not told about.\n            continue",
+    "        if False:\n            # An activation statement alone never claims a session it was not told about.\n            continue",
     "tests/unit/test_bgp_activation.py::test_af_only_activation_derives_no_remote_as_claim"
   ],
   [
@@ -191,8 +191,8 @@
   [
     "configured-missing-names-cell-family",
     "plugins/plugin_utils/categories/bgp.py",
-    "                     f\"{family}, and this read cannot tell which.\")",
-    "                     \"IPv4 unicast, and this read cannot tell which.\")",
+    "              f\"{family}, and this read cannot tell which.\")",
+    "              \"IPv4 unicast, and this read cannot tell which.\")",
     "tests/unit/test_bgp_activation.py::test_a_missing_configured_neighbor_names_its_own_family[ipv6-IPv6 unicast]"
   ]
 ]

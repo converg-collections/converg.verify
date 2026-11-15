@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_adapters.py::test_non_canonical_ipv4_intent_names_the_unsupported_task[arista.eos.eos_bgp_global-neighbor-Ethernet1/1]","sha256":{"/classification":"4c364756d79ec3578461450201e7a91f","/context":"d017bbe2445bd1c7524eb72004d70223","/coverage":"206c309c67d2cca9d30666748a69c49f","/plans":"01d8db55f611ab981baff0ad083be726"}}

@@ -17,8 +17,22 @@ AVAILABILITY_REASONS = frozenset({
     # A BGP neighbor that takes its remote AS from a peer group, and an entry that names a
     # peer group instead of a neighbor address. converg verifies neither yet.
     "remote_as_from_peer_group", "peer_group_entry",
-    # A BGP neighbor whose remote AS no task of the run names.
+    # A BGP neighbor whose remote AS and shutdown setting no task of the run names.
     "remote_as_not_named",
+    # A BGP neighbor that a replaced task names with a shutdown setting and no remote AS.
+    "remote_as_reset_by_replace",
+    # The shutdown leaf of a BGP neighbor that is not activated in the family. The family
+    # summary does not list it, so its session state cannot be read there.
+    "not_activated_in_family",
+    # A BGP address family entry that does not set activate, when no obligation of the run names
+    # its neighbor in that cell. converg's claim for such an entry is its activation.
+    "activation_not_named",
+    # A BGP value a later task of the run replaced: a rewrite retired the neighbor, or a later
+    # task wrote or reset the same leaf. The final state is claimed from the later task.
+    "superseded_by_later_task",
+    # An IOS BGP neighbor entry whose shutdown names graceful. The module sends a graceful
+    # shutdown, and the session may stay up past the deadline. converg does not verify it yet.
+    "graceful_shutdown",
     "written_leaf_and_alias_checks_skipped_non_mapping",
     "written_leaf_and_alias_checks_skipped_template",
 })

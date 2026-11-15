@@ -121,7 +121,7 @@
   [
     "peer-group-member-alone-no-subject",
     "plugins/plugin_utils/categories/bgp.py",
-    "    others = \"no_subject_in_scope\" if entries and claims_nothing else None",
+    "    others = \"no_subject_in_scope\" if claims_nothing else None",
     "    others = None",
     "tests/unit/test_bgp_peer_groups.py::test_member_only_task_leaves_every_other_claim_of_the_run[one-device-eos]"
   ],
@@ -163,57 +163,57 @@
   [
     "no-remote-as-reason",
     "plugins/plugin_utils/categories/bgp.py",
-    "    if intent.present is True and intent.remote_as is None and intent.activated is None:\n        return NO_REMOTE_AS",
-    "    if False:\n        return NO_REMOTE_AS",
+    "    if intent.present is True and intent.activated is None:\n        return _session_withheld(intent)",
+    "    if False:\n        return _session_withheld(intent)",
     "tests/unit/test_bgp_peer_groups.py::test_a_task_naming_only_a_neighbor_without_a_remote_as_claims_nothing[ios]"
   ],
   [
     "no-remote-as-only-without-a-remote-as",
     "plugins/plugin_utils/categories/bgp.py",
-    "    if intent.present is True and intent.remote_as is None and intent.activated is None:\n        return NO_REMOTE_AS",
-    "    if intent.present is True and intent.activated is None:\n        return NO_REMOTE_AS",
-    "tests/unit/test_bgp_peer_groups.py::test_a_remote_as_named_by_another_task_keeps_todays_claims[shutdown-first-eos]"
+    "    if intent.remote_as is not None:\n        return None\n    if intent.enabled is None:",
+    "    if False:\n        return None\n    if intent.enabled is None:",
+    "tests/unit/test_bgp_peer_groups.py::test_a_neighbor_without_a_remote_as_beside_a_plain_one_keeps_the_run[merged-ios]"
   ],
   [
     "withdrawn-global-entries",
     "plugins/plugin_utils/categories/bgp.py",
-    "            if subject in lost:\n                entries[neighbor.get(\"path\"",
-    "            if False:\n                entries[neighbor.get(\"path\"",
+    "            if subject in lost:\n                entries[path] = lost[subject]",
+    "            if False:\n                entries[path] = lost[subject]",
     "tests/unit/test_bgp_peer_groups.py::test_a_member_on_the_same_address_unlabels_every_task[plain-first-merged-merged-ios]"
   ],
   [
     "withdrawn-global-other-claims",
     "plugins/plugin_utils/categories/bgp.py",
-    "            else:\n                claims = True\n        process =",
-    "            else:\n                claims = False\n        process =",
+    "            claims = True\n            # A neighbor kept by another claim",
+    "            claims = False\n            # A neighbor kept by another claim",
     "tests/unit/test_bgp_peer_groups.py::test_a_neighbor_without_a_remote_as_beside_a_plain_one_keeps_the_run[merged-ios]"
   ],
   [
     "withdrawn-replaced-process-claim",
     "plugins/plugin_utils/categories/bgp.py",
-    "        process = fields.get(\"state\") == \"replaced\" or (",
-    "        process = False or (",
+    "        cells = [CELL] if replaced or carries_vrfs else []",
+    "        cells = [CELL] if carries_vrfs else []",
     "tests/unit/test_bgp_peer_groups.py::test_a_replaced_task_naming_only_a_member_keeps_its_process_claim[ios]"
   ],
   [
     "withdrawn-merged-vrf-carrier",
     "plugins/plugin_utils/categories/bgp.py",
-    "        process = fields.get(\"state\") == \"replaced\" or (self.vrf_list_key is not None and fields.get(\"vrfs\"))",
-    "        process = fields.get(\"state\") == \"replaced\"",
-    "tests/unit/test_bgp_peer_groups.py::test_eos_vrf_member_only_keeps_the_vrf_carrier"
+    "        cells = [CELL] if replaced or carries_vrfs else []",
+    "        cells = [CELL] if replaced else []",
+    "tests/unit/test_bgp_verified_rows.py::test_a_merged_vrf_carrier_keeps_its_as_when_a_process_claim_covers_its_cell"
   ],
   [
     "withdrawn-af-entries",
     "plugins/plugin_utils/categories/bgp.py",
-    "            if \"activate\" in neighbor and subject in lost:",
-    "            if False:",
+    "                if subject in lost:\n                    entries[neighbor[\"path\"]] = lost[subject]",
+    "                if False:\n                    entries[neighbor[\"path\"]] = lost[subject]",
     "tests/unit/test_bgp_peer_groups.py::test_an_address_family_activation_on_a_member_address_is_unlabelled"
   ],
   [
     "withdrawn-af-other-claims",
     "plugins/plugin_utils/categories/bgp.py",
-    "            elif \"activate\" in neighbor:\n                claims = True",
-    "            elif False:\n                claims = True",
+    "            elif \"activate\" in neighbor or any(item.subject == subject for item in derived):",
+    "            elif False:",
     "tests/unit/test_bgp_peer_groups.py::test_an_address_family_activation_on_a_member_address_is_unlabelled"
   ],
   [

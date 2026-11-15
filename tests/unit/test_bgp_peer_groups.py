@@ -241,12 +241,21 @@ def test_eos_vrf_member_and_group_keep_the_other_vrf_and_default_claims(callback
         ("10.0.0.9", "default"), ("10.1.0.9", "BLUE")}
 
 
-def test_eos_vrf_member_only_keeps_the_vrf_carrier(callback):  # noqa: F811
+def test_eos_vrf_member_only_claims_nothing_and_says_so(callback):  # noqa: F811
     with_member = plan_of(callback, [global_task("eos", vrfs=[{"vrf": "BLUE", "neighbor": [VRF_MEMBER]}])])
     without = plan_of(callback, [global_task("eos", vrfs=[{"vrf": "BLUE", "neighbor": []}])])
     member = "config.vrfs[0].neighbor[0]"
     assert_same_outside(with_member, without, {1: (member,)}, skip={("eos-01", "10.1.0.2")})
     reasons(with_member, 1, member, MEMBER_REASON)
+    # The VRF carrier derives no obligation, so no other row of the task is verified either.
+    assert with_member.obligations == without.obligations == []
+    for plan in (with_member, without):
+        rows = {path: state for path, state in task_rows(plan, 1).items()
+                if path is None or not path.startswith(f"{member}.")}
+        assert rows == {None: ("unclaimed", "no_subject_in_scope"),
+                        "config.as_number": ("unclaimed", "no_subject_in_scope"),
+                        "config.vrfs[0].vrf": ("unclaimed", "no_subject_in_scope"),
+                        "state": ("unclaimed", "no_subject_in_scope")}
 
 
 def test_eos_address_family_group_entry_keeps_the_other_activation(callback):  # noqa: F811
@@ -656,12 +665,15 @@ def evidence_coverage(document):
 
 SHUT = {"ios": {"neighbor_address": "10.0.0.2", "shutdown": {"set": True}},
         "eos": {"neighbor_address": "10.0.0.2", "shutdown": True}}
+# An entry that names neither a remote AS nor a shutdown setting. A shutdown-only entry is
+# claimed from its session state (test_bgp_shutdown_only.py).
+ADDRESS_ONLY = {"neighbor_address": "10.0.0.2"}
 
 
 @pytest.mark.parametrize("vendor", ["ios", "eos"])
 def test_a_task_naming_only_a_neighbor_without_a_remote_as_claims_nothing(callback, vendor):  # noqa: F811
     key = HOSTS[vendor][2]
-    with_entry = plan_of(callback, [global_task(vendor, PLAIN), global_task(vendor, SHUT[vendor])])
+    with_entry = plan_of(callback, [global_task(vendor, PLAIN), global_task(vendor, ADDRESS_ONLY)])
     without = plan_of(callback, [global_task(vendor, PLAIN), global_task(vendor)])
     assert with_entry.problems == [] and obligations(with_entry) == obligations(without)
     assert reads(with_entry) == reads(without)
@@ -675,7 +687,7 @@ def test_a_task_naming_only_a_neighbor_without_a_remote_as_claims_nothing(callba
 @pytest.mark.parametrize("state", ["merged", "replaced"])
 def test_a_neighbor_without_a_remote_as_beside_a_plain_one_keeps_the_run(callback, vendor, state):  # noqa: F811
     key = HOSTS[vendor][2]
-    with_entry = plan_of(callback, [global_task(vendor, PLAIN, SHUT[vendor], state=state)])
+    with_entry = plan_of(callback, [global_task(vendor, PLAIN, ADDRESS_ONLY, state=state)])
     without = plan_of(callback, [global_task(vendor, PLAIN, state=state)])
     assert with_entry.problems == []
     assert not any(item.peer == "10.0.0.2" for item in with_entry.obligations)
@@ -691,7 +703,7 @@ def test_a_neighbor_without_a_remote_as_beside_a_plain_one_keeps_the_run(callbac
 
 def test_an_eos_vrf_neighbor_without_a_remote_as_claims_nothing(callback):  # noqa: F811
     plan = plan_of(callback, [global_task("eos", PLAIN, vrfs=[{"vrf": "BLUE", "neighbor": [
-        VRF_PLAIN, {"neighbor_address": "10.1.0.2", "shutdown": True}]}])])
+        VRF_PLAIN, {"neighbor_address": "10.1.0.2"}]}])])
     assert plan.problems == []
     assert {(item.peer, item.cell.to_dict()["vrf"]) for item in plan.obligations if item.peer} == {
         ("10.0.0.9", "default"), ("10.1.0.9", "BLUE")}
@@ -710,7 +722,7 @@ def test_a_remote_as_named_by_another_task_keeps_todays_claims(callback, vendor,
 
 
 def test_a_neighbor_without_a_remote_as_alone_on_its_device_adds_no_claim(callback):  # noqa: F811
-    with_entry = plan_of(callback, [global_task("ios", PLAIN), global_task("eos", SHUT["eos"])])
+    with_entry = plan_of(callback, [global_task("ios", PLAIN), global_task("eos", ADDRESS_ONLY)])
     without = plan_of(callback, [global_task("ios", PLAIN), global_task("eos")])
     assert with_entry.problems == [] and obligations(with_entry) == obligations(without)
     assert {item.device for item in with_entry.obligations} == {"ios-01"}
