@@ -19,9 +19,11 @@ IOS, EOS = 'cisco.ios.ios', 'arista.eos.eos'
 PARSE = {IOS: ios_bgp.parse_config, EOS: eos_bgp.parse_config}
 
 
-def neighbor(remote_as, *, shutdown=False, description=False, on=(), off=(), through='neighbor_lines'):
+def neighbor(remote_as, *, shutdown=False, description=False, on=(), off=(), through='neighbor_lines',
+             graceful=False):
     return {'remote_as': remote_as, 'shutdown': shutdown, 'description_present': description,
-            'activated': {**dict.fromkeys(on, True), **dict.fromkeys(off, False)}, 'configured_through': through}
+            'activated': {**dict.fromkeys(on, True), **dict.fromkeys(off, False)}, 'configured_through': through,
+            **({'shutdown_graceful': True} if graceful else {})}
 
 
 V4, V6 = 'ipv4 unicast', 'ipv6 unicast'
@@ -51,6 +53,9 @@ PROJECTIONS = {
         '10.100.253.2': neighbor(65002, shutdown=True),
         '10.100.254.2': neighbor(65002),
         '10.100.255.2': neighbor(65002)})},
+    # A graceful line is kept apart from a plain shutdown: the session stays up until its timer ends.
+    (IOS, 'bgp_config/ios_shutdown_graceful.txt'): {'default': scope(65001, '10.100.255.1', {
+        '10.100.0.2': neighbor(65002, on=(V4,), graceful=True)})},
     # EOS prints log-neighbor-changes and default ipv4-unicast only when they are turned off.
     (EOS, 'eos_running_bgp_established.txt'): {'default': scope(65002, '10.100.255.2', {
         '10.100.0.1': neighbor(65001, on=(V4,))})},
@@ -134,6 +139,69 @@ def test_neighbor_line_this_parser_cannot_key_makes_the_read_incomplete(platform
     assert parsed.unreadable == (c.Unreadable('', None, 'unplaceable_line', bgp.UNMODELLED_NEIGHBOR,
                                               bgp.CONFIG_CLOSES),)
     assert 'Ethernet1' not in json.dumps(parsed.value) and '65000' not in json.dumps(parsed.value)
+
+
+# Each shutdown form the cisco.ios bgp_global template can write with graceful (11.4.2 and 11.7.0
+# share it): `shutdown graceful N`, then `community C` and `local-preference`. The second form is
+# the line of the module's own published sample (`neighbor 192.0.2.13 shutdown graceful 10
+# community 20`); IOS prints a local preference with its value.
+GRACEFUL_FORMS = ['shutdown graceful 600', 'shutdown graceful 10 community 20',
+                  'shutdown graceful 600 local-preference', 'shutdown graceful 600 local-preference 100',
+                  'shutdown graceful 600 community 20 local-preference 100']
+
+
+@pytest.mark.parametrize('form', GRACEFUL_FORMS)
+def test_a_graceful_shutdown_line_keeps_the_neighbor_and_is_never_a_plain_shutdown(form):
+    # SYNTHETIC: the committed capture with one graceful line added for its neighbor.
+    raw = (FIXTURES / 'ios_running_bgp_established.txt').read_text().replace(
+        ' neighbor 10.100.0.2 remote-as 65002\n', f' neighbor 10.100.0.2 remote-as 65002\n neighbor 10.100.0.2 {form}\n')
+    parsed = ios_bgp.parse_config(raw)
+    assert not isinstance(parsed, c.ParseResult)
+    assert parsed == {'vrfs': PROJECTIONS[IOS, 'bgp_config/ios_shutdown_graceful.txt']}
+    assert parsed['vrfs']['default']['neighbors']['10.100.0.2']['shutdown'] is False
+    bgp.validate_config(parsed)
+
+
+# The same template writes `community C` and `local-preference` without graceful too: its shutdown
+# word does not depend on graceful, and each option is added on its own (11.4.2 and 11.7.0). What
+# IOS does with such a line is not measured. It is still a shutdown line, so it is read as a plain
+# one: the neighbor then holds a shutdown line, and the no-shutdown-line claim fails. converg makes
+# no administrative shutdown claim from the configuration read.
+PLAIN_FORMS = ['shutdown community 20', 'shutdown community 20 local-preference', 'shutdown local-preference',
+               'shutdown local-preference 100', 'shutdown community 20 local-preference 100']
+
+
+@pytest.mark.parametrize('form', PLAIN_FORMS)
+def test_a_shutdown_line_with_options_and_no_graceful_reads_as_a_plain_shutdown_line(form):
+    # SYNTHETIC: the committed capture with one such line added for its neighbor.
+    raw = (FIXTURES / 'ios_running_bgp_established.txt').read_text().replace(
+        ' neighbor 10.100.0.2 remote-as 65002\n', f' neighbor 10.100.0.2 remote-as 65002\n neighbor 10.100.0.2 {form}\n')
+    parsed = ios_bgp.parse_config(raw)
+    assert not isinstance(parsed, c.ParseResult)
+    assert parsed['vrfs']['default']['neighbors'] == {'10.100.0.2': neighbor(65002, on=(V4,), shutdown=True)}
+    (record,) = bgp.configuration_family('ios-01', parsed).records
+    assert record.values['shutdown_line'] == 'plain'
+
+
+@pytest.mark.parametrize('form', ['shutdown graceful', 'shutdown graceful soon', 'shutdown graceful 600 community',
+                                  'shutdown graceful 600 weight 5', 'shutdown community', 'shutdown community soon',
+                                  'shutdown local-preference soon', 'shutdown now'])
+def test_a_shutdown_line_of_no_known_form_fails_the_read(form):
+    # SYNTHETIC lines. A form the cisco.ios template cannot write is not read as any shutdown state.
+    raw = f'router bgp 65001\n neighbor 10.0.0.1 remote-as 65002\n neighbor 10.0.0.1 {form}\n'
+    with pytest.raises(PackError, match='invalid neighbor form'):
+        ios_bgp.parse_config(raw)
+
+
+@pytest.mark.parametrize('value', [True, False])
+def test_the_schema_admits_only_a_true_graceful_mark(value):
+    parsed = ios_bgp.parse_config((CONFIG / 'ios_shutdown_graceful.txt').read_text())
+    parsed['vrfs']['default']['neighbors']['10.100.0.2']['shutdown_graceful'] = value
+    if value:
+        bgp.validate_config(parsed)
+    else:
+        with pytest.raises(ValueError, match='shutdown_graceful'):
+            bgp.validate_config(parsed)
 
 
 def test_peer_group_lines_are_dropped_and_leave_the_read_complete():
@@ -237,20 +305,25 @@ def test_configuration_family_lists_the_cell_vrf_neighbors_and_the_process():
     family = bgp.decode('eos-01', {bgp.CONFIG_READ: value}, cell)
     assert family.enumerated
     assert _scope_records(family) == {
-        '10.255.92.2': {'key': '10.255.92.2', 'local_as': 64512, 'present': True, 'remote_as': 65092,
+        '10.255.92.2': {'key': '10.255.92.2', 'local_as': 64512, 'present': True, 'shutdown_line': 'none',
+                        'remote_as': 65092,
                         'configured_through': 'neighbor_lines'},
-        '10.255.92.3': {'key': '10.255.92.3', 'local_as': 64512, 'present': True, 'remote_as': 65093,
+        '10.255.92.3': {'key': '10.255.92.3', 'local_as': 64512, 'present': True, 'shutdown_line': 'plain',
+                        'remote_as': 65093,
                         'configured_through': 'neighbor_lines'},
-        '10.255.92.4': {'key': '10.255.92.4', 'local_as': 64512, 'present': True, 'remote_as': 65094,
+        '10.255.92.4': {'key': '10.255.92.4', 'local_as': 64512, 'present': True, 'shutdown_line': 'none',
+                        'remote_as': 65094,
                         'configured_through': 'neighbor_lines'},
-        '10.255.92.5': {'key': '10.255.92.5', 'local_as': 64512, 'present': True, 'remote_as': 65095,
+        '10.255.92.5': {'key': '10.255.92.5', 'local_as': 64512, 'present': True, 'shutdown_line': 'none',
+                        'remote_as': 65095,
                         'configured_through': 'neighbor_lines'}}
     assert dict(family.context.values) == {'key': '', 'local_as': 64512, 'present': True,
                                            'configured_vrfs': ('CVAF', 'default')}
     activation_only = bgp.decode('eos-01', {bgp.CONFIG_READ: eos_bgp.parse_config(
         (CONFIG / 'eos_vrf_families.txt').read_text())}, c.Cell.from_dict({'vrf': 'CVAF', 'afi': 'ipv4', 'safi': 'unicast'}))
     assert dict(activation_only.get(c.SubjectKey('eos-01', activation_only.records[0].subject.cell, '10.255.92.6')).values) \
-        == {'key': '10.255.92.6', 'local_as': 65002, 'present': True, 'configured_through': 'activation_only'}
+        == {'key': '10.255.92.6', 'local_as': 65002, 'present': True, 'configured_through': 'activation_only',
+            'shutdown_line': 'none'}
 
 
 def test_a_vrf_without_configuration_is_an_empty_family_without_a_process():
@@ -440,3 +513,224 @@ def test_older_configuration_without_membership_metadata_remains_readable():
     bgp.validate_config(value)
     family = bgp.configuration_family('eos-01', value)
     assert all('configured_through' not in item.values for item in family.records)
+
+
+# SYNTHETIC lines. A peer group's shutdown line, of any form, may reach its members. converg does not
+# yet know whether IOS applies it to a member, so the member's own shutdown line becomes unreadable.
+# The projection keeps only that fact, never the group's name or its lines.
+GROUP_SHUTDOWN = {'graceful': 'shutdown graceful 600', 'plain': 'shutdown'}
+
+
+def group_config(platform, group_line, *, member_group='PG', member_first=False, own_line=None):
+    indent = ' ' if platform == IOS else '   '
+    group = 'peer-group' if platform == IOS else 'peer group'
+    lines = [f'neighbor PG {group}', 'neighbor PG remote-as 65002', f'neighbor OTHER {group}']
+    if group_line is not None:
+        lines.append(f'neighbor PG {group_line}')
+    member = [f'neighbor 10.0.0.2 {group} {member_group}'] + ([f'neighbor 10.0.0.2 {own_line}'] if own_line else [])
+    lines = member + lines if member_first else lines + member
+    return 'router bgp 65001\n' + ''.join(f'{indent}{line}\n' for line in lines)
+
+
+@pytest.mark.parametrize('platform', [IOS, EOS], ids=['ios', 'eos'])
+@pytest.mark.parametrize('member_first', [False, True], ids=['group-first', 'member-first'])
+@pytest.mark.parametrize('form', sorted(GROUP_SHUTDOWN))
+def test_a_member_of_a_group_with_a_shutdown_line_is_marked(platform, member_first, form):
+    value = PARSE[platform](group_config(platform, GROUP_SHUTDOWN[form], member_first=member_first))
+    bgp.validate_config(value)
+    assert value['vrfs']['default']['neighbors'] == {
+        '10.0.0.2': {**neighbor(None, through='peer_group'), 'peer_group_shutdown': True}}
+    assert 'PG' not in json.dumps(value)
+
+
+@pytest.mark.parametrize('platform', [IOS, EOS], ids=['ios', 'eos'])
+@pytest.mark.parametrize('case', ['no-group-line', 'other-group', 'negated'])
+def test_a_member_whose_group_has_no_shutdown_line_is_not_marked(platform, case):
+    raw = {'no-group-line': group_config(platform, None),
+           'other-group': group_config(platform, 'shutdown graceful 600', member_group='OTHER'),
+           'negated': group_config(platform, None).replace(
+               'neighbor PG remote-as 65002\n', 'neighbor PG remote-as 65002\n' + (
+                   ' ' if platform == IOS else '   ') + 'no neighbor PG shutdown\n')}[case]
+    value = PARSE[platform](raw)
+    assert value['vrfs']['default']['neighbors'] == {'10.0.0.2': neighbor(None, through='peer_group')}
+
+
+@pytest.mark.parametrize('value', [True, False])
+def test_the_schema_admits_only_a_true_group_shutdown_mark(value):
+    parsed = ios_bgp.parse_config(group_config(IOS, None))
+    parsed['vrfs']['default']['neighbors']['10.0.0.2']['peer_group_shutdown'] = value
+    if value:
+        bgp.validate_config(parsed)
+    else:
+        with pytest.raises(ValueError, match='peer_group_shutdown'):
+            bgp.validate_config(parsed)
+
+
+INHERITED = ('the peer group of neighbor 10.0.0.2 holds a shutdown line in the running configuration, '
+             'which the neighbor may inherit; converg does not yet know whether it does')
+
+
+@pytest.mark.parametrize('form', sorted(GROUP_SHUTDOWN))
+def test_a_member_of_a_group_with_a_shutdown_line_has_no_readable_shutdown_line(form):
+    family = bgp.configuration_family('ios-01', ios_bgp.parse_config(group_config(IOS, GROUP_SHUTDOWN[form])))
+    (record,) = family.records
+    assert record.unreadable == frozenset({'shutdown_line'})
+    assert 'shutdown_line' not in record.values
+    assert record.reason_for('shutdown_line') == 'field_unreadable'
+    assert record.text_for('shutdown_line') == INHERITED
+
+
+@pytest.mark.parametrize(('own', 'line'), [('shutdown graceful 300', 'graceful'), ('shutdown', 'plain')])
+def test_a_member_with_its_own_shutdown_line_keeps_that_line(own, line):
+    # Its own line is evidence by itself: the neighbor holds a shutdown line, whatever its group adds.
+    family = bgp.configuration_family('ios-01', ios_bgp.parse_config(
+        group_config(IOS, 'shutdown graceful 600', own_line=own)))
+    (record,) = family.records
+    assert record.unreadable == frozenset() and record.values['shutdown_line'] == line
+
+
+def test_a_member_of_a_group_without_a_shutdown_line_reads_none():
+    family = bgp.configuration_family('ios-01', ios_bgp.parse_config(group_config(IOS, None)))
+    (record,) = family.records
+    assert record.unreadable == frozenset() and record.values['shutdown_line'] == 'none'
+
+
+def test_a_membership_printed_in_a_family_also_counts():
+    # SYNTHETIC: IOS can assign a member inside an address family; the group's line may reach it too.
+    raw = group_config(IOS, 'shutdown').replace(
+        ' neighbor 10.0.0.2 peer-group PG\n', ' address-family ipv6\n  neighbor 2001:db8::2 peer-group PG\n')
+    value = ios_bgp.parse_config(raw)
+    assert value['vrfs']['default']['neighbors']['2001:db8::2']['peer_group_shutdown'] is True
+
+
+# SYNTHETIC lines, the shape of a fault found by reading the parser. A neighbor's own shutdown line
+# printed inside an address family. The installed cisco.ios 11.4.2 bgp_address_family template
+# writes `neighbor X shutdown graceful N` there. converg does not know how IOS applies a family
+# line to the session, so the projection keeps that the neighbor holds one, and the neighbor's
+# shutdown line is unreadable. A positive line never reads as no line.
+FAMILY_SHUTDOWN = ('neighbor 10.0.0.2 holds a shutdown line inside an address family in the running '
+                   'configuration; converg does not yet know how IOS applies it to the session')
+REVIEW_FAMILY = ('router bgp 65001\n neighbor 10.0.0.2 remote-as 65002\n address-family ipv4\n'
+                 '  neighbor 10.0.0.2 activate\n  neighbor 10.0.0.2 shutdown graceful 600\n exit-address-family\n')
+FAMILY_FORMS = {
+    'graceful-after-activate': REVIEW_FAMILY,
+    'plain-after-activate': REVIEW_FAMILY.replace(' shutdown graceful 600', ' shutdown'),
+    'graceful-before-activate': REVIEW_FAMILY.replace(
+        '  neighbor 10.0.0.2 activate\n  neighbor 10.0.0.2 shutdown graceful 600\n',
+        '  neighbor 10.0.0.2 shutdown graceful 600\n  neighbor 10.0.0.2 activate\n'),
+    'another-family': REVIEW_FAMILY.replace(
+        '  neighbor 10.0.0.2 shutdown graceful 600\n exit-address-family\n',
+        ' exit-address-family\n address-family ipv4 multicast\n  neighbor 10.0.0.2 shutdown graceful 600\n'
+        ' exit-address-family\n'),
+}
+
+
+@pytest.mark.parametrize('case', sorted(FAMILY_FORMS))
+def test_a_shutdown_line_inside_an_address_family_is_kept_and_unreadable(case):
+    value = ios_bgp.parse_config(FAMILY_FORMS[case])
+    bgp.validate_config(value)
+    data = value['vrfs']['default']['neighbors']['10.0.0.2']
+    assert data['family_shutdown'] is True
+    assert data['shutdown'] is False and 'shutdown_graceful' not in data
+    (record,) = bgp.configuration_family('ios-01', value).records
+    assert record.unreadable == frozenset({'shutdown_line'})
+    assert 'shutdown_line' not in record.values
+    assert record.reason_for('shutdown_line') == 'field_unreadable'
+    assert record.text_for('shutdown_line') == FAMILY_SHUTDOWN
+
+
+def test_a_family_member_with_a_family_shutdown_line_is_unreadable_too():
+    raw = REVIEW_FAMILY.replace(' address-family ipv4\n', ' neighbor PG peer-group\n address-family ipv4\n'
+                                '  neighbor 10.0.0.2 peer-group PG\n')
+    (record,) = bgp.configuration_family('ios-01', ios_bgp.parse_config(raw)).records
+    assert record.unreadable == frozenset({'shutdown_line'}) and record.text_for('shutdown_line') == FAMILY_SHUTDOWN
+    # The group holds a line too: both reasons are given.
+    raw = raw.replace(' neighbor PG peer-group\n', ' neighbor PG peer-group\n neighbor PG shutdown\n')
+    (record,) = bgp.configuration_family('ios-01', ios_bgp.parse_config(raw)).records
+    assert record.text_for('shutdown_line') == FAMILY_SHUTDOWN + '; ' + INHERITED
+
+
+@pytest.mark.parametrize(('own', 'line'), [('shutdown graceful 300', 'graceful'), ('shutdown', 'plain')])
+def test_a_neighbor_with_its_own_process_line_keeps_that_line_beside_a_family_line(own, line):
+    raw = REVIEW_FAMILY.replace(' address-family ipv4\n', f' neighbor 10.0.0.2 {own}\n address-family ipv4\n')
+    (record,) = bgp.configuration_family('ios-01', ios_bgp.parse_config(raw)).records
+    assert record.unreadable == frozenset() and record.values['shutdown_line'] == line
+
+
+@pytest.mark.parametrize('case', ['negated', 'vrf-family'])
+def test_a_negated_family_line_or_a_vrf_family_line_changes_nothing(case):
+    raw = {'negated': REVIEW_FAMILY.replace('  neighbor 10.0.0.2 shutdown graceful 600\n',
+                                            '  no neighbor 10.0.0.2 shutdown\n'),
+           'vrf-family': REVIEW_FAMILY.replace('  neighbor 10.0.0.2 shutdown graceful 600\n', '') + (
+               ' address-family ipv4 vrf RED\n  neighbor 10.0.0.2 remote-as 65002\n'
+               '  neighbor 10.0.0.2 activate\n  neighbor 10.0.0.2 shutdown graceful 600\n exit-address-family\n')}[case]
+    value = ios_bgp.parse_config(raw)
+    assert value['vrfs']['default']['neighbors'] == {'10.0.0.2': neighbor(65002, on=(V4,))}
+    (record,) = bgp.configuration_family('ios-01', value).records
+    assert record.unreadable == frozenset() and record.values['shutdown_line'] == 'none'
+
+
+def test_an_eos_family_shutdown_line_is_marked_by_the_same_rule():
+    raw = ('router bgp 65001\n   neighbor 10.0.0.2 remote-as 65002\n   address-family ipv4\n'
+           '      neighbor 10.0.0.2 activate\n      neighbor 10.0.0.2 shutdown\n')
+    assert eos_bgp.parse_config(raw)['vrfs']['default']['neighbors']['10.0.0.2']['family_shutdown'] is True
+
+
+@pytest.mark.parametrize('value', [True, False])
+def test_the_schema_admits_only_a_true_family_shutdown_mark(value):
+    parsed = ios_bgp.parse_config(REVIEW_FAMILY)
+    parsed['vrfs']['default']['neighbors']['10.0.0.2']['family_shutdown'] = value
+    if value:
+        bgp.validate_config(parsed)
+    else:
+        with pytest.raises(ValueError, match='family_shutdown'):
+            bgp.validate_config(parsed)
+
+
+# SYNTHETIC lines. A peer template can give a neighbor any session setting, a shutdown line among
+# them, and this parser reads no template. Each template construct is refused explicitly: the read
+# carries one whole-read part with fixed text, so no claim that reads the configuration can pass on
+# it. Before this rule the usual footer failed the read only by chance, and the second shape below
+# was read with the template skipped.
+TEMPLATE_FORMS = {
+    'session-footer': (' template peer-session PS\n  remote-as 65002\n  shutdown\n exit-peer-session\n !\n'
+                       ' neighbor 10.0.0.2 inherit peer-session PS\n'),
+    'policy-footer': (' template peer-policy PP\n  send-community\n exit-peer-policy\n !\n'
+                      ' neighbor 10.0.0.2 remote-as 65002\n address-family ipv4\n'
+                      '  neighbor 10.0.0.2 inherit peer-policy PP\n exit-address-family\n'),
+    'exit-shape': (' template peer-session PS\n  shutdown graceful 600\n exit\n'
+                   ' neighbor 10.0.0.2 inherit peer-session PS\n'),
+    'inherit-session-alone': ' neighbor 10.0.0.2 remote-as 65002\n neighbor 10.0.0.2 inherit peer-session PS\n',
+    'inherit-policy-alone': (' neighbor 10.0.0.2 remote-as 65002\n address-family ipv4\n'
+                             '  neighbor 10.0.0.2 inherit peer-policy PP\n exit-address-family\n'),
+    'group-inherits': (' neighbor PG peer-group\n neighbor PG inherit peer-session PS\n'
+                       ' neighbor 10.0.0.2 peer-group PG\n'),
+    'template-alone': ' template peer-session PS\n  shutdown graceful 600\n exit\n neighbor 10.0.0.2 remote-as 65002\n',
+}
+TEMPLATE_PART = c.Unreadable('', None, 'unplaceable_line', bgp.TEMPLATE_CONSTRUCT, bgp.TEMPLATE_CLOSES,
+                             bgp.TEMPLATE_DETAIL)
+
+
+@pytest.mark.parametrize('case', sorted(TEMPLATE_FORMS))
+def test_a_peer_template_construct_makes_the_read_unreadable(case):
+    parsed = ios_bgp.parse_config('router bgp 65001\n' + TEMPLATE_FORMS[case])
+    assert isinstance(parsed, c.ParseResult)
+    assert parsed.unreadable == (TEMPLATE_PART,)
+    assert 'PS' not in json.dumps(parsed.value) and 'PP' not in json.dumps(parsed.value)
+    family = bgp.decode('ios-01', {bgp.CONFIG_READ: parsed.value}, bgp.CELL,
+                        unreadable={bgp.CONFIG_READ: parsed.unreadable})
+    assert not family.enumerated and family.records == ()
+    assert family.context.unreadable == frozenset({'*'})
+
+
+def test_a_template_construct_beside_an_unkeyed_neighbor_gives_both_parts():
+    parsed = ios_bgp.parse_config('router bgp 65001\n' + TEMPLATE_FORMS['exit-shape']
+                                  + ' neighbor 10.0.0.0/24 remote-as 1\n')
+    assert set(parsed.unreadable) == {TEMPLATE_PART, c.Unreadable('', None, 'unplaceable_line',
+                                                                  bgp.UNMODELLED_NEIGHBOR, bgp.CONFIG_CLOSES)}
+
+
+def test_an_eos_template_construct_is_refused_by_the_same_rule():
+    parsed = eos_bgp.parse_config('router bgp 65001\n   neighbor 10.0.0.2 remote-as 65002\n'
+                                  '   neighbor 10.0.0.2 inherit peer-session PS\n')
+    assert isinstance(parsed, c.ParseResult) and parsed.unreadable == (TEMPLATE_PART,)

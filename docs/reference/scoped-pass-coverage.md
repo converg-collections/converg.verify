@@ -34,7 +34,7 @@ The closed availability reasons are `no_adapter_for_action`,
 `no_subject_in_scope`, `no_platform_default`, `vaulted_value`,
 `remote_as_from_peer_group`, `peer_group_entry`, `remote_as_not_named`,
 `remote_as_reset_by_replace`, `not_activated_in_family`, `activation_not_named`,
-`superseded_by_later_task`, `graceful_shutdown`,
+`superseded_by_later_task`, `superseded_by_later_entry`, `graceful_shutdown`,
 `written_leaf_and_alias_checks_skipped_non_mapping`, and
 `written_leaf_and_alias_checks_skipped_template`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
 availability reasons.
@@ -73,7 +73,9 @@ device and the attribute. It never names the subject or a value.
 with `peer_group` and no `remote_as`. The neighbor takes its remote AS from the
 peer group, and converg does not verify peer group members yet. converg makes no
 claim about that neighbor, so every leaf of every entry that names it, in every
-task of the run, carries this reason. The neighbor is the same address on the
+task of the run, carries this reason. An entry from before a `replaced` task
+that retired the neighbor is the exception: its leaves carry
+`superseded_by_later_task`. The neighbor is the same address on the
 same device in the same VRF and family; the same address in another VRF keeps its
 claims. It still counts as a neighbor the run names, so a `replaced` task never
 claims it is absent.
@@ -83,7 +85,12 @@ names, whose shutdown setting no task names, and that no address family task
 activates. A task that names only the neighbor's address, or only leaves converg
 does not admit such as `description`, is an example. converg makes no claim
 about that neighbor. Every leaf of every entry that names it carries this
-reason, and it still counts as a neighbor the run names. When another task of
+reason, and it still counts as a neighbor the run names. An entry from before a
+`replaced` task that retired the neighbor carries `superseded_by_later_task`
+instead, and so does an entry that named the remote AS a later `replaced` task
+reset. A `replaced` entry that names only the address after an earlier task or
+an earlier entry of its own task named the neighbor's remote AS carries
+`remote_as_reset_by_replace` instead. When another task of
 the run names its remote AS, converg makes its usual claims.
 
 A `merged` task that names a neighbor with `shutdown` and no remote AS is
@@ -94,6 +101,46 @@ remote AS. The entry's `neighbor_address` and shutdown leaves are `verified`.
 When the summary has no row for the neighbor, the result says so and does not
 pass.
 
+On IOS, a `shutdown.set` leaf that is false needs one more claim. A device can
+hold `neighbor X shutdown graceful N` from before the run. The module does not
+read that line back, so `set: false` sends nothing for it, and the session can
+stay Established until the timer ends. When the last shutdown setting of the run
+for a neighbor is an IOS `set: false`, converg also claims, from the router bgp
+configuration, that the neighbor has no shutdown line of any form, plain or
+graceful. The plan then reads the configuration on that device. The leaf is
+`verified` only with both claims, and a remaining graceful line of the neighbor's
+own fails the run.
+A peer group member can take lines from its group. When the configuration
+gives the neighbor's peer group a shutdown line of any form, and the neighbor
+prints no shutdown line of its own, converg cannot read the neighbor's shutdown
+line. It does not yet know whether IOS applies the group's line to the member,
+or whether the member's own clear overrides it. The claim then cannot be
+decided, and the run cannot PASS (it fails with `EVIDENCE_UNAVAILABLE`). The
+published detail says that the neighbor's peer group holds a shutdown line the
+neighbor may inherit, and that converg does not yet know whether it does. A
+group line is never taken as evidence of the member's state, either way. A
+group without a shutdown line changes nothing, and a member's own shutdown line
+fails the claim as before.
+A neighbor can also print its own shutdown line inside an address family: the
+cisco.ios `bgp_address_family` template writes `neighbor X shutdown graceful N`
+there. converg does not yet know how IOS applies such a line to the session.
+When the neighbor prints no shutdown line outside its address families, the
+claim then cannot be decided in the same way, and the published detail says that
+the neighbor holds a shutdown line inside an address family. A line inside an
+IOS VRF address family belongs to another cell, which this claim does not cover.
+converg does not read IOS peer templates, which can give a neighbor a shutdown
+line too. A `template peer-session` or `template peer-policy` block, its footer,
+or any `neighbor X inherit` line makes the whole router bgp configuration read
+unreadable, so no claim that reads it can PASS. The published detail says that
+the configuration uses a peer template and that converg does not read what a
+template gives a neighbor. Template inheritance is outside the supported scope.
+EOS has no such gap: its module writes only `neighbor X shutdown`, reads that
+line back, and that line takes the session to Idle (Admin) at once, which the
+session read shows. A task that names only a remote AS and no shutdown setting
+keeps its session claim alone. That claim is a bounded observation that the
+session was Established while converg read it. It is not a claim that the
+neighbor has no shutdown line.
+
 `remote_as_reset_by_replace` names a BGP neighbor that a `replaced` task names
 with `shutdown` and no remote AS. The module then sends `no neighbor X remote-as`
 with the remote AS the device held, and strips the neighbor's other leaves. What
@@ -102,6 +149,15 @@ claim about that neighbor. Every leaf of every entry that names it carries this
 reason, unless an address family activation still claims the neighbor; then
 only the shutdown leaf carries it. It still counts as a neighbor the run names,
 so the `replaced` task never claims it is absent.
+The same reason names the leaves of a `replaced` entry that names the neighbor
+with neither a remote AS nor a shutdown setting, when an earlier task of the run
+wrote that neighbor with no retire between them, and converg claims nothing
+about the neighbor. The module sends
+`no neighbor X remote-as` for such an entry too. converg cannot tell from the
+composed run whether the earlier task named a remote AS, so it does not say
+`remote_as_not_named` there. The same holds when an earlier entry of the same
+task named the neighbor's remote AS: the task then did name it, and the later
+entry reset it. That earlier entry carries `superseded_by_later_entry`.
 
 `not_activated_in_family` names the shutdown leaf of a BGP neighbor that an
 address family task deactivates in the same family, with or without a remote AS.
@@ -110,38 +166,124 @@ session state there and makes no session claim. converg still claims the
 neighbor is not activated, and checks a named remote AS on the activation read,
 so its other leaves stay `verified`.
 
-`activation_not_named` names each leaf of a BGP address family entry that does
+`activation_not_named` names the leaves of a BGP address family entry that does
 not set `activate`, when no other claim of the run names that neighbor in the same
 VRF and family. converg's claim for an address family entry is its activation, so
-such an entry claims nothing. When another task names the neighbor with a claim in
-that cell, for example a remote AS in a `bgp_global` task or an activation in
-another address family task, the entry's `peer` leaf stays `verified`. When the
-neighbor is a peer group member, the entry takes `remote_as_from_peer_group` instead.
+such an entry claims nothing. The reason replaces only a `verified` label: a leaf
+converg has no admission for, such as `weight`, keeps `no_admission_for_leaf`.
+When another task names the neighbor with a claim in that cell, for example a
+remote AS in a `bgp_global` task or an activation in another address family task,
+the entry's `peer` leaf stays `verified`. That holds only while the entry's own
+task makes a claim. An address family task whose entries all leave out
+`activate` produces no intent, so the whole task is unsupported and every row of
+it is `no_subject_in_scope`, whatever another task claims. When the neighbor is a
+peer group member, the entry takes `remote_as_from_peer_group` instead.
 
 `superseded_by_later_task` names a BGP leaf whose value a later task of the run
-replaced. A later `replaced` task that does not name the neighbor retires it, so
-every leaf of each earlier entry for that neighbor carries this reason. converg
-claims the final state from the later task: the neighbor must be absent from the
-configuration. That absence claim is never taken as proof of the earlier entry. The same reason
-names a `shutdown` or `activate` leaf when a later task writes the other value
-for the same neighbor in the same cell, or a later `replaced` task resets it.
-converg claims only the final value, so only the leaf that wrote it stays
-`verified`. Two tasks that write the same value both stay `verified`. Two tasks
-that write different remote AS values for one neighbor are an intent conflict,
-so that case never reaches coverage. The reason does not make the run fail.
+replaced. A later `replaced` task that does not name the neighbor retires it.
+Each earlier entry for that neighbor then keeps no claim, and each of its
+`verified` leaves carries this reason. A leaf that was already `unclaimed`, such
+as a `description` with `no_admission_for_leaf`, keeps its own reason. When no
+later task writes the neighbor again, converg claims the final state from the
+rewrite: the neighbor must be absent from the configuration. That absence claim
+is never taken as proof of the earlier entry. When a later task writes the
+neighbor again, converg claims the final state from that task alone. The earlier
+entry's leaves still carry this reason, also when the later task writes the same
+values, because the rewrite removed what the earlier task wrote. The same holds
+when converg claims nothing about the neighbor that the later task writes, for
+example when it names only the address or writes a peer group member.
+
+The same reason names a `shutdown` or `activate` leaf when a later task writes
+the other value for the same neighbor in the same cell. It names a `shutdown`,
+`activate` or `remote_as` leaf when a later `replaced` task resets it. converg
+claims only the final value, so only the leaf that wrote it stays `verified`.
+Two tasks that write the same value, with no retire between them, both stay
+`verified`. A task that writes a remote AS for a neighbor while an earlier
+remote AS assertion for it still stands, with a different value, is an intent
+conflict. The plan is then blocked and the run cannot PASS. Two things remove the
+earlier assertion, and then a different later value is not a conflict: a retire
+(a `replaced` task that does not name the neighbor removes it), and a named
+reset (a `replaced` task that names the neighbor without a remote AS resets it).
+The reason itself does not make the run fail.
+
+`superseded_by_later_entry` names a BGP leaf whose value a later entry of the
+same task replaced. Two entries of one task name the same neighbor, or the same
+peer in one VRF and family, and the later entry writes another value for the
+same leaf. Two family entries of one address family task that spell the default
+VRF two ways (no `vrf`, and `vrf: default`) are one VRF here, as they are when
+converg composes the task. Under `replaced`, a later entry that leaves the leaf out resets it.
+converg claims only the final value, so the earlier entry's leaf is not
+`verified`. converg does not reject such a task. What each vendor module sends
+for duplicate entries is not measured.
 
 `graceful_shutdown` names the leaves of an IOS BGP neighbor entry whose
 `shutdown` names `graceful`, unless `shutdown.set` is false. The module then sends
 `neighbor X shutdown graceful N`, also when `set` is left out, and the session can
-stay up for N seconds, past converg's observation deadline. converg does not
-verify a graceful shutdown yet, so it makes no claim about the entry: no session
-state and no remote AS. The `graceful` leaf itself stays `no_admission_for_leaf`.
+stay up for N seconds, past converg's observation deadline. An entry with
+`shutdown: {set: false, graceful: N}` is treated as an ordinary false setting:
+the module sends no graceful shutdown for it. Like any false setting, it is still
+subject to the graceful mark an earlier task left and to the other claim
+conditions. When nothing withholds it, converg claims the session is established
+and that the configuration holds no shutdown line for the neighbor. converg does not
+verify a graceful shutdown yet, so it makes no session claim from the entry, and
+the entry's own leaves are `graceful_shutdown`. A remote AS the entry writes
+still counts like any other: converg claims the neighbor is configured with it,
+an equal earlier remote AS stands, and a different one is an intent conflict.
+The `graceful` leaf itself stays `no_admission_for_leaf`.
 The neighbor still counts as one the run names, so a `replaced` task never claims
-it is absent. When another task names the same neighbor with a remote AS, that
-task's claims stand as usual.
+it is absent. A graceful entry under `replaced` resets the remote AS it leaves
+out, as the module does, and keeps one it writes. When the graceful entry is the last shutdown setting of
+the run for the neighbor, converg makes no session claim for it from any task.
+Another task's remote AS for that neighbor is still claimed, and that task's
+`shutdown` leaf, if it has one, is `superseded_by_later_task`. When no task names
+a remote AS for the neighbor, such an earlier entry keeps no claim: all its
+leaves are `superseded_by_later_task`, and the leaves of an entry with neither a
+remote AS nor a shutdown setting are `graceful_shutdown`. When the earlier entry
+and the graceful entry are in the same task, the reason is
+`superseded_by_later_entry` instead. A retire comes first for the graceful
+entry itself: when a later `replaced` task retires the neighbor, the graceful
+entry's leaves are `superseded_by_later_task`, as any earlier entry's are, also
+when a later task writes the neighbor again. Its `graceful` leaf keeps
+`no_admission_for_leaf`.
 
-When a task loses claims for these reasons, its task entry stays `verified`
-only while one of its leaves does. When it keeps no claim at all, its other
+The module does not read a graceful line back from the device, so most later
+tasks leave it in place. converg's own configuration read does read it, as a
+graceful line and never as an administrative shutdown, so a read of a device
+that holds one keeps every neighbor and can still prove which neighbors are
+configured. A later `shutdown: {set: false}`, a later entry with no shutdown
+setting, and a later `replaced` task that names the neighbor all send nothing
+for the line. converg then makes no session claim for the neighbor, and that
+later `shutdown` leaf is `graceful_shutdown`. converg treats three later tasks
+as removing the graceful line: a later `shutdown: {set: true}` under the rule
+below (the module sends a plain `neighbor X shutdown`), a later graceful entry
+(the neighbor stays graceful), and a `replaced` task that does not name the
+neighbor (it removes the neighbor).
+
+converg clears its record of a graceful shutdown for a later
+`shutdown: {set: true}` only when every other neighbor entry of that task also
+writes `shutdown.set: true`. This counts every entry of the task: peer group
+entries, group members, and graceful entries too. A graceful entry counts only
+when it writes `set: true` itself. The rule is a cautious choice, not a statement
+about what the device holds. On `cisco.ios` 11.4.2 the module can leave out the
+plain `neighbor X shutdown` when another neighbor of the same task goes from shut
+down to up, and converg cannot tell from the task whether that happened. When
+the rule does not hold, converg cannot rule out that the graceful line survived:
+it makes no session claim for the neighbor, and that `shutdown.set` leaf is
+`graceful_shutdown`, unless a later task writes the leaf again. When the rule
+does hold, the graceful entry's own leaves no longer carry `graceful_shutdown`:
+they are judged like those of any other entry, and its `shutdown.set` leaf is
+`superseded_by_later_entry` when the plain shutdown is in the same task, or
+`superseded_by_later_task` when it is in a later one. converg uses the
+rule on every collection version and under `merged` and `replaced`, so it
+withholds some true claims on purpose. On 11.7.0 the module sends the plain
+shutdown in such a task, and on 11.4.2 it also sends it when the other neighbor
+was not shut down before, yet converg still makes no admin-down claim in both
+cases. A `set: false` entry in another task does not count, because each task is
+a separate module call.
+
+Each of these BGP reasons replaces only a `verified` label. A leaf that was
+already `unclaimed` keeps its own reason. When a task loses claims for these
+reasons, its task entry stays `verified` only while one of its leaves does. When it keeps no claim at all, its other
 leaves and its task entry are `no_subject_in_scope`.
 
 A BGP task's `as_number` and `state` leaves stay `verified` only while one of its
@@ -149,6 +291,9 @@ entries keeps a claim, or while the run claims the process in a cell the task
 writes. The `vrf` leaf of an EOS VRF entry stays `verified` only while the run
 makes a claim in that VRF. A VRF entry that names no neighbor, or only neighbors
 converg claims nothing about, does not get one by itself, so its `vrf` leaf is
+`no_subject_in_scope`. converg stores each VRF entry's written path with its
+name, and judges each entry by its own name. A task record stored without those
+names has no name for an entry, so that entry's `vrf` leaf is
 `no_subject_in_scope`.
 
 The same holds for each family of an address family task. When no entry of a

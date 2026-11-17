@@ -18,6 +18,9 @@ OUTPUT = "CONVERG_CHECK_VERIFIED_ROWS_OUT"
 def pytest_configure(config):
     if os.environ.get(ENABLE) == "1" and not os.environ.get(OUTPUT):
         raise pytest.UsageError(f"{ENABLE}=1 needs {OUTPUT} to name the JSON lines file")
+    if os.environ.get(ENABLE) == "1":
+        # Import it before any test runs, so it records the product's own derivation.
+        import verified_rows  # noqa: F401
 
 
 @pytest.fixture(autouse=True)

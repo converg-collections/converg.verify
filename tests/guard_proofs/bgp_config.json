@@ -114,8 +114,8 @@
   [
     "bgp-config-unplaceable-part",
     "plugins/plugin_utils/categories/bgp.py",
-    "    if unplaceable:\n",
-    "    if False:\n",
+    "CONFIG_CLOSES),) if unplaceable else ())",
+    "CONFIG_CLOSES),) if False else ())",
     "tests/unit/test_bgp_config.py::test_neighbor_line_this_parser_cannot_key_makes_the_read_incomplete"
   ],
   [
@@ -261,8 +261,8 @@
   [
     "bgp-config-family-remote-as",
     "plugins/plugin_utils/categories/bgp.py",
-    "**({} if remote is None else {\"remote_as\": remote})}))",
-    "}))",
+    "**({} if remote is None else {\"remote_as\": remote})},",
+    "},",
     "tests/unit/test_bgp_config.py::test_configuration_family_lists_the_cell_vrf_neighbors_and_the_process"
   ],
   [
@@ -544,5 +544,194 @@
     "            **({\"configured_through\": neighbor[\"configured_through\"]} if \"configured_through\" in neighbor else {}),\n",
     "",
     "tests/unit/test_bgp_config.py::test_configured_through_identifies_activation_only_and_reaches_facts"
+  ],
+  [
+    "bgp-config-graceful-not-admin-down",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        neighbor[\"shutdown_graceful\"] = True\n",
+    "        neighbor[\"shutdown\"] = True\n",
+    "tests/unit/test_bgp_config.py::test_a_graceful_shutdown_line_keeps_the_neighbor_and_is_never_a_plain_shutdown"
+  ],
+  [
+    "bgp-config-graceful-form-read",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return \"graceful\" if graceful else \"plain\"\n",
+    "    return None\n",
+    "tests/unit/test_bgp_config.py::test_a_graceful_shutdown_line_keeps_the_neighbor_and_is_never_a_plain_shutdown"
+  ],
+  [
+    "bgp-config-graceful-read-observed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return \"graceful\" if graceful else \"plain\"\n",
+    "    return None\n",
+    "tests/unit/test_bgp_shutdown_only.py::test_a_replaced_run_reads_a_configuration_that_holds_a_graceful_line"
+  ],
+  [
+    "bgp-config-graceful-tail-closed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if tail:\n        return None\n",
+    "    if False:\n        return None\n",
+    "tests/unit/test_bgp_config.py::test_a_shutdown_line_of_no_known_form_fails_the_read"
+  ],
+  [
+    "bgp-config-graceful-community",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if tail[:1] == [\"community\"]:\n",
+    "    if False:\n",
+    "tests/unit/test_bgp_config.py::test_a_graceful_shutdown_line_keeps_the_neighbor_and_is_never_a_plain_shutdown"
+  ],
+  [
+    "bgp-config-shutdown-form-closed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if _shutdown_form(rest) is None:\n            raise fail(number, \"invalid neighbor form\")\n",
+    "        if False:\n            raise fail(number, \"invalid neighbor form\")\n",
+    "tests/unit/test_bgp_config.py::test_a_shutdown_line_of_no_known_form_fails_the_read"
+  ],
+  [
+    "bgp-config-schema-graceful-true",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if flag in neighbor and neighbor[flag] is not True:\n",
+    "                if False:\n",
+    "tests/unit/test_bgp_config.py::test_the_schema_admits_only_a_true_graceful_mark"
+  ],
+  [
+    "bgp-config-group-shutdown-recorded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if key in groups and not negated and rest[0] == \"shutdown\":\n            shut_groups.add(key)\n",
+    "        if False:\n            shut_groups.add(key)\n",
+    "tests/unit/test_bgp_config.py::test_a_member_of_a_group_with_a_shutdown_line_is_marked"
+  ],
+  [
+    "bgp-config-group-shutdown-negated",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if key in groups and not negated and rest[0] == \"shutdown\":\n",
+    "        if key in groups and rest[0] == \"shutdown\":\n",
+    "tests/unit/test_bgp_config.py::test_a_member_whose_group_has_no_shutdown_line_is_not_marked"
+  ],
+  [
+    "bgp-config-group-membership-recorded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if membership and not negated:\n        members.setdefault(peer, set()).add(rest[-1])\n",
+    "    if False:\n        members.setdefault(peer, set()).add(rest[-1])\n",
+    "tests/unit/test_bgp_config.py::test_a_member_of_a_group_with_a_shutdown_line_is_marked"
+  ],
+  [
+    "bgp-config-group-membership-in-family",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if membership and not negated:\n",
+    "    if membership and not negated and not in_family:\n",
+    "tests/unit/test_bgp_config.py::test_a_membership_printed_in_a_family_also_counts"
+  ],
+  [
+    "bgp-config-group-membership-own-group",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                                     peer, set()) & inherited[\"shut\"] else {})}\n",
+    "                                     peer, set()) else {})}\n",
+    "tests/unit/test_bgp_config.py::test_a_member_whose_group_has_no_shutdown_line_is_not_marked"
+  ],
+  [
+    "bgp-config-schema-group-shutdown-true",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            for flag in (\"shutdown_graceful\", \"peer_group_shutdown\", \"family_shutdown\"):\n",
+    "            for flag in (\"shutdown_graceful\", \"family_shutdown\"):\n",
+    "tests/unit/test_bgp_config.py::test_the_schema_admits_only_a_true_group_shutdown_mark"
+  ],
+  [
+    "bgp-config-group-shutdown-unreadable",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    \"peer_group_shutdown\": (\"the peer group",
+    "    \"peer_group_shutdown_never\": (\"the peer group",
+    "tests/unit/test_bgp_shutdown_only.py::test_a_member_whose_group_holds_a_shutdown_line_cannot_pass_on_its_clear"
+  ],
+  [
+    "bgp-config-group-shutdown-own-line-kept",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        unknown = [] if line != \"none\" else [text.format(",
+    "        unknown = [text.format(",
+    "tests/unit/test_bgp_config.py::test_a_member_with_its_own_shutdown_line_keeps_that_line"
+  ],
+  [
+    "bgp-config-plain-shutdown-options",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    tail = rest[3:] if graceful else rest[1:]\n",
+    "    tail = rest[3:] if graceful else rest[1:] and [\"unread\"]\n",
+    "tests/unit/test_bgp_config.py::test_a_shutdown_line_with_options_and_no_graceful_reads_as_a_plain_shutdown_line"
+  ],
+  [
+    "bgp-config-family-shutdown-recorded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            neighbor[\"family_shutdown\"] = True\n",
+    "            pass\n",
+    "tests/unit/test_bgp_shutdown_only.py::test_an_ios_shutdown_false_cannot_pass_while_a_family_holds_a_shutdown_line"
+  ],
+  [
+    "bgp-config-family-shutdown-negated",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        elif rest[0] == \"shutdown\" and not negated:\n            # The neighbor's own shutdown line, printed in a family.",
+    "        elif rest[0] == \"shutdown\":\n            # The neighbor's own shutdown line, printed in a family.",
+    "tests/unit/test_bgp_config.py::test_a_negated_family_line_or_a_vrf_family_line_changes_nothing"
+  ],
+  [
+    "bgp-config-family-shutdown-unreadable",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    \"family_shutdown\": (\"neighbor {peer} holds",
+    "    \"family_shutdown_never\": (\"neighbor {peer} holds",
+    "tests/unit/test_bgp_config.py::test_a_shutdown_line_inside_an_address_family_is_kept_and_unreadable"
+  ],
+  [
+    "bgp-config-schema-family-shutdown-true",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            for flag in (\"shutdown_graceful\", \"peer_group_shutdown\", \"family_shutdown\"):\n",
+    "            for flag in (\"shutdown_graceful\", \"peer_group_shutdown\"):\n",
+    "tests/unit/test_bgp_config.py::test_the_schema_admits_only_a_true_family_shutdown_mark"
+  ],
+  [
+    "bgp-config-family-own-line-kept",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        unknown = [] if line != \"none\" else [text.format(",
+    "        unknown = [text.format(",
+    "tests/unit/test_bgp_config.py::test_a_neighbor_with_its_own_process_line_keeps_that_line_beside_a_family_line"
+  ],
+  [
+    "bgp-config-template-block-refused",
+    "plugins/plugin_utils/categories/bgp.py",
+    "words[0] == \"template\" or words in _TEMPLATE_FOOTERS",
+    "words[0] == \"template_never\" or words in _TEMPLATE_FOOTERS",
+    "tests/unit/test_bgp_config.py::test_a_peer_template_construct_makes_the_read_unreadable"
+  ],
+  [
+    "bgp-config-template-footer-refused",
+    "plugins/plugin_utils/categories/bgp.py",
+    "_TEMPLATE_FOOTERS = ([\"exit-peer-session\"], [\"exit-peer-policy\"])\n",
+    "_TEMPLATE_FOOTERS = ()\n",
+    "tests/unit/test_bgp_config.py::test_a_peer_template_construct_makes_the_read_unreadable"
+  ],
+  [
+    "bgp-config-template-inherit-refused",
+    "plugins/plugin_utils/categories/bgp.py",
+    "or (words[0] == \"neighbor\" and words[2:3] == [\"inherit\"])",
+    "or (words[0] == \"neighbor\" and words[2:3] == [\"inherit_never\"])",
+    "tests/unit/test_bgp_config.py::test_a_peer_template_construct_makes_the_read_unreadable"
+  ],
+  [
+    "bgp-config-template-body-skipped",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if kind == \"template\":\n            # A template's own lines",
+    "        if False:\n            # A template's own lines",
+    "tests/unit/test_bgp_config.py::test_a_peer_template_construct_makes_the_read_unreadable"
+  ],
+  [
+    "bgp-config-template-part",
+    "plugins/plugin_utils/categories/bgp.py",
+    "TEMPLATE_DETAIL),)\n        if template else ())",
+    "TEMPLATE_DETAIL),)\n        if False else ())",
+    "tests/unit/test_bgp_shutdown_only.py::test_an_ios_shutdown_false_cannot_pass_through_a_peer_template"
+  ],
+  [
+    "bgp-config-template-detail",
+    "plugins/plugin_utils/categories/bgp.py",
+    "TEMPLATE_CLOSES, TEMPLATE_DETAIL),)",
+    "TEMPLATE_CLOSES),)",
+    "tests/unit/test_bgp_shutdown_only.py::test_an_ios_shutdown_false_cannot_pass_through_a_peer_template"
   ]
 ]

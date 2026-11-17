@@ -9,12 +9,14 @@ import json
 import re
 
 import pytest
+import verified_rows
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
-from ansible_collections.converg.verify.plugins.plugin_utils import deciding, spool
+from ansible_collections.converg.verify.plugins.plugin_utils import deciding, planning, spool
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from test_bgp_peer_groups import (
     EOS_AF,
     HOSTS,
+    HOSTVARS,
     MEMBER,
     MEMBER_REASON,
     NAMED_2,
@@ -97,10 +99,12 @@ def test_a_shutdown_only_task_alone_claims_the_process_and_the_session(callback,
     host = HOSTS[vendor][0]
     assert plan.problems == []
     kind = bgp.SESSION_ADMIN_DOWN if shutdown else bgp.SESSION_ESTABLISHED
+    # An IOS `set: false` also claims, from the configuration, that no shutdown line remains.
+    line = [(bgp.NEIGHBOR_NO_SHUTDOWN_LINE, "10.0.0.2", {})] if vendor == "ios" and not shutdown else []
     assert [(item.kind, item.peer, dict(item.expected)) for item in plan.obligations] == [
-        (bgp.PROCESS_PRESENT, "", {"local_as": int(global_task(vendor)[2]["config"]["as_number"])}),
+        *line, (bgp.PROCESS_PRESENT, "", {"local_as": int(global_task(vendor)[2]["config"]["as_number"])}),
         (kind, "10.0.0.2", {})]
-    session = plan.obligations[1]
+    session = plan.obligations[-1]
     row = only_state_row(session, "Idle (Admin)" if shutdown else "Established",
                          "samples" if shutdown else "stable")
     assert row.witness == (None if shutdown else "age")
@@ -116,11 +120,16 @@ def test_a_shutdown_only_task_alone_claims_the_process_and_the_session(callback,
 def test_shutdown_false_beside_a_plain_neighbor_claims_an_established_session(callback, vendor):  # noqa: F811
     with_entry = plan_of(callback, [global_task(vendor, PLAIN, OPEN[vendor])])
     without = plan_of(callback, [global_task(vendor, PLAIN)])
-    (session,) = about(with_entry, "10.0.0.2")
+    *line, session = about(with_entry, "10.0.0.2")
     assert (session.kind, dict(session.expected)) == (bgp.SESSION_ESTABLISHED, {})
     only_state_row(session, "Established", "stable")
     assert without_peer(with_entry, "10.0.0.2") == obligations(without)
-    assert reads(with_entry) == reads(without)
+    # On IOS the configuration claim adds the configuration read; EOS needs no new read.
+    assert [item.kind for item in line] == ([bgp.NEIGHBOR_NO_SHUTDOWN_LINE] if vendor == "ios" else [])
+    assert {read.read_id for read in with_entry.reads} - {read.read_id for read in without.reads} == (
+        {bgp.CONFIG_READ} if vendor == "ios" else set())
+    if vendor == "eos":
+        assert reads(with_entry) == reads(without)
     leaves_verified(with_entry, 1, f"config.{HOSTS[vendor][2]}[1]", vendor)
 
 
@@ -314,6 +323,12 @@ def eos_summary(text):
     return {bindings.read_for("arista.eos.eos", "bgp.summary", bgp.CELL).command_for({}, bgp.CELL): text}
 
 
+def ios_config(text):
+    from ansible_collections.converg.verify.plugins.plugin_utils import bindings
+
+    return {bindings.read_for("cisco.ios.ios", bgp.CONFIG_READ, bgp.CELL).command: text}
+
+
 CASES = {
     # SYNTHETIC: the committed IOS capture shows 10.100.0.2 Idle; only its state word is
     # changed to the IOS shutdown word, as test_shutdown.py does.
@@ -321,7 +336,9 @@ CASES = {
                  "PASS"),
     "ios-established": ("ios", "10.100.0.2", True, ios_summary(IOS_UP), "FAIL"),
     "ios-no-row": ("ios", "10.100.0.9", True, ios_summary(IOS_UP), "FAIL"),
-    "ios-enabled-established": ("ios", "10.100.0.2", False, ios_summary(IOS_UP), "PASS"),
+    # The configuration read shows no shutdown line for the neighbor.
+    "ios-enabled-established": ("ios", "10.100.0.2", False, {
+        **ios_summary(IOS_UP), **ios_config((FIXTURES / "ios_running_bgp_established.txt").read_text())}, "PASS"),
     "eos-shut": ("eos", "10.100.253.1", True, eos_summary(EOS_ADMIN), "PASS"),
     "eos-established": ("eos", "10.100.255.1", True, eos_summary(EOS_ADMIN), "FAIL"),
     "eos-no-row": ("eos", "10.100.253.9", True, eos_summary(EOS_ADMIN), "FAIL"),
@@ -340,7 +357,8 @@ SUMMARIES = {
     "ios-shut": MET.format(evidence="read, sampled reads"),
     "ios-established": SHUT_TEXT.format(peer="10.100.0.2"),
     "ios-no-row": NO_ROW_TEXT.format(peer="10.100.0.9", device="ios-01"),
-    "ios-enabled-established": MET.format(evidence="certified interval, read"),
+    "ios-enabled-established": MET.replace("2/2", "3/3").replace("2 obligations met", "3 obligations met").format(
+        evidence="certified interval, read"),
     "eos-shut": MET.format(evidence="read, sampled reads"),
     "eos-established": SHUT_TEXT.format(peer="10.100.255.1"),
     "eos-no-row": NO_ROW_TEXT.format(peer="10.100.253.9", device="eos-01"),
@@ -423,3 +441,277 @@ def test_the_seal_action_seals_a_shutdown_only_task(tmp_path, monkeypatch):
             ("config.neighbors[0].shutdown.set", "verified"), ("state", "verified")}
     finally:
         spool.close_run()
+
+
+# The IOS configuration read on a device that holds a graceful line.
+GRACEFUL_CONFIG = (FIXTURES / "bgp_config" / "ios_shutdown_graceful.txt").read_text()
+
+
+
+def test_a_replaced_run_reads_a_configuration_that_holds_a_graceful_line(callback):  # noqa: F811
+    # The run shuts 10.100.0.2 down gracefully and then rewrites the block naming it again.
+    # The module sends nothing for the graceful line, so the device keeps it. The read keeps
+    # the neighbor's key, so the unnamed-neighbor claim is decided and the run passes.
+    host, action_name, key = HOSTS["ios"]
+    graceful = {"neighbor_address": "10.100.0.2", "remote_as": "65002", "shutdown": {"set": True, "graceful": 600}}
+    named = {"neighbor_address": "10.100.0.2", "remote_as": "65002"}
+    records = captured(callback, [
+        (host, action_name, {"config": {"as_number": "65001", key: [graceful]}, "state": "merged"}),
+        (host, action_name, {"config": {"as_number": "65001", key: [named]}, "state": "replaced"})])
+    plan = plan_for(*({**record, "host": host} for record in records))
+    assert [item.kind for item in plan.obligations] == [
+        bgp.NEIGHBOR_UNNAMED_ABSENT, bgp.PROCESS_PRESENT, bgp.NEIGHBOR_CONFIGURED]
+    sealed, fragments, observations = observe(plan, {**ios_config(GRACEFUL_CONFIG), **ios_summary(IOS_UP)})
+    (config,) = [item for item in observations if item.rounds and "vrfs" in item.rounds[-1].value]
+    assert config.error is None
+    assert config.rounds[-1].value["vrfs"]["default"]["neighbors"]["10.100.0.2"]["shutdown_graceful"] is True
+    decision = deciding.reconcile(sealed, fragments)
+    assert decision.status == "PASS", decision.summary
+    absent = next(item for item in decision.findings if item.obligation_id == plan.obligations[0].obligation_id)
+    assert "no unnamed neighbor is configured" in absent.detail
+
+
+# An IOS `shutdown.set: false` sends nothing for a graceful line the module cannot read, and the
+# session can stay Established until the line's timer ends. Its leaf is verified only with a
+# configuration claim that the neighbor holds no shutdown line of any form.
+GRACEFUL_600 = {"neighbor_address": "10.0.0.2", "shutdown": {"set": True, "graceful": 600}}
+
+
+def no_shutdown_line(plan, peer="10.0.0.2"):
+    return [item for item in plan.obligations if item.kind == bgp.NEIGHBOR_NO_SHUTDOWN_LINE and item.peer == peer]
+
+
+def test_the_row_of_the_no_shutdown_line_claim():
+    claim = bgp._make("ios-01", bgp.NEIGHBOR_NO_SHUTDOWN_LINE, "10.0.0.2", {}, bgp.CELL)
+    (row,) = claim.rows
+    assert (row.subject, row.field, row.expected, row.polarity, row.temporal) == (
+        claim.subject, "shutdown_line", c.Equals("none"), c.Polarity.ASSERTED, "point")
+    assert row.human_read == f"{bgp.CONFIG_READ} / shutdown_line"
+    assert row.detail == ("neighbor 10.0.0.2 holds a shutdown line in the running configuration on ios-01; "
+                          "a graceful one takes the session down when its timer ends")
+    assert row.missing_detail == "neighbor 10.0.0.2 is not configured in VRF default"
+    (kind,) = [item for item in bgp.KINDS if item.name == bgp.NEIGHBOR_NO_SHUTDOWN_LINE]
+    assert kind.reads == (bgp.CONFIG_READ,)
+
+
+@pytest.mark.parametrize("entries", [[OPEN["ios"]], [{**OPEN["ios"], "remote_as": "65002"}], [PLAIN, OPEN["ios"]],
+                                     [{**OPEN["ios"], "shutdown": {"set": False, "graceful": 600}}]],
+                         ids=["alone", "with-remote-as", "beside-a-plain-neighbor", "false-with-graceful"])
+def test_an_ios_shutdown_false_also_claims_no_shutdown_line(callback, entries):  # noqa: F811
+    records = captured(callback, [global_task("ios", *entries)])
+    plan = planning.build_plan(records, HOSTVARS)
+    assert plan.problems == []
+    (line,) = no_shutdown_line(plan)
+    # A configuration claim, so it precedes the process and session claims of its cell.
+    assert plan.obligations.index(line) < min(
+        plan.obligations.index(item) for item in plan.obligations if item.kind != bgp.NEIGHBOR_UNNAMED_ABSENT
+        and item is not line)
+    assert [item.kind for item in about(plan, "10.0.0.2")][-1] == bgp.SESSION_ESTABLISHED
+    assert bgp.CONFIG_READ in {read.read_id for read in plan.reads}
+    if entries[:-1]:
+        without = planning.build_plan(captured(callback, [global_task("ios", *entries[:-1])]), HOSTVARS)
+        assert without_peer(plan, "10.0.0.2") == obligations(without)
+    prefix = f"config.neighbors[{len(entries) - 1}]"
+    assert entry_coverage(plan, 1, prefix)[f"{prefix}.shutdown.set"] == ("verified", None)
+    assert verified_rows.violations(plan, records) == []
+
+
+def test_an_eos_shutdown_false_is_unchanged(callback):  # noqa: F811
+    # The EOS module writes and reads back only `neighbor X shutdown`, which takes the session to
+    # Idle (Admin) at once, so the session read sees any shutdown that remains.
+    records = captured(callback, [global_task("eos", PLAIN, OPEN["eos"])])
+    plan = planning.build_plan(records, HOSTVARS)
+    assert no_shutdown_line(plan) == []
+    assert bgp.CONFIG_READ not in {read.read_id for read in plan.reads}
+    assert [item.kind for item in about(plan, "10.0.0.2")] == [bgp.SESSION_ESTABLISHED]
+    assert verified_rows.violations(plan, records) == []
+
+
+REMOTE_ONLY = {"neighbor_address": "10.0.0.2", "remote_as": "65002"}
+# Each run of IOS tasks for 10.0.0.2, and whether the plan claims no shutdown line for it.
+SEQUENCES = {
+    "false": ([OPEN["ios"]], "merged", True),
+    "remote-as-only": ([REMOTE_ONLY], "merged", False),
+    "false-then-true": ([OPEN["ios"], SHUT["ios"]], "merged", False),
+    "true-then-false": ([SHUT["ios"], OPEN["ios"]], "merged", True),
+    "false-then-remote-as": ([OPEN["ios"], REMOTE_ONLY], "merged", True),
+    "false-then-replaced-remote-as": ([OPEN["ios"], REMOTE_ONLY], "replaced", False),
+    "false-then-graceful": ([OPEN["ios"], GRACEFUL_600], "merged", False),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SEQUENCES))
+def test_the_no_shutdown_line_claim_follows_the_final_shutdown_setting(callback, case):  # noqa: F811
+    entries, last_state, claimed = SEQUENCES[case]
+    tasks = [global_task("ios", entry) for entry in entries[:-1]] + [global_task("ios", entries[-1], state=last_state)]
+    records = captured(callback, tasks)
+    plan = planning.build_plan(records, HOSTVARS)
+    assert plan.problems == []
+    assert len(no_shutdown_line(plan)) == (1 if claimed else 0)
+    assert verified_rows.violations(plan, records) == []
+
+
+@pytest.mark.parametrize(("config", "status"), [("ios_running_bgp_established.txt", "PASS"),
+                                                ("bgp_config/ios_shutdown_graceful.txt", "FAIL")],
+                         ids=["no-shutdown-line", "graceful-line"])
+def test_an_ios_shutdown_false_fails_while_a_graceful_line_remains(callback, config, status):  # noqa: F811
+    # The device holds `neighbor 10.100.0.2 shutdown graceful 600` from before the run, and the
+    # session is still Established. Before this claim the run passed.
+    host, action_name, key = HOSTS["ios"]
+    entry = {"neighbor_address": "10.100.0.2", "remote_as": "65002", "shutdown": {"set": False}}
+    (record,) = captured(callback, [(host, action_name, {"config": {"as_number": "65001", key: [entry]},
+                                                         "state": "merged"})])
+    plan = plan_for({**record, "host": host})
+    sealed, fragments, _ = observe(plan, {**ios_config((FIXTURES / config).read_text()), **ios_summary(IOS_UP)})
+    decision = deciding.reconcile(sealed, fragments)
+    assert decision.status == status, decision.summary
+    (line,) = no_shutdown_line(plan, "10.100.0.2")
+    result = next(item for item in decision.findings if item.obligation_id == line.obligation_id)
+    session = next(item for item in decision.findings if item.obligation_id == plan.obligations[-1].obligation_id)
+    assert plan.obligations[-1].kind == bgp.SESSION_ESTABLISHED and session.status == "met"
+    assert result.status == ("met" if status == "PASS" else "failed")
+    if status == "FAIL":
+        assert "STATE_MISMATCH" in decision.codes
+        assert result.detail == ("neighbor 10.100.0.2 holds a shutdown line in the running configuration on ios-01; "
+                                 "a graceful one takes the session down when its timer ends; "
+                                 'observed shutdown_line: "graceful"')
+
+
+# SYNTHETIC: the shape of a fault found by reading the parser. A merged task clears 10.0.0.2, the
+# summary shows it Established, and the configuration prints its own shutdown line inside an
+# address family, which the installed cisco.ios 11.4.2 bgp_address_family template can write.
+# converg does not know how IOS applies a family line to the session, so the no-shutdown-line claim
+# cannot be decided and the run cannot PASS. Before this rule the line read as no line and the run
+# passed. A line in a VRF family is in another cell, outside the IOS claim.
+FAMILY_TEXT = ("neighbor 10.0.0.2 holds a shutdown line inside an address family in the running "
+               "configuration; converg does not yet know how IOS applies it to the session")
+REVIEW_FAMILY = ("router bgp 65001\n neighbor 10.0.0.2 remote-as 65002\n address-family ipv4\n"
+                 "  neighbor 10.0.0.2 activate\n  neighbor 10.0.0.2 shutdown graceful 600\n exit-address-family\n")
+NO_FAMILY_LINE = REVIEW_FAMILY.replace("  neighbor 10.0.0.2 shutdown graceful 600\n", "")
+FAMILY_LINES = {
+    "graceful-after-activate": (REVIEW_FAMILY, False),
+    "plain-after-activate": (REVIEW_FAMILY.replace(" shutdown graceful 600", " shutdown"), False),
+    "graceful-before-activate": (REVIEW_FAMILY.replace(
+        "  neighbor 10.0.0.2 activate\n  neighbor 10.0.0.2 shutdown graceful 600\n",
+        "  neighbor 10.0.0.2 shutdown graceful 600\n  neighbor 10.0.0.2 activate\n"), False),
+    "plain-before-activate": (REVIEW_FAMILY.replace(
+        "  neighbor 10.0.0.2 activate\n  neighbor 10.0.0.2 shutdown graceful 600\n",
+        "  neighbor 10.0.0.2 shutdown\n  neighbor 10.0.0.2 activate\n"), False),
+    "member-in-family": (REVIEW_FAMILY.replace(" address-family ipv4\n", " neighbor PG peer-group\n address-family ipv4\n"
+                                               "  neighbor 10.0.0.2 peer-group PG\n"), False),
+    "another-family": (NO_FAMILY_LINE + " address-family ipv4 multicast\n  neighbor 10.0.0.2 shutdown graceful 600\n"
+                       " exit-address-family\n", False),
+    "no-line": (NO_FAMILY_LINE, True),
+    "another-vrf": (NO_FAMILY_LINE + " address-family ipv4 vrf RED\n  neighbor 10.0.0.2 remote-as 65002\n"
+                    "  neighbor 10.0.0.2 activate\n  neighbor 10.0.0.2 shutdown graceful 600\n exit-address-family\n",
+                    True),
+}
+
+
+@pytest.mark.parametrize("case", sorted(FAMILY_LINES))
+def test_an_ios_shutdown_false_cannot_pass_while_a_family_holds_a_shutdown_line(callback, case):  # noqa: F811
+    config, passes = FAMILY_LINES[case]
+    host, action_name, key = HOSTS["ios"]
+    entry = {"neighbor_address": "10.0.0.2", "shutdown": {"set": False}}
+    (record,) = captured(callback, [(host, action_name, {"config": {"as_number": "65001", key: [entry]},
+                                                         "state": "merged"})])
+    plan = plan_for({**record, "host": host})
+    (line,) = no_shutdown_line(plan)
+    assert plan.obligations[-1].kind == bgp.SESSION_ESTABLISHED
+    summary = IOS_UP.replace("10.100.0.2      ", "10.0.0.2        ")
+    assert summary != IOS_UP
+    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(summary)})
+    decision = deciding.reconcile(sealed, fragments)
+    result = next(item for item in decision.findings if item.obligation_id == line.obligation_id)
+    session = next(item for item in decision.findings if item.obligation_id == plan.obligations[-1].obligation_id)
+    # The session is Established, as it stays during a graceful interval.
+    assert session.status == "met"
+    if passes:
+        assert decision.status == "PASS", decision.summary
+        assert result.status == "met"
+        return
+    assert decision.status == "FAIL" and "EVIDENCE_UNAVAILABLE" in decision.codes
+    assert (result.status, result.code) == ("failed", "EVIDENCE_UNAVAILABLE")
+    assert FAMILY_TEXT in result.detail, result.detail
+    assert FAMILY_TEXT in decision.summary
+    assert "PG" not in decision.summary
+
+# SYNTHETIC: the committed IOS capture with 10.100.0.2 moved into a peer group PG. The group holds
+# the remote AS and, in three cases, a shutdown line or not. converg does not yet know whether IOS
+# applies a group's shutdown line to a member, or whether a member's own clear overrides it, so the
+# no-shutdown-line claim cannot be decided while the group holds one, and the run cannot PASS.
+ESTABLISHED_CONFIG = (FIXTURES / "ios_running_bgp_established.txt").read_text()
+
+
+def grouped(group_line, member_group="PG"):
+    lines = [" neighbor PG peer-group", " neighbor PG remote-as 65002", " neighbor OTHER peer-group"]
+    lines += [f" neighbor PG {group_line}"] if group_line else []
+    lines += [f" neighbor 10.100.0.2 peer-group {member_group}"]
+    raw = ESTABLISHED_CONFIG.replace(" neighbor 10.100.0.2 remote-as 65002\n", "".join(f"{line}\n" for line in lines))
+    assert raw != ESTABLISHED_CONFIG
+    return raw
+
+
+INHERITED = ("the peer group of neighbor 10.100.0.2 holds a shutdown line in the running configuration, "
+             "which the neighbor may inherit; converg does not yet know whether it does")
+GROUPED = {
+    "group-graceful": (grouped("shutdown graceful 600"), False),
+    "group-plain": (grouped("shutdown"), False),
+    "group-without-line": (grouped(None), True),
+    "other-group-has-the-line": (grouped(None).replace(
+        " neighbor OTHER peer-group\n", " neighbor OTHER peer-group\n neighbor OTHER shutdown graceful 600\n"), True),
+}
+
+
+@pytest.mark.parametrize("case", sorted(GROUPED))
+def test_a_member_whose_group_holds_a_shutdown_line_cannot_pass_on_its_clear(callback, case):  # noqa: F811
+    config, passes = GROUPED[case]
+    host, action_name, key = HOSTS["ios"]
+    entry = {"neighbor_address": "10.100.0.2", "shutdown": {"set": False}}
+    (record,) = captured(callback, [(host, action_name, {"config": {"as_number": "65001", key: [entry]},
+                                                         "state": "merged"})])
+    plan = plan_for({**record, "host": host})
+    (line,) = no_shutdown_line(plan, "10.100.0.2")
+    assert plan.obligations[-1].kind == bgp.SESSION_ESTABLISHED
+    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(IOS_UP)})
+    decision = deciding.reconcile(sealed, fragments)
+    result = next(item for item in decision.findings if item.obligation_id == line.obligation_id)
+    session = next(item for item in decision.findings if item.obligation_id == plan.obligations[-1].obligation_id)
+    assert session.status == "met"
+    if passes:
+        assert decision.status == "PASS", decision.summary
+        assert result.status == "met"
+        assert "peer group" not in decision.summary
+        return
+    assert decision.status == "FAIL" and "EVIDENCE_UNAVAILABLE" in decision.codes
+    assert (result.status, result.code) == ("failed", "EVIDENCE_UNAVAILABLE")
+    assert INHERITED in result.detail, result.detail
+    assert INHERITED in decision.summary
+    assert "PG" not in decision.summary and "PG" not in result.detail
+
+
+# SYNTHETIC: a template shape the parser used to accept with the template skipped. The template
+# holds a graceful shutdown line the neighbor inherits, and the session is still Established. The
+# read now refuses every template construct, so the run cannot PASS on the neighbor's clear.
+TEMPLATE_CONFIG = ("router bgp 65001\n template peer-session PS\n  shutdown graceful 600\n exit\n"
+                   " neighbor 10.0.0.2 remote-as 65002\n neighbor 10.0.0.2 inherit peer-session PS\n"
+                   " address-family ipv4\n  neighbor 10.0.0.2 activate\n exit-address-family\n")
+
+
+@pytest.mark.parametrize("config", [TEMPLATE_CONFIG, TEMPLATE_CONFIG.replace(" exit\n", " exit-peer-session\n")],
+                         ids=["exit", "footer"])
+def test_an_ios_shutdown_false_cannot_pass_through_a_peer_template(callback, config):  # noqa: F811
+    host, action_name, key = HOSTS["ios"]
+    entry = {"neighbor_address": "10.0.0.2", "shutdown": {"set": False}}
+    (record,) = captured(callback, [(host, action_name, {"config": {"as_number": "65001", key: [entry]},
+                                                         "state": "merged"})])
+    plan = plan_for({**record, "host": host})
+    (line,) = no_shutdown_line(plan)
+    summary = IOS_UP.replace("10.100.0.2      ", "10.0.0.2        ")
+    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(summary)})
+    decision = deciding.reconcile(sealed, fragments)
+    result = next(item for item in decision.findings if item.obligation_id == line.obligation_id)
+    assert decision.status == "FAIL" and "EVIDENCE_UNAVAILABLE" in decision.codes, decision.summary
+    assert (result.status, result.code) == ("failed", "EVIDENCE_UNAVAILABLE")
+    assert bgp.TEMPLATE_DETAIL in result.detail and bgp.TEMPLATE_DETAIL in decision.summary, decision.summary
+    assert "PS" not in decision.summary

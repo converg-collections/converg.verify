@@ -19,19 +19,31 @@ AVAILABILITY_REASONS = frozenset({
     "remote_as_from_peer_group", "peer_group_entry",
     # A BGP neighbor whose remote AS and shutdown setting no task of the run names.
     "remote_as_not_named",
-    # A BGP neighbor that a replaced task names with a shutdown setting and no remote AS.
+    # A BGP neighbor that a replaced task names with a shutdown setting and no remote AS, and a
+    # replaced entry with neither after an earlier task wrote the neighbor or an earlier entry of
+    # the same task named its remote AS.
     "remote_as_reset_by_replace",
     # The shutdown leaf of a BGP neighbor that is not activated in the family. The family
     # summary does not list it, so its session state cannot be read there.
     "not_activated_in_family",
     # A BGP address family entry that does not set activate, when no obligation of the run names
-    # its neighbor in that cell. converg's claim for such an entry is its activation.
+    # its neighbor in that cell. converg's claim for such an entry is its activation. It replaces
+    # only a verified label; a leaf without an admission keeps its own reason.
     "activation_not_named",
-    # A BGP value a later task of the run replaced: a rewrite retired the neighbor, or a later
-    # task wrote or reset the same leaf. The final state is claimed from the later task.
+    # A BGP value a later task of the run replaced: a rewrite retired the neighbor (also when a
+    # later task writes it again), or a later task wrote or reset the same leaf. The final state is
+    # claimed from the later task. It replaces only a verified label.
     "superseded_by_later_task",
-    # An IOS BGP neighbor entry whose shutdown names graceful. The module sends a graceful
-    # shutdown, and the session may stay up past the deadline. converg does not verify it yet.
+    # A BGP value a later entry of the same task replaced: two entries name one neighbor, and the
+    # later one writes or resets the same leaf. The final state is claimed from the later entry.
+    "superseded_by_later_entry",
+    # An IOS BGP neighbor entry whose shutdown names graceful, unless shutdown.set is false. The
+    # module sends a graceful shutdown, and the session may stay up past the deadline. converg does
+    # not verify it yet. converg keeps its record of the graceful shutdown until a later graceful
+    # entry, a retire, or a later plain shutdown in a task whose every neighbor entry writes
+    # shutdown.set true clears it; otherwise it cannot rule out that the line survived. While the
+    # record stands it also names the shutdown leaf of another entry for the same neighbor, and
+    # every leaf of such an entry that keeps no claim once the session claim is withheld.
     "graceful_shutdown",
     "written_leaf_and_alias_checks_skipped_non_mapping",
     "written_leaf_and_alias_checks_skipped_template",

@@ -163,16 +163,16 @@
   [
     "no-remote-as-reason",
     "plugins/plugin_utils/categories/bgp.py",
-    "    if intent.present is True and intent.activated is None:\n        return _session_withheld(intent)",
+    "    if intent.present is True and intent.activated is None and intent.remote_as is None:\n        return _session_withheld(intent)",
     "    if False:\n        return _session_withheld(intent)",
     "tests/unit/test_bgp_peer_groups.py::test_a_task_naming_only_a_neighbor_without_a_remote_as_claims_nothing[ios]"
   ],
   [
     "no-remote-as-only-without-a-remote-as",
     "plugins/plugin_utils/categories/bgp.py",
-    "    if intent.remote_as is not None:\n        return None\n    if intent.enabled is None:",
-    "    if False:\n        return None\n    if intent.enabled is None:",
-    "tests/unit/test_bgp_peer_groups.py::test_a_neighbor_without_a_remote_as_beside_a_plain_one_keeps_the_run[merged-ios]"
+    "    if intent.remote_as is None:\n        if intent.enabled is None:",
+    "    if True:\n        if intent.enabled is None:",
+    "tests/unit/test_obligations.py::test_a_present_neighbor_requires_only_summary_answerable_obligations"
   ],
   [
     "withdrawn-global-entries",
@@ -205,8 +205,8 @@
   [
     "withdrawn-af-entries",
     "plugins/plugin_utils/categories/bgp.py",
-    "                if subject in lost:\n                    entries[neighbor[\"path\"]] = lost[subject]",
-    "                if False:\n                    entries[neighbor[\"path\"]] = lost[subject]",
+    "                elif subject in lost:\n                    entries[neighbor[\"path\"]] = lost[subject]",
+    "                elif False:\n                    entries[neighbor[\"path\"]] = lost[subject]",
     "tests/unit/test_bgp_peer_groups.py::test_an_address_family_activation_on_a_member_address_is_unlabelled"
   ],
   [

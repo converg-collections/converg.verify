@@ -1,170 +1,681 @@
 [
- [
-  "verified-rows-af-lost-before-activate",
-  "plugins/plugin_utils/categories/bgp.py",
-  "            for subject, neighbor in self._named(task.host, {\"families\": [family]}):\n                if subject in lost:",
-  "            for subject, neighbor in self._named(task.host, {\"families\": [family]}):\n                if \"activate\" in neighbor and subject in lost:",
-  "tests/unit/test_bgp_verified_rows.py::test_an_entry_without_activate_on_a_member_address_is_not_verified[family-first]"
- ],
- [
-  "verified-rows-af-entry-without-activation",
-  "plugins/plugin_utils/categories/bgp.py",
-  "                else:\n                    entries[neighbor[\"path\"]] = NO_ACTIVATION",
-  "                else:\n                    kept = True",
-  "tests/unit/test_bgp_verified_rows.py::test_an_entry_without_activate_claims_nothing_and_says_why"
- ],
- [
-  "verified-rows-af-entry-covered-by-another-claim",
-  "plugins/plugin_utils/categories/bgp.py",
-  "elif \"activate\" in neighbor or any(item.subject == subject for item in derived):",
-  "elif \"activate\" in neighbor:",
-  "tests/unit/test_bgp_verified_rows.py::test_an_entry_without_activate_stays_verified_when_another_claim_names_the_peer[remote-as]"
- ],
- [
-  "verified-rows-claims-nothing-without-entries",
-  "plugins/plugin_utils/categories/bgp.py",
-  "    others = \"no_subject_in_scope\" if claims_nothing else None",
-  "    others = \"no_subject_in_scope\" if entries and claims_nothing else None",
-  "tests/unit/test_bgp_verified_rows.py::test_a_merged_vrf_carrier_without_a_claim_is_not_verified[empty]"
- ],
- [
-  "verified-rows-process-needs-a-derived-claim",
-  "plugins/plugin_utils/categories/bgp.py",
-  "        process = any(item.kind == PROCESS_PRESENT and item.device == task.host and item.cell in self._carrier_cells(fields)\n                      for item in derived)",
-  "        process = fields.get(\"state\") == \"replaced\" or (self.vrf_list_key is not None and fields.get(\"vrfs\"))",
-  "tests/unit/test_bgp_verified_rows.py::test_a_merged_vrf_carrier_without_a_claim_is_not_verified[member-only]"
- ],
- [
-  "verified-rows-vrf-name-needs-a-claim",
-  "plugins/plugin_utils/categories/bgp.py",
-  "            if not names or any(self.neighbor_cell({\"vrf\": name}) not in claimed for name in names):",
-  "            if False:",
-  "tests/unit/test_bgp_verified_rows.py::test_an_empty_vrf_beside_a_claimed_neighbor_is_not_verified"
- ],
- [
-  "verified-rows-vrf-name-claimed-elsewhere",
-  "plugins/plugin_utils/categories/bgp.py",
-  "        claimed = {item.cell for item in derived if item.device == task.host}",
-  "        claimed = set()",
-  "tests/unit/test_bgp_verified_rows.py::test_an_empty_vrf_that_another_task_claims_stays_verified"
- ],
- [
-  "verified-rows-vrf-member-only-labels",
-  "plugins/plugin_utils/categories/bgp.py",
-  "    others = \"no_subject_in_scope\" if claims_nothing else None",
-  "    others = \"no_subject_in_scope\" if entries and claims_nothing else None",
-  "tests/unit/test_bgp_peer_groups.py::test_eos_vrf_member_only_claims_nothing_and_says_so"
- ],
- [
-  "verified-rows-af-family-selectors",
-  "plugins/plugin_utils/categories/bgp.py",
-  "            if not kept and isinstance(family, dict) and isinstance(family.get(\"path\"), str):",
-  "            if False:",
-  "tests/unit/test_bgp_verified_rows.py::test_a_family_without_a_claim_has_no_verified_selector[group-only]"
- ],
- [
-  "verified-rows-af-claims-from-any-family",
-  "plugins/plugin_utils/categories/bgp.py",
-  "            claims = claims or kept",
-  "            claims = kept",
-  "tests/unit/test_bgp_verified_rows.py::test_a_family_without_a_claim_has_no_verified_selector[empty]"
- ],
- [
-  "verified-rows-retired-neighbor-superseded",
-  "plugins/plugin_utils/categories/bgp.py",
-  "            if subject not in composed:\n                # A later rewrite retired the neighbor.",
-  "            if False:\n                # A later rewrite retired the neighbor.",
-  "tests/unit/test_bgp_verified_rows.py::test_a_neighbor_a_later_rewrite_retires_is_superseded[ios]"
- ],
- [
-  "verified-rows-retired-activation-superseded",
-  "plugins/plugin_utils/categories/bgp.py",
-  "                elif \"activate\" in neighbor and subject not in composed:",
-  "                elif False:",
-  "tests/unit/test_bgp_verified_rows.py::test_an_activation_a_later_rewrite_retires_is_superseded"
- ],
- [
-  "verified-rows-superseded-reason-closed",
-  "plugins/plugin_utils/coverage.py",
-  "    \"superseded_by_later_task\",\n",
-  "",
-  "tests/unit/test_bgp_verified_rows.py::test_a_neighbor_a_later_rewrite_retires_is_superseded[eos]"
- ],
- [
-  "verified-rows-overwritten-shutdown",
-  "plugins/plugin_utils/categories/bgp.py",
-  "                if composed[subject].enabled is not (not value):",
-  "                if False:",
-  "tests/unit/test_bgp_verified_rows.py::test_an_overwritten_shutdown_setting_is_superseded[ios-shut-then-enabled]"
- ],
- [
-  "verified-rows-reset-shutdown",
-  "plugins/plugin_utils/categories/bgp.py",
-  "                if composed[subject].enabled is not (not value):",
-  "                if composed[subject].enabled is not None and composed[subject].enabled is not (not value):",
-  "tests/unit/test_bgp_verified_rows.py::test_a_shutdown_reset_by_a_later_rewrite_is_superseded"
- ],
- [
-  "verified-rows-equal-shutdown-stays",
-  "plugins/plugin_utils/categories/bgp.py",
-  "                if composed[subject].enabled is not (not value):",
-  "                if True:",
-  "tests/unit/test_bgp_verified_rows.py::test_an_overwritten_shutdown_setting_is_superseded[eos-shut-twice]"
- ],
- [
-  "verified-rows-overwritten-activation",
-  "plugins/plugin_utils/categories/bgp.py",
-  "                elif \"activate\" in neighbor and composed[subject].activated is not neighbor[\"activate\"]:",
-  "                elif False:",
-  "tests/unit/test_bgp_verified_rows.py::test_an_overwritten_activation_is_superseded"
- ],
- [
-  "verified-rows-graceful-marker-extracted",
-  "plugins/plugin_utils/categories/bgp.py",
-  "                if isinstance(shutdown, dict) and shutdown.get(\"graceful\") is not None and shutdown.get(\"set\") is not False:",
-  "                if False:",
-  "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[set-remote-as]"
- ],
- [
-  "verified-rows-graceful-only-marker",
-  "plugins/plugin_utils/categories/bgp.py",
-  "shutdown.get(\"graceful\") is not None and shutdown.get(\"set\") is not False:",
-  "shutdown.get(\"graceful\") is not None and shutdown.get(\"set\") is True:",
-  "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[graceful-only-remote-as]"
- ],
- [
-  "verified-rows-graceful-enabled-is-ordinary",
-  "plugins/plugin_utils/categories/bgp.py",
-  "shutdown.get(\"graceful\") is not None and shutdown.get(\"set\") is not False:",
-  "shutdown.get(\"graceful\") is not None:",
-  "tests/unit/test_bgp_verified_rows.py::test_a_graceful_setting_with_shutdown_false_is_an_ordinary_enabled_neighbor"
- ],
- [
-  "verified-rows-graceful-withholds-claims",
-  "plugins/plugin_utils/categories/bgp.py",
-  "            if neighbor.get(GRACEFUL_MARK) is True:\n                # Named, so a rewrite keeps it",
-  "            if False:\n                # Named, so a rewrite keeps it",
-  "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[set-no-remote-as]"
- ],
- [
-  "verified-rows-graceful-reason",
-  "plugins/plugin_utils/categories/bgp.py",
-  "            if neighbor.get(GRACEFUL_MARK) is True:\n                entries[path] = GRACEFUL",
-  "            if False:\n                entries[path] = GRACEFUL",
-  "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[set-no-remote-as]"
- ],
- [
-  "verified-rows-graceful-marker-validated",
-  "plugins/plugin_utils/categories/bgp.py",
-  "            if GRACEFUL_MARK in neighbor and (neighbor[GRACEFUL_MARK] is not True or not self.shutdown_is_dict):",
-  "            if False:",
-  "tests/unit/test_bgp_verified_rows.py::test_a_stored_graceful_marker_is_admitted_only_as_extraction_writes_it"
- ],
- [
-  "verified-rows-graceful-reason-closed",
-  "plugins/plugin_utils/coverage.py",
-  "    \"graceful_shutdown\",\n",
-  "",
-  "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[set-no-remote-as]"
- ]
+  [
+    "verified-rows-af-lost-before-activate",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                elif subject in lost:\n                    entries[neighbor[\"path\"]] = lost[subject]",
+    "                elif \"activate\" in neighbor and subject in lost:\n                    entries[neighbor[\"path\"]] = lost[subject]",
+    "tests/unit/test_bgp_verified_rows.py::test_an_entry_without_activate_on_a_member_address_is_not_verified[family-first]"
+  ],
+  [
+    "verified-rows-af-entry-without-activation",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                else:\n                    entries[neighbor[\"path\"]] = NO_ACTIVATION",
+    "                else:\n                    kept = True",
+    "tests/unit/test_bgp_verified_rows.py::test_an_entry_without_activate_claims_nothing_and_says_why"
+  ],
+  [
+    "verified-rows-af-entry-covered-by-another-claim",
+    "plugins/plugin_utils/categories/bgp.py",
+    "elif \"activate\" in neighbor or any(item.subject == subject for item in derived):",
+    "elif \"activate\" in neighbor:",
+    "tests/unit/test_bgp_verified_rows.py::test_an_entry_without_activate_stays_verified_when_another_claim_names_the_peer[remote-as]"
+  ],
+  [
+    "verified-rows-claims-nothing-without-entries",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    others = \"no_subject_in_scope\" if claims_nothing else None",
+    "    others = \"no_subject_in_scope\" if entries and claims_nothing else None",
+    "tests/unit/test_bgp_verified_rows.py::test_a_merged_vrf_carrier_without_a_claim_is_not_verified[empty]"
+  ],
+  [
+    "verified-rows-process-needs-a-derived-claim",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        process = any(item.kind == PROCESS_PRESENT and item.device == task.host and item.cell in self._carrier_cells(fields)\n                      for item in derived)",
+    "        process = fields.get(\"state\") == \"replaced\" or (self.vrf_list_key is not None and fields.get(\"vrfs\"))",
+    "tests/unit/test_bgp_verified_rows.py::test_a_merged_vrf_carrier_without_a_claim_is_not_verified[member-only]"
+  ],
+  [
+    "verified-rows-vrf-name-needs-a-claim",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if name is None or self.neighbor_cell({\"vrf\": name}) not in claimed:",
+    "            if False:",
+    "tests/unit/test_bgp_verified_rows.py::test_an_empty_vrf_beside_a_claimed_neighbor_is_not_verified"
+  ],
+  [
+    "verified-rows-vrf-name-claimed-elsewhere",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        claimed = {item.cell for item in derived if item.device == task.host}",
+    "        claimed = set()",
+    "tests/unit/test_bgp_verified_rows.py::test_an_empty_vrf_that_another_task_claims_stays_verified"
+  ],
+  [
+    "verified-rows-vrf-member-only-labels",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    others = \"no_subject_in_scope\" if claims_nothing else None",
+    "    others = \"no_subject_in_scope\" if entries and claims_nothing else None",
+    "tests/unit/test_bgp_peer_groups.py::test_eos_vrf_member_only_claims_nothing_and_says_so"
+  ],
+  [
+    "verified-rows-af-family-selectors",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if not kept and isinstance(family, dict) and isinstance(family.get(\"path\"), str):",
+    "            if False:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_family_without_a_claim_has_no_verified_selector[group-only]"
+  ],
+  [
+    "verified-rows-af-claims-from-any-family",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            claims = claims or kept",
+    "            claims = kept",
+    "tests/unit/test_bgp_verified_rows.py::test_a_family_without_a_claim_has_no_verified_selector[empty]"
+  ],
+  [
+    "verified-rows-retired-neighbor-superseded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if subject not in composed:\n                # A later rewrite retired the neighbor.",
+    "            if False:\n                # A later rewrite retired the neighbor.",
+    "tests/unit/test_bgp_verified_rows.py::test_a_neighbor_a_later_rewrite_retires_is_superseded[ios]"
+  ],
+  [
+    "verified-rows-retired-activation-superseded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if \"activate\" in neighbor and subject not in composed:",
+    "                if False:",
+    "tests/unit/test_bgp_verified_rows.py::test_an_activation_a_later_rewrite_retires_is_superseded"
+  ],
+  [
+    "verified-rows-superseded-reason-closed",
+    "plugins/plugin_utils/coverage.py",
+    "    \"superseded_by_later_task\",\n",
+    "",
+    "tests/unit/test_bgp_verified_rows.py::test_a_neighbor_a_later_rewrite_retires_is_superseded[eos]"
+  ],
+  [
+    "verified-rows-overwritten-shutdown",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                elif composed[subject].enabled is not (not value):",
+    "                elif False:",
+    "tests/unit/test_bgp_verified_rows.py::test_an_overwritten_shutdown_setting_is_superseded[ios-shut-then-enabled]"
+  ],
+  [
+    "verified-rows-reset-shutdown",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                elif composed[subject].enabled is not (not value):",
+    "                elif composed[subject].enabled is not None and composed[subject].enabled is not (not value):",
+    "tests/unit/test_bgp_verified_rows.py::test_a_shutdown_reset_by_a_later_rewrite_is_superseded"
+  ],
+  [
+    "verified-rows-equal-shutdown-stays",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                elif composed[subject].enabled is not (not value):",
+    "                elif True:",
+    "tests/unit/test_bgp_verified_rows.py::test_an_overwritten_shutdown_setting_is_superseded[eos-shut-twice]"
+  ],
+  [
+    "verified-rows-overwritten-activation",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                elif \"activate\" in neighbor and composed[subject].activated is not neighbor[\"activate\"]:",
+    "                elif False:",
+    "tests/unit/test_bgp_verified_rows.py::test_an_overwritten_activation_is_superseded"
+  ],
+  [
+    "verified-rows-graceful-marker-extracted",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if isinstance(shutdown, dict) and shutdown.get(\"graceful\") is not None and shutdown.get(\"set\") is not False:",
+    "                if False:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[set-remote-as]"
+  ],
+  [
+    "verified-rows-graceful-only-marker",
+    "plugins/plugin_utils/categories/bgp.py",
+    "shutdown.get(\"graceful\") is not None and shutdown.get(\"set\") is not False:",
+    "shutdown.get(\"graceful\") is not None and shutdown.get(\"set\") is True:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[graceful-only-remote-as]"
+  ],
+  [
+    "verified-rows-graceful-enabled-is-ordinary",
+    "plugins/plugin_utils/categories/bgp.py",
+    "shutdown.get(\"graceful\") is not None and shutdown.get(\"set\") is not False:",
+    "shutdown.get(\"graceful\") is not None:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_setting_with_shutdown_false_is_an_ordinary_enabled_neighbor"
+  ],
+  [
+    "verified-rows-graceful-withholds-claims",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if neighbor.get(GRACEFUL_MARK) is True:\n                # Named, so a rewrite keeps it",
+    "            if False:\n                # Named, so a rewrite keeps it",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[set-no-remote-as]"
+  ],
+  [
+    "verified-rows-graceful-reason",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if neighbor.get(GRACEFUL_MARK) is True and not cleared:\n                entries[path] = GRACEFUL",
+    "            if False:\n                entries[path] = GRACEFUL",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[set-no-remote-as]"
+  ],
+  [
+    "verified-rows-graceful-marker-validated",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if GRACEFUL_MARK in neighbor and (neighbor[GRACEFUL_MARK] is not True or not self.shutdown_is_dict):",
+    "            if False:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_stored_graceful_marker_is_admitted_only_as_extraction_writes_it"
+  ],
+  [
+    "verified-rows-graceful-reason-closed",
+    "plugins/plugin_utils/coverage.py",
+    "    \"graceful_shutdown\",\n",
+    "",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_gets_no_session_claim[set-no-remote-as]"
+  ],
+  [
+    "verified-rows-graceful-last-word",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if _graceful(intent):\n        return GRACEFUL",
+    "    if False:\n        return GRACEFUL",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_last_withholds_the_session_claim_of_every_task[remote-then-graceful]"
+  ],
+  [
+    "verified-rows-graceful-state-written",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                values = {\"present\": True, \"enabled\": GRACEFUL_STATE, GRACEFUL_MARK: True,",
+    "                values = {\"present\": True, GRACEFUL_MARK: True,",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_last_withholds_the_session_claim_of_every_task[remote-down-then-graceful]"
+  ],
+  [
+    "verified-rows-graceful-state-compared",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return intent.enabled == GRACEFUL_STATE",
+    "    return False",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_last_withholds_the_session_claim_of_every_task[remote-up-then-graceful]"
+  ],
+  [
+    "verified-rows-graceful-state-admitted",
+    "plugins/plugin_utils/categories/bgp.py",
+    "lambda value: _boolean(value) or value == GRACEFUL_STATE,",
+    "lambda value: _boolean(value),",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_last_withholds_the_session_claim_of_every_task[graceful-then-remote]"
+  ],
+  [
+    "verified-rows-graceful-rewrite-resets",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    resets=self.resets, block=None if not replaced else self.block))",
+    "                    resets=frozenset(), block=None if not replaced else self.block))",
+    "tests/unit/test_bgp_verified_rows.py::test_a_replaced_graceful_entry_resets_the_remote_as_of_an_earlier_task"
+  ],
+  [
+    "verified-rows-graceful-local-as",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                values = {\"present\": True, \"enabled\": GRACEFUL_STATE, GRACEFUL_MARK: True,\n                          **({\"local_as\": local_as} if local_as is not None else {}),\n",
+    "                values = {\"present\": True, \"enabled\": GRACEFUL_STATE, GRACEFUL_MARK: True,\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_replaced_graceful_entry_resets_the_remote_as_of_an_earlier_task"
+  ],
+  [
+    "verified-rows-graceful-keeps-remote-as",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if intent.present is True and intent.activated is None and intent.remote_as is None:",
+    "    if intent.present is True and intent.activated is None:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_remote_as_keeps_its_configured_claim_beside_a_graceful_shutdown"
+  ],
+  [
+    "verified-rows-graceful-earlier-shutdown-superseded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if lost[subject] == GRACEFUL and \"shutdown\" in neighbor",
+    "                if False and \"shutdown\" in neighbor",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_last_withholds_the_session_claim_of_every_task[down-only-then-graceful]"
+  ],
+  [
+    "verified-rows-graceful-mark-kept",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return intent.enabled == GRACEFUL_STATE or intent.get(GRACEFUL_MARK) is True",
+    "    return intent.enabled == GRACEFUL_STATE",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_first_withholds_the_session_claim[graceful-then-replaced-remote]"
+  ],
+  [
+    "verified-rows-graceful-mark-written",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                values = {\"present\": True, \"enabled\": GRACEFUL_STATE, GRACEFUL_MARK: True,",
+    "                values = {\"present\": True, \"enabled\": GRACEFUL_STATE,",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_first_withholds_the_session_claim[graceful-remote-then-up]"
+  ],
+  [
+    "verified-rows-graceful-mark-cleared",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if self.shutdown_is_dict and shutdown[\"set\"] is True and plain_shutdown_sent:",
+    "                if False:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_plain_shutdown_or_a_retire_after_a_graceful_one_keeps_the_claims[graceful-then-down-then-up]"
+  ],
+  [
+    "verified-rows-graceful-mark-ios-only",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if self.shutdown_is_dict and shutdown[\"set\"] is True and plain_shutdown_sent:",
+    "                if shutdown is True or shutdown == {\"set\": True}:",
+    "tests/unit/test_bgp_shutdown_only.py::test_a_shutdown_only_task_alone_claims_the_process_and_the_session[shut-eos]"
+  ],
+  [
+    "verified-rows-graceful-mark-not-reset",
+    "plugins/plugin_utils/categories/bgp.py",
+    "GLOBAL_RESETS = frozenset({\"local_as\", \"remote_as\", \"enabled\"})",
+    "GLOBAL_RESETS = frozenset({\"local_as\", \"remote_as\", \"enabled\", GRACEFUL_MARK})",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_first_withholds_the_session_claim[graceful-then-replaced-remote-up]"
+  ],
+  [
+    "verified-rows-recreated-neighbor-superseded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if _recreated(task, composed[subject]):\n                # A later rewrite retired the neighbor and a later task wrote it again. The claims",
+    "            if False:\n                # A later rewrite retired the neighbor and a later task wrote it again. The claims",
+    "tests/unit/test_bgp_verified_rows.py::test_a_retired_and_recreated_neighbor_keeps_no_label_of_the_earlier_entry[ios-remote-as-same]"
+  ],
+  [
+    "verified-rows-recreated-neighbor-sources",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return task.sequence not in intent.sources\n",
+    "    return False\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_retired_and_recreated_neighbor_keeps_no_label_of_the_earlier_entry[eos-shutdown-same]"
+  ],
+  [
+    "verified-rows-reset-remote-as-superseded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if \"remote_as\" in neighbor and composed[subject].remote_as != _written_as(neighbor[\"remote_as\"]):",
+    "            if False:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_remote_as_a_later_rewrite_resets_is_superseded_while_an_activation_keeps_the_neighbor"
+  ],
+  [
+    "verified-rows-recreated-activation-superseded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                elif \"activate\" in neighbor and _recreated(task, composed[subject]):",
+    "                elif False:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_retired_and_recreated_activation_keeps_no_label_of_the_earlier_entry"
+  ],
+  [
+    "verified-rows-later-entry-reason",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        return LATER_ENTRY if final != mine else SUPERSEDED\n",
+    "        return SUPERSEDED\n",
+    "tests/unit/test_bgp_verified_rows.py::test_an_earlier_entry_of_the_same_task_is_superseded_by_the_later_entry[eos]"
+  ],
+  [
+    "verified-rows-later-entry-of-a-later-task",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        return LATER_ENTRY if final != mine else SUPERSEDED\n",
+    "        return LATER_ENTRY\n",
+    "tests/unit/test_bgp_verified_rows.py::test_an_earlier_entry_of_the_same_task_is_superseded_by_the_later_entry[ios]"
+  ],
+  [
+    "verified-rows-later-entry-replaced-reset",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            final = value if value is not _UNSET else None if fields.get(\"state\") == \"replaced\" else final\n",
+    "            final = value if value is not _UNSET else final\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_later_entry_of_a_replaced_task_that_leaves_a_setting_out_resets_it[ios]"
+  ],
+  [
+    "verified-rows-later-entry-remote-as",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                shutdown.append((task.sequence, f\"{path}.remote_as\", self._superseded(fields, index, \"remote_as\")))",
+    "                shutdown.append((task.sequence, f\"{path}.remote_as\", SUPERSEDED))",
+    "tests/unit/test_bgp_verified_rows.py::test_a_remote_as_a_later_entry_of_a_replaced_task_resets_is_superseded_by_it"
+  ],
+  [
+    "verified-rows-later-entry-graceful",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    entries[path] = self._superseded(fields, index, \"enabled\")\n",
+    "                    entries[path] = SUPERSEDED\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_shutdown_a_later_graceful_entry_of_the_same_task_replaces_is_superseded_by_it"
+  ],
+  [
+    "verified-rows-later-entry-activation",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        return LATER_ENTRY if later and later[-1] is not neighbor[\"activate\"] else SUPERSEDED\n",
+    "        return SUPERSEDED\n",
+    "tests/unit/test_bgp_verified_rows.py::test_an_earlier_activation_of_the_same_family_is_superseded_by_the_later_entry"
+  ],
+  [
+    "verified-rows-later-entry-reason-closed",
+    "plugins/plugin_utils/coverage.py",
+    "    \"superseded_by_later_entry\",\n",
+    "",
+    "tests/unit/test_bgp_verified_rows.py::test_an_earlier_activation_of_the_same_family_is_superseded_by_the_later_entry"
+  ],
+  [
+    "verified-rows-vrf-entry-own-name",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            name = names.get(match.group(1))\n",
+    "            name = next(iter(names.values()), None)\n",
+    "tests/unit/test_bgp_verified_rows.py::test_each_empty_vrf_entry_is_judged_by_its_own_name[RED-BLUE]"
+  ],
+  [
+    "verified-rows-vrf-entry-stored",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    vrf_entries.append({\"path\": prefix, \"vrf\": vrf[\"vrf\"]})\n",
+    "                    pass\n",
+    "tests/unit/test_bgp_verified_rows.py::test_each_empty_vrf_entry_is_judged_by_its_own_name[BLUE-RED]"
+  ],
+  [
+    "verified-rows-vrf-entry-unknown-name",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if name is None or self.neighbor_cell({\"vrf\": name}) not in claimed:",
+    "            if name is not None and self.neighbor_cell({\"vrf\": name}) not in claimed:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_vrf_entry_without_a_stored_name_is_never_verified"
+  ],
+  [
+    "verified-rows-vrf-entries-checked",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if \"vrf_entries\" in fields and not self._vrf_entries_valid(fields):",
+    "        if False:",
+    "tests/unit/test_bgp_verified_rows.py::test_stored_vrf_entries_are_admitted_only_as_extraction_writes_them"
+  ],
+  [
+    "verified-rows-vrf-entries-neighbor-owner",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if match is None or mapping.get(match.group(1)) != neighbor[\"vrf\"] and (\n                        match.group(1) in mapping or _admitted_vrf(neighbor[\"vrf\"])):\n",
+    "                if False:\n",
+    "tests/unit/test_bgp_verified_rows.py::test_stored_vrf_entries_are_admitted_only_as_extraction_writes_them"
+  ],
+  [
+    "verified-rows-vrf-entries-cover-names",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if len(mapping) != len(entries) or set(mapping.values()) != set(names):",
+    "        if len(mapping) != len(entries):",
+    "tests/unit/test_bgp_verified_rows.py::test_stored_vrf_entries_are_admitted_only_as_extraction_writes_them"
+  ],
+  [
+    "verified-rows-checker-row-subject",
+    "tests/unit/verified_rows.py",
+    "            if (isinstance(row, c.Row) and row.subject == subject and row.field in fields",
+    "            if (isinstance(row, c.Row) and row.field in fields",
+    "tests/unit/test_verified_rows_check.py::test_the_leaf_rule_reads_the_proof_rows_of_each_obligation"
+  ],
+  [
+    "verified-rows-checker-row-polarity",
+    "tests/unit/verified_rows.py",
+    "                    and isinstance(row.expected, c.Equals) and row.polarity is c.Polarity.ASSERTED\n",
+    "                    and isinstance(row.expected, c.Equals)\n",
+    "tests/unit/test_verified_rows_check.py::test_an_absence_claim_about_the_exact_peer_never_supports_its_address"
+  ],
+  [
+    "verified-rows-checker-row-temporal",
+    "tests/unit/verified_rows.py",
+    "                    and (temporal is None or row.temporal == temporal)):",
+    "                    and True):",
+    "tests/unit/test_verified_rows_check.py::test_the_leaf_rule_reads_the_proof_rows_of_each_obligation"
+  ],
+  [
+    "verified-rows-checker-claim-kind",
+    "tests/unit/verified_rows.py",
+    "        if item.kind not in kinds or item.cell != cell or item.peer != peer:",
+    "        if item.cell != cell or item.peer != peer:",
+    "tests/unit/test_verified_rows_check.py::test_an_absence_claim_about_the_exact_peer_never_supports_its_address"
+  ],
+  [
+    "verified-rows-checker-row-value",
+    "tests/unit/verified_rows.py",
+    "                    and (value is None or (type(row.expected.value) is type(value) and row.expected.value == value))\n",
+    "                    and True\n",
+    "tests/unit/test_verified_rows_check.py::test_the_leaf_rule_reads_the_proof_rows_of_each_obligation"
+  ],
+  [
+    "verified-rows-checker-row-origin",
+    "tests/unit/verified_rows.py",
+    "        if (item[\"device\"], item[\"action\"]) != (device, action):",
+    "        if False:",
+    "tests/unit/test_verified_rows_check.py::test_each_coverage_row_must_name_its_stored_task"
+  ],
+  [
+    "verified-rows-checker-stored-origin",
+    "tests/unit/verified_rows.py",
+    "        device, action, verified = tasks.setdefault(item[\"sequence\"], (*expected, []))\n",
+    "        device, action, verified = tasks.setdefault(item[\"sequence\"], (item[\"device\"], item[\"action\"], []))\n",
+    "tests/unit/test_verified_rows_check.py::test_each_coverage_row_must_name_its_stored_task"
+  ],
+  [
+    "verified-rows-checker-stored-vrf-name",
+    "tests/unit/verified_rows.py",
+    "        vrfs[path] = _cell(vrf)\n",
+    "        pass\n",
+    "tests/unit/test_verified_rows_check.py::test_a_vrf_entry_name_is_checked_by_its_stored_name"
+  ],
+  [
+    "verified-rows-graceful-mark-every-entry-shut",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if self.shutdown_is_dict and shutdown[\"set\"] is True and plain_shutdown_sent:",
+    "                if self.shutdown_is_dict and shutdown[\"set\"] is True:",
+    "tests/unit/test_bgp_verified_rows.py::test_a_plain_shutdown_beside_an_entry_not_shut_keeps_the_graceful_shutdown[prefix]"
+  ],
+  [
+    "verified-rows-graceful-mark-set-false-not-shut",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            isinstance(other, dict) and isinstance(other.get(\"shutdown\"), dict) and other[\"shutdown\"].get(\"set\") is True\n",
+    "            isinstance(other, dict) and isinstance(other.get(\"shutdown\"), dict) and other[\"shutdown\"].get(\"set\") is not None\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_plain_shutdown_beside_an_entry_not_shut_keeps_the_graceful_shutdown[reverse-entries]"
+  ],
+  [
+    "verified-rows-graceful-mark-unset-not-shut",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            isinstance(other, dict) and isinstance(other.get(\"shutdown\"), dict) and other[\"shutdown\"].get(\"set\") is True\n",
+    "            not isinstance(other.get(\"shutdown\"), dict) or other[\"shutdown\"].get(\"set\") is True\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_plain_shutdown_beside_an_entry_not_shut_keeps_the_graceful_shutdown[replaced-remote-only]"
+  ],
+  [
+    "verified-rows-checker-row-evidence",
+    "tests/unit/verified_rows.py",
+    "                    and row.evidence is None\n",
+    "",
+    "tests/unit/test_verified_rows_check.py::test_a_proof_row_reads_the_record_of_its_own_subject"
+  ],
+  [
+    "verified-rows-checker-stable-strength",
+    "tests/unit/verified_rows.py",
+    "                    and (strength is None or (row.witness, row.ceiling) == strength)\n",
+    "",
+    "tests/unit/test_verified_rows_check.py::test_an_established_proof_needs_the_age_witness_and_the_interval_ceiling"
+  ],
+  [
+    "verified-rows-checker-stable-recipe",
+    "tests/unit/verified_rows.py",
+    "SAMPLED_PROOF if value else STABLE_PROOF)",
+    "SAMPLED_PROOF if value else None)",
+    "tests/unit/test_verified_rows_check.py::test_an_established_proof_needs_the_age_witness_and_the_interval_ceiling"
+  ],
+  [
+    "bgp-vrf-entries-written-slot",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if not set(mapping) <= written:\n            return False\n",
+    "",
+    "tests/unit/test_bgp_verified_rows.py::test_stored_vrf_entries_must_own_each_vrf_neighbor_and_name_only_written_entries"
+  ],
+  [
+    "bgp-vrf-entries-owner-required",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if match is None or mapping.get(match.group(1)) != neighbor[\"vrf\"] and (\n                        match.group(1) in mapping or _admitted_vrf(neighbor[\"vrf\"])):\n",
+    "                if match is not None and match.group(1) in mapping and mapping[match.group(1)] != neighbor[\"vrf\"]:\n",
+    "tests/unit/test_bgp_verified_rows.py::test_stored_vrf_entries_must_own_each_vrf_neighbor_and_name_only_written_entries"
+  ],
+  [
+    "verified-rows-vrf-mapping-checked",
+    "tests/unit/verified_rows.py",
+    "    return entries, vrfs if valid else {}\n",
+    "    return entries, vrfs\n",
+    "tests/unit/test_verified_rows_check.py::test_a_malformed_vrf_mapping_is_no_proof_of_a_name_leaf"
+  ],
+  [
+    "bgp-retired-before-lost-global",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if _recreated(task, composed[subject]):\n                # A later rewrite retired the neighbor and a later task wrote it again. The claims,\n",
+    "            if subject not in lost and _recreated(task, composed[subject]):\n                # A later rewrite retired the neighbor and a later task wrote it again. The claims,\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_retired_neighbor_written_again_without_a_claim_keeps_the_retirement_reason"
+  ],
+  [
+    "bgp-retired-before-lost-family",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                elif \"activate\" in neighbor and _recreated(task, composed[subject]):\n",
+    "                elif \"activate\" in neighbor and subject not in lost and _recreated(task, composed[subject]):\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_retired_activation_written_again_by_a_member_keeps_the_retirement_reason"
+  ],
+  [
+    "bgp-family-later-entry-whole-task",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        named = list(self._named(device, fields))\n",
+    "        named = list(self._named(device, {\"families\": fields[\"families\"][:1]}))\n",
+    "tests/unit/test_bgp_verified_rows.py::test_two_spellings_of_the_default_vrf_in_one_task_name_the_later_entry"
+  ],
+  [
+    "bgp-graceful-keeps-written-remote-as",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                          **({\"remote_as\": remote_as} if remote_as is not None else {})}\n",
+    "                          }\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_entry_that_writes_another_remote_as_follows_the_conflict_rule"
+  ],
+  [
+    "bgp-graceful-equal-remote-as-stands",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                          **({\"remote_as\": remote_as} if remote_as is not None else {})}\n",
+    "                          }\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_replaced_entry_that_writes_the_same_remote_as_keeps_the_earlier_claim"
+  ],
+  [
+    "bgp-vrf-entries-unadmitted-name-kept",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                        match.group(1) in mapping or _admitted_vrf(neighbor[\"vrf\"])):\n",
+    "                        True):\n",
+    "tests/unit/test_parameter_reads.py::test_planted_parameter_never_builds_a_command"
+  ],
+  [
+    "bgp-reset-remote-as-not-unnamed",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if lost[subject] == NO_REMOTE_AS and \"remote_as\" in neighbor:\n",
+    "                if False:\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_remote_as_a_later_replaced_task_resets_says_superseded_when_the_neighbor_keeps_no_claim"
+  ],
+  [
+    "bgp-graceful-cleared-judged",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            cleared = neighbor.get(GRACEFUL_MARK) is True and not _graceful(composed[subject])\n",
+    "            cleared = False\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_entry_a_later_plain_shutdown_clears_says_so"
+  ],
+  [
+    "bgp-graceful-cleared-shutdown-superseded",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if cleared:\n",
+    "                if False:\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_entry_a_later_plain_shutdown_clears_says_so"
+  ],
+  [
+    "bgp-graceful-retired-first",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            # Retirement comes first, for a graceful entry too: the rewrite removed what it wrote.\n",
+    "            if neighbor.get(GRACEFUL_MARK) is True and (subject not in composed or _recreated(task, composed[subject])):\n                entries[path] = GRACEFUL\n                continue\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_graceful_entry_a_later_rewrite_retires_is_superseded"
+  ],
+  [
+    "bgp-replaced-address-only-reset-reason",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                elif lost[subject] == NO_REMOTE_AS and fields.get(\"state\") == \"replaced\" and (\n",
+    "                elif False and (\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_remote_as_a_later_replaced_task_resets_says_superseded_when_the_neighbor_keeps_no_claim"
+  ],
+  [
+    "bgp-replaced-address-only-earlier-source",
+    "plugins/plugin_utils/categories/bgp.py",
+    "min(composed[subject].sources) < task.sequence or any(\n",
+    "min(composed[subject].sources) <= task.sequence or any(\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_replaced_entry_that_names_only_the_address_after_an_earlier_task_says_it_resets_the_remote_as"
+  ],
+  [
+    "verified-rows-vrf-name-needs-its-cell",
+    "tests/unit/verified_rows.py",
+    "    if cell is None:\n        return \"cannot_check\"\n    if any(entry.startswith(",
+    "    if False:\n        return \"cannot_check\"\n    if any(entry.startswith(",
+    "tests/unit/test_verified_rows_check.py::test_a_rejected_vrf_mapping_leaves_the_name_and_its_neighbors_unchecked"
+  ],
+  [
+    "verified-rows-vrf-neighbor-unchecked",
+    "tests/unit/verified_rows.py",
+    "if valid or \"vrf\" not in neighbor else None\n",
+    "if True else None\n",
+    "tests/unit/test_verified_rows_check.py::test_a_rejected_vrf_mapping_leaves_the_name_and_its_neighbors_unchecked"
+  ],
+  [
+    "verified-rows-origin-without-record",
+    "tests/unit/verified_rows.py",
+    "        if expected is None:\n            origin.append({\"rule\": \"origin\", \"sequence\": item[\"sequence\"], \"action\": item[\"action\"],\n",
+    "        if expected is None:\n            expected = (item[\"device\"], item[\"action\"])\n        if False:\n            origin.append({\"rule\": \"origin\", \"sequence\": item[\"sequence\"], \"action\": item[\"action\"],\n",
+    "tests/unit/test_verified_rows_check.py::test_a_record_without_its_host_or_action_leaves_every_row_of_its_task_unchecked"
+  ],
+  [
+    "verified-rows-duplicate-sequence-dropped",
+    "tests/unit/verified_rows.py",
+    "            shared |= {record.get(\"sequence\")} if record.get(\"sequence\") in found else set()\n",
+    "            pass\n",
+    "tests/unit/test_verified_rows_check.py::test_two_records_with_one_sequence_are_a_finding"
+  ],
+  [
+    "verified-rows-duplicate-sequence-reported",
+    "tests/unit/verified_rows.py",
+    "    return record_violations(task_records) + floor_violations(",
+    "    return floor_violations(",
+    "tests/unit/test_verified_rows_check.py::test_two_records_with_one_sequence_are_a_finding"
+  ],
+  [
+    "verified-rows-admin-down-points-ceiling",
+    "tests/unit/verified_rows.py",
+    "SAMPLED_PROOF if value else STABLE_PROOF",
+    "None if value else STABLE_PROOF",
+    "tests/unit/test_verified_rows_check.py::test_an_admin_down_proof_needs_the_points_ceiling"
+  ],
+  [
+    "verified-rows-vrf-repeated-path",
+    "tests/unit/verified_rows.py",
+    "             and len(set(paths)) == len(paths)\n",
+    "             and True\n",
+    "tests/unit/test_verified_rows_check.py::test_repeated_or_incomplete_vrf_entries_leave_the_name_and_its_neighbors_unchecked"
+  ],
+  [
+    "verified-rows-vrf-name-inventory",
+    "tests/unit/verified_rows.py",
+    "{vrf for _path, vrf in stored} == set(declared))))",
+    "{vrf for _path, vrf in stored} <= set(declared))))",
+    "tests/unit/test_verified_rows_check.py::test_repeated_or_incomplete_vrf_entries_leave_the_name_and_its_neighbors_unchecked"
+  ],
+  [
+    "verified-rows-vrf-entry-shape",
+    "tests/unit/verified_rows.py",
+    "    owned = (all(isinstance(path, str) and isinstance(vrf, str) for path, vrf in stored)\n",
+    "    owned = (all(isinstance(vrf, str) for path, vrf in stored)\n",
+    "tests/unit/test_verified_rows_check.py::test_repeated_or_incomplete_vrf_entries_leave_the_name_and_its_neighbors_unchecked"
+  ],
+  [
+    "verified-rows-vrf-entry-name-text",
+    "tests/unit/verified_rows.py",
+    "    owned = (all(isinstance(path, str) and isinstance(vrf, str) for path, vrf in stored)\n",
+    "    owned = (all(isinstance(path, str) for path, vrf in stored)\n",
+    "tests/unit/test_verified_rows_check.py::test_repeated_or_incomplete_vrf_entries_leave_the_name_and_its_neighbors_unchecked"
+  ],
+  [
+    "verified-rows-vrf-entry-name-empty",
+    "tests/unit/verified_rows.py",
+    "             and \"\" not in {vrf for _path, vrf in stored}\n",
+    "             and True\n",
+    "tests/unit/test_verified_rows_check.py::test_repeated_or_incomplete_vrf_entries_leave_the_name_and_its_neighbors_unchecked"
+  ],
+  [
+    "verified-rows-vrf-declared-name-text",
+    "tests/unit/verified_rows.py",
+    "                 and all(isinstance(name, str) and name != \"\" for name in declared)\n",
+    "                 and True\n",
+    "tests/unit/test_verified_rows_check.py::test_repeated_or_incomplete_vrf_entries_leave_the_name_and_its_neighbors_unchecked"
+  ],
+  [
+    "bgp-replaced-address-only-earlier-entry",
+    "plugins/plugin_utils/categories/bgp.py",
+    "isinstance(earlier, dict) and \"remote_as\" in earlier\n",
+    "isinstance(earlier, dict) and \"remote_as_never\" in earlier\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_replaced_address_only_entry_after_an_earlier_entry_of_its_task_says_it_resets_the_remote_as"
+  ],
+  [
+    "bgp-replaced-address-only-earlier-entry-same-neighbor",
+    "plugins/plugin_utils/categories/bgp.py",
+    "and self._identity(earlier) == self._identity(neighbor)\n",
+    "and True\n",
+    "tests/unit/test_bgp_verified_rows.py::test_a_replaced_address_only_entry_after_an_earlier_entry_of_its_task_says_it_resets_the_remote_as"
+  ]
 ]

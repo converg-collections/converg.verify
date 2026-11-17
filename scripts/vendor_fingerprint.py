@@ -24,7 +24,10 @@ Commands (each takes --path DIR, repeatable, to name the collection roots):
 
   measure   print the fingerprint of every adapted action as JSON
   compare   judge each adapted action against the lab_captures versions
-  record    add the installed versions to the table and the file fixture
+  record    add the installed versions to the table and the file fixture; a
+            version with lab_captures evidence is never changed, unless
+            --replace COLLECTION=VERSION asks to record a new evidence basis
+            for it, which keeps the old record
   diff      print each distinct changed file once, for a reviewer
 
 compare states, strongest first: measured (the installed version is a lab
@@ -52,13 +55,16 @@ from __future__ import annotations
 
 import argparse
 import ast
+import copy
 import difflib
 import hashlib
+import io
 import json
 import os
 import re
 import sys
 import textwrap
+import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1021,23 +1027,68 @@ def distinct_changes(old: dict[str, dict], new: dict[str, dict]) -> dict[tuple, 
     return changes
 
 
-def _documentation_lines(tree: ast.Module) -> set[int]:
-    """Line numbers of the docstrings and module documentation strings the hash ignores."""
+def _documentation_spans(tree: ast.Module, lines: list[str]) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """The (start, end) positions of the docstrings and module documentation strings the hash ignores.
+
+    Positions are (line, character column), as tokens give them; the tree counts columns in UTF-8 bytes.
+    """
     nodes = [node for node in tree.body if _is_doc_assignment(node)]
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             body = node.body
             if body and _strip_docstring(body) is not body:
                 nodes.append(body[0])
-    return {line for node in nodes for line in range(node.lineno, node.end_lineno + 1)}
+
+    def column(line, offset):
+        text = lines[line - 1] if 0 < line <= len(lines) else ""
+        return len(text.encode("utf-8")[:offset].decode("utf-8", errors="ignore"))
+    return [((node.lineno, column(node.lineno, node.col_offset)),
+             (node.end_lineno, column(node.end_lineno, node.end_col_offset))) for node in nodes]
+
+
+def _split_lines(text: str) -> list[str]:
+    """Split as the tokenizer counts lines, so line numbers agree with token positions."""
+    lines = re.split(r"\r\n|\r|\n", text)
+    return lines[:-1] if lines and lines[-1] == "" else lines
+
+
+# The last line shown for a file hashed as bytes that does not end with a newline. Its backslash is
+# single, and every backslash of the file shows doubled, so no line of a file shows the same.
+NO_FINAL_NEWLINE = "\\ no newline at end of file"
+
+
+def _byte_lines(data: bytes) -> list[str]:
+    """Every line of a file hashed as bytes, shown so that two different files never show the same.
+
+    A byte that is not UTF-8 shows as its escape (`\\xe9`), a backslash shows doubled, and a
+    carriage return shows as `\\r`. Lines end only at a newline byte, and a file without a final
+    newline gets NO_FINAL_NEWLINE as its last line.
+    """
+    shown = []
+    for char in data.decode("utf-8", errors="surrogateescape"):
+        if "\udc80" <= char <= "\udcff":
+            shown.append(f"\\x{ord(char) - 0xDC00:02x}")
+        else:
+            shown.append({"\\": "\\\\", "\r": "\\r"}.get(char, char))
+    lines = "".join(shown).split("\n")
+    if lines[-1] == "":
+        return lines[:-1]
+    return [*lines, NO_FINAL_NEWLINE]
 
 
 def readable(collections: Collections | None, collection: str, path: str) -> list[str] | None:
     """The text a reviewer reads: source lines, or the parsed routing entry.
 
-    Python files are shown as their own source lines without the documentation
-    strings, docstrings, comment lines and blank lines the hash ignores, so the
-    diff shows code as the vendor wrote it. Lines are cut at 160 characters.
+    Python files are shown as their own complete source lines without the
+    documentation strings, docstrings, comment lines and blank lines the hash
+    ignores, so the diff shows code as the vendor wrote it. Comment and blank
+    lines are found from Python tokens, so a line inside a string is always
+    shown. A line is hidden only when no code token outside a documentation
+    string reaches it, so code sharing a line with one is shown. A Python file
+    is decoded with the source encoding Python detects for it. A file that does
+    not parse is hashed as bytes, so every line is shown, with each byte that is
+    not UTF-8 as its escape, each backslash doubled, each carriage return as its
+    escape, and a last line when the file has no final newline (see _byte_lines).
     None when no source is on disk.
     """
     if collections is None or collections.path(collection) is None:
@@ -1058,12 +1109,41 @@ def readable(collections: Collections | None, collection: str, path: str) -> lis
         return []
     data = source.read_bytes()
     try:
-        skip = _documentation_lines(ast.parse(data))
+        tree = ast.parse(data)
     except (SyntaxError, ValueError):
-        skip = set()
-    lines = data.decode("utf-8", errors="replace").splitlines()
-    return [line[:160] for number, line in enumerate(lines, start=1)
-            if number not in skip and line.strip() and not line.lstrip().startswith("#")]
+        return _byte_lines(data)
+    try:
+        lines = _split_lines(data.decode(tokenize.detect_encoding(io.BytesIO(data).readline)[0]))
+    except (SyntaxError, LookupError, UnicodeDecodeError):
+        return _byte_lines(data)
+    code = _code_lines(data, _documentation_spans(tree, lines))
+    if code is None:
+        return lines
+    return [line for number, line in enumerate(lines, start=1) if number in code]
+
+
+_LAYOUT_TOKENS = frozenset({tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT,
+                            tokenize.DEDENT, tokenize.ENCODING, tokenize.ENDMARKER})
+
+
+def _code_lines(data: bytes, ignored=()) -> set[int] | None:
+    """The line numbers a code token reaches, a string's inner lines included.
+
+    A line holding only a comment, or nothing, is not among them. Tokens inside an
+    `ignored` (start, end) span count as no code.
+    None when the source cannot be read as tokens.
+    """
+    lines: set[int] = set()
+    try:
+        for token in tokenize.tokenize(io.BytesIO(data).readline):
+            if token.type in _LAYOUT_TOKENS:
+                continue
+            if any(start <= token.start and token.end <= end for start, end in ignored):
+                continue
+            lines.update(range(token.start[0], token.end[0] + 1))
+    except (tokenize.TokenError, SyntaxError, ValueError):
+        return None
+    return lines
 
 
 def diff_report(changes: dict[tuple, list[str]], old: Collections | None, new: Collections,
@@ -1079,9 +1159,12 @@ def diff_report(changes: dict[tuple, list[str]], old: Collections | None, new: C
             lines.append(f"   no source on disk for {old_label}; the table holds hashes only")
         else:
             body = list(difflib.unified_diff(old_text, new_text or [], lineterm="", n=2))[2:]
+            # Whole lines are diffed; only the number of lines shown is limited.
             lines.extend("   " + line for line in body[:limit])
             if len(body) > limit:
-                lines.append(f"   and {len(body) - limit} more diff lines")
+                lines.append(f"   and {len(body) - limit} more diff lines; raise --lines to see them")
+            if not body:
+                lines.append("   the lines this report shows do not differ")
         lines.extend(textwrap.wrap(f"reached by {len(actions)}: " + ", ".join(actions), width=96,
                                    initial_indent="   ", subsequent_indent="     "))
     lines.append(f"{len(changes)} distinct changed files at the resource, shared and external "
@@ -1096,11 +1179,116 @@ def missing_records(table: dict, actions: list[str]) -> list[str]:
     return sorted(set(actions) - recorded - set(table.get("unmeasured", {})))
 
 
-def record(table: dict, files: dict, prints: dict[str, Fingerprint], evidence: dict) -> None:
-    """Add each installed collection version, with its evidence level, to both stores."""
+def record(table: dict, files: dict, prints: dict[str, Fingerprint], evidence: dict,
+           replace: set[tuple[str, str]] = frozenset()) -> None:
+    """Add each installed collection version, with its evidence level, to both stores.
+
+    A version already recorded with lab_captures evidence is never changed: when the installed
+    content differs from it, record refuses and changes nothing. A version named in `replace`
+    gets a new record with the evidence level given for its collection, and its old record is
+    kept under `replaced` in the table, its file hashes under a "VERSION replaced N" key.
+    An --evidence level that differs from a recorded version's level is refused the same way.
+    """
+    work_table, work_files = copy.deepcopy(table), copy.deepcopy(files)
+    _record(work_table, work_files, prints, evidence, set(replace))
+    problems = _lab_changes(table, files, work_table, work_files, set(replace))
+    problems += _evidence_changes(table, prints, evidence, set(replace))
+    if problems:
+        raise SystemExit("\n".join(problems))
+    table.clear()
+    table.update(work_table)
+    files.clear()
+    files.update(work_files)
+
+
+def _installed_versions(prints: dict[str, Fingerprint]) -> set[tuple[str, str]]:
+    found = set()
+    for fp in prints.values():
+        if fp.version is not None:
+            found.add((fp.collection, fp.version))
+        found.update((name, version) for name, version in fp.versions.items()
+                     if name != fp.collection and version not in (None, "absent"))
+    return found
+
+
+def _replace_version(table: dict, files: dict, collection: str, version: str, evidence: dict,
+                     installed: set) -> None:
+    """Move a version's record aside so the run records it again from nothing."""
+    entry = (table.get("collections", {}).get(collection) or {}).get(version)
+    if entry is None:
+        raise SystemExit(f"--replace {collection}={version}: the table holds no such version")
+    if (collection, version) not in installed:
+        raise SystemExit(f"--replace {collection}={version}: that version is not installed")
+    if evidence.get(collection) not in EVIDENCE:
+        raise SystemExit(f"--replace {collection}={version} needs --evidence {collection}=LEVEL")
+    kept = entry.get("replaced", [])
+    old = {key: value for key, value in entry.items() if key != "replaced"}
+    stored = files.get(collection) or {}
+    if version in stored:
+        key = f"{version} replaced {len(kept) + 1}"
+        stored[key] = stored.pop(version)
+        old["files"] = key
+    fresh = {"evidence": evidence[collection], "replaced": [*kept, old]}
+    if "actions" in old:
+        fresh["actions"] = {}
+    table["collections"][collection][version] = fresh
+
+
+def _lab_changes(table: dict, files: dict, work_table: dict, work_files: dict, replace: set) -> list[str]:
+    """Each change the run would make to a version that holds lab_captures evidence."""
+    problems = []
+    for collection, versions in sorted(table.get("collections", {}).items()):
+        for version, old in sorted(versions.items()):
+            if old.get("evidence") != "lab_captures" or (collection, version) in replace:
+                continue
+            new = work_table["collections"][collection][version]
+            changes = []
+            for key in ("actions", "reached_by"):
+                before, after = old.get(key) or {}, new.get(key) or {}
+                for action in sorted(before.keys() | after.keys()):
+                    if before.get(action) == after.get(action):
+                        continue
+                    if key == "reached_by":
+                        changes.append(f"{action} at the external level")
+                    elif action not in before:
+                        changes.append(f"{action}, which it does not hold")
+                    else:
+                        levels = [level for level in (*LEVELS, "absent")
+                                  if before[action].get(level) != after[action].get(level)]
+                        changes.append(f"{action} at the {', '.join(levels)} level")
+            if not changes and (files.get(collection) or {}).get(version) != (
+                    work_files.get(collection) or {}).get(version):
+                changes.append("its stored file hashes")
+            problems.extend(
+                f"refused: {collection} {version} holds lab_captures evidence, and record would change "
+                f"{change}. A lab record is never changed. To record a new evidence basis for this "
+                f"version, run record --replace {collection}={version} --evidence {collection}=LEVEL; "
+                "the old record is kept." for change in changes)
+    return problems
+
+
+def _evidence_changes(table: dict, prints: dict[str, Fingerprint], evidence: dict, replace: set) -> list[str]:
+    """Each --evidence level that differs from the level of an installed version the table holds."""
+    problems = []
+    for collection, version in sorted(_installed_versions(prints)):
+        old = (table.get("collections", {}).get(collection) or {}).get(version)
+        level = evidence.get(collection)
+        if old is None or level is None or level == old.get("evidence") or (collection, version) in replace:
+            continue
+        problems.append(
+            f"refused: {collection} {version} is recorded with {old.get('evidence')} evidence; "
+            f"--evidence {collection}={level} does not change it. To record a new evidence basis, "
+            f"run record --replace {collection}={version} --evidence {collection}={level}.")
+    return problems
+
+
+def _record(table: dict, files: dict, prints: dict[str, Fingerprint], evidence: dict, replace: set) -> None:
     table["schema"] = 1
     table["normalizer"] = NORMALIZER
     stored = table.setdefault("collections", {})
+    installed = _installed_versions(prints)
+    for collection, version in sorted(replace):
+        _replace_version(table, files, collection, version, evidence, installed)
     for fp in prints.values():
         if fp.version is None:
             continue
@@ -1193,6 +1381,9 @@ def main(arguments: list[str]) -> int:
                         help="compare: judge against every table version, not the lab versions")
     parser.add_argument("--evidence", action="append", default=[],
                         help="record: COLLECTION=LEVEL for a version new to the table")
+    parser.add_argument("--replace", action="append", default=[],
+                        help="record: COLLECTION=VERSION to record again with a new evidence basis, "
+                             "keeping the old record")
     parser.add_argument("--old", action="append", help="diff: an older collections root")
     parser.add_argument("--old-version", help="diff: COLLECTION=VERSION from the table instead")
     parser.add_argument("--lines", type=int, default=40, help="diff: lines shown per file")
@@ -1206,7 +1397,8 @@ def main(arguments: list[str]) -> int:
         return 0
     table, files = load(options.table), unpack_files(load(options.files))
     if options.command == "record":
-        record(table, files, prints, dict(item.split("=", 1) for item in options.evidence))
+        record(table, files, prints, dict(item.split("=", 1) for item in options.evidence),
+               {tuple(item.split("=", 1)) for item in options.replace})
         write(options.table, table, indent=1)
         write(options.files, pack_files(files), indent=None)
         return 0

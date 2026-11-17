@@ -38,6 +38,7 @@ SESSION_ESTABLISHED = "bgp.session.established"
 SESSION_ADMIN_DOWN = "bgp.session.admin_down"
 SESSION_NOT_ESTABLISHED = "bgp.session.not_established"
 NEIGHBOR_UNNAMED_ABSENT = "bgp.neighbor.unnamed_absent"
+NEIGHBOR_NO_SHUTDOWN_LINE = "bgp.neighbor.no_shutdown_line"
 VRF_UNNAMED_ABSENT = "bgp.vrf.unnamed_absent"
 CONFIGURED_THROUGH = frozenset({"neighbor_lines", "peer_group", "activation_only"})
 
@@ -118,31 +119,72 @@ NO_REMOTE_AS = "remote_as_not_named"
 REPLACED_NO_REMOTE_AS = "remote_as_reset_by_replace"
 NOT_ACTIVATED = "not_activated_in_family"
 # An address family entry that does not set activate: converg's claim for such an entry is its
-# activation, so the entry claims nothing.
+# activation, so the entry claims nothing. Its leaves take this reason only when they were verified.
 NO_ACTIVATION = "activation_not_named"
-# A value a later task of the run replaced: a rewrite that retired the neighbor, or a later
-# value or reset of the same leaf. The final state is claimed from the later task.
+# A value a later task of the run replaced: a rewrite that retired the neighbor (also when a later
+# task writes it again), or a later value or reset of the same leaf. The final state is claimed
+# from the later task.
 SUPERSEDED = "superseded_by_later_task"
-# An IOS neighbor entry whose shutdown names `graceful`. The module then sends
-# `neighbor X shutdown graceful N`, and the session may stay up for N seconds, past the
+# A value a later entry of the same task replaced: two entries name one neighbor and the later
+# one writes or resets the same leaf. Composition keeps the later entry's value.
+LATER_ENTRY = "superseded_by_later_entry"
+# An IOS neighbor entry whose shutdown names `graceful`, unless `set` is false. The module then
+# sends `neighbor X shutdown graceful N`, and the session may stay up for N seconds, past the
 # observation deadline. converg does not verify a graceful shutdown yet.
 GRACEFUL = "graceful_shutdown"
 GRACEFUL_MARK = "shutdown_graceful"
+# The `enabled` value a graceful entry writes. Like any shutdown setting, a later setting or reset
+# replaces this value, and it replaces an earlier one. No session claim is made from it. The
+# graceful line itself is kept by GRACEFUL_MARK below, which a later setting does not always clear.
+GRACEFUL_STATE = "graceful"
+# The module's parser does not read a graceful line back, so a later `set: false`, a later entry
+# without a shutdown setting and a replaced rewrite that names the neighbor send nothing for it.
+# GRACEFUL_MARK, as an attribute, keeps what removes the line: a graceful entry writes true, an
+# IOS `set: true` entry writes false (the module sends a plain `neighbor X shutdown` over it) when
+# every neighbor entry of its task writes `shutdown.set: true`, and a rewrite without the neighbor
+# retires the subject. Nothing else writes or resets it.
+GRACEFUL_JUSTIFICATION = (
+    "S-graceful-unclaimed: marks a neighbor the run shut down gracefully and no later task cleared; "
+    "converg derives no session claim from it; the router bgp configuration prints the shutdown graceful line")
+
+
+def _graceful(intent):
+    """Whether the run leaves a graceful shutdown on this neighbor."""
+    return intent.enabled == GRACEFUL_STATE or intent.get(GRACEFUL_MARK) is True
+
+
+# Written by an IOS entry with `shutdown.set: false`. The module sends nothing for a graceful line it
+# cannot read, also one the device held before the run, and the session can stay Established until
+# the line's timer ends. So when the final setting is that false, the run also claims, from the
+# configuration read, that the neighbor holds no shutdown line of any form. Only ever true. Like
+# presence, it says what the run wrote for the subject, so it is never a reset gap. The final value
+# of `enabled` decides whether it applies.
+CLEARED_MARK = "shutdown_cleared"
+CLEARED_JUSTIFICATION = (
+    "S-shutdown-cleared: marks a neighbor an IOS task wrote with shutdown set false; converg claims that "
+    "the router bgp configuration prints no shutdown line for it, plain or graceful")
+
+
+def _shutdown_cleared(intent):
+    """Whether the final shutdown setting is an IOS `set: false`, which needs the configuration too."""
+    return intent.enabled is True and intent.get(CLEARED_MARK) is True
 
 
 def _session_withheld(intent):
-    """Why a neighbor without a remote AS gets no session claim, or None when it gets one.
+    """Why a neighbor gets no session claim, or None when it gets one.
 
-    A named shutdown setting is claimed from the session state alone. A global replaced task
-    strips the remote AS the device held, so what remains depends on the device's earlier
-    configuration and converg claims no session state for it.
+    Without a remote AS, a named shutdown setting is claimed from the session state alone. A
+    global replaced task strips the remote AS the device held, so what remains depends on the
+    device's earlier configuration and converg claims no session state for it. A graceful
+    shutdown takes the session down only after its timer, so no session state is true at once.
     """
-    if intent.remote_as is not None:
-        return None
-    if intent.enabled is None:
-        return NO_REMOTE_AS
-    if _replaced_by_global(intent):
-        return REPLACED_NO_REMOTE_AS
+    if intent.remote_as is None:
+        if intent.enabled is None:
+            return NO_REMOTE_AS
+        if _replaced_by_global(intent):
+            return REPLACED_NO_REMOTE_AS
+    if _graceful(intent):
+        return GRACEFUL
     return None
 
 
@@ -163,13 +205,14 @@ def unclaimed_reason(intent):
 
     A member without a remote AS takes it from a peer group. A neighbor whose composed intent
     names no remote AS and no activation has a claim only from a shutdown setting under
-    merged. Each of them stays named, so a rewrite never claims them absent.
+    merged, and none when that setting is graceful. Each of them stays named, so a rewrite
+    never claims them absent.
     """
     if not intent.peer:
         return None
     if _group_member(intent):
         return GROUP_MEMBER
-    if intent.present is True and intent.activated is None:
+    if intent.present is True and intent.activated is None and intent.remote_as is None:
         return _session_withheld(intent)
     return None
 
@@ -213,7 +256,7 @@ def _unnamed_vrfs(intents):
 
 def omega(intents, identifier=None):
     """Derive every summary-answerable obligation implied by the intent."""
-    derived = []
+    derived, shutdown_lines = [], []
     by_id = {}
     local_as_by_device: dict[str, int] = {}
 
@@ -245,11 +288,11 @@ def omega(intents, identifier=None):
             )
         local_as_by_device[intent.device] = intent.local_as
 
-    def add(item) -> None:
+    def add(item, into=None) -> None:
         existing = by_id.get(item.obligation_id)
         if existing is None:
             by_id[item.obligation_id] = item
-            derived.append(item)
+            (derived if into is None else into).append(item)
             return
         if existing != item:
             raise ObligationIdCollision(
@@ -326,6 +369,8 @@ def omega(intents, identifier=None):
             continue
 
         session_kind = _SESSION_KIND_BY_ENABLED[intent.enabled]
+        if session_kind == SESSION_ESTABLISHED and _shutdown_cleared(intent):
+            add(_make(intent.device, NEIGHBOR_NO_SHUTDOWN_LINE, intent.peer, {}, intent.cell), shutdown_lines)
         # Without a remote AS the claim is the session state alone; it never states a remote AS.
         expected = (
             {"remote_as": intent.remote_as}
@@ -342,6 +387,9 @@ def omega(intents, identifier=None):
             )
         )
 
+    # Configuration claims, so they follow the other configuration claims and precede every summary claim.
+    first_summary = sum(item.kind in {NEIGHBOR_UNNAMED_ABSENT, VRF_UNNAMED_ABSENT} for item in derived)
+    derived[first_summary:first_summary] = shutdown_lines
     return derived
 
 
@@ -360,6 +408,10 @@ def _asn(value):
     return type(value) is int and 0 <= value <= (1 << 32) - 1
 
 
+def _admitted_vrf(value):
+    return isinstance(value, str) and _CONFIG_VRF.fullmatch(value) is not None
+
+
 def _boolean(value):
     return type(value) is bool
 
@@ -371,6 +423,8 @@ FIELDS = (
     c.FactField("present", c.Role.CONFIG, _boolean),
     c.FactField("activated", c.Role.CONFIG, _boolean, optional=True),
     c.FactField("configured_through", c.Role.CONFIG, optional=True, values=CONFIGURED_THROUGH),
+    # The configuration read's shutdown line for a neighbor: none, a plain one, or a graceful one.
+    c.FactField("shutdown_line", c.Role.CONFIG, optional=True, values={"none", "plain", "graceful"}),
     c.FactField("configured_vrfs", c.Role.CONFIG,
                 lambda value: isinstance(value, tuple) and all(
                     isinstance(name, str) and _CONFIG_VRF.fullmatch(name) for name in value), optional=True),
@@ -494,6 +548,15 @@ def process_fact(device, value, cell=CELL):
                             "so converg cannot read the local AS from it")} if unreadable else {})
 
 
+# Why a neighbor that prints no shutdown line at the process level still has no readable shutdown line.
+_UNKNOWN_LINE = {
+    "family_shutdown": ("neighbor {peer} holds a shutdown line inside an address family in the running "
+                        "configuration; converg does not yet know how IOS applies it to the session"),
+    "peer_group_shutdown": ("the peer group of neighbor {peer} holds a shutdown line in the running configuration, "
+                            "which the neighbor may inherit; converg does not yet know whether it does"),
+}
+
+
 def configuration_family(device, value, cell=CELL, unreadable=None):
     """Every neighbor the cell's VRF configures, from the projected configuration read.
 
@@ -515,10 +578,23 @@ def configuration_family(device, value, cell=CELL, unreadable=None):
         if not CATEGORY.key_domain(peer) or not isinstance(neighbor, Mapping):
             raise ValueError("invalid normalized configured neighbor key or record")
         remote = neighbor.get("remote_as")
+        line = "graceful" if neighbor.get("shutdown_graceful") is True else "plain" if neighbor.get("shutdown") else "none"
+        # A peer group's shutdown line may reach the member. Whether IOS applies it, and whether a
+        # member's own clear overrides it, is not measured, so a member with no line of its own has
+        # no readable shutdown line. Its own line is evidence by itself and is kept.
+        # A shutdown line of its own printed inside an address family is never read as no line either.
+        # How IOS applies such a line to the session is not measured.
+        unknown = [] if line != "none" else [text.format(peer=peer) for flag, text in _UNKNOWN_LINE.items()
+                                             if neighbor.get(flag) is True]
         records.append(c.FactRecord(c.SubjectKey(device, cell, peer), FIELDS, {
             "key": peer, "local_as": scope["local_as"], "present": True,
+            **({} if unknown else {"shutdown_line": line}),
             **({"configured_through": neighbor["configured_through"]} if "configured_through" in neighbor else {}),
-            **({} if remote is None else {"remote_as": remote})}))
+            **({} if remote is None else {"remote_as": remote})},
+            **({"unreadable": frozenset({"shutdown_line"}),
+                "unreadable_reasons": {"shutdown_line": "field_unreadable"},
+                "unreadable_text": {"shutdown_line": "; ".join(unknown)}}
+               if unknown else {})))
     return c.FamilyFacts(tuple(records), c.FactRecord(
         c.SubjectKey(device, cell, ""), FIELDS, {
             "key": "", "local_as": scope["local_as"], "present": True,
@@ -529,11 +605,18 @@ ATTRIBUTES = (
     c.Attribute("local_as", c.Kind.SCALAR, _asn, "32 bit AS", reject_conflict=True),
     c.Attribute("remote_as", c.Kind.SCALAR, _asn, "32 bit AS", reject_conflict=True),
     c.Attribute("present", c.Kind.PRESENCE, _boolean, "boolean"),
-    c.Attribute("enabled", c.Kind.SCALAR, _boolean, "boolean"),
+    # A graceful shutdown writes GRACEFUL_STATE (see _graceful).
+    c.Attribute("enabled", c.Kind.SCALAR, lambda value: _boolean(value) or value == GRACEFUL_STATE,
+                f"boolean or {GRACEFUL_STATE!r}"),
     c.Attribute("activated", c.Kind.SCALAR, _boolean, "boolean"),
     # Only ever true. It marks a neighbor converg names and never claims (see _group_member).
     # Like presence, it says the run names the subject, so it is never a reset gap.
     c.Attribute(GROUP_MEMBER, c.Kind.PRESENCE, lambda value: value is True, "true"),
+    # Not in GLOBAL_RESETS: a rewrite that names the neighbor keeps it (see _graceful). Like
+    # presence, it says what the run wrote for the subject, so it is never a reset gap.
+    c.Attribute(GRACEFUL_MARK, c.Kind.PRESENCE, _boolean, "boolean"),
+    # Only ever true, and not in GLOBAL_RESETS (see _shutdown_cleared).
+    c.Attribute(CLEARED_MARK, c.Kind.PRESENCE, lambda value: value is True, "true"),
     c.Attribute("router_id", c.Kind.SCALAR,
                 lambda value: value is None or (is_canonical_ip(value) and "." in value), "IPv4 address or null"),
     c.Attribute("log_neighbor_changes", c.Kind.SCALAR, _boolean, "boolean"),
@@ -613,6 +696,12 @@ def rows_for(obligation):
             row("state", "Idle (Admin)", temporal="samples",
                 detail=f"neighbor {peer} lacks administrative shutdown evidence; "
                 "non-establishment alone cannot distinguish shutdown from connection failure"),
+        ),
+        NEIGHBOR_NO_SHUTDOWN_LINE: (
+            replace(row("shutdown_line", "none", read_id=CONFIG_READ,
+                        detail=f"neighbor {peer} holds a shutdown line in the running configuration on "
+                               f"{subject.device}; a graceful one takes the session down when its timer ends"),
+                    missing_detail=f"neighbor {peer} is not configured in VRF {vrf}"),
         ),
     }
     if obligation.kind == NEIGHBOR_ABSENT:
@@ -698,6 +787,8 @@ KINDS = (
     # The configuration enumerates configured neighbors; the session summary lists only
     # sessions activated in its family, so it can never prove a neighbor is gone.
     c.ClaimKind(NEIGHBOR_UNNAMED_ABSENT, (CONFIG_READ,), missing="the router bgp configuration"),
+    # The session summary cannot show a graceful line whose timer has not ended.
+    c.ClaimKind(NEIGHBOR_NO_SHUTDOWN_LINE, (CONFIG_READ,), missing="the router bgp configuration"),
     c.ClaimKind(VRF_UNNAMED_ABSENT, (CONFIG_READ,), missing="the router bgp configuration"),
 )
 
@@ -766,6 +857,26 @@ def _withdrawn(task, fields, entries, claims_nothing):
     others = "no_subject_in_scope" if claims_nothing else None
     found = _entry_reasons(fields, entries, others).leaf_reasons
     return [(task.sequence, path, reason) for path, reason in found.items()]
+
+
+_UNSET = object()
+
+
+def _recreated(task, intent):
+    """Whether a later rewrite retired the subject after this task wrote it.
+
+    Composition drops a retired subject with its sources, so a later task that writes it again
+    starts a new one that this task is not a source of.
+    """
+    return task.sequence not in intent.sources
+
+
+def _written_as(value: Any) -> int | None:
+    """The AS number an entry wrote, or None when the stored value spells none."""
+    try:
+        return _as_int(value, "remote_as")
+    except AdapterFieldError:
+        return None
 
 
 def _as_int(value: Any, field: str) -> int | None:
@@ -895,7 +1006,7 @@ class BgpGlobalAdapter:
                 neighbor["shutdown"] = shutdown
             neighbors.append(neighbor)
 
-        invalid_vrfs, vrfs = [], set()
+        invalid_vrfs, vrfs, vrf_entries = [], set(), []
         if self.vrf_list_key is not None:
             for index, vrf in enumerate(config.get(self.vrf_list_key) or []):
                 prefix = f"config.{self.vrf_list_key}[{index}]"
@@ -904,6 +1015,8 @@ class BgpGlobalAdapter:
                     continue
                 if _CONFIG_VRF.fullmatch(vrf["vrf"]):
                     vrfs.add(vrf["vrf"])
+                    # Each entry keeps its written path, so its name leaf is judged by its own name.
+                    vrf_entries.append({"path": prefix, "vrf": vrf["vrf"]})
                 nested = self.extract({"config": {self.neighbor_key: vrf.get(self.neighbor_key)},
                                        "state": args.get("state")})
                 for number, neighbor in enumerate(nested["neighbors"]):
@@ -919,7 +1032,7 @@ class BgpGlobalAdapter:
             "shape": shape,
             "leaf_paths": leaf_paths,
             **({"invalid_vrfs": invalid_vrfs} if invalid_vrfs else {}),
-            **({"vrfs": sorted(vrfs)} if self.vrf_list_key in config else {}),
+            **({"vrfs": sorted(vrfs), "vrf_entries": vrf_entries} if self.vrf_list_key in config else {}),
         }
 
     def supports(self, fields: dict[str, Any]) -> bool:
@@ -942,6 +1055,8 @@ class BgpGlobalAdapter:
         neighbors = fields.get("neighbors")
         if not isinstance(neighbors, (list, tuple)):
             return ("config.neighbors",)
+        if "vrf_entries" in fields and not self._vrf_entries_valid(fields):
+            invalid.append(f"config.{self.vrf_list_key or 'vrfs'}")
         for index, neighbor in enumerate(neighbors):
             prefix = neighbor.get("path", f"config.{self.neighbor_key}[{index}]") if isinstance(neighbor, dict) else f"config.{self.neighbor_key}[{index}]"
             if not isinstance(neighbor, dict):
@@ -966,6 +1081,39 @@ class BgpGlobalAdapter:
             except AdapterFieldError as error:
                 invalid.append(error.field)
         return tuple(invalid)
+
+    def _vrf_entries_valid(self, fields):
+        """Whether the stored VRF entries are as extraction writes them.
+
+        Each has a distinct list path and an admitted name from the stored names, and each path is
+        one whose name leaf the task wrote, so no slot stands in for a written entry. Each neighbor
+        stored with a VRF sits under exactly one mapped entry path, and that entry names the same VRF.
+        """
+        entries, names = fields["vrf_entries"], fields.get("vrfs")
+        if (self.vrf_list_key is None or not isinstance(entries, (list, tuple))
+                or not isinstance(names, (list, tuple))):
+            return False
+        pattern = re.compile(rf"config\.{re.escape(self.vrf_list_key)}\[(0|[1-9][0-9]*)\]")
+        if not all(isinstance(entry, dict) and set(entry) == {"path", "vrf"} and isinstance(entry["path"], str)
+                   and pattern.fullmatch(entry["path"]) and isinstance(entry["vrf"], str)
+                   and _CONFIG_VRF.fullmatch(entry["vrf"]) and entry["vrf"] in names for entry in entries):
+            return False
+        mapping = {entry["path"]: entry["vrf"] for entry in entries}
+        if len(mapping) != len(entries) or set(mapping.values()) != set(names):
+            return False
+        written = {path[:-len(".vrf")] for path in fields.get("leaf_paths") or ()
+                   if isinstance(path, str) and path.endswith(".vrf") and pattern.fullmatch(path[:-len(".vrf")])}
+        if not set(mapping) <= written:
+            return False
+        nested = re.compile(rf"({pattern.pattern})\.{re.escape(self.neighbor_key)}\[(0|[1-9][0-9]*)\]")
+        for neighbor in fields.get("neighbors") or ():
+            if isinstance(neighbor, dict) and "vrf" in neighbor:
+                match = nested.fullmatch(neighbor["path"]) if isinstance(neighbor.get("path"), str) else None
+                if match is None or mapping.get(match.group(1)) != neighbor["vrf"] and (
+                        match.group(1) in mapping or _admitted_vrf(neighbor["vrf"])):
+                    # An entry whose name is not admitted has no mapping, as extraction writes it.
+                    return False
+        return True
 
     def withhold_invalid(self, fields: dict[str, Any]) -> dict[str, Any]:
         """Replace claimed values that cannot become intent with the no_log marker.
@@ -1024,26 +1172,57 @@ class BgpGlobalAdapter:
                 continue
             subject = SubjectKey(task.host, self.neighbor_cell(neighbor), neighbor["neighbor_address"])
             path = neighbor.get("path", f"config.{self.neighbor_key}[{index}]")
-            if neighbor.get(GRACEFUL_MARK) is True:
+            # Retirement comes first, for a graceful entry too: the rewrite removed what it wrote.
+            if subject not in composed:
+                # A later rewrite retired the neighbor. Its absence claim never proves this entry.
+                entries[path] = SUPERSEDED
+                continue
+            if _recreated(task, composed[subject]):
+                # A later rewrite retired the neighbor and a later task wrote it again. The claims,
+                # or the reason none is made, come from that task alone, even when it wrote the same
+                # values.
+                entries[path] = SUPERSEDED
+                continue
+            cleared = neighbor.get(GRACEFUL_MARK) is True and not _graceful(composed[subject])
+            if neighbor.get(GRACEFUL_MARK) is True and not cleared:
                 entries[path] = GRACEFUL
                 continue
             if subject in lost:
                 entries[path] = lost[subject]
-                continue
-            if subject not in composed:
-                # A later rewrite retired the neighbor. Its absence claim never proves this entry.
-                entries[path] = SUPERSEDED
+                if lost[subject] == NO_REMOTE_AS and "remote_as" in neighbor:
+                    # This entry named the remote AS, and a later replaced task reset it.
+                    entries[path] = self._superseded(fields, index, "remote_as")
+                elif lost[subject] == NO_REMOTE_AS and fields.get("state") == "replaced" and (
+                        min(composed[subject].sources) < task.sequence or any(
+                            isinstance(earlier, dict) and "remote_as" in earlier
+                            and self._identity(earlier) == self._identity(neighbor)
+                            for earlier in fields["neighbors"][:index])):
+                    # This replaced entry names the neighbor without a remote AS, so the module resets
+                    # the remote AS the device held. An earlier task wrote the neighbor and may have
+                    # named one, or an earlier entry of this task named one, so `remote_as_not_named`
+                    # may not be true of this entry.
+                    entries[path] = REPLACED_NO_REMOTE_AS
+                if lost[subject] == GRACEFUL and "shutdown" in neighbor and composed[subject].enabled is not (
+                        not (neighbor["shutdown"]["set"] if self.shutdown_is_dict else neighbor["shutdown"])):
+                    # Its own shutdown setting was the entry's only claim; a later graceful one replaced it.
+                    entries[path] = self._superseded(fields, index, "enabled")
                 continue
             claims = True
             # A neighbor kept by another claim, such as its activation, may still get no session
             # claim. Its shutdown leaf then has nothing behind it.
             withheld = _shutdown_unclaimed(composed[subject]) if subject in composed else None
+            if "remote_as" in neighbor and composed[subject].remote_as != _written_as(neighbor["remote_as"]):
+                # A later replaced task that names the neighbor without a remote AS reset it.
+                shutdown.append((task.sequence, f"{path}.remote_as", self._superseded(fields, index, "remote_as")))
             if "shutdown" in neighbor:
                 leaf = f"{path}.shutdown.set" if self.shutdown_is_dict else f"{path}.shutdown"
                 value = neighbor["shutdown"]["set"] if self.shutdown_is_dict else neighbor["shutdown"]
-                if composed[subject].enabled is not (not value):
+                if cleared:
+                    # A later plain shutdown replaced this graceful one; the claim is about that one.
+                    shutdown.append((task.sequence, leaf, self._superseded(fields, index, "enabled")))
+                elif composed[subject].enabled is not (not value):
                     # A later task wrote the other value or reset it; the claim is about the final value.
-                    shutdown.append((task.sequence, leaf, SUPERSEDED))
+                    shutdown.append((task.sequence, leaf, self._superseded(fields, index, "enabled")))
                 elif withheld is not None:
                     shutdown.append((task.sequence, leaf, withheld))
         derived = _derived(intents)
@@ -1051,6 +1230,37 @@ class BgpGlobalAdapter:
                       for item in derived)
         return _withdrawn(task, fields, entries, not claims and not process) + shutdown + self._vrf_rows(
             task, fields, derived)
+
+    def _identity(self, neighbor):
+        return self.neighbor_cell(neighbor), neighbor.get("neighbor_address")
+
+    def _written(self, neighbor, name):
+        """What one entry writes for `remote_as` or `enabled`, as to_assertions builds it, or _UNSET."""
+        if name == "remote_as":
+            return _written_as(neighbor["remote_as"]) if "remote_as" in neighbor else _UNSET
+        if neighbor.get(GRACEFUL_MARK) is True:
+            return GRACEFUL_STATE
+        if "shutdown" in neighbor:
+            return not (neighbor["shutdown"]["set"] if self.shutdown_is_dict else neighbor["shutdown"])
+        return _UNSET
+
+    def _superseded(self, fields, index, name):
+        """Why the value entry `index` wrote for `name` is not the final one.
+
+        A later entry of the same task for the same neighbor writes over it, as composition does,
+        and under replaced such an entry that leaves the value out resets it. A member entry writes
+        and resets nothing. When the task's own entries leave the value this entry wrote, a later
+        task replaced it.
+        """
+        neighbors = fields["neighbors"]
+        mine = self._written(neighbors[index], name)
+        final, same = mine, self._identity(neighbors[index])
+        for later in neighbors[index + 1:]:
+            if not isinstance(later, dict) or not self._claimable(later) or self._identity(later) != same:
+                continue
+            value = self._written(later, name)
+            final = value if value is not _UNSET else None if fields.get("state") == "replaced" else final
+        return LATER_ENTRY if final != mine else SUPERSEDED
 
     def _carrier_cells(self, fields):
         """The cells this task's process carriers address, as to_assertions builds them."""
@@ -1067,23 +1277,21 @@ class BgpGlobalAdapter:
     def _vrf_rows(self, task, fields, derived):
         """Each VRF entry's name leaf when no obligation of the run is in that VRF's cell.
 
-        A VRF entry that names no neighbor keeps no name by its index, so it could be any listed
-        VRF that no entry with neighbors names. It stays verified only when each of them has a claim.
+        Each entry's name is the one extraction stored with its written path. An entry without a
+        stored name is never verified: its name is not inferred from the other entries.
         """
         if self.vrf_list_key is None:
             return []
-        known = {neighbor["path"].rsplit(f".{self.neighbor_key}[", 1)[0]: neighbor["vrf"]
-                 for neighbor in fields.get("neighbors") or ()
-                 if isinstance(neighbor, dict) and "path" in neighbor and "vrf" in neighbor}
-        others = set(fields.get("vrfs") or ()) - set(known.values())
+        names = {entry["path"]: entry["vrf"] for entry in fields.get("vrf_entries") or ()
+                 if isinstance(entry, dict) and "path" in entry and "vrf" in entry}
         claimed = {item.cell for item in derived if item.device == task.host}
         rows = []
         for path in fields.get("leaf_paths") or ():
             match = re.fullmatch(rf"(config\.{self.vrf_list_key}\[\d+\])\.vrf", str(path))
             if match is None:
                 continue
-            names = {known[match.group(1)]} if match.group(1) in known else (others or set(fields.get("vrfs") or ()))
-            if not names or any(self.neighbor_cell({"vrf": name}) not in claimed for name in names):
+            name = names.get(match.group(1))
+            if name is None or self.neighbor_cell({"vrf": name}) not in claimed:
                 rows.append((task.sequence, path, "no_subject_in_scope"))
         return rows
 
@@ -1107,6 +1315,13 @@ class BgpGlobalAdapter:
         local_as = _as_int(fields.get("as_number"), "config.as_number")
         produced = []
         replaced = fields["state"] == "replaced"
+        # The IOS module can drop a plain `neighbor X shutdown` when another neighbor entry of the
+        # same task does not write `shutdown.set: true` (measured on the IOS collection 11.4.2; 11.7.0
+        # sends it). Group entries, members and graceful entries without `set` count as not shut. Only
+        # the adapter whose binding declares a shutdown dictionary uses this rule.
+        plain_shutdown_sent = all(
+            isinstance(other, dict) and isinstance(other.get("shutdown"), dict) and other["shutdown"].get("set") is True
+            for other in fields["neighbors"])
         cells = [CELL] if replaced or (self.vrf_list_key is not None and fields.get("vrfs")) else []
         if replaced and self.vrf_list_key is not None:
             cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in fields.get("vrfs", ()) if vrf != "default")
@@ -1127,12 +1342,19 @@ class BgpGlobalAdapter:
             if _group_entry(neighbor, "neighbor_address"):
                 continue  # A group entry names no neighbor, and converg does not verify peer groups.
             if neighbor.get(GRACEFUL_MARK) is True:
-                # Named, so a rewrite keeps it and the unnamed-neighbor claim excludes it. converg
-                # claims nothing else about it: a graceful shutdown is not an immediate state.
+                # Named, so a rewrite keeps it and the unnamed-neighbor claim excludes it. Its
+                # shutdown setting replaces an earlier one, so no session claim is made, and under
+                # replaced it resets what it leaves out, as the module does. A remote AS it writes
+                # composes like any other: an equal earlier one stands, a different one conflicts.
+                # Its own leaves still claim nothing.
                 subject = SubjectKey(device, self.neighbor_cell(neighbor), neighbor["neighbor_address"])
+                remote_as = _as_int(neighbor.get("remote_as"), f"config.{self.neighbor_key}[{index}].remote_as")
+                values = {"present": True, "enabled": GRACEFUL_STATE, GRACEFUL_MARK: True,
+                          **({"local_as": local_as} if local_as is not None else {}),
+                          **({"remote_as": remote_as} if remote_as is not None else {})}
                 produced.append(engine.assert_named(
-                    self.category, binding, subject, {"present": True}, fields["state"],
-                    resets=frozenset(), block=self.block if replaced else None))
+                    self.category, binding, subject, values, fields["state"],
+                    resets=self.resets, block=None if not replaced else self.block))
                 continue
             if neighbor.get(GROUP_MEMBER) is True:
                 # Named, so a rewrite keeps it and the unnamed-neighbor claim excludes it. It resets
@@ -1152,6 +1374,11 @@ class BgpGlobalAdapter:
             if "shutdown" in neighbor:
                 shutdown = neighbor["shutdown"]
                 values["enabled"] = not (shutdown["set"] if self.shutdown_is_dict else shutdown)
+                if self.shutdown_is_dict and shutdown["set"] is True and plain_shutdown_sent:
+                    # A plain `neighbor X shutdown` replaces a graceful line.
+                    values[GRACEFUL_MARK] = False
+                if self.shutdown_is_dict and shutdown["set"] is False:
+                    values[CLEARED_MARK] = True
             produced.append(
                 engine.assert_named(
                     self.category, binding,
@@ -1334,15 +1561,20 @@ class BgpAddressFamilyAdapter:
         for family in fields.get("families") or ():
             kept = False
             for subject, neighbor in self._named(task.host, {"families": [family]}):
-                if subject in lost:
-                    entries[neighbor["path"]] = lost[subject]
-                elif "activate" in neighbor and subject not in composed:
+                if "activate" in neighbor and subject not in composed:
                     # A later rewrite retired the activation. Its absence claim never proves this entry.
                     entries[neighbor["path"]] = SUPERSEDED
+                elif "activate" in neighbor and _recreated(task, composed[subject]):
+                    # A later rewrite retired the neighbor and a later task wrote it again, also when
+                    # converg claims nothing about it now.
+                    entries[neighbor["path"]] = SUPERSEDED
+                elif subject in lost:
+                    entries[neighbor["path"]] = lost[subject]
                 elif "activate" in neighbor and composed[subject].activated is not neighbor["activate"]:
                     # A later task wrote the other activation or reset it; the peer itself stays claimed.
                     kept = True
-                    overwritten.append((task.sequence, f"{neighbor['path']}.activate", SUPERSEDED))
+                    overwritten.append((task.sequence, f"{neighbor['path']}.activate",
+                                        self._superseded(task.host, fields, neighbor, subject)))
                 elif "activate" in neighbor or any(item.subject == subject for item in derived):
                     kept = True
                 else:
@@ -1352,6 +1584,18 @@ class BgpAddressFamilyAdapter:
                                  for name in ("afi", "safi", "vrf") if f"{family['path']}.{name}" in written)
             claims = claims or kept
         return _withdrawn(task, fields, entries, not claims) + selectors + overwritten
+
+    def _superseded(self, device, fields, neighbor, subject):
+        """Why an entry's activation is not the final one: a later entry of the same task for the same
+        peer in the same cell leaves another activation, or else a later task replaced it.
+
+        The entries are taken in task order across every family, as composition takes them, so two
+        spellings of one cell (an omitted vrf and `vrf: default`) are one cell here too.
+        """
+        named = list(self._named(device, fields))
+        position = next(number for number, (_subject, item) in enumerate(named) if item is neighbor)
+        later = [item["activate"] for other, item in named[position + 1:] if other == subject and "activate" in item]
+        return LATER_ENTRY if later and later[-1] is not neighbor["activate"] else SUPERSEDED
 
     def to_assertions(self, device, fields, binding):
         invalid = self.invalid_fields(fields)
@@ -1498,14 +1742,27 @@ def validate_summary(value: Any, label: str = "summary") -> None:
 
 # The BGP configuration read, under the secret rule. The value holds, per VRF, the process AS, the router ID
 # address, two process switches, and per configured neighbor its remote AS, whether it is
-# shut down, whether it has a description, and the activation statements it prints per
-# family. Nothing else of the configuration is kept: every other line, including
-# `neighbor X password ...` and the description text, is dropped while parsing.
+# shut down, whether it holds a graceful shutdown line, whether it prints a shutdown line of its own inside
+# an address family, whether it has a description, and the activation statements it prints per family. Nothing else of the configuration is kept: every other line, including
+# `neighbor X password ...` and the description text, is dropped while parsing. Of a peer group's lines only one
+# thing is kept, on each member: that the group holds a shutdown line the member may inherit. The group's name
+# is never kept.
 UNMODELLED_NEIGHBOR = "a neighbor line this parser does not model"
 CONFIG_CLOSES = "P-BGP-config-neighbor-key"
+# A peer template can give a neighbor any session setting, a shutdown line among them, and this parser
+# reads no template. A template block or an inherit line therefore makes the whole read unreadable.
+TEMPLATE_CONSTRUCT = "a peer template or a template inherit line, which this parser does not read"
+TEMPLATE_DETAIL = ("the router bgp configuration uses a peer template, and converg does not read what a template "
+                   "gives a neighbor, such as a shutdown line")
+TEMPLATE_CLOSES = "P-BGP-config-template"
+_TEMPLATE_FOOTERS = (["exit-peer-session"], ["exit-peer-policy"])
 _CONFIG_SCOPE_FIELDS = frozenset({"local_as", "router_id", "log_neighbor_changes", "default_ipv4_unicast",
                                   "neighbors"})
-_CONFIG_NEIGHBOR_FIELDS = frozenset({"remote_as", "shutdown", "description_present", "activated", "configured_through"})
+_CONFIG_NEIGHBOR_FIELDS = frozenset({"remote_as", "shutdown", "description_present", "activated", "configured_through",
+                                     "shutdown_graceful", "peer_group_shutdown", "family_shutdown"})
+# Kept only when true, so a read without a graceful line, a group shutdown line or a family shutdown line
+# projects as it did before.
+_CONFIG_OPTIONAL = frozenset({"configured_through", "shutdown_graceful", "peer_group_shutdown", "family_shutdown"})
 _CONFIG_FAMILY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}(?: [a-z0-9][a-z0-9-]{0,31}){0,2}")
 _CONFIG_ASN = re.compile(r"(\d{1,10})(?:\.(\d{1,5}))?")
 # A one-word family header names unicast on IOS-XE and EOS.
@@ -1534,8 +1791,10 @@ def project_config(raw, pack_name, *, router_id, log_default, single_words, othe
 
     A neighbor line names a peer by address, or a peer group the block defines; a line
     naming anything else (an interface, a range) leaves the neighbor set incomplete, so
-    the read carries one whole-read part, `unplaceable_line`, with fixed text. Errors name
-    the line number and the block (each column-zero line starts one), never the text.
+    the read carries one whole-read part, `unplaceable_line`, with fixed text. So does a peer
+    template block, its footer or an inherit line: this parser reads no template, so it cannot
+    say what a template gives a neighbor. Errors name the line number and the block (each
+    column-zero line starts one), never the text.
     """
     where = f"{pack_name} could not read {CONFIG_READ}"
     if not isinstance(raw, str):
@@ -1544,7 +1803,9 @@ def project_config(raw, pack_name, *, router_id, log_default, single_words, othe
     groups = {tokens[1] for tokens in (line.split() for line in lines)
               if len(tokens) in {3, 4} and tokens[0] == "neighbor" and _configured_peer(tokens[1]) is None
               and tokens[2:] in (["peer-group"], ["peer", "group"])}
-    scopes, stack, block, local_as, unplaceable = {}, [], 0, None, False
+    scopes, stack, block, local_as, unplaceable, template = {}, [], 0, None, False, False
+    # The groups that hold a shutdown line of any form, and each scope's members of each group.
+    inherited = {"shut": set(), "members": {}}
 
     def fail(number, reason):
         return PackError(f"{where}: line {number}, block {block}: {reason}")
@@ -1579,8 +1840,17 @@ def project_config(raw, pack_name, *, router_id, log_default, single_words, othe
         if not stack:
             raise fail(number, "indented text before the first block")
         _depth, kind, name, family = stack[-1]
+        if kind == "template":
+            # A template's own lines are not read; the template already makes the read unreadable.
+            stack.append((indent, "template", None, None))
+            continue
         negated = tokens[0] == "no"
         words = tokens[1:] if negated else tokens
+        if stack[0][1] != "skip" and words and (words[0] == "template" or words in _TEMPLATE_FOOTERS
+                                                 or (words[0] == "neighbor" and words[2:3] == ["inherit"])):
+            template = True
+            stack.append((indent, "template", None, None))
+            continue
         if stack[0][1] != "skip" and words and words[0] == "neighbor":
             if len(words) < 3:
                 raise fail(number, "incomplete neighbor line")
@@ -1594,7 +1864,8 @@ def project_config(raw, pack_name, *, router_id, log_default, single_words, othe
         scope = scopes[name]
         if words[0] == "neighbor":
             unplaceable |= not _config_neighbor(scope, words[1], words[2:], kind == "family", family, negated,
-                                                groups, fail, number)
+                                                groups, fail, number, inherited["members"].setdefault(name, {}),
+                                                inherited["shut"])
         elif kind == "scope" and words[0] == "address-family" and not negated and len(words) >= 2:
             if "vrf" in words:
                 stack.append((indent, "skip", None, None))
@@ -1630,11 +1901,14 @@ def project_config(raw, pack_name, *, router_id, log_default, single_words, othe
             "local_as": local_as, "router_id": scope["router_id"],
             "log_neighbor_changes": log_default if log is None else log,
             "default_ipv4_unicast": True if default is None else default,
-            "neighbors": {peer: {**neighbor, "activated": dict(sorted(neighbor["activated"].items()))}
+            "neighbors": {peer: {**neighbor, "activated": dict(sorted(neighbor["activated"].items())),
+                                 **({"peer_group_shutdown": True} if inherited["members"].get(name, {}).get(
+                                     peer, set()) & inherited["shut"] else {})}
                           for peer, neighbor in sorted(scope["neighbors"].items())}}
-    if unplaceable:
-        return c.ParseResult(value, (c.Unreadable("", None, "unplaceable_line", UNMODELLED_NEIGHBOR, CONFIG_CLOSES),))
-    return value
+    parts = ((c.Unreadable("", None, "unplaceable_line", UNMODELLED_NEIGHBOR, CONFIG_CLOSES),) if unplaceable else ()) + (
+        (c.Unreadable("", None, "unplaceable_line", TEMPLATE_CONSTRUCT, TEMPLATE_CLOSES, TEMPLATE_DETAIL),)
+        if template else ())
+    return c.ParseResult(value, parts) if parts else value
 
 
 def _config_scope():
@@ -1673,32 +1947,74 @@ def _config_neighbor_form(key, rest, negated, fail, number):
     required = minimum.get(rest[0])
     if required is not None and len(rest) < (1 if negated and rest[0] == "description" else required):
         raise fail(number, "invalid neighbor form")
-    if rest[0] in {"shutdown", "activate", "remote-as", "update-source"} and len(rest) != required:
+    if rest[0] == "shutdown":
+        if _shutdown_form(rest) is None:
+            raise fail(number, "invalid neighbor form")
+    elif rest[0] in {"activate", "remote-as", "update-source"} and len(rest) != required:
         raise fail(number, "invalid neighbor form")
 
 
-def _config_neighbor(scope, key, rest, in_family, family, negated, groups, fail, number):
+_NUMBER = re.compile(r"[0-9]{1,10}")
+_COMMUNITY = re.compile(r"[0-9]{1,10}(?::[0-9]{1,5})?")
+
+
+def _shutdown_form(rest):
+    """`plain` or `graceful` for the words of a neighbor shutdown line, or None for any other form.
+
+    The IOS collection's bgp_global template writes `shutdown`, then an optional `graceful N`, an
+    optional `community C` and an optional `local-preference`, each on its own (11.4.2 and 11.7.0).
+    IOS prints a local preference with its value. A graceful line keeps the session up until its
+    timer ends, so it is never read as an administrative shutdown. A line with the other options and
+    no graceful is still a shutdown line; what IOS does with it is not measured, so it is read as a
+    plain one, which only ever fails the claim that the neighbor holds no shutdown line.
+    """
+    if rest[:1] != ["shutdown"]:
+        return None
+    graceful = len(rest) >= 3 and rest[1] == "graceful" and _NUMBER.fullmatch(rest[2]) is not None
+    tail = rest[3:] if graceful else rest[1:]
+    if tail[:1] == ["community"]:
+        if len(tail) < 2 or not _COMMUNITY.fullmatch(tail[1]):
+            return None
+        tail = tail[2:]
+    if tail[:1] == ["local-preference"]:
+        tail = tail[2:] if len(tail) > 1 and _NUMBER.fullmatch(tail[1]) else tail[1:]
+    if tail:
+        return None
+    return "graceful" if graceful else "plain"
+
+
+def _config_neighbor(scope, key, rest, in_family, family, negated, groups, fail, number, members, shut_groups):
     """Record one neighbor line; False when the line names no peer this parser can key.
 
     Any line about a peer makes it a configured neighbor of the scope, so a neighbor
-    printed only in an activation statement is still listed.
+    printed only in an activation statement is still listed. `members` collects the groups
+    each peer of the scope joins, and `shut_groups` the groups that print a shutdown line.
     """
     if key == "interface":
         return False
     _config_neighbor_form(key, rest, negated, fail, number)
     peer = _configured_peer(key)
     if peer is None:
-        # A peer group's own lines describe no neighbor; anything else cannot be keyed.
+        # A peer group's own lines describe no neighbor; anything else cannot be keyed. A group's
+        # shutdown line, of any form, may reach its members, so only that the group has one is kept.
+        if key in groups and not negated and rest[0] == "shutdown":
+            shut_groups.add(key)
         return key in groups
     neighbor = scope["neighbors"].setdefault(
         peer, {"remote_as": None, "shutdown": False, "description_present": False, "activated": {},
                "configured_through": "activation_only"})
+    membership = (len(rest) == 2 and rest[0] == "peer-group") or (len(rest) == 3 and rest[:2] == ["peer", "group"])
+    if membership and not negated:
+        members.setdefault(peer, set()).add(rest[-1])
     if in_family:
         # A family whose header this parser cannot name keeps the neighbor, not the statement.
         if rest == ["activate"] and family is not None:
             neighbor["activated"][family] = not negated
+        elif rest[0] == "shutdown" and not negated:
+            # The neighbor's own shutdown line, printed in a family. How IOS applies it to the
+            # session is not measured, so only that the neighbor holds one is kept.
+            neighbor["family_shutdown"] = True
         return True
-    membership = (len(rest) == 2 and rest[0] == "peer-group") or (len(rest) == 3 and rest[:2] == ["peer", "group"])
     if not membership:
         neighbor["configured_through"] = "neighbor_lines"
     elif neighbor["configured_through"] == "activation_only":
@@ -1709,6 +2025,9 @@ def _config_neighbor(scope, key, rest, in_family, family, negated, groups, fail,
         if neighbor["remote_as"] is not None or len(rest) < 2:
             raise fail(number, "a second or empty remote-as for one neighbor")
         neighbor["remote_as"] = _config_asn(rest[1], fail, number)
+    elif rest[0] == "shutdown" and _shutdown_form(rest) == "graceful":
+        # Never an administrative shutdown: the session stays up until the timer ends.
+        neighbor["shutdown_graceful"] = True
     elif rest[0] == "shutdown":
         neighbor["shutdown"] = True
     elif rest[0] == "description":
@@ -1738,8 +2057,11 @@ def validate_config(value: Any, label: str = "bgp configuration") -> None:
         for peer, data in item["neighbors"].items():
             _ipv4(peer, f"{where}.neighbors key")
             neighbor = _mapping(data, f"{where}.neighbors[{peer!r}]", _CONFIG_NEIGHBOR_FIELDS, allow_subset=True)
-            if not _CONFIG_NEIGHBOR_FIELDS - {"configured_through"} <= set(neighbor):
+            if not _CONFIG_NEIGHBOR_FIELDS - _CONFIG_OPTIONAL <= set(neighbor):
                 raise ValueError(f"{where}.neighbors[{peer!r}] is missing required fields")
+            for flag in ("shutdown_graceful", "peer_group_shutdown", "family_shutdown"):
+                if flag in neighbor and neighbor[flag] is not True:
+                    raise ValueError(f"{where}.neighbors[{peer!r}].{flag} must be true when present")
             if "configured_through" in neighbor and (
                     not isinstance(neighbor["configured_through"], str) or neighbor["configured_through"] not in CONFIGURED_THROUGH):
                 raise ValueError(f"{where}.neighbors[{peer!r}].configured_through has an invalid value")

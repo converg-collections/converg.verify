@@ -2,15 +2,15 @@
   [
     "shutdown-only-no-shutdown-keeps-reason",
     "plugins/plugin_utils/categories/bgp.py",
-    "    if intent.enabled is None:\n        return NO_REMOTE_AS",
-    "    if False:\n        return NO_REMOTE_AS",
+    "        if intent.enabled is None:\n            return NO_REMOTE_AS",
+    "        if False:\n            return NO_REMOTE_AS",
     "tests/unit/test_obligations.py::test_a_neighbor_with_no_remote_as_yields_no_obligation_and_raises_nothing"
   ],
   [
     "shutdown-only-replaced-reason",
     "plugins/plugin_utils/categories/bgp.py",
-    "    if _replaced_by_global(intent):\n        return REPLACED_NO_REMOTE_AS",
-    "    if False:\n        return REPLACED_NO_REMOTE_AS",
+    "        if _replaced_by_global(intent):\n            return REPLACED_NO_REMOTE_AS",
+    "        if False:\n            return REPLACED_NO_REMOTE_AS",
     "tests/unit/test_bgp_shutdown_only.py::test_a_replaced_shutdown_only_entry_stays_named_and_claims_nothing[shut-ios]"
   ],
   [
@@ -96,5 +96,61 @@
     "    \"not_activated_in_family\",\n",
     "",
     "tests/unit/test_bgp_shutdown_only.py::test_a_deactivated_neighbor_with_a_shutdown_and_no_remote_as_gets_no_session_claim[activation-first]"
+  ],
+  [
+    "bgp-no-shutdown-line-derived",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if session_kind == SESSION_ESTABLISHED and _shutdown_cleared(intent):\n",
+    "        if False:\n",
+    "tests/unit/test_bgp_shutdown_only.py::test_an_ios_shutdown_false_fails_while_a_graceful_line_remains"
+  ],
+  [
+    "bgp-no-shutdown-line-first",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    derived[first_summary:first_summary] = shutdown_lines\n",
+    "    derived.extend(shutdown_lines)\n",
+    "tests/unit/test_bgp_shutdown_only.py::test_an_ios_shutdown_false_also_claims_no_shutdown_line"
+  ],
+  [
+    "bgp-cleared-mark-written",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                    values[CLEARED_MARK] = True\n",
+    "                    pass\n",
+    "tests/unit/test_bgp_shutdown_only.py::test_an_ios_shutdown_false_also_claims_no_shutdown_line"
+  ],
+  [
+    "bgp-cleared-needs-final-false",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return intent.enabled is True and intent.get(CLEARED_MARK) is True\n",
+    "    return intent.get(CLEARED_MARK) is True\n",
+    "tests/unit/test_bgp_shutdown_only.py::test_the_no_shutdown_line_claim_follows_the_final_shutdown_setting"
+  ],
+  [
+    "bgp-cleared-ios-only",
+    "plugins/plugin_utils/categories/bgp.py",
+    "                if self.shutdown_is_dict and shutdown[\"set\"] is False:\n",
+    "                if (shutdown[\"set\"] if self.shutdown_is_dict else shutdown) is False:\n",
+    "tests/unit/test_bgp_shutdown_only.py::test_an_eos_shutdown_false_is_unchanged"
+  ],
+  [
+    "bgp-config-shutdown-line-fact",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        line = \"graceful\" if neighbor.get(\"shutdown_graceful\") is True else \"plain\" if neighbor.get(\"shutdown\") else \"none\"\n",
+    "        line = \"none\"\n",
+    "tests/unit/test_bgp_shutdown_only.py::test_an_ios_shutdown_false_fails_while_a_graceful_line_remains"
+  ],
+  [
+    "verified-rows-no-shutdown-line-needed",
+    "tests/unit/verified_rows.py",
+    "        if not value and action in LINE_CHECKED and not _proved(\n",
+    "        if False and not _proved(\n",
+    "tests/unit/test_verified_rows_check.py::test_an_ios_shutdown_false_needs_the_no_shutdown_line_claim_as_well"
+  ],
+  [
+    "verified-rows-no-shutdown-line-ios-only",
+    "tests/unit/verified_rows.py",
+    "LINE_CHECKED = frozenset({\"cisco.ios.ios_bgp_global\"})\n",
+    "LINE_CHECKED = frozenset({\"cisco.ios.ios_bgp_global\", \"arista.eos.eos_bgp_global\"})\n",
+    "tests/unit/test_verified_rows_check.py::test_an_eos_shutdown_false_needs_only_the_session_claim"
   ]
 ]

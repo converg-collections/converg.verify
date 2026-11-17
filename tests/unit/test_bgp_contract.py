@@ -25,6 +25,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     Assertion,
     Cell,
     DefaultFill,
+    Equals,
     Polarity,
     Role,
     RowStatus,
@@ -76,6 +77,26 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
             assert engine.validate_admission(CATEGORY, binding, admission) == "point"
             assert admission.human_read.startswith(bindings.read_for(pack.platform, CONFIG_READ, CELL).command)
             assert all(admission.attribute not in kind.name for kind in CATEGORY.kinds)
+            continue
+        if admission.attribute == "shutdown_graceful":
+            # The graceful marker derives no claim. The fixture prints no graceful shutdown line.
+            assert binding.platform == ios.PLATFORM.platform
+            assert "shutdown graceful" not in Path(admission.negative_fixture).read_text()
+            assert engine.validate_admission(CATEGORY, binding, admission) == "point"
+            assert admission.human_read.startswith(bindings.read_for(pack.platform, CONFIG_READ, CELL).command)
+            assert all(admission.attribute not in kind.name for kind in CATEGORY.kinds)
+            continue
+        if admission.attribute == "shutdown_cleared":
+            # A false IOS shutdown setting is claimed with no shutdown line left. The fixture keeps a
+            # graceful line, which refutes that claim.
+            assert binding.platform == ios.PLATFORM.platform and admission.field == "shutdown_line"
+            value = bindings.normalize(pack.platform, CONFIG_READ, Path(admission.negative_fixture).read_text(), CELL)
+            family = CATEGORY.decode("router", {CONFIG_READ: value}, CELL)
+            actual = [f.values[admission.field] for f in family.records]
+            assert actual == ["graceful"]
+            assert engine.evaluate_expectation(Equals("none"), actual[0]).status is RowStatus.REFUTED
+            assert engine.validate_admission(CATEGORY, binding, admission) == "point"
+            assert admission.human_read.startswith(bindings.read_for(pack.platform, CONFIG_READ, CELL).command)
             continue
         value = bindings.normalize(pack.platform, "bgp.summary", Path(admission.negative_fixture).read_text())
         family = CATEGORY.decode("router", {"bgp.summary": value}, CELL)

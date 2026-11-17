@@ -20,7 +20,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils.addresses import (
 from ansible_collections.converg.verify.plugins.plugin_utils.age import ios_duration
 from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp import (
     CELL,
+    CLEARED_JUSTIFICATION,
+    CLEARED_MARK,
     CONFIG_READ,
+    GRACEFUL_JUSTIFICATION,
+    GRACEFUL_MARK,
     GROUP_MEMBER,
     GROUP_MEMBER_JUSTIFICATION,
     PROCESS_RESETS,
@@ -154,7 +158,13 @@ ADMISSIONS = tuple(
     )
 ) + (c.Admission(GROUP_MEMBER, "configured_through", GROUP_MEMBER_JUSTIFICATION,
                  "tests/unit/fixtures/ios_running_bgp_established.txt",
-                 f"{CONFIG_COMMAND} / neighbor peer-group line"),)
+                 f"{CONFIG_COMMAND} / neighbor peer-group line"),
+      c.Admission(GRACEFUL_MARK, "configured_through", GRACEFUL_JUSTIFICATION,
+                  "tests/unit/fixtures/ios_running_bgp_established.txt",
+                  f"{CONFIG_COMMAND} / neighbor shutdown graceful line"),
+      c.Admission(CLEARED_MARK, "shutdown_line", CLEARED_JUSTIFICATION,
+                  "tests/unit/fixtures/bgp_config/ios_shutdown_graceful.txt",
+                  f"{CONFIG_COMMAND} / neighbor shutdown line"))
 ADAPTERS = {
     "cisco.ios.ios_bgp_global": BgpGlobalAdapter(
         action="cisco.ios.ios_bgp_global",

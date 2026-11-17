@@ -86,5 +86,13 @@
     "source_sha256": "e4ce8b4a7f15dea4d2e32f80446f02ec72f15680b12c5f6488d58df2c1c6f248",
     "fixture_sha256": "15544b7661794512d4798cb4f172f55a5c993bb155fe93db86d9ba2338699d89",
     "projection": "synthetic: appended a peer group PG, its remote AS 65010, and membership of neighbor 10.9.9.9"
+  },
+  {
+    "fixture": "ios_shutdown_graceful.txt",
+    "source": "tests/unit/fixtures/ios_running_bgp_established.txt",
+    "command": "show running-config | section ^router bgp",
+    "source_sha256": "b57c3d16a3cf450d32d6ecffd20b04d454a5aca5107efa1676844f17d568938f",
+    "fixture_sha256": "4e00ea0c1298e0b2ab892891c525c4405540c20de258c97b01650a86eb974ad2",
+    "projection": "synthetic: added the line neighbor 10.100.0.2 shutdown graceful 600 after its remote-as line; the line is the command cisco.ios 11.4.2 and 11.7.0 send for shutdown set true with graceful 600"
   }
 ]
