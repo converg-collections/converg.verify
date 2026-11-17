@@ -1,0 +1,135 @@
+[
+  [
+    "graceful-timer-expectation",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    return {\"graceful_timer\": \"none\"} if joined else {}",
+    "    return {}",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_clear_fails_both_claims_while_a_timer_runs[direct_timer]"
+  ],
+  [
+    "graceful-timer-platforms",
+    "plugins/plugin_utils/categories/bgp.py",
+    "DETAIL_PLATFORMS = frozenset({IOS_PLATFORM})",
+    "DETAIL_PLATFORMS = frozenset()",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_clear_fails_both_claims_while_a_timer_runs[direct_timer]"
+  ],
+  [
+    "graceful-timer-kind-reads",
+    "plugins/plugin_utils/bindings/ios_bgp.py",
+    "                                if PLATFORM.platform in DETAIL_PLATFORMS})",
+    "                                if False})",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_claim_expects_the_timer_only_where_its_binding_seals_the_detail_read"
+  ],
+  [
+    "graceful-timer-row",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    result = timer + detail_state + rules[obligation.kind]",
+    "    result = detail_state + rules[obligation.kind]",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_clear_fails_both_claims_while_a_timer_runs[direct_timer]"
+  ],
+  [
+    "graceful-timer-detail-state-rows",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    result = timer + detail_state + rules[obligation.kind]",
+    "    result = timer + rules[obligation.kind]",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_timer_that_ends_between_the_reads_of_a_round_never_passes[clear-age-shortcut]"
+  ],
+  [
+    "graceful-timer-no-line-refuses-admin",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            expected=c.OneOf(frozenset({\"Established\", \"Idle\"})),",
+    "            expected=c.OneOf(frozenset({\"Established\", \"Idle\", \"Idle (Admin)\"})),",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_timer_that_ends_between_the_reads_of_a_round_never_passes[clear-samples]"
+  ],
+  [
+    "graceful-timer-remote-as-join",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        elif \"remote_as\" in fact.values and fact.values[\"remote_as\"] != detail[\"remote_as\"]:",
+    "        elif False:",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_different_remote_as_in_the_detail_cannot_be_joined"
+  ],
+  [
+    "graceful-timer-sealed-peer",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        found[peer] = printed.get(peer) if set(printed) <= {peer} else None",
+    "        found[peer] = next(iter(printed.values()), None)",
+    "tests/unit/test_bgp_graceful_timer.py::test_each_claim_reads_only_its_own_neighbor_detail[swapped-p-remote-as-q-shutdown-p-task-first]"
+  ],
+  [
+    "graceful-timer-missing-state",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            if \"state\" not in detail:",
+    "            if False:",
+    "tests/unit/test_bgp_graceful_timer.py::test_an_unreadable_detail_is_evidence_unavailable_never_no_timer"
+  ],
+  [
+    "graceful-timer-parser-complete",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        timer = \"none\" if complete else \"incomplete\"",
+    "        timer = \"none\"",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_record_outside_the_captured_form_is_never_read_as_no_timer[truncated]"
+  ],
+  [
+    "graceful-timer-parser-record-end",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    complete = state is not None and any(end.fullmatch(content[-1]) for end in _DETAIL_ENDS)",
+    "    complete = state is not None",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_record_outside_the_captured_form_is_never_read_as_no_timer[no-record-end]"
+  ],
+  [
+    "graceful-timer-parser-unknown-line",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if unknown or timers > 1 or admin > 1 or (attributes and not timers) or (admin and timers):",
+    "    if timers > 1 or admin > 1 or (attributes and not timers) or (admin and timers):",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_record_outside_the_captured_form_is_never_read_as_no_timer[other-shutdown-line]"
+  ],
+  [
+    "graceful-timer-parser-attribute-without-timer",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if unknown or timers > 1 or admin > 1 or (attributes and not timers) or (admin and timers):",
+    "    if unknown or timers > 1 or admin > 1 or (admin and timers):",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_record_outside_the_captured_form_is_never_read_as_no_timer[attribute-without-timer]"
+  ],
+  [
+    "graceful-timer-parser-admin-state",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            unknown += states[0] != \"Idle\"",
+    "            pass",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_record_outside_the_captured_form_is_never_read_as_no_timer[admin-beside-another-state]"
+  ],
+  [
+    "graceful-timer-parser-one-header",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if header is None or len(headers) != 1:",
+    "    if header is None:",
+    "tests/unit/test_bgp_graceful_timer.py::test_an_output_that_describes_no_neighbor_has_no_record[two-records]"
+  ],
+  [
+    "graceful-timer-parser-pager",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if \"--More--\" in line or any(",
+    "        if any(",
+    "tests/unit/test_bgp_graceful_timer.py::test_incomplete_terminal_output_fails_the_read"
+  ],
+  [
+    "graceful-timer-checker-guards",
+    "tests/unit/verified_rows.py",
+    "            return \"neighbor_detail\"",
+    "            return None",
+    "tests/unit/test_bgp_graceful_timer.py::test_the_shutdown_leaf_needs_both_detail_guards_on_both_claims"
+  ],
+  [
+    "graceful-timer-parser-all-state-lines",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if len(state_lines) == len(states) == 1 and states[0] in _DETAIL_WORDS:",
+    "    if len(states) == 1 and states[0] in _DETAIL_WORDS:",
+    "tests/unit/test_bgp_graceful_timer.py::test_an_unreadable_detail_is_evidence_unavailable_never_no_timer[extra-malformed-state]"
+  ],
+  [
+    "graceful-timer-parser-all-header-lines",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if header is None or len(headers) != 1:",
+    "    if header is None:",
+    "tests/unit/test_bgp_graceful_timer.py::test_an_unreadable_detail_is_evidence_unavailable_never_no_timer[extra-indented-header]"
+  ]
+]

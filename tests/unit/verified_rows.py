@@ -23,7 +23,12 @@ never support.
   `Idle (Admin)` over `samples`, with no witness and the `points` ceiling; false needs `SESSION_ESTABLISHED` with a `state` row of
   `Established` over `stable`, with the `age` witness and the `interval` ceiling. On IOS, false also needs `NEIGHBOR_NO_SHUTDOWN_LINE` with a
   `shutdown_line` row of `none` at a `point`: the session can stay Established while a graceful
-  line the module sent nothing for still runs its timer.
+  line the module sent nothing for still runs its timer. On IOS, both of those claims must also
+  read the neighbor detail (`bgp.neighbor_detail`, sealed for that neighbor) and carry its two
+  guards at a `point`: a `graceful_timer` row of `none`, and a `detail_state` row of `Established`
+  on the session claim or of one of `Established` and `Idle` on the no-shutdown-line claim. The
+  running configuration prints nothing while a graceful timer runs, and the reads of one round are
+  not taken at one instant.
 - `activate`: true needs `NEIGHBOR_ACTIVATED`, false needs `NEIGHBOR_NOT_ACTIVATED`, each with an
   `activated` row of that value.
 - `config.as_number`: `PROCESS_PRESENT` on the device with a `local_as` row of that number.
@@ -84,6 +89,9 @@ CONFIGURED = "bgp.neighbor.configured"
 ACTIVATED, NOT_ACTIVATED = "bgp.neighbor.activated", "bgp.neighbor.not_activated"
 ESTABLISHED, ADMIN_DOWN = "bgp.session.established", "bgp.session.admin_down"
 NO_SHUTDOWN_LINE = "bgp.neighbor.no_shutdown_line"
+DETAIL_READ = "bgp.neighbor_detail"
+# The detail state each IOS claim needs beside its timer guard.
+DETAIL_STATES = {ESTABLISHED: c.Equals("Established"), NO_SHUTDOWN_LINE: c.OneOf(frozenset({"Established", "Idle"}))}
 # The claim kinds that say a neighbor is configured. Absence kinds are never among them.
 POSITIVE = frozenset({CONFIGURED, ACTIVATED, NOT_ACTIVATED, ESTABLISHED, ADMIN_DOWN})
 # The neighbor record fields a positive proof row reads.
@@ -278,7 +286,25 @@ def _vrf_entry_cell(path, known):
     return known.get(path)
 
 
-def _entry_need(leaf, cell, peer, neighbor, mine, action=None):
+def _detail_guarded(mine, kind, cell, peer, details):
+    """Whether a claim of `kind` about the neighbor reads its own detail and carries both point guards."""
+    for item in mine:
+        if item.kind != kind or item.cell != cell or item.peer != peer:
+            continue
+        subject = c.SubjectKey(item.device, cell, peer)
+        sealed = [details[ref] for ref in item.reads if ref in details]
+        if not any(read.device == item.device and read.cell == cell and dict(read.parameters) == {"peer": peer}
+                   for read in sealed):
+            continue
+        guards = {(row.field, row.expected) for row in item.rows
+                  if isinstance(row, c.Row) and row.subject == subject and row.evidence is None
+                  and row.polarity is c.Polarity.ASSERTED and row.temporal == "point"}
+        if {("graceful_timer", c.Equals("none")), ("detail_state", DETAIL_STATES[kind])} <= guards:
+            return True
+    return False
+
+
+def _entry_need(leaf, cell, peer, neighbor, mine, action=None, details=None):
     """Why a verified leaf of a neighbor entry has no support, or None when it has."""
     if peer is None:
         return "cannot_check"
@@ -300,6 +326,9 @@ def _entry_need(leaf, cell, peer, neighbor, mine, action=None):
         if not value and action in LINE_CHECKED and not _proved(
                 mine, {NO_SHUTDOWN_LINE}, cell, peer, {"shutdown_line"}, "none", "point"):
             return "no_shutdown_line"
+        if not value and action in LINE_CHECKED and not all(
+                _detail_guarded(mine, kind, cell, peer, details or {}) for kind in (ESTABLISHED, NO_SHUTDOWN_LINE)):
+            return "neighbor_detail"
         return None
     if leaf == "activate":
         value = neighbor.get("activate")
@@ -321,7 +350,7 @@ def _entry_prefix(path, entries):
     return next((key for key in entries if path.startswith(f"{key}.")), None)
 
 
-def _row_need(path, fields, mine, entries, selectors, vrfs, supported_entries, action=None):
+def _row_need(path, fields, mine, entries, selectors, vrfs, supported_entries, action=None, details=None):
     """Why a verified leaf has no support, or None when it has.
 
     supported_entries holds each neighbor entry path with a verified leaf that has support.
@@ -334,7 +363,7 @@ def _row_need(path, fields, mine, entries, selectors, vrfs, supported_entries, a
     prefix = _entry_prefix(path, entries)
     if prefix is not None:
         cell, peer, neighbor = entries[prefix]
-        return _entry_need(path[len(prefix) + 1:], cell, peer, neighbor, mine, action)
+        return _entry_need(path[len(prefix) + 1:], cell, peer, neighbor, mine, action, details)
     selector = next((key for key in selectors if path in {f"{key}.afi", f"{key}.safi", f"{key}.vrf"}), None)
     if selector is not None:
         return None if any(entry.startswith(f"{selector}.") for entry in supported_entries) else "family_entry"
@@ -366,6 +395,7 @@ def leaf_violations(plan, task_records):
         fields = (records.get(sequence) or {}).get("fields")
         fields = fields if isinstance(fields, Mapping) else {}
         mine = [item for item in plan.obligations if item.device == device and item.category == BGP]
+        details = {read.read: read for read in plan.reads if read.read_id == DETAIL_READ}
         if action in GLOBAL_KEYS:
             written = {item["path"] for item in plan.coverage if item["sequence"] == sequence}
             (entries, vrfs), selectors = _global_entries(fields, GLOBAL_KEYS[action], written), {}
@@ -373,10 +403,10 @@ def leaf_violations(plan, task_records):
             (entries, selectors), vrfs = _family_entries(fields), {}
         leaves = [path for path in verified if path is not None and path != "state"]
         # Entry leaves first: a selector needs a supported entry of its own family or VRF entry.
-        needs = {path: _row_need(path, fields, mine, entries, selectors, vrfs, (), action)
+        needs = {path: _row_need(path, fields, mine, entries, selectors, vrfs, (), action, details)
                  for path in leaves if _entry_prefix(path, entries) is not None}
         supported_entries = {_entry_prefix(path, entries) for path, need in needs.items() if need is None}
-        needs.update({path: _row_need(path, fields, mine, entries, selectors, vrfs, supported_entries, action)
+        needs.update({path: _row_need(path, fields, mine, entries, selectors, vrfs, supported_entries, action, details)
                       for path in leaves if path not in needs})
         supported = any(need is None for need in needs.values())
         needs.update({path: None if supported else "supported_leaf"

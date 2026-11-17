@@ -83,6 +83,10 @@ def use_fixture(replay, case):  # noqa: F811
     raw = (CAPTURES / source).read_text()
     # Synthetic age forces three complete rounds for the reorder regression.
     (directory / 'ios_bgp_summary_established.txt').write_text(raw.replace('00:01:57', '00:00:00'))
+    # The neighbor detail read is replayed from its own capture, unchanged.
+    (directory / 'bgp_timer').mkdir()
+    detail = 'bgp_timer/no_timer_detail.txt'
+    (directory / detail).write_bytes((CAPTURES / detail).read_bytes())
     replay.environment['CONVERG_TEST_FIXTURE_DIR'] = str(directory)
 
 

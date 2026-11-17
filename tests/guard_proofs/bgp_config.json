@@ -184,8 +184,8 @@
   [
     "bgp-config-asdot",
     "plugins/plugin_utils/categories/bgp.py",
-    "int(high) * 65536 + int(low)",
-    "int(high) + int(low)",
+    "        value = int(high) if low is None else (int(high) * 65536 + int(low) if int(high) <= 65535\n",
+    "        value = int(high) if low is None else (int(high) + int(low) if int(high) <= 65535\n",
     "tests/unit/test_bgp_config.py::test_asdot_numbers_read_as_plain_numbers"
   ],
   [
@@ -492,8 +492,8 @@
   [
     "bgp-vrfs-admitted-on-ios",
     "plugins/plugin_utils/bindings/ios_bgp.py",
-    "BINDING = c.Binding(\"bgp\", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS, witnesses=(AGE,))",
-    "BINDING = c.Binding(\"bgp\", PLATFORM.platform, READS, ADMISSIONS + (c.Admission(\"vrfs\", \"configured_vrfs\", \"S-configured-vrf-blocks\", \"tests/unit/fixtures/bgp_config/eos_vrf_noif.txt\", \"configuration / vrf blocks\"),), ADAPTERS, witnesses=(AGE,))",
+    "BINDING = c.Binding(\"bgp\", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS, witnesses=(AGE,),",
+    "BINDING = c.Binding(\"bgp\", PLATFORM.platform, READS, ADMISSIONS + (c.Admission(\"vrfs\", \"configured_vrfs\", \"S-configured-vrf-blocks\", \"tests/unit/fixtures/bgp_config/eos_vrf_noif.txt\", \"configuration / vrf blocks\"),), ADAPTERS, witnesses=(AGE,),",
     "tests/unit/test_bgp_replaced.py::test_vrfs_is_not_admitted_or_claimed_on_ios"
   ],
   [

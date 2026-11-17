@@ -372,18 +372,46 @@ OPEN_ROWS = [row(1, None, device="ios-01", action=IOS_ACTION), row(1, f"{OPEN_2}
              row(1, f"{OPEN_2}.shutdown.set", device="ios-01", action=IOS_ACTION)]
 
 
+def guarded(item, state):
+    """An IOS claim that also reads its neighbor's detail and carries both point guards."""
+    from read_fixtures import detail_read
+
+    read = detail_read(item.device, item.peer)
+    guards = (proof("graceful_timer", "none", peer=item.peer, device=item.device),
+              proof("detail_state", state, peer=item.peer, device=item.device))
+    return replace(item, reads=(*item.reads, read.read), rows=(*guards, *item.rows)), read
+
+
+def guarded_plan(coverage, obligations, reads):
+    plan = plan_with(coverage, obligations)
+    plan.reads = list(reads)
+    return plan
+
+
 def test_an_ios_shutdown_false_needs_the_no_shutdown_line_claim_as_well():
-    up = claim(bgp.SESSION_ESTABLISHED, up_row(device="ios-01"), device="ios-01")
-    line = claim(bgp.NEIGHBOR_NO_SHUTDOWN_LINE, proof("shutdown_line", "none", device="ios-01"), device="ios-01")
-    assert found(plan_with(OPEN_ROWS, [line, up]), OPEN_RECORD) == []
+    from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+
+    up, read = guarded(claim(bgp.SESSION_ESTABLISHED, up_row(device="ios-01"), device="ios-01"), "Established")
+    line, _ = guarded(claim(bgp.NEIGHBOR_NO_SHUTDOWN_LINE, proof("shutdown_line", "none", device="ios-01"),
+                            device="ios-01"), "Established")
+    line = replace(line, rows=tuple(replace(row, expected=c.OneOf(frozenset({"Established", "Idle"})))
+                                    if row.field == "detail_state" else row for row in line.rows))
+    assert found(guarded_plan(OPEN_ROWS, [line, up], [read]), OPEN_RECORD) == []
     # The session read alone cannot show that a graceful line is gone.
-    assert found(plan_with(OPEN_ROWS, [up]), OPEN_RECORD) == [("leaf", 1, f"{OPEN_2}.shutdown.set", "no_shutdown_line")]
+    assert found(guarded_plan(OPEN_ROWS, [up], [read]), OPEN_RECORD) == [
+        ("leaf", 1, f"{OPEN_2}.shutdown.set", "no_shutdown_line")]
+    # Without the neighbor detail guards, the configuration and the summary cannot show a running
+    # graceful timer (see test_bgp_graceful_timer.py for each guard removed alone).
+    bare_up = claim(bgp.SESSION_ESTABLISHED, up_row(device="ios-01"), device="ios-01")
+    bare_line = claim(bgp.NEIGHBOR_NO_SHUTDOWN_LINE, proof("shutdown_line", "none", device="ios-01"), device="ios-01")
+    assert found(plan_with(OPEN_ROWS, [bare_line, bare_up]), OPEN_RECORD) == [
+        ("leaf", 1, f"{OPEN_2}.shutdown.set", "neighbor_detail")]
     # A row that tests another value, or the claim of another peer, is no proof either.
     plain = claim(bgp.NEIGHBOR_NO_SHUTDOWN_LINE, proof("shutdown_line", "plain", device="ios-01"), device="ios-01")
     other = claim(bgp.NEIGHBOR_NO_SHUTDOWN_LINE, proof("shutdown_line", "none", peer="10.0.0.9", device="ios-01"),
                   peer="10.0.0.9", device="ios-01")
     for wrong in (plain, other):
-        assert found(plan_with(OPEN_ROWS, [wrong, up]), OPEN_RECORD) == [
+        assert found(guarded_plan(OPEN_ROWS, [wrong, up], [read]), OPEN_RECORD) == [
             ("leaf", 1, f"{OPEN_2}.shutdown.set", "no_shutdown_line")]
     # Without the session claim the leaf still needs it, and the configuration claim is no
     # support for the neighbor's address.

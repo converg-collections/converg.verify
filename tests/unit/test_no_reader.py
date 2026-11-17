@@ -3,6 +3,7 @@ import json
 from dataclasses import replace
 from types import SimpleNamespace
 
+import bgp_detail
 import pytest
 from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.action import observe as observe_action
@@ -131,9 +132,12 @@ def test_unread_task_keeps_readable_task_verifying_through_actions(
         if refuted:
             raw = raw.replace("65001", "65099")
 
+        # The neighbor detail read answers with the complete no-timer record.
+        details = bgp_detail.no_timer()
+
         def reader(socket, command, timeout):
             seen.append(command)
-            return raw
+            return details.get(command, raw)
 
         monkeypatch.setattr(observe_action, "_read", reader)
         observe = action(observe_action, monkeypatch)

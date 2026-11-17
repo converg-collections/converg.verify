@@ -64,6 +64,16 @@ CAPTURES = {
 }
 
 
+# The IOS session claim of the replayed neighbor also reads its neighbor detail: the complete record
+# ios-01 printed with no graceful shutdown timer (see tests/unit/fixtures/bgp_timer/provenance.json).
+DETAILS = {
+    "cisco.ios.ios": {
+        "show ip bgp neighbors 10.100.0.2": "bgp_timer/no_timer_detail.txt",
+        "show ip bgp neighbors 10.100.255.2": "bgp_timer/no_timer_detail.txt",
+    },
+}
+
+
 class Connection(NetworkConnectionBase):
     transport = "capture_replay"
 
@@ -77,6 +87,8 @@ class Connection(NetworkConnectionBase):
             filename = "eos_clock_silent.json"
         elif command == expected:
             filename = self.get_option("fixture_override") or filename
+        elif command in DETAILS.get(self._network_os, {}):
+            filename = DETAILS[self._network_os][command]
         else:
             raise AnsibleConnectionFailure(f"unexpected replay command: {command!r}")
         delay = float(self.get_option("read_delay") or 0)

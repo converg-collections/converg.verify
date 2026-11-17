@@ -57,13 +57,17 @@ def edit(root, case):
         # device's own rounds, renamed to the other device and its read.
         import hashlib
         plan = json.loads((run / 'plan.json').read_bytes())
-        read = next(item for item in plan['reads'] if item['device'] == 'ios-02')
+        # Each read of ios-01 maps to the read of ios-02 with the same id and parameters.
+        reads = {item['read']: item for item in plan['reads']}
+        other = {(item['read_id'], json.dumps(item['parameters'], sort_keys=True)): item['read']
+                 for item in plan['reads'] if item['device'] == 'ios-02'}
         fragment = json.loads(paths[0].read_bytes())
         assert fragment['device'] == 'ios-01'
         fragment['device'] = 'ios-02'
         for observation in fragment['observations']:
+            read = reads[observation['read']]
             observation['device'] = 'ios-02'
-            observation['read'] = read['read']
+            observation['read'] = other[(read['read_id'], json.dumps(read['parameters'], sort_keys=True))]
         name = 'observations_' + hashlib.sha256(b'ios-02').hexdigest()[:32]
         save(run / f'{name}.json', fragment)
     elif case in {'verdict', 'verdict_fail', 'evidence'}:
@@ -76,10 +80,18 @@ def edit(root, case):
                           if case == 'verdict_fail' else 'edited summary')
         save(path, doc)
     else:
+        plan = json.loads((run / 'plan.json').read_bytes())
+        summaries = {item['read'] for item in plan['reads'] if item['read_id'] == 'bgp.summary'}
         for path in paths:
             frag = load(path)
-            for observation in frag['observations']:
+            for number, observation in enumerate(frag['observations']):
                 rounds = observation['rounds']
+                if case in {'value', 'timing'} and (
+                        observation['read'] not in summaries if case == 'value'
+                        else number != len(frag['observations']) - 1):
+                    # The value edit changes the session summary only. The timing edit changes the
+                    # read taken last, so no read of the round overlaps another.
+                    continue
                 if case == 'value':
                     # Every Idle sample becomes a session that has been up since
                     # before the first read, with an age that grows with time.

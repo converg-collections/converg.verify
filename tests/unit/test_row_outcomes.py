@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
+import bgp_detail
 import pytest
 from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.plugin_utils import (
@@ -80,6 +81,8 @@ def probe_inputs(monkeypatch, scenario, *, samples=None, missing_code='STATE_MIS
     binding = replace(ios_bgp.BINDING, reads=tuple(replace(r, enumerates=case['enumerates'])
                                                  for r in ios_bgp.BINDING.reads))
     monkeypatch.setitem(bindings.REGISTRY, ('bgp', binding.platform), binding)
+    # The probe's session claim reads the summary alone.
+    bgp_detail.summary_only(monkeypatch)
     monkeypatch.setattr(bindings, '_READ_REGISTRY', bindings._build_read_registry(bindings.REGISTRY))
     policy = planning.SamplingPolicy(initial_delay=0)
     plan = planning.build_plan([bgp_task(1, 'ios-01', '10.100.0.2', '65002', '65001')], HOSTVARS,

@@ -1500,6 +1500,39 @@ Device: eos-01, cEOS 4.32.0F. Command: `show vrf | json`. Exact device JSON slic
 | `vrf-captures-2026-10-28/VE-r017.json` | `VE-3-sample.txt` round 17 | 2026-10-28T17:05:04.512589+00:00 .. 2026-10-28T17:05:04.663336+00:00 |
 | `vrf-captures-2026-10-28/VE-r018.json` | `VE-3-sample.txt` round 18 | 2026-10-28T17:05:05.512590+00:00 .. 2026-10-28T17:05:05.663349+00:00 |
 
+## BGP graceful shutdown timer, `bgp_timer/`, 2026-11-17
+
+Device ios-01 (c8000v, IOS XE 17.06.05). Each set of three files is one sample of one lab case:
+the router bgp configuration (`show running-config | section router bgp`, unanchored; it printed
+the router bgp block only), the summary (`show ip bgp summary`), and the neighbor detail
+(`show ip bgp neighbors 10.100.0.2`). `bgp_timer/provenance.json` gives each file's source capture,
+its UTC read bracket, the lab session log, both SHA-256 values and the projection. Every file is
+the capture with its five-line comment header removed, and nothing else changed.
+
+| Case | Source sample | What it shows |
+|---|---|---|
+| `direct_timer` | `c2b-timer_r02` | `neighbor 10.100.0.2 shutdown graceful 60 community 100`, 20 s later: no shutdown line, Established, timer running |
+| `member_timer` | `c3a-timer_r02` (detail `_3`) | 10.100.0.2 as a member of CV-PG while the group's graceful line runs: no member shutdown line, Established, timer running |
+| `family_timer` | `c5-timer_r02` (detail `_4`) | the same graceful line sent inside `address-family ipv4`: no shutdown line, Established, timer running |
+| `near_expiry` | `c2b-timer_r05` | the direct timer with 7 s left: Established, timer running |
+| `after_timer` | `c2b-timer_r08` | after the timer ended: a plain `neighbor 10.100.0.2 shutdown`, Idle (Admin), no timer line |
+| `no_timer` | `c2-timer_r00` | Established with no shutdown line and no timer line, after the device refused a bare graceful line. It is a no-timer control, not a cancelled timer. |
+
+`expired_detail.txt` (`c2b-timer_r06_3`, 10 s after `near_expiry`) shows the timer ended: the admin
+line, `BGP state = Idle` and no timer line. `admin_detail.txt` (`c1-admin-full_0`) is a plain
+shutdown, 25 s after it was sent.
+
+The member and family cases use only the unfiltered detail captures; the filtered `c3a-timer_r02_2`
+is not a fixture. No full detail capture of a cancelled timer exists: the cancel and clear reads
+of that session (`c4b-d`, `c2b-clear`, `c4c-c`, `c5-clear`) were filtered. No capture shows what
+the detail read prints for a neighbor that is not configured.
+
+The tests also build SYNTHETIC inputs from these files and say so where they do: one changed line
+in a detail (an unknown shutdown line, a second timer line, a cut record, another remote AS),
+another neighbor address or remote AS in the header, and summary rows copied from the captured row
+of 10.100.0.2 under other addresses. `tests/unit/bgp_detail.py` gives the BGP tests whose subject
+is not the timer the `no_timer` detail, with only the header address and remote AS changed.
+
 ### IOS live projection migration, 2026-10-28
 
 | Recording | Provenance and replacement |

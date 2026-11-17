@@ -8,6 +8,13 @@ or key is stored. The anchored filter prints the router bgp block and nothing el
 cannot be narrower, because the neighbors, their remote AS and their activation are spread
 across that one block and its address families. The block also holds the VRF address
 families (`address-family ipv4 vrf X`); they describe other cells and are not read.
+
+`show ip bgp neighbors P` (`bgp.neighbor_detail`) is read once per neighbor that an established
+session claim or a no-shutdown-line claim names, in the default cell only, where every other IOS BGP
+read is declared. While a graceful shutdown timer runs, the session stays Established and the running
+configuration prints no shutdown line for the neighbor; only this read shows the timer (measured on
+IOS XE 17.06.05). `categories.bgp.parse_neighbor_detail` keeps the neighbor's remote AS, its session
+state and whether a timer runs, and drops every other line.
 """
 from __future__ import annotations
 
@@ -23,14 +30,19 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp impo
     CLEARED_JUSTIFICATION,
     CLEARED_MARK,
     CONFIG_READ,
+    DETAIL_KINDS,
+    DETAIL_PLATFORMS,
     GRACEFUL_JUSTIFICATION,
     GRACEFUL_MARK,
     GROUP_MEMBER,
     GROUP_MEMBER_JUSTIFICATION,
+    NEIGHBOR_DETAIL_READ,
     PROCESS_RESETS,
     BgpGlobalAdapter,
+    parse_neighbor_detail,
     project_config,
     validate_config,
+    validate_neighbor_detail,
     validate_summary,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
@@ -135,11 +147,23 @@ SUMMARY_READS = (
     c.Read("bgp.summary", CELL, "show bgp ipv4 unicast summary",
            _summary, True, ("age",), enumerates=True, key_domain=is_canonical_ip, schema=validate_summary),
 )
+DETAIL_COMMAND = "show ip bgp neighbors {peer}"
+
+
+def _ipv4_peer(value):
+    return is_canonical_ip(value) and "." in value
+
+
+# A lookup by the claim's own neighbor: it never proves that a neighbor is absent.
+DETAIL_READ = c.Read(NEIGHBOR_DETAIL_READ, CELL, DETAIL_COMMAND, parse_neighbor_detail, True,
+                     enumerates=False, key_domain=is_canonical_ip, schema=validate_neighbor_detail,
+                     parameters=("peer",), domains={"peer": _ipv4_peer}, sources={"peer": "key"})
 # The block lists every neighbor the default VRF configures, with no key argument, so a
 # neighbor it does not print is not configured: the read enumerates its cell.
 READS = SUMMARY_READS + (
     c.Read(CONFIG_READ, CELL, CONFIG_COMMAND, parse_config, True,
            enumerates=True, key_domain=is_canonical_ip, schema=validate_config),
+    DETAIL_READ,
 )
 # Preconditions interpret the summary and never supply intent.
 SUMMARY_PRECONDITIONS = "S-ios-ipv4-default: bgp default ipv4-unicast is on"
@@ -161,7 +185,7 @@ ADMISSIONS = tuple(
                  f"{CONFIG_COMMAND} / neighbor peer-group line"),
       c.Admission(GRACEFUL_MARK, "configured_through", GRACEFUL_JUSTIFICATION,
                   "tests/unit/fixtures/ios_running_bgp_established.txt",
-                  f"{CONFIG_COMMAND} / neighbor shutdown graceful line"),
+                  f"{CONFIG_COMMAND} / neighbor lines; no shutdown line prints while a graceful timer runs"),
       c.Admission(CLEARED_MARK, "shutdown_line", CLEARED_JUSTIFICATION,
                   "tests/unit/fixtures/bgp_config/ios_shutdown_graceful.txt",
                   f"{CONFIG_COMMAND} / neighbor shutdown line"))
@@ -180,4 +204,6 @@ ADAPTERS = {
     ),
 }
 
-BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS, witnesses=(AGE,))
+BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS, witnesses=(AGE,),
+                    kind_reads={kind: (NEIGHBOR_DETAIL_READ,) for kind in DETAIL_KINDS
+                                if PLATFORM.platform in DETAIL_PLATFORMS})

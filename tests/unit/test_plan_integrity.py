@@ -11,7 +11,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     spool,
 )
-from read_fixtures import decide_observations, record
+from read_fixtures import decide_observations, detail_record, record
 from support.ledger import anchor_run
 
 
@@ -113,7 +113,9 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
         ).read_text())
         from read_fixtures import timing
         started = plan.observation_started_at + plan.sampling_policy.initial_delay
-        observations = [record(value, count=1, bracket=timing(started, started)).to_dict()]
+        # The session claim's neighbor detail read shows no timer, so the summary decides the claim.
+        observations = [record(value, count=1, bracket=timing(started, started)).to_dict(),
+                        detail_record(count=1, bracket=timing(started, started)).to_dict()]
         fragment = {"device": "ios-01", "plan_digest": plan.digest(),
                     "observations": observations}
         stored = spool.read_document(run, "plan")

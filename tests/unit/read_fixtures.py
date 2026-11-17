@@ -10,6 +10,28 @@ def bgp_read(device="ios-01", platform=ios.PLATFORM.platform):
     return ReadInstance.create(device, platform, declared.read_id, bgp.CELL, {}, declared.command)
 
 
+def detail_read(device="ios-01", peer="10.100.0.2"):
+    """The IOS neighbor detail read of one neighbor, as planning seals it for a session claim."""
+    declared = bindings.read_for(ios.PLATFORM.platform, bgp.NEIGHBOR_DETAIL_READ, bgp.CELL)
+    parameters = {"peer": peer}
+    return ReadInstance.create(device, ios.PLATFORM.platform, declared.read_id, bgp.CELL, parameters,
+                               declared.command_for(parameters, bgp.CELL))
+
+
+def detail_value(peer="10.100.0.2", remote_as=65002):
+    """The parsed complete no-timer record of one neighbor (see bgp_detail.py for its source)."""
+    import bgp_detail
+
+    declared = bindings.read_for(ios.PLATFORM.platform, bgp.NEIGHBOR_DETAIL_READ, bgp.CELL)
+    return declared.parse(bgp_detail.record(peer, remote_as))
+
+
+def detail_record(peer="10.100.0.2", *, device="ios-01", count=3, bracket=None, remote_as=65002):
+    """An observation of one neighbor's detail read with no timer, for tests whose subject is not it."""
+    return record(detail_value(peer, remote_as), device=device, count=count, bracket=bracket,
+                  read=detail_read(device, peer))
+
+
 def timing(start=0, end=0):
     return {"read_started_at": "2026-09-23T00:00:00Z", "read_ended_at": "2026-09-23T00:00:00Z",
             "read_started_monotonic": start, "read_ended_monotonic": end}
@@ -48,8 +70,10 @@ def reads_for(items, observations=()):
             read_ids = tuple(dict.fromkeys(r for kind in category.kinds for r in kind.reads))
         for read_id in read_ids:
             declared = bindings.read_for(platform, read_id, item.cell)
-            instance = ReadInstance.create(item.device, platform, declared.read_id,
-                                           item.cell, {}, declared.command)
+            # A read with a parameter is sealed for the claim's own subject, as planning seals it.
+            parameters = declared.arguments(item.subject, None) if declared.parameters else {}
+            instance = ReadInstance.create(item.device, platform, declared.read_id, item.cell, parameters,
+                                           declared.command_for(parameters, item.cell))
             reads[instance.read] = instance
     return list(reads.values())
 
@@ -81,8 +105,14 @@ def preservation_evaluate(context, devices, observations, obligations, *, policy
 
 
 def substitute_parse(monkeypatch, platform, parse, *, category="bgp", reads=None):
-    """Replace each selected read's parser, retaining shared declaration identity."""
+    """Replace each selected read's parser, retaining shared declaration identity.
+
+    The substituted parser stands for the selected reads alone, so an IOS session claim then reads
+    the summary only, not the neighbor detail (bgp_detail.summary_only). Other kind reads stay.
+    """
     from dataclasses import replace
+
+    import bgp_detail
 
     binding = bindings.get(category, platform)
     selected = binding.reads if reads is None else tuple(reads)
@@ -93,4 +123,5 @@ def substitute_parse(monkeypatch, platform, parse, *, category="bgp", reads=None
         if candidate is binding or any(a is not b for a, b in zip(changed, current)):
             monkeypatch.setitem(bindings.REGISTRY, key, replace(candidate, reads=changed))
     monkeypatch.setattr(bindings, "_READ_REGISTRY", bindings._build_read_registry(bindings.REGISTRY))
+    bgp_detail.summary_only(monkeypatch)
     return bindings.get(category, platform)

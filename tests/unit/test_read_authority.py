@@ -3,6 +3,7 @@ import time
 from dataclasses import replace
 from types import SimpleNamespace
 
+import bgp_detail
 import pytest
 from ansible.plugins.action import ActionBase
 from ansible_collections.converg.verify.plugins.action import observe as observe_action
@@ -30,9 +31,12 @@ def recorded_observe(monkeypatch, tmp_path):
     run = spool.open_run(base_dir=tmp_path)
     seen = []
 
+    # The neighbor detail read answers with the complete no-timer record.
+    details = bgp_detail.no_timer()
+
     def reader(socket, command, timeout):
         seen.append(command)
-        return (FIXTURES / "ios_bgp_summary_established.txt").read_text()
+        return details.get(command) or (FIXTURES / "ios_bgp_summary_established.txt").read_text()
 
     monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
     monkeypatch.setattr(observe_action, "_read", reader)
@@ -116,7 +120,9 @@ def test_observe_records_read_identity_failure(recorded_observe):
 def test_genuine_plan_still_observes(recorded_observe):
     plan = plan_for()
     seen, stored, fragment = recorded_observe(plan)
-    assert seen and set(seen) == {plan.reads[0].command}
+    # Only sealed commands are sent: the summary, and the session claim's neighbor detail.
+    assert seen and set(seen) == {read.command for read in plan.reads}
+    assert [read.read_id for read in plan.reads] == ["bgp.summary", bgp.NEIGHBOR_DETAIL_READ]
     assert all(item["error"] is None for item in fragment["observations"])
     assert deciding.reconcile(stored, [fragment], run_id=stored["run_id"]).status == "PASS"
 

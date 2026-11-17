@@ -101,8 +101,10 @@ def test_writer_still_refuses_unsanitized_external_text(raw, tmp_path):
 
 def test_finding_and_summary_bound_diagnostics():
 
+    # The claim reads the summary alone, so the one failed read gives its diagnostic.
     item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
-                      {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)
+                      {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name,
+                      reads=(bgp_read().read,))
     observation = record({}, count=0, error="failure " * 200)
     decision = decide_observations([item], [observation], [])
     assert len(decision.findings[0].detail) == evidence_text.MAX_MESSAGE

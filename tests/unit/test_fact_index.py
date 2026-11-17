@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 
+import bgp_detail
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
@@ -22,9 +23,15 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Observation,
     ReadInstance,
 )
-from read_fixtures import bgp_read, record, substitute_parse, timing
+from read_fixtures import bgp_read, detail_value, record, substitute_parse, timing
 from test_observing import Clock
 from test_seal_logic import HOSTVARS, bgp_task
+
+
+@pytest.fixture(autouse=True)
+def _one_read(monkeypatch):
+    # These tests count the reads, rounds and decodes of a one-read IOS plan.
+    bgp_detail.summary_only(monkeypatch)
 
 
 def value(state="Established", remote_as=65002, seconds=None):
@@ -45,7 +52,14 @@ def inputs(*, policy=None, values=None):
     observed = replace(observed, rounds=tuple(Acquisition(n, val, timing(policy.initial_delay + n * interval,
                                                                         policy.initial_delay + n * interval))
                                               for n, val in enumerate(values or [value()])))
-    fragment = {"device": "ios-01", "plan_digest": plan.digest(), "observations": [observed.to_dict()]}
+    # Outside this module the IOS binding seals each session claim's neighbor detail read: it answers
+    # every round with the complete no-timer record and the remote AS that round's summary shows.
+    details = [replace(observed, read=read.read, rounds=tuple(replace(item, value=detail_value(
+        read.parameters["peer"], ((item.value.get("neighbors") or {}).get(read.parameters["peer"]) or {}).get(
+            "remote_as") or 65002)) for item in observed.rounds))
+        for read in plan.reads if read.read_id == bgp.NEIGHBOR_DETAIL_READ]
+    fragment = {"device": "ios-01", "plan_digest": plan.digest(),
+                "observations": [observed.to_dict(), *(item.to_dict() for item in details)]}
     return {**plan.to_dict(), "digest": plan.digest()}, fragment, plan, observed
 
 

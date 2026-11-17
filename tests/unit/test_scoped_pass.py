@@ -336,6 +336,7 @@ def hsrp_inputs(category, vlan='10', count=5):
 
 
 def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp_path, monkeypatch):
+    from read_fixtures import detail_read
     from test_verdict import established_obligations, observations_for
 
     bgp = established_obligations()
@@ -364,7 +365,8 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
                                     declared.cell, {}, declared.command)
     plan = seal({**deepcopy(PLAN), 'run_id': run.token,
                  'devices': ['ios-01', 'ios-02'],
-                 'reads': [*PLAN['reads'], hsrp_read.to_dict()],
+                 # The IOS session claim also seals its neighbor's detail read.
+                 'reads': [*PLAN['reads'], detail_read().to_dict(), hsrp_read.to_dict()],
                  'packs': {'ios-01': 'cisco.ios.ios', 'ios-02': 'cisco.ios.ios'},
                  'obligations': [item.to_dict() for item in hsrp + bgp]})
     spool.write_document(run, 'plan', plan)

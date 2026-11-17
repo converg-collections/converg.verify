@@ -162,7 +162,8 @@ def test_the_expected_as_numbers_are_carried_on_summary_obligations():
 
     assert process.expected == {"local_as": 65001}
     assert neighbor.expected == {"remote_as": 65002}
-    assert session.expected == {"remote_as": 65002}
+    # An IOS session claim also needs the neighbor detail to show no graceful shutdown timer.
+    assert session.expected == {"remote_as": 65002, "graceful_timer": "none"}
 
 
 def test_every_obligation_uses_only_address_family_summary_fields():
@@ -170,7 +171,12 @@ def test_every_obligation_uses_only_address_family_summary_fields():
         [present_intent(), present_intent(peer="10.100.0.3", enabled=False)]
     )
 
-    assert all(set(item.expected).issubset({"local_as", "remote_as"}) for item in derived)
+    # The one other expectation is the IOS neighbor detail guard of an Established session claim.
+    assert all(set(item.expected).issubset({"local_as", "remote_as"}) for item in derived
+               if item.kind != bgp.SESSION_ESTABLISHED)
+    for item in derived:
+        if item.kind == bgp.SESSION_ESTABLISHED:
+            assert set(item.expected) == {"remote_as", "graceful_timer"} and item.expected["graceful_timer"] == "none"
 
 
 @pytest.mark.parametrize("enabled", [None, True, False])

@@ -8,6 +8,7 @@ nothing about the neighbor. Each case compares the plan with and without the ent
 import json
 import re
 
+import bgp_detail
 import pytest
 import verified_rows
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
@@ -57,8 +58,14 @@ def without_peer(plan, peer):
     return [item.to_dict() for item in plan.obligations if item.peer != peer]
 
 
+# An IOS session claim also reads the neighbor detail, so it carries the two detail guards first.
+DETAIL_GUARDS = ["graceful_timer", "detail_state"]
+
+
 def only_state_row(obligation, value, temporal):
-    (row,) = obligation.rows
+    guards = DETAIL_GUARDS if "graceful_timer" in obligation.expected else []
+    assert [item.field for item in obligation.rows] == [*guards, "state"]
+    row = obligation.rows[-1]
     assert (row.field, row.expected, row.temporal) == ("state", c.Equals(value), temporal)
     assert row.missing_detail == MISSING.format(peer=obligation.peer, device=obligation.device)
     assert row.missing_code == "STATE_MISMATCH"
@@ -99,11 +106,13 @@ def test_a_shutdown_only_task_alone_claims_the_process_and_the_session(callback,
     host = HOSTS[vendor][0]
     assert plan.problems == []
     kind = bgp.SESSION_ADMIN_DOWN if shutdown else bgp.SESSION_ESTABLISHED
-    # An IOS `set: false` also claims, from the configuration, that no shutdown line remains.
-    line = [(bgp.NEIGHBOR_NO_SHUTDOWN_LINE, "10.0.0.2", {})] if vendor == "ios" and not shutdown else []
+    # An IOS `set: false` also claims, from the configuration, that no shutdown line remains. Both IOS
+    # claims of an Established session also need the neighbor detail to show no graceful timer.
+    detail = {"graceful_timer": "none"} if vendor == "ios" and not shutdown else {}
+    line = [(bgp.NEIGHBOR_NO_SHUTDOWN_LINE, "10.0.0.2", detail)] if vendor == "ios" and not shutdown else []
     assert [(item.kind, item.peer, dict(item.expected)) for item in plan.obligations] == [
         *line, (bgp.PROCESS_PRESENT, "", {"local_as": int(global_task(vendor)[2]["config"]["as_number"])}),
-        (kind, "10.0.0.2", {})]
+        (kind, "10.0.0.2", detail)]
     session = plan.obligations[-1]
     row = only_state_row(session, "Idle (Admin)" if shutdown else "Established",
                          "samples" if shutdown else "stable")
@@ -121,10 +130,12 @@ def test_shutdown_false_beside_a_plain_neighbor_claims_an_established_session(ca
     with_entry = plan_of(callback, [global_task(vendor, PLAIN, OPEN[vendor])])
     without = plan_of(callback, [global_task(vendor, PLAIN)])
     *line, session = about(with_entry, "10.0.0.2")
-    assert (session.kind, dict(session.expected)) == (bgp.SESSION_ESTABLISHED, {})
+    assert (session.kind, dict(session.expected)) == (
+        bgp.SESSION_ESTABLISHED, {"graceful_timer": "none"} if vendor == "ios" else {})
     only_state_row(session, "Established", "stable")
     assert without_peer(with_entry, "10.0.0.2") == obligations(without)
-    # On IOS the configuration claim adds the configuration read; EOS needs no new read.
+    # On IOS the configuration claim adds the configuration read (the plain neighbor's session claim
+    # already reads a neighbor detail); EOS needs no new read.
     assert [item.kind for item in line] == ([bgp.NEIGHBOR_NO_SHUTDOWN_LINE] if vendor == "ios" else [])
     assert {read.read_id for read in with_entry.reads} - {read.read_id for read in without.reads} == (
         {bgp.CONFIG_READ} if vendor == "ios" else set())
@@ -338,7 +349,8 @@ CASES = {
     "ios-no-row": ("ios", "10.100.0.9", True, ios_summary(IOS_UP), "FAIL"),
     # The configuration read shows no shutdown line for the neighbor.
     "ios-enabled-established": ("ios", "10.100.0.2", False, {
-        **ios_summary(IOS_UP), **ios_config((FIXTURES / "ios_running_bgp_established.txt").read_text())}, "PASS"),
+        **ios_summary(IOS_UP), **ios_config((FIXTURES / "ios_running_bgp_established.txt").read_text()),
+        **bgp_detail.no_timer()}, "PASS"),
     "eos-shut": ("eos", "10.100.253.1", True, eos_summary(EOS_ADMIN), "PASS"),
     "eos-established": ("eos", "10.100.255.1", True, eos_summary(EOS_ADMIN), "FAIL"),
     "eos-no-row": ("eos", "10.100.253.9", True, eos_summary(EOS_ADMIN), "FAIL"),
@@ -398,8 +410,10 @@ def test_a_shutdown_only_task_end_to_end(callback, tmp_path, monkeypatch, case):
         # The run never names a remote AS, so neither the claim nor any sentence converg writes
         # states one. The observed summary row keeps the remote AS the device reported.
         claim = sealed["obligations"][-1]
-        assert claim["expected"] == {} and [row["field"] for row in claim["rows"]] == ["state"]
-        texts = [claim["rows"][0][name] for name in ("detail", "missing_detail", "human_read")]
+        guards = DETAIL_GUARDS if vendor == "ios" and not shutdown else []
+        assert claim["expected"] == ({"graceful_timer": "none"} if guards else {})
+        assert [row["field"] for row in claim["rows"]] == [*guards, "state"]
+        texts = [row[name] for row in claim["rows"] for name in ("detail", "missing_detail", "human_read")]
         texts += [verdict["summary"], decision.summary]
         assert all(re.search(rf"\b{REMOTE[vendor]}\b", text) is None for text in texts), texts
         if status == "PASS":
@@ -562,7 +576,8 @@ def test_an_ios_shutdown_false_fails_while_a_graceful_line_remains(callback, con
     (record,) = captured(callback, [(host, action_name, {"config": {"as_number": "65001", key: [entry]},
                                                          "state": "merged"})])
     plan = plan_for({**record, "host": host})
-    sealed, fragments, _ = observe(plan, {**ios_config((FIXTURES / config).read_text()), **ios_summary(IOS_UP)})
+    sealed, fragments, _ = observe(plan, {**ios_config((FIXTURES / config).read_text()), **ios_summary(IOS_UP),
+                                          **bgp_detail.no_timer()})
     decision = deciding.reconcile(sealed, fragments)
     assert decision.status == status, decision.summary
     (line,) = no_shutdown_line(plan, "10.100.0.2")
@@ -620,7 +635,8 @@ def test_an_ios_shutdown_false_cannot_pass_while_a_family_holds_a_shutdown_line(
     assert plan.obligations[-1].kind == bgp.SESSION_ESTABLISHED
     summary = IOS_UP.replace("10.100.0.2      ", "10.0.0.2        ")
     assert summary != IOS_UP
-    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(summary)})
+    # The detail is a complete record with no timer: a readable detail never clears an unreadable line.
+    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(summary), **bgp_detail.no_timer("10.0.0.2")})
     decision = deciding.reconcile(sealed, fragments)
     result = next(item for item in decision.findings if item.obligation_id == line.obligation_id)
     session = next(item for item in decision.findings if item.obligation_id == plan.obligations[-1].obligation_id)
@@ -673,7 +689,8 @@ def test_a_member_whose_group_holds_a_shutdown_line_cannot_pass_on_its_clear(cal
     plan = plan_for({**record, "host": host})
     (line,) = no_shutdown_line(plan, "10.100.0.2")
     assert plan.obligations[-1].kind == bgp.SESSION_ESTABLISHED
-    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(IOS_UP)})
+    # The detail is a complete record with no timer: a readable detail never clears an unreadable line.
+    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(IOS_UP), **bgp_detail.no_timer()})
     decision = deciding.reconcile(sealed, fragments)
     result = next(item for item in decision.findings if item.obligation_id == line.obligation_id)
     session = next(item for item in decision.findings if item.obligation_id == plan.obligations[-1].obligation_id)
@@ -708,7 +725,7 @@ def test_an_ios_shutdown_false_cannot_pass_through_a_peer_template(callback, con
     plan = plan_for({**record, "host": host})
     (line,) = no_shutdown_line(plan)
     summary = IOS_UP.replace("10.100.0.2      ", "10.0.0.2        ")
-    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(summary)})
+    sealed, fragments, _ = observe(plan, {**ios_config(config), **ios_summary(summary), **bgp_detail.no_timer("10.0.0.2")})
     decision = deciding.reconcile(sealed, fragments)
     result = next(item for item in decision.findings if item.obligation_id == line.obligation_id)
     assert decision.status == "FAIL" and "EVIDENCE_UNAVAILABLE" in decision.codes, decision.summary

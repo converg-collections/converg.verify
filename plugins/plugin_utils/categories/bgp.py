@@ -27,6 +27,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils.obligations import 
     ObligationIdCollision,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
+from ansible_collections.converg.verify.plugins.plugin_utils.packs.interface_blocks import (
+    IOS as IOS_PLATFORM,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import finite_nonnegative
 
 PROCESS_PRESENT = "bgp.process.present"
@@ -145,7 +148,8 @@ GRACEFUL_STATE = "graceful"
 # retires the subject. Nothing else writes or resets it.
 GRACEFUL_JUSTIFICATION = (
     "S-graceful-unclaimed: marks a neighbor the run shut down gracefully and no later task cleared; "
-    "converg derives no session claim from it; the router bgp configuration prints the shutdown graceful line")
+    "converg derives no session claim from it; while the timer runs the router bgp configuration prints no "
+    "shutdown line for the neighbor, and after it a plain shutdown line")
 
 
 def _graceful(intent):
@@ -370,13 +374,15 @@ def omega(intents, identifier=None):
 
         session_kind = _SESSION_KIND_BY_ENABLED[intent.enabled]
         if session_kind == SESSION_ESTABLISHED and _shutdown_cleared(intent):
-            add(_make(intent.device, NEIGHBOR_NO_SHUTDOWN_LINE, intent.peer, {}, intent.cell), shutdown_lines)
+            add(_make(intent.device, NEIGHBOR_NO_SHUTDOWN_LINE, intent.peer,
+                      _detail_expected(intent, NEIGHBOR_NO_SHUTDOWN_LINE), intent.cell), shutdown_lines)
         # Without a remote AS the claim is the session state alone; it never states a remote AS.
         expected = (
             {"remote_as": intent.remote_as}
             if session_kind in {SESSION_ESTABLISHED, SESSION_ADMIN_DOWN} and intent.remote_as is not None
             else {}
         )
+        expected.update(_detail_expected(intent, session_kind))
         add(
             _make(
                 intent.device,
@@ -391,6 +397,18 @@ def omega(intents, identifier=None):
     first_summary = sum(item.kind in {NEIGHBOR_UNNAMED_ABSENT, VRF_UNNAMED_ABSENT} for item in derived)
     derived[first_summary:first_summary] = shutdown_lines
     return derived
+
+
+def _detail_expected(intent, kind):
+    """`{"graceful_timer": "none"}` when the intent's platform joins the neighbor detail read to this kind.
+
+    `DETAIL_PLATFORMS` is the one declaration: the binding of each such platform derives its kind
+    reads from it, so a claim never expects a field no sealed read gives. On IOS the session claim and
+    the no-shutdown-line claim then also need the detail to show no running graceful shutdown timer,
+    and a session state that agrees with the claim (see rows_for).
+    """
+    joined = kind in DETAIL_KINDS and getattr(intent, "platform", None) in DETAIL_PLATFORMS
+    return {"graceful_timer": "none"} if joined else {}
 
 
 def for_device(items, device):
@@ -429,6 +447,10 @@ FIELDS = (
                 lambda value: isinstance(value, tuple) and all(
                     isinstance(name, str) and _CONFIG_VRF.fullmatch(name) for name in value), optional=True),
     c.FactField("state", c.Role.STATE, optional=True, values={"Established", "Idle", "Idle (Admin)"}),
+    # From the IOS neighbor detail read only: whether a graceful shutdown timer runs, and the session
+    # state the same detail prints, so a claim never joins a detail taken after the session changed.
+    c.FactField("graceful_timer", c.Role.STATE, optional=True, values={"running", "none"}),
+    c.FactField("detail_state", c.Role.STATE, optional=True, values={"Established", "Idle", "Idle (Admin)"}),
     c.FactField("prefixes", c.Role.COUNTER, lambda v: v is None or type(v) is int, True),
     c.FactField("age", c.Role.WITNESS, lambda v: v is None or isinstance(v, Mapping), True),
 )
@@ -440,6 +462,14 @@ def _declared(name):
 
 ACTIVATION_READ = "bgp.activation"
 CONFIG_READ = "bgp.config"
+# `show ip bgp neighbors P` on IOS. While a graceful shutdown timer runs, the session stays Established
+# and the running configuration prints no shutdown line for the neighbor; only this read shows the timer
+# (measured on IOS XE 17.06.05). The claim kinds that read it are a platform addition (kind_reads).
+NEIGHBOR_DETAIL_READ = "bgp.neighbor_detail"
+DETAIL_KINDS = (SESSION_ESTABLISHED, NEIGHBOR_NO_SHUTDOWN_LINE)
+# The platforms whose claims of those kinds also read the neighbor detail. Each one's binding declares
+# the read and derives its kind reads from this set (bindings/ios_bgp.py).
+DETAIL_PLATFORMS = frozenset({IOS_PLATFORM})
 _FAMILY_NAMES = {"ipv4": "IPv4 unicast", "ipv6": "IPv6 unicast"}
 
 
@@ -452,7 +482,8 @@ def decode(device, values, cell=CELL, unreadable=None):
     if CONFIG_READ in values:
         if "bgp.summary" in values:
             raise ValueError("BGP configuration is decoded alone, never joined to the session summary")
-        return configuration_family(device, values[CONFIG_READ], cell, unreadable)
+        return _join_detail(configuration_family(device, values[CONFIG_READ], cell, unreadable), values,
+                            "the router bgp configuration")
     value = values["bgp.summary"]
     if not isinstance(value, Mapping) or not isinstance(value.get("neighbors"), Mapping):
         raise TypeError("the normalized observation has no neighbors mapping")
@@ -506,7 +537,78 @@ def decode(device, values, cell=CELL, unreadable=None):
                                           "state per family only for activated peers"},
             )
         )
-    return c.FamilyFacts(tuple(records), process_fact(device, value, cell))
+    return _join_detail(c.FamilyFacts(tuple(records), process_fact(device, value, cell)), values, "the session summary")
+
+
+# Why a neighbor's detail fields are unreadable, by the detail value or the join problem.
+_DETAIL_TEXT = {
+    "unknown_line": ("the neighbor detail of {peer} prints a shutdown line converg does not know, so converg "
+                     "cannot tell whether a graceful shutdown timer runs"),
+    "incomplete": ("the neighbor detail of {peer} is not a complete record in the form converg reads, so "
+                   "converg cannot tell whether a graceful shutdown timer runs"),
+    "not_described": ("the neighbor detail read did not describe neighbor {peer} in the form converg reads, so "
+                      "converg cannot tell whether a graceful shutdown timer runs"),
+    "remote_as": ("the neighbor detail of {peer} shows remote AS {detail}, but {other} shows {joined}, so "
+                  "converg cannot join the two reads"),
+}
+
+
+def _sealed_details(values):
+    """Each neighbor a detail read of the group was sealed for, with the record the read printed for it.
+
+    The neighbor comes from the sealed read's own parameter, never from the output. The record is None
+    when the output describes no neighbor, or another one.
+    """
+    reads = getattr(values, "reads", None)
+    if reads is None:
+        value = values.get(NEIGHBOR_DETAIL_READ)
+        return {} if value is None else dict(value["neighbors"])
+    found = {}
+    for reference, read in reads.items():
+        if read.read_id != NEIGHBOR_DETAIL_READ:
+            continue
+        peer, printed = read.parameters.get("peer"), values.instances[reference]["neighbors"]
+        found[peer] = printed.get(peer) if set(printed) <= {peer} else None
+    return found
+
+
+def _join_detail(family, values, other):
+    """Add the neighbor detail's timer and session state to the sealed neighbor's record.
+
+    Only a record the summary or the configuration already holds is joined: the detail is a lookup by
+    key and never proves that a neighbor is configured. A record the detail cannot give is unreadable,
+    with a sentence that names the cause. A remote AS that differs between the two reads leaves both
+    detail fields unreadable.
+    """
+    details = _sealed_details(values)
+    if not details:
+        return family
+    joined = []
+    for fact in family.records:
+        peer = fact.subject.key
+        if peer not in details:
+            joined.append(fact)
+            continue
+        detail, problems = details[peer], {}
+        if detail is None:
+            problems = dict.fromkeys(("graceful_timer", "detail_state"), _DETAIL_TEXT["not_described"].format(peer=peer))
+        elif "remote_as" in fact.values and fact.values["remote_as"] != detail["remote_as"]:
+            problems = dict.fromkeys(("graceful_timer", "detail_state"), _DETAIL_TEXT["remote_as"].format(
+                peer=peer, detail=detail["remote_as"], other=other, joined=fact.values["remote_as"]))
+        else:
+            timer = detail["graceful_timer"]
+            if timer not in {"running", "none"}:
+                problems["graceful_timer"] = _DETAIL_TEXT[timer].format(peer=peer)
+            if "state" not in detail:
+                problems["detail_state"] = _DETAIL_TEXT.get(timer, _DETAIL_TEXT["incomplete"]).format(peer=peer)
+        added = {name: value for name, value in (("graceful_timer", (detail or {}).get("graceful_timer")),
+                                                  ("detail_state", (detail or {}).get("state")))
+                 if name not in problems}
+        joined.append(replace(
+            fact, values={**fact.values, **added}, unreadable=fact.unreadable | set(problems),
+            unreadable_reasons={**fact.unreadable_reasons, **dict.fromkeys(problems, "field_unreadable")},
+            unreadable_text={**fact.unreadable_text, **problems}))
+    return replace(family, records=tuple(joined))
 
 
 def _activation_peers(summary, activation, cell):
@@ -636,9 +738,12 @@ def rows_for(obligation):
         return _unnamed_rows(obligation)
     if obligation.kind == VRF_UNNAMED_ABSENT:
         return _unnamed_vrf_rows(obligation)
-    if not set(expected) <= {"local_as", "remote_as"}:
+    detail = "graceful_timer" in expected
+    if not set(expected) <= {"local_as", "remote_as", "graceful_timer"}:
         raise ValueError("BGP expectation has undeclared fields")
-    if any(not _asn(value) or value < 1 for value in expected.values()):
+    if detail and (obligation.kind not in DETAIL_KINDS or expected["graceful_timer"] != "none"):
+        raise ValueError("BGP expectation names the graceful shutdown timer outside its claim kinds")
+    if any(not _asn(value) or value < 1 for name, value in expected.items() if name != "graceful_timer"):
         raise ValueError("BGP expectation has an invalid autonomous system number")
     peer = subject.key
     read_id = "bgp.summary"
@@ -673,6 +778,29 @@ def rows_for(obligation):
                               detail=f"neighbor {peer} reports a different remote AS"),
                           missing_detail=f"neighbor {peer} is not configured in VRF {vrf}"),
                   ) if "remote_as" in expected else ()
+    # The neighbor detail rows, when the claim joins that read. Each is checked at every read the claim
+    # is judged on, also inside an age interval. A timer row of `none` alone could join a detail taken
+    # after the session changed, so the detail's own session state must agree with the claim too.
+    timer = (replace(row("graceful_timer", "none", read_id=NEIGHBOR_DETAIL_READ,
+                         detail=f"neighbor {peer} has a graceful shutdown timer running on {subject.device}, "
+                                "and the session will reset when the timer ends"),
+                     missing_detail=no_row if obligation.kind == SESSION_ESTABLISHED else
+                     f"neighbor {peer} is not configured in VRF {vrf}"),) if detail else ()
+    detail_state = {
+        # A session the detail shows down did not stay Established, as the state row says; when both
+        # fail, the state row's text is the one shown.
+        SESSION_ESTABLISHED: (replace(
+            row("detail_state", "Established", read_id=NEIGHBOR_DETAIL_READ, code="CONVERGENCE_TIMEOUT",
+                detail=f"the neighbor detail of {peer} on {subject.device} does not show the session Established; "
+                       "the session changed between the reads of one round, or left Established"),
+            missing_detail=no_row, missing_code="STATE_MISMATCH"),),
+        NEIGHBOR_NO_SHUTDOWN_LINE: (replace(
+            row("detail_state", "Established", read_id=NEIGHBOR_DETAIL_READ,
+                detail=f"the neighbor detail of {peer} on {subject.device} shows the session administratively "
+                       "shut down, so a shutdown is in force"),
+            expected=c.OneOf(frozenset({"Established", "Idle"})),
+            missing_detail=f"neighbor {peer} is not configured in VRF {vrf}"),),
+    }.get(obligation.kind, ()) if detail else ()
     rules = {
         PROCESS_PRESENT: (row("local_as", expected.get("local_as"),
                               detail="the device reports a different local AS"),),
@@ -708,7 +836,11 @@ def rows_for(obligation):
         raise ValueError("the address family summary cannot prove that a neighbor configuration is absent")
     if obligation.kind not in rules:
         raise ValueError(f"converg has no evaluation rule for obligation kind {obligation.kind!r}")
-    result = rules[obligation.kind]
+    # The detail rows come first: when two rows fail with one code, the verdict keeps the later row's
+    # text, so the summary's or the configuration's own text stays the one shown.
+    result = timer + detail_state + rules[obligation.kind]
+    if detail and not timer:
+        raise ValueError("BGP expectation names the graceful shutdown timer outside its claim kinds")
     for item in result:
         if item.field in {"local_as", "remote_as"} and not _asn(item.expected.value):
             raise ValueError(f"obligation {obligation.obligation_id} has no valid {item.field} expectation")
@@ -2073,3 +2205,102 @@ def validate_config(value: Any, label: str = "bgp configuration") -> None:
                     not isinstance(family, str) or not _CONFIG_FAMILY.fullmatch(family) or type(state) is not bool
                     for family, state in neighbor["activated"].items()):
                 raise ValueError(f"{where}.neighbors[{peer!r}].activated must map family names to booleans")
+
+
+# The IOS neighbor detail read, `show ip bgp neighbors P`, under the secret rule. The value holds, for the
+# one neighbor the output describes, its remote AS, its session state and whether a graceful shutdown
+# timer runs. Every other line is dropped while parsing. The forms below are the captured ones (the lab
+# device, IOS XE 17.06.05, 45 unfiltered reads): every line that holds `shut` in them is one of the four lines
+# here, a complete record holds one state line, and it ends with one of the two record ends.
+DETAIL_VALUES = frozenset({"running", "none", "unknown_line", "incomplete"})
+_DETAIL_HEADER = re.compile(r"BGP neighbor is (?P<peer>[^,\s]+),  remote AS (?P<asn>[0-9.]{1,16}), .* link")
+_DETAIL_STATE = re.compile(r"  BGP state = (?P<word>[A-Za-z]+)(?:, (?:up|down) for [0-9a-z:]+)?")
+_DETAIL_WORDS = frozenset({"Idle", "Connect", "Active", "OpenSent", "OpenConfirm", "Established"})
+_DETAIL_ADMIN = " Administratively shut down"
+_DETAIL_TIMER = re.compile(r"  Graceful Shutdown Timer running, schedule to reset the peer in \d{2}:\d{2}:\d{2} seconds")
+_DETAIL_ATTRIBUTE = re.compile(r"  Graceful Shutdown (?:Community|Localpref) set to \d{1,10}")
+_DETAIL_ENDS = (re.compile(r"TCP Semaphore +0x[0-9A-F]+ +FREE"), re.compile(r"  No active TCP connection"))
+
+
+def parse_neighbor_detail(raw):
+    """Project `show ip bgp neighbors P` to the typed detail value; never keep a line.
+
+    An output that does not start with one neighbor's header names no neighbor. For the neighbor it
+    names, `graceful_timer` is `running` when the timer line is present, `none` only when the record is
+    complete and holds no shutdown line other than the administrative one, `unknown_line` when a line
+    about shutdown is not one of the captured forms, and `incomplete` otherwise. The state is kept only
+    when the record is read as running or none.
+    """
+    where = f"converg could not read {NEIGHBOR_DETAIL_READ}"
+    if not isinstance(raw, str):
+        raise PackError(f"{where}: the output is not text")
+    lines = [line.rstrip() for line in raw.split("\n")]
+    for number, line in enumerate(lines, 1):
+        if "--More--" in line or any((ord(char) < 32 and char != "\t") or ord(char) == 127 for char in line):
+            raise PackError(f"{where}: line {number}: incomplete output")
+    content = [line for line in lines if line.strip()]
+    header = _DETAIL_HEADER.fullmatch(content[0]) if content else None
+    headers = [line for line in content if re.match(r"BGP\s+neighbor\s+is\b", line.lstrip())]
+    if header is None or len(headers) != 1:
+        return {"neighbors": {}}
+    peer, remote_as = _configured_peer(header["peer"]), _detail_asn(header["asn"])
+    if peer is None or peer != header["peer"] or "." not in peer or remote_as is None:
+        return {"neighbors": {}}
+    # Count every state line before checking its syntax, so malformed duplicates cannot disappear.
+    state_lines = [line for line in content if re.match(r"BGP\s+state\b", line.lstrip())]
+    states = [match["word"] for match in map(_DETAIL_STATE.fullmatch, state_lines) if match is not None]
+    timers = sum(_DETAIL_TIMER.fullmatch(line) is not None for line in content)
+    attributes = sum(_DETAIL_ATTRIBUTE.fullmatch(line) is not None for line in content)
+    admin = sum(line == _DETAIL_ADMIN for line in content)
+    unknown = sum("shut" in line.lower() for line in content) - timers - attributes - admin
+    state = None
+    if len(state_lines) == len(states) == 1 and states[0] in _DETAIL_WORDS:
+        state = "Established" if states[0] == "Established" else "Idle"
+        if admin:
+            # Captured only beside `BGP state = Idle`; beside any other state it is not the captured form.
+            unknown += states[0] != "Idle"
+            state = "Idle (Admin)"
+    complete = state is not None and any(end.fullmatch(content[-1]) for end in _DETAIL_ENDS)
+    if unknown or timers > 1 or admin > 1 or (attributes and not timers) or (admin and timers):
+        timer = "unknown_line"
+    elif timers:
+        # Positive evidence, also in a record cut short.
+        timer = "running"
+    else:
+        timer = "none" if complete else "incomplete"
+    record = {"remote_as": remote_as, "graceful_timer": timer}
+    if state is not None and timer in {"running", "none"}:
+        record["state"] = state
+    return {"neighbors": {peer: record}}
+
+
+def _detail_asn(text):
+    match = _CONFIG_ASN.fullmatch(text)
+    if match is None:
+        return None
+    high, low = match.groups()
+    value = int(high) if low is None else (int(high) * 65536 + int(low) if int(high) <= 65535 and int(low) <= 65535
+                                           else 0)
+    return value if 1 <= value <= MAX_AS_NUMBER else None
+
+
+def validate_neighbor_detail(value: Any, label: str = "bgp neighbor detail") -> None:
+    """Admit only the typed detail projection: one address, an AS number, a state word and a timer word."""
+    detail = _mapping(value, label, frozenset({"neighbors"}))
+    neighbors = detail["neighbors"]
+    if not isinstance(neighbors, Mapping) or len(neighbors) > 1:
+        raise ValueError(f"{label}.neighbors must be an object with at most one neighbor")
+    for peer, data in neighbors.items():
+        _ipv4(peer, f"{label}.neighbors key")
+        if "." not in peer:
+            raise ValueError(f"{label}.neighbors key must be an IPv4 address")
+        where = f"{label}.neighbors[{peer!r}]"
+        record = _mapping(data, where, frozenset({"remote_as", "graceful_timer", "state"}), allow_subset=True)
+        if not {"remote_as", "graceful_timer"} <= set(record):
+            raise ValueError(f"{where} is missing required fields")
+        _as_number(record["remote_as"], f"{where}.remote_as")
+        if not isinstance(record["graceful_timer"], str) or record["graceful_timer"] not in DETAIL_VALUES:
+            raise ValueError(f"{where}.graceful_timer has an invalid value")
+        if "state" in record and (record["graceful_timer"] not in {"running", "none"} or not isinstance(
+                record["state"], str) or record["state"] not in {"Established", "Idle", "Idle (Admin)"}):
+            raise ValueError(f"{where}.state has an invalid value")

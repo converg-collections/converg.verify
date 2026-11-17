@@ -8,7 +8,7 @@ proof in lab/RUNBOOK.md covers those.
 ansible-connection creates the Unix socket and exposes the test connection's
 get(command=...) through JSON RPC. The unchanged observe action reads
 self._connection.socket_path and calls Connection(socket_path).get(...).
-The test connection returns committed real device captures byte for byte.
+The test connection returns committed device captures. Synthetic variants are named below.
 Vendor config modules are test stubs. They do not configure a device, but they
 validate with the installed vendor's own argument spec. The direct execution
 tests run them through netcommon's network action in the worker, as the vendor
@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -273,6 +274,7 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
         # The transport uses its existing filename; the capture bytes are unchanged.
         shutil.copyfile(CAPTURES / "ios_bgp_summary_established_1d.txt",
                         fixture_dir / settings["fixture"])
+        copy_detail(fixture_dir, settings["peer"])
         environment["CONVERG_TEST_FIXTURE_DIR"] = str(fixture_dir)
     if extra_peer is not None:
         # Synthetic extra rows exercise population and wiring, not certification.
@@ -292,6 +294,8 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
             raw = json.dumps(data)
         if vendor == "eos":
             shutil.copyfile(CAPTURES / "eos_clock_silent.json", fixture_dir / "eos_clock_silent.json")
+        else:
+            copy_detail(fixture_dir, settings["peer"])
         (fixture_dir / settings["fixture"]).write_text(raw)
         environment["CONVERG_TEST_FIXTURE_DIR"] = str(fixture_dir)
     files = [root / "playbook.yml"]
@@ -330,6 +334,14 @@ def run_playbook(replay, *, vendor="ios", scenario="clean", mode="enforce", chec
     )
 
 
+def copy_detail(directory, peer):
+    target = directory / "bgp_timer/no_timer_detail.txt"
+    target.parent.mkdir()
+    # SYNTHETIC for the day-age case: change only the peer address to match its summary.
+    raw = (CAPTURES / "bgp_timer/no_timer_detail.txt").read_text()
+    target.write_text(raw.replace("10.100.0.2", peer))
+
+
 def read_result(run):
     assert (run.root / "published.json").is_file(), run.output
     published = json.loads((run.root / "published.json").read_text())
@@ -363,7 +375,10 @@ def read_result(run):
     assert evidence["reads"] == plan["reads"]
     assert plan["devices"] == sorted({read["device"] for read in plan["reads"]})
     assert plan["devices"] == sorted({item["subject"]["device"] for item in plan["intents"]})
-    assert all(item["reads"] == [r["read"] for r in plan["reads"]] for item in evidence["obligations"])
+    for item in evidence["obligations"]:
+        expected_reads = [read["read"] for read in plan["reads"]
+                          if read["read_id"] != "bgp.neighbor_detail" or item["kind"] == "bgp.session.established"]
+        assert item["reads"] == expected_reads
     assert evidence["preservation"] == published["preservation"]
     assert published["preservation"]["enabled"] is run.preservation
     assert len(published["preservation"]["open"]) == (3 if run.preservation else 0)
@@ -395,9 +410,14 @@ def read_result(run):
             expected_neighbors["10.100.0.3"] = dict(expected_neighbors[run.settings["peer"]])
             if run.host == "ios-01" and run.extra_peer == "young":
                 expected_neighbors["10.100.0.3"]["age"] = ios_age("00:00:00", "Established")
-        assert observation["rounds"][-1]["value"] == {
-            "local_as": run.settings["local_as"], "neighbors": expected_neighbors,
-        }
+        if sealed_read["read_id"] == "bgp.neighbor_detail":
+            assert sealed_read["parameters"] == {"peer": run.settings["peer"]}
+            expected = {"neighbors": {run.settings["peer"]: {
+                "remote_as": run.settings["remote_as"], "graceful_timer": "none", "state": "Established"}}}
+        else:
+            assert sealed_read["read_id"] == "bgp.summary"
+            expected = {"local_as": run.settings["local_as"], "neighbors": expected_neighbors}
+        assert observation["rounds"][-1]["value"] == expected
         assert observation["error"] is None
         assert len(observation["rounds"]) == (1 if run.host == "ios-01" else 3)
         for number, acquisition in enumerate(observation["rounds"]):
@@ -450,15 +470,19 @@ def read_result(run):
 
 def assert_rpc_replay(run):
     calls = [json.loads(line) for line in (run.root / "rpc.jsonl").read_text().splitlines()]
-    assert len(calls) == (1 if run.host == "ios-01" else 6)
+    fixtures = {run.settings["command"]: run.settings["fixture"]}
+    if run.host == "ios-01":
+        fixtures[f"show ip bgp neighbors {run.settings['peer']}"] = "bgp_timer/no_timer_detail.txt"
+    else:
+        fixtures["show clock | json"] = "eos_clock_silent.json"
+    rounds = 1 if run.host == "ios-01" else 3
+    assert Counter(call["command"] for call in calls) == Counter({command: rounds for command in fixtures})
     assert len({call["pid"] for call in calls}) == 1
     assert calls[0]["pid"] != os.getpid()
     assert len({call["socket_path"] for call in calls}) == 1
     for call in calls:
         assert call["host"] == run.host
-        is_clock = call["command"] == "show clock | json"
-        assert call["command"] == ("show clock | json" if is_clock else run.settings["command"])
-        expected_fixture = "eos_clock_silent.json" if is_clock else run.settings["fixture"]
+        expected_fixture = fixtures[call["command"]]
         assert call["fixture"] == expected_fixture
         assert call["sha256"] == hashlib.sha256(
             (run.fixture_dir / expected_fixture).read_bytes()
@@ -701,7 +725,9 @@ def test_certified_day_capture_through_real_actions(replay):
     assert_rpc_replay(run)
     assert (run.fixture_dir / run.settings["fixture"]).read_bytes() == (
         CAPTURES / "ios_bgp_summary_established_1d.txt").read_bytes()
-    witness = evidence["observations"][0]["rounds"][0]["value"]["neighbors"]["10.100.255.2"]["age"]
+    summary = next(read["read"] for read in evidence["reads"] if read["read_id"] == "bgp.summary")
+    observation = next(item for item in evidence["observations"] if item["read"] == summary)
+    witness = observation["rounds"][0]["value"]["neighbors"]["10.100.255.2"]["age"]
     assert witness["certified"] is True
     assert witness["seconds"] == 86400
     assert witness["granularity_seconds"] == 3600
@@ -709,7 +735,7 @@ def test_certified_day_capture_through_real_actions(replay):
     assert len(temporal) == 1
     assert temporal[0]["status"] == "met"
     assert temporal[0]["evidence_scope"] == "interval"
-    print(f"{run.root}: PASS, one IOS RPC read, temporal age_witness interval")
+    print(f"{run.root}: PASS, two IOS RPC reads, temporal age_witness interval")
 
 
 def run_fleet(replay, *, vendor, count, read_delay=0.0, fixtures=None, timeout=900):

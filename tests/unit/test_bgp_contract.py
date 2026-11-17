@@ -121,7 +121,11 @@ def test_catalogue_admissions_have_refuting_reader_fixtures():
         assert f"bgp | {platform} | bgp.process.present | bgp.summary | point | none" in rendered
         assert (f"bgp | {platform} | bgp.session.admin_down | bgp.summary | points | "
                 "administrative shutdown evidence is missing") in rendered
-    assert "bgp | cisco.ios.ios | bgp.session.established | bgp.summary | interval | none" in rendered
+    # IOS adds the neighbor detail read to the session claim: only that read shows a graceful timer.
+    assert ("bgp | cisco.ios.ios | bgp.session.established | bgp.summary, bgp.neighbor_detail | interval | none"
+            in rendered)
+    assert ("bgp | cisco.ios.ios | bgp.neighbor.no_shutdown_line | bgp.config, bgp.neighbor_detail | point | "
+            "the router bgp configuration") in rendered
     assert "bgp | arista.eos.eos | bgp.session.established | bgp.summary | interval | none" in rendered
 
 def test_compiled_assertions_and_rows_are_cell_qualified_and_roles_are_typed():
@@ -167,7 +171,10 @@ def test_point_only_platform_cannot_borrow_an_ios_witness(monkeypatch):
     assert result["findings"][0]["exclusion_reason"] is None
     assert "the EOS clock basis is uncertified" in result["findings"][0]["detail"]
     assert bool(bindings.read_for(eos.PLATFORM.platform, "bgp.summary", CELL).witnesses) is False
-    item = replace(session_obligation(), reads=(bgp_read(platform=eos.PLATFORM.platform).read,))
+    # The claim as EOS derives it: EOS has no neighbor detail read, so its claim holds no detail guard.
+    ios_claim = session_obligation()
+    item = replace(ios_claim, expected={k: v for k, v in ios_claim.expected.items() if k != "graceful_timer"})
+    item = replace(item, rows=CATEGORY.rows(item), reads=(bgp_read(platform=eos.PLATFORM.platform).read,))
     observed = record(value(), platform=eos.PLATFORM.platform, count=1)
     result = decide_observations([item], [observed], [])
     assert result.codes == ["CONVERGENCE_TIMEOUT"]

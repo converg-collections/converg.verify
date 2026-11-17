@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
+import bgp_detail
 import pytest
 from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.plugin_utils import (
@@ -44,9 +45,11 @@ def execute(tmp_path, monkeypatch, raw, *, vendor='eos'):
     plan.run_id, plan.observation_started_at = 'review-regression', 10
     clock = Clock()
     clock.seconds = 10
+    # An IOS session claim's neighbor detail read answers with the complete no-timer record.
+    details = {**bgp_detail.no_timer(), 'show clock | json': (FIXTURES / 'eos_clock_silent.json').read_text()}
     observed, _ = observing.observe_device(plan.devices[0], packs.for_platform(plan.packs[plan.devices[0]]),
         [item.to_dict() for item in plan.obligations],
-        lambda command, timeout: (FIXTURES / 'eos_clock_silent.json').read_text() if command == 'show clock | json' else raw,
+        lambda command, timeout: details.get(command, raw),
         reads=plan.reads, policy=plan.sampling_policy, started_at=10, now=clock.now, sleep=clock.sleep,
         utcnow=lambda: '2026-09-24T00:00:20Z')
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
@@ -188,6 +191,8 @@ def test_nested_comparison_through_actions(tmp_path, monkeypatch, expected, actu
     monkeypatch.setitem(categories.REGISTRY, 'bgp', category)
     monkeypatch.setitem(bindings.REGISTRY, ('bgp', binding.platform), binding)
     monkeypatch.setattr(bindings, '_READ_REGISTRY', bindings._build_read_registry(bindings.REGISTRY))
+    # The probe's session claim reads the JSON summary alone.
+    bgp_detail.summary_only(monkeypatch)
     raw = {'local_as': 65001, 'neighbors': {'10.100.0.2': {'remote_as': 65002, 'state': 'Established', 'prefixes': 0}},
            'proof_value': actual}
     result, _ = execute(tmp_path, monkeypatch, json.dumps(raw), vendor='ios')

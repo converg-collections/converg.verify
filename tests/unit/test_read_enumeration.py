@@ -28,6 +28,7 @@ AUDIT = {
        for afi in ('ipv4', 'ipv6') for vrf in ('default', '{vrf}')},
     # The router bgp block prints every configured neighbor of every VRF.
     (I, 'bgp.config', DEFAULT_BGP): True, (E, 'bgp.config', DEFAULT_BGP): True,
+    (I, 'bgp.neighbor_detail', DEFAULT_BGP): False,  # a lookup of the claim's own neighbor only
     **{(E, 'bgp.config', (('afi', afi), ('safi', 'unicast'), ('vrf', '{vrf}'))): True for afi in ('ipv4', 'ipv6')},
     (I, 'ospf.interface', OSPF): True,  # every OSPF interface of every process
     (I, 'ospf.neighbor', OSPF): True,

@@ -10,7 +10,14 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from assertion_fixtures import bgp_intent
-from read_fixtures import bgp_read, decide_observations, record
+from read_fixtures import (
+    bgp_read,
+    decide_observations,
+    detail_read,
+    detail_record,
+    detail_value,
+    record,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -30,8 +37,13 @@ def established_obligations():
         ]
     )
 
-    return [replace(item, reads=(bgp_read().read,), required_samples=(
+    # An IOS session claim also seals its neighbor's detail read, as planning seals it.
+    return [replace(item, reads=(bgp_read().read, *own_detail(item)), required_samples=(
         3 if item.kind in bgp.CATEGORY.temporal_kinds else None)) for item in derived]
+
+
+def own_detail(item):
+    return (detail_read(item.device, item.peer).read,) if "graceful_timer" in item.expected else ()
 
 
 def normalized_value(fixture: str = "ios_bgp_summary_established.txt"):
@@ -47,7 +59,12 @@ def observations_for(items, *, value=None, samples=3):
     if not items:
         return []
     observed = normalized_value() if value is None else value
-    return [record(observed, count=max(1, samples), device=items[0].device)]
+    # Each detail read a claim seals answers with the complete no-timer record, with the remote AS the
+    # summary shows, so the detail agrees with the summary and these tests judge the summary alone.
+    details = [detail_record(item.peer, device=item.device, count=max(1, samples), remote_as=(
+        observed.get("neighbors", {}).get(item.peer, {}).get("remote_as") or 65002))
+        for item in items if own_detail(item) and own_detail(item)[0] in item.reads]
+    return [record(observed, count=max(1, samples), device=items[0].device), *details]
 
 
 def session_obligation():
@@ -328,9 +345,13 @@ def test_forged_streak_is_recomputed_from_full_sample_predicates():
     good = normalized_value()
     wrong = deepcopy(good)
     wrong["neighbors"][item.peer]["remote_as"] = 65999
-    observation = replace(observations_for([item])[0], rounds=tuple(
+    summary, detail = observations_for([item])
+    observation = replace(summary, rounds=tuple(
         Acquisition(n, value, timing()) for n, value in enumerate([wrong, wrong, good])))
-    result = decide_observations([item], [observation], [])
+    # The neighbor detail of each round shows the same remote AS as that round's summary.
+    detail = replace(detail, rounds=tuple(Acquisition(n, detail_value(item.peer, remote_as), timing())
+                                          for n, remote_as in enumerate([65999, 65999, 65002])))
+    result = decide_observations([item], [observation, detail], [])
     assert result.status == "FAIL"
     assert result.codes == ["CONVERGENCE_TIMEOUT"]
     assert "prove 1" in result.summary

@@ -114,7 +114,8 @@ def test_anchor_read_is_sealed_once_per_device_and_digest_bound():
     plan.reads.pop()
     assert plan.digest() != sealed['digest']
     ios_plan = planning.build_plan([bgp_task(1, 'ios-01', '10.100.0.2', '65002', '65001')], HOSTVARS)
-    assert [r.read_id for r in ios_plan.reads] == ['bgp.summary']
+    # The IOS session claim adds its neighbor's detail read; IOS seals no clock read.
+    assert [r.read_id for r in ios_plan.reads] == ['bgp.summary', bgp.NEIGHBOR_DETAIL_READ]
     assert bindings.read_for(ios.PLATFORM.platform, 'platform.clock', c.Cell()) is ios.CLOCK
 
 

@@ -2,6 +2,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
+import bgp_detail
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
@@ -51,6 +52,8 @@ def counter_probe(monkeypatch, counts, *, ages=None, certified=None, resetting=T
                       reads=tuple(replace(r, witnesses=('age', 'uptime')) for r in ios_bgp.READS))
     monkeypatch.setitem(categories.REGISTRY, 'bgp', category)
     monkeypatch.setitem(bindings.REGISTRY, ('bgp', binding.platform), binding)
+    # The probe's session claim reads the summary alone.
+    bgp_detail.summary_only(monkeypatch)
     values = []
     for number, count in enumerate(counts):
         v = value(seconds=(100 + number * interval if ages is None else ages[number]))
@@ -254,9 +257,12 @@ def test_counter_refutation_requires_declaration(monkeypatch):
     values = [value(seconds=100), value(seconds=105)]
     values[0]['neighbors']['10.100.0.2']['prefixes'] = 5
     values[1]['neighbors']['10.100.0.2']['prefixes'] = 9
-    _, _, plan, observed = inputs(values=values)
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Observation
+    _, fragment, plan, _ = inputs(values=values)
     item = temporal(plan)
-    index = FactIndex(plan.reads, [observed], plan.obligations)
+    # Every sealed read of the claim: the summary, and the neighbor detail with no timer.
+    observed = [Observation(**entry) for entry in fragment['observations']]
+    index = FactIndex(plan.reads, observed, plan.obligations)
     row = next(r for r in bgp.rows_for(item) if r.temporal == 'stable')
     first, last = (entry.family.get(row.subject) for entry in index.history(item))
     assert verdict._pair(row, first, last, item, index, plan.sampling_policy, 1) == ('still', {})

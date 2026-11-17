@@ -141,13 +141,20 @@ def test_devices_match_intent_for_every_bgp_fixture(fixture):
 
 
 def test_two_obligations_share_one_sealed_read():
-    plan = plan_for()
+    vendor = "ios"
+    plan = plan_for(vendor)
     assert len(plan.obligations) >= 2
-    assert len(plan.to_dict()["reads"]) == 1
-    read = plan.reads[0]
+    # An IOS session claim also seals the detail read of its own neighbor; no other claim reads it.
+    detail = [read for read in plan.reads if read.read_id == bgp.NEIGHBOR_DETAIL_READ]
+    assert [read.parameters for read in detail] == ([{"peer": "10.100.0.2"}] if vendor == "ios" else [])
+    shared = [read for read in plan.reads if read not in detail]
+    assert len(shared) == 1 and len(plan.to_dict()["reads"]) == 1 + len(detail)
+    read = shared[0]
     assert read.parameters == {}
-    assert all(item.reads == (read.read,) for item in plan.obligations)
-    assert all(item.to_dict()["reads"] == [read.read] for item in plan.obligations)
+    for item in plan.obligations:
+        own = tuple(ref.read for ref in detail if item.kind == bgp.SESSION_ESTABLISHED)
+        assert item.reads == (read.read, *own)
+        assert item.to_dict()["reads"] == [read.read, *own]
 
 
 @pytest.mark.parametrize("change", ["command", "remove", "parameters"])

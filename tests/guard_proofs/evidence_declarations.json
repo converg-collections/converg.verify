@@ -142,8 +142,8 @@
   [
     "bgp-neighbor-key-domain",
     "plugins/plugin_utils/categories/bgp.py",
-    "        _ipv4(peer, f\"{label}.neighbors key\")",
-    "        pass",
+    "    for peer, neighbor in neighbors.items():\n        _ipv4(peer, f\"{label}.neighbors key\")",
+    "    for peer, neighbor in neighbors.items():\n        pass",
     "tests/unit/test_evidence_declarations.py::test_declared_bgp_schema_keeps_existing_refusals"
   ],
   [
@@ -212,14 +212,14 @@
   [
     "bgp-expected-declared-fields",
     "plugins/plugin_utils/categories/bgp.py",
-    "if not set(expected) <= {\"local_as\", \"remote_as\"}:",
+    "if not set(expected) <= {\"local_as\", \"remote_as\", \"graceful_timer\"}:",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_bgp_expected_envelope_keeps_its_declared_fields_and_domains"
   ],
   [
     "bgp-expected-as-domains",
     "plugins/plugin_utils/categories/bgp.py",
-    "if any(not _asn(value) or value < 1 for value in expected.values()):",
+    "if any(not _asn(value) or value < 1 for name, value in expected.items() if name != \"graceful_timer\"):",
     "if False:",
     "tests/unit/test_evidence_declarations.py::test_bgp_expected_envelope_keeps_its_declared_fields_and_domains"
   ],

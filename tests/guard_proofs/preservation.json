@@ -65,8 +65,8 @@
   [
     "state-partition",
     "plugins/plugin_utils/categories/bgp.py",
-    "values={\"Established\", \"Idle\", \"Idle (Admin)\"}),",
-    "values={\"Established\", \"Idle\", \"Idle (Admin)\", \"Unknown\"}),",
+    "    c.FactField(\"state\", c.Role.STATE, optional=True, values={\"Established\", \"Idle\", \"Idle (Admin)\"}),",
+    "    c.FactField(\"state\", c.Role.STATE, optional=True, values={\"Established\", \"Idle\", \"Idle (Admin)\", \"Unknown\"}),",
     "tests/unit/test_preservation.py::test_unknown_normalized_state_is_not_unhealthy_evidence"
   ],
   [

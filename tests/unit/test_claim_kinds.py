@@ -374,7 +374,9 @@ def test_an_uncertified_named_source_gives_points(monkeypatch):
     other = replace(bgp.CATEGORY.kind(bgp.SESSION_ESTABLISHED), witness="uptime")
     carried = replace(binding, witnesses=(*binding.witnesses,
         c.WitnessSource("uptime", c.WitnessKind.EPOCH, "uncertified", resets_on_leaving=True)),
-        reads=tuple(replace(read, witnesses=("age", "uptime")) for read in binding.reads))
+        # The named source joins the age witness on the one read that carries it.
+        reads=tuple(replace(read, witnesses=("age", "uptime")) if "age" in read.witnesses else read
+                    for read in binding.reads))
     monkeypatch.setitem(bindings.REGISTRY, ("bgp", binding.platform), carried)
     assert catalogue.kind_ceiling(bgp.CATEGORY, other, carried) == "points"
     assert catalogue.kind_ceiling(bgp.CATEGORY, bgp.CATEGORY.kind(bgp.SESSION_ESTABLISHED), carried) == "interval"

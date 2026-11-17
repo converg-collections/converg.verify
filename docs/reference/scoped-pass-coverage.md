@@ -101,15 +101,59 @@ remote AS. The entry's `neighbor_address` and shutdown leaves are `verified`.
 When the summary has no row for the neighbor, the result says so and does not
 pass.
 
-On IOS, a `shutdown.set` leaf that is false needs one more claim. A device can
-hold `neighbor X shutdown graceful N` from before the run. The module does not
-read that line back, so `set: false` sends nothing for it, and the session can
-stay Established until the timer ends. When the last shutdown setting of the run
-for a neighbor is an IOS `set: false`, converg also claims, from the router bgp
-configuration, that the neighbor has no shutdown line of any form, plain or
-graceful. The plan then reads the configuration on that device. The leaf is
-`verified` only with both claims, and a remaining graceful line of the neighbor's
-own fails the run.
+On IOS, a `shutdown.set` leaf that is false needs more than the session state.
+A device can hold a shutdown from before the run, and the module does not read
+it back, so `set: false` sends nothing for it. This is what ios-01 (IOS-XE
+17.6.5) showed in the lab on 2026-11-17:
+
+1. While a graceful shutdown timer runs, the session stays Established and the
+   running configuration prints no shutdown line for the neighbor, not even
+   `show running-config all`. This holds for a direct
+   `neighbor P shutdown graceful 60 community 100`, for a peer group's graceful
+   line that a member inherits, and for the same line inside
+   `address-family ipv4`. Only `show ip bgp neighbors P` shows the timer, as
+   `Graceful Shutdown Timer running, schedule to reset the peer in 00:00:57 seconds`
+   followed by the community it sets. The configuration cannot show a running
+   graceful timer.
+2. When the timer ends, the session is Idle (Admin) and the configuration prints
+   a plain `neighbor P shutdown` (or `neighbor PG shutdown` for a group). The
+   configuration then cannot tell a graceful shutdown from a plain one.
+3. A member's `no neighbor P shutdown` does not override its group's shutdown.
+   During the group's timer it restarts the member's timer. A later direct
+   `no neighbor P shutdown` cancels a direct timer.
+4. IOS-XE 17.6.5 refuses `neighbor P shutdown graceful 60` alone
+   (`% Incomplete command.`). It also refuses `neighbor P shutdown community N`
+   and `neighbor P shutdown local-preference` without graceful
+   (`% Invalid input`). cisco.ios 11.4.2 and 11.7.0 send exactly these lines for
+   a `graceful` value alone, a `community` value alone, and
+   `local_preference: true` alone, so such a task fails on this device. It is a
+   partial apply: when the same task also wrote the neighbor's remote AS, that
+   line stayed. The modules' `graceful` with `community` sends
+   `neighbor P shutdown graceful 60 community 100`, which this device accepts,
+   and the timer starts. The modules' `graceful` with `local_preference` was
+   not measured.
+
+So when the last shutdown setting of the run for a neighbor is an IOS
+`set: false`, converg claims two more things. From the router bgp
+configuration, it claims that the neighbor has no shutdown line of any form. From
+`show ip bgp neighbors P`, it claims that no graceful shutdown timer runs. The
+session claim of an IOS neighbor also reads `show ip bgp neighbors P` and needs no
+running timer, since a session that resets when the timer ends is not the asked
+state. A running timer fails both claims, and the detail says that the neighbor
+has a graceful shutdown timer running and that the session will reset when the
+timer ends. converg reads the timer only in the captured form. When the detail
+names another neighbor, prints a shutdown line converg does not know, or is not a
+complete record, the timer is unreadable and the claim cannot pass (it fails with
+`EVIDENCE_UNAVAILABLE`). The reads of one round are taken one after another, and
+a timer can end between them. So the session state in the detail must also agree
+with the claim (Established for the session claim, not Idle (Admin) for the
+no-shutdown-line claim), and the remote AS in the detail must agree with the
+other read. These checks hold at each read. They claim nothing about the time
+between reads. The detail read is declared in the default cell (IPv4 unicast in
+the default VRF), the one cell where converg reads IOS BGP. A cancelled timer
+was not captured in full, so converg has no test of what the detail prints after
+a cancel. The leaf is `verified` only with both claims, and a remaining shutdown
+line of the neighbor's own fails the run.
 A peer group member can take lines from its group. When the configuration
 gives the neighbor's peer group a shutdown line of any form, and the neighbor
 prints no shutdown line of its own, converg cannot read the neighbor's shutdown

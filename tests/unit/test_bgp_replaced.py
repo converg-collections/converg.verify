@@ -5,6 +5,7 @@ from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
 
+import bgp_detail
 import pytest
 from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.action import decide as decide_action
@@ -92,9 +93,11 @@ def observe(plan, captures):
 
 
 def commands(platform, config, summary, cell=bgp.CELL):
+    # On IOS, each neighbor the summary lists also answers the neighbor detail read, with no timer.
+    details = bgp_detail.for_summary(summary) if platform == IOS else {}
     return {bindings.read_for(platform, bgp.CONFIG_READ, cell).command: config,
             bindings.read_for(platform, 'bgp.summary', cell).command_for(
-                {'vrf': cell.to_dict()['vrf']} if cell != bgp.CELL else {}, cell): summary}
+                {'vrf': cell.to_dict()['vrf']} if cell != bgp.CELL else {}, cell): summary, **details}
 
 
 def unnamed(plan):
