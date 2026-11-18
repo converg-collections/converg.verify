@@ -1875,7 +1875,8 @@ def validate_summary(value: Any, label: str = "summary") -> None:
 # The BGP configuration read, under the secret rule. The value holds, per VRF, the process AS, the router ID
 # address, two process switches, and per configured neighbor its remote AS, whether it is
 # shut down, whether it holds a graceful shutdown line, whether it prints a shutdown line of its own inside
-# an address family, whether it has a description, and the activation statements it prints per family. Nothing else of the configuration is kept: every other line, including
+# an address family, whether it has a description, and the activation statements it prints per family.
+# Nothing else of the configuration is kept: every other line, including
 # `neighbor X password ...` and the description text, is dropped while parsing. Of a peer group's lines only one
 # thing is kept, on each member: that the group holds a shutdown line the member may inherit. The group's name
 # is never kept.
@@ -1978,8 +1979,10 @@ def project_config(raw, pack_name, *, router_id, log_default, single_words, othe
             continue
         negated = tokens[0] == "no"
         words = tokens[1:] if negated else tokens
-        if stack[0][1] != "skip" and words and (words[0] == "template" or words in _TEMPLATE_FOOTERS
-                                                 or (words[0] == "neighbor" and words[2:3] == ["inherit"])):
+        if stack[0][1] != "skip" and words and (
+            words[0] == "template" or words in _TEMPLATE_FOOTERS
+            or (words[0] == "neighbor" and words[2:3] == ["inherit"])
+        ):
             template = True
             stack.append((indent, "template", None, None))
             continue

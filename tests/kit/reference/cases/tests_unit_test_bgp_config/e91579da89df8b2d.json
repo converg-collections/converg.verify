@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_config.py::test_a_graceful_shutdown_line_keeps_the_neighbor_and_is_never_a_plain_shutdown[shutdown graceful 600 local-preference]","sha256":{"/context":"7a726136d9d4ecad0309d30d5109e9af"}}

@@ -145,7 +145,8 @@ def check(environment, workdir, **arguments):
     """The one documented command, run as a user would run it."""
     text = ' '.join(f"{key}='{value}'" for key, value in arguments.items())
     process = subprocess.run(
-        [str(ANSIBLE), 'localhost', '-m', 'converg.verify.check_evidence', '-a', text],
+        [str(ANSIBLE), '-i', 'localhost,', '-c', 'local', 'localhost',
+         '-m', 'converg.verify.check_evidence', '-a', text],
         cwd=workdir, env={key: value for key, value in environment.items()
                           if key != 'ANSIBLE_CALLBACKS_ENABLED'},
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
@@ -215,7 +216,8 @@ def test_no_secret_reaches_the_witness(pass_run, witness_replay, tmp_path):
 def check_json(environment, workdir, **arguments):
     """The same command with arguments as JSON, so a whole log can be passed as the line."""
     process = subprocess.run(
-        [str(ANSIBLE), 'localhost', '-m', 'converg.verify.check_evidence', '-a',
+        [str(ANSIBLE), '-i', 'localhost,', '-c', 'local', 'localhost',
+         '-m', 'converg.verify.check_evidence', '-a',
          json.dumps({key: str(value) for key, value in arguments.items()})],
         cwd=workdir, env={key: value for key, value in environment.items()
                           if key != 'ANSIBLE_CALLBACKS_ENABLED'},

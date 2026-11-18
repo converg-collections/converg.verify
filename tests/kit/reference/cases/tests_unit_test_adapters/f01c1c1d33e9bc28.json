@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_adapters.py::test_eos_shutdown_preserves_enabled_tri_state[False-True]","sha256":{"/assertion_sets":"addf5299fff1627f260f9629d19505fd","/context":"e19e799bb3ee330b9eed7e3b4d9720a1","/named_assertions":"3cda85a45f5c028af602ee6d797e24e6"}}
+{"nodeid":"tests/unit/test_adapters.py::test_eos_shutdown_preserves_enabled_tri_state[False-True]","sha256":{"/assertion_sets":"ccf6a04627584799d7c1a7f9cb7dfac1","/context":"e19e799bb3ee330b9eed7e3b4d9720a1","/named_assertions":"3cda85a45f5c028af602ee6d797e24e6"}}

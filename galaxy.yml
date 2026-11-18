@@ -25,6 +25,8 @@ build_ignore:
   - .build
   - .work
   - .converg
+  - .continuo
+  - .remember
   - .git
   - .github
   - .gitignore

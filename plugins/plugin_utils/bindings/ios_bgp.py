@@ -180,15 +180,17 @@ ADMISSIONS = tuple(
         ("enabled", "state", "S-reader-state; S-timer; S-reset; S-grain; S-clock; S-snapshot",
          "idle", "State/PfxRcd", "age" if read.witnesses else None),
     )
-) + (c.Admission(GROUP_MEMBER, "configured_through", GROUP_MEMBER_JUSTIFICATION,
-                 "tests/unit/fixtures/ios_running_bgp_established.txt",
-                 f"{CONFIG_COMMAND} / neighbor peer-group line"),
-      c.Admission(GRACEFUL_MARK, "configured_through", GRACEFUL_JUSTIFICATION,
-                  "tests/unit/fixtures/ios_running_bgp_established.txt",
-                  f"{CONFIG_COMMAND} / neighbor lines; no shutdown line prints while a graceful timer runs"),
-      c.Admission(CLEARED_MARK, "shutdown_line", CLEARED_JUSTIFICATION,
-                  "tests/unit/fixtures/bgp_config/ios_shutdown_graceful.txt",
-                  f"{CONFIG_COMMAND} / neighbor shutdown line"))
+) + (
+    c.Admission(GROUP_MEMBER, "configured_through", GROUP_MEMBER_JUSTIFICATION,
+                "tests/unit/fixtures/ios_running_bgp_established.txt",
+                f"{CONFIG_COMMAND} / neighbor peer-group line"),
+    c.Admission(GRACEFUL_MARK, "configured_through", GRACEFUL_JUSTIFICATION,
+                "tests/unit/fixtures/ios_running_bgp_established.txt",
+                f"{CONFIG_COMMAND} / neighbor lines; no shutdown line prints while a graceful timer runs"),
+    c.Admission(CLEARED_MARK, "shutdown_line", CLEARED_JUSTIFICATION,
+                "tests/unit/fixtures/bgp_config/ios_shutdown_graceful.txt",
+                f"{CONFIG_COMMAND} / neighbor shutdown line"),
+)
 ADAPTERS = {
     "cisco.ios.ios_bgp_global": BgpGlobalAdapter(
         action="cisco.ios.ios_bgp_global",

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_config.py::test_a_shutdown_line_with_options_and_no_graceful_reads_as_a_plain_shutdown_line[shutdown local-preference]","sha256":{"/context":"d2b12ae2aee13743c21d3ef76ace0798"}}

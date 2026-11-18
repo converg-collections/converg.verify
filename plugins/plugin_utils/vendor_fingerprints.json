@@ -1,6 +1,92 @@
 {
  "collections": {
   "ansible.netcommon": {
+   "8.6.0": {
+    "evidence": "fingerprint_only",
+    "reached_by": {
+     "arista.eos.eos_acl_interfaces": [
+      "82c395bbeaa41de4bdb4e8e32fbdcbfb89659c2045e6245156114193530347aa"
+     ],
+     "arista.eos.eos_acls": [
+      "82c395bbeaa41de4bdb4e8e32fbdcbfb89659c2045e6245156114193530347aa"
+     ],
+     "arista.eos.eos_bgp_address_family": [
+      "5915028ade7b3805e2be928035d39cafab82874d44632b42daa39cee6f9e17ac"
+     ],
+     "arista.eos.eos_bgp_global": [
+      "5915028ade7b3805e2be928035d39cafab82874d44632b42daa39cee6f9e17ac"
+     ],
+     "arista.eos.eos_l3_interfaces": [
+      "82c395bbeaa41de4bdb4e8e32fbdcbfb89659c2045e6245156114193530347aa"
+     ],
+     "arista.eos.eos_lacp": [
+      "82c395bbeaa41de4bdb4e8e32fbdcbfb89659c2045e6245156114193530347aa"
+     ],
+     "arista.eos.eos_lacp_interfaces": [
+      "82c395bbeaa41de4bdb4e8e32fbdcbfb89659c2045e6245156114193530347aa"
+     ],
+     "arista.eos.eos_lag_interfaces": [
+      "82c395bbeaa41de4bdb4e8e32fbdcbfb89659c2045e6245156114193530347aa"
+     ],
+     "arista.eos.eos_ospf_interfaces": [
+      "5915028ade7b3805e2be928035d39cafab82874d44632b42daa39cee6f9e17ac"
+     ],
+     "arista.eos.eos_ospfv2": [
+      "82c395bbeaa41de4bdb4e8e32fbdcbfb89659c2045e6245156114193530347aa"
+     ],
+     "arista.eos.eos_ospfv3": [
+      "5915028ade7b3805e2be928035d39cafab82874d44632b42daa39cee6f9e17ac"
+     ],
+     "arista.eos.eos_vrf": [
+      "72ab0a003495c12713a5cfd297701cc17690041ea0a9bb013d81bb77490ebadf"
+     ],
+     "arista.eos.eos_vrf_global": [
+      "5915028ade7b3805e2be928035d39cafab82874d44632b42daa39cee6f9e17ac"
+     ],
+     "cisco.ios.ios_acl_interfaces": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_acls": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_bgp_global": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_l3_interfaces": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_lacp": [
+      "a2e594c07f48d4db9035509f787d78227bcb9588bffef0af5afd15d558a93ede"
+     ],
+     "cisco.ios.ios_lacp_interfaces": [
+      "a2e594c07f48d4db9035509f787d78227bcb9588bffef0af5afd15d558a93ede"
+     ],
+     "cisco.ios.ios_lag_interfaces": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_ospf_interfaces": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_ospfv2": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_ospfv3": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_vrf": [
+      "72ab0a003495c12713a5cfd297701cc17690041ea0a9bb013d81bb77490ebadf"
+     ],
+     "cisco.ios.ios_vrf_address_family": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_vrf_global": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ],
+     "cisco.ios.ios_vrf_interfaces": [
+      "335bb4e7c897e48b4fb5fe62be163812290406d5d83289e35fe9f50c476b508c"
+     ]
+    }
+   },
    "8.7.1": {
     "evidence": "lab_captures",
     "reached_by": {
