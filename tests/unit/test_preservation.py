@@ -192,7 +192,13 @@ def integrated(state="Established", seconds=100, enabled=True):
     for number, acquisition in enumerate(extra["rounds"]):
         acquisition["timing"].update(read_started_monotonic=16 + 7 * number,
                                       read_ended_monotonic=18 + 7 * number)
-    frag["observations"] = [extra]
+    detail = frag["observations"][1]
+    for acquisition, summary in zip(detail["rounds"], extra["rounds"], strict=True):
+        acquisition["timing"] = {
+            **summary["timing"],
+            "read_started_monotonic": summary["timing"]["read_ended_monotonic"],
+        }
+    frag["observations"] = [extra, detail]
     return deciding.reconcile(plan, [frag]), plan, frag
 
 

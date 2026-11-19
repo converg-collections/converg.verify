@@ -80,7 +80,7 @@ def test_observe_refuses_undeclared_command(recorded_observe, valid_first):
     plan = plan_for()
     original = plan.reads[0]
     rewritten = replace(original, command="reload")
-    plan.reads = ([original] if valid_first else []) + [rewritten]
+    plan.reads = ([original] if valid_first else []) + [rewritten, *plan.reads[1:]]
     seen, stored, fragment = recorded_observe(plan)
     assert seen == [], f"device received commands: {seen!r}"
     assert_observation_failed(stored, fragment, rewritten, "command")
@@ -98,7 +98,7 @@ def test_observe_refuses_undeclared_read_or_wrong_platform(recorded_observe, cha
     )
     # Keep the request identity valid so it cannot mask the authority check.
     assert records.ReadInstance.from_dict(rewritten.to_dict()) == rewritten
-    plan.reads = [original, rewritten]
+    plan.reads = [original, rewritten, *plan.reads[1:]]
     seen, stored, fragment = recorded_observe(plan)
     assert seen == [], f"device received commands: {seen!r}"
     assert_observation_failed(stored, fragment, rewritten,
@@ -111,7 +111,7 @@ def test_observe_records_read_identity_failure(recorded_observe):
     original = plan.reads[0]
     rewritten = replace(original, read="0" * 16)
     assert rewritten.read != original.read
-    plan.reads = [original, rewritten]
+    plan.reads = [original, rewritten, *plan.reads[1:]]
     seen, stored, fragment = recorded_observe(plan)
     assert seen == [], f"device received commands: {seen!r}"
     assert_observation_failed(stored, fragment, rewritten, "identity", "INTEGRITY_FAILED")

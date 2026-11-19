@@ -16,8 +16,8 @@
   [
     "graceful-timer-kind-reads",
     "plugins/plugin_utils/bindings/ios_bgp.py",
-    "                                if PLATFORM.platform in DETAIL_PLATFORMS})",
-    "                                if False})",
+    "                    kind_reads={kind: (NEIGHBOR_DETAIL_READ,) for kind in DETAIL_KINDS\n                                if PLATFORM.platform in DETAIL_PLATFORMS},",
+    "                    kind_reads={kind: (NEIGHBOR_DETAIL_READ,) for kind in DETAIL_KINDS\n                                if False},",
     "tests/unit/test_bgp_graceful_timer.py::test_a_claim_expects_the_timer_only_where_its_binding_seals_the_detail_read"
   ],
   [
@@ -32,14 +32,14 @@
     "plugins/plugin_utils/categories/bgp.py",
     "    result = timer + detail_state + rules[obligation.kind]",
     "    result = timer + rules[obligation.kind]",
-    "tests/unit/test_bgp_graceful_timer.py::test_a_timer_that_ends_between_the_reads_of_a_round_never_passes[clear-age-shortcut]"
+    "tests/unit/test_bgp_graceful_timer.py::test_contradictory_detail_and_summary_never_pass[clear-age-shortcut]"
   ],
   [
     "graceful-timer-no-line-refuses-admin",
     "plugins/plugin_utils/categories/bgp.py",
     "            expected=c.OneOf(frozenset({\"Established\", \"Idle\"})),",
     "            expected=c.OneOf(frozenset({\"Established\", \"Idle\", \"Idle (Admin)\"})),",
-    "tests/unit/test_bgp_graceful_timer.py::test_a_timer_that_ends_between_the_reads_of_a_round_never_passes[clear-samples]"
+    "tests/unit/test_bgp_graceful_timer.py::test_contradictory_detail_and_summary_never_pass[clear-samples]"
   ],
   [
     "graceful-timer-remote-as-join",
@@ -72,8 +72,8 @@
   [
     "graceful-timer-parser-record-end",
     "plugins/plugin_utils/categories/bgp.py",
-    "    complete = state is not None and any(end.fullmatch(content[-1]) for end in _DETAIL_ENDS)",
-    "    complete = state is not None",
+    "                and _DETAIL_ENDS[0].fullmatch(content[-1]) is not None)",
+    "                and True)",
     "tests/unit/test_bgp_graceful_timer.py::test_a_record_outside_the_captured_form_is_never_read_as_no_timer[no-record-end]"
   ],
   [
@@ -93,7 +93,7 @@
   [
     "graceful-timer-parser-admin-state",
     "plugins/plugin_utils/categories/bgp.py",
-    "            unknown += states[0] != \"Idle\"",
+    "            unknown += states[0][\"word\"] != \"Idle\"",
     "            pass",
     "tests/unit/test_bgp_graceful_timer.py::test_a_record_outside_the_captured_form_is_never_read_as_no_timer[admin-beside-another-state]"
   ],
@@ -121,8 +121,8 @@
   [
     "graceful-timer-parser-all-state-lines",
     "plugins/plugin_utils/categories/bgp.py",
-    "    if len(state_lines) == len(states) == 1 and states[0] in _DETAIL_WORDS:",
-    "    if len(states) == 1 and states[0] in _DETAIL_WORDS:",
+    "    if (len(state_lines) == len(states) == 1 and states[0][\"word\"] in _DETAIL_WORDS",
+    "    if (len(states) == 1 and states[0][\"word\"] in _DETAIL_WORDS",
     "tests/unit/test_bgp_graceful_timer.py::test_an_unreadable_detail_is_evidence_unavailable_never_no_timer[extra-malformed-state]"
   ],
   [

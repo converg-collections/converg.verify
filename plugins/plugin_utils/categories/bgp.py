@@ -601,9 +601,13 @@ def _join_detail(family, values, other):
                 problems["graceful_timer"] = _DETAIL_TEXT[timer].format(peer=peer)
             if "state" not in detail:
                 problems["detail_state"] = _DETAIL_TEXT.get(timer, _DETAIL_TEXT["incomplete"]).format(peer=peer)
-        added = {name: value for name, value in (("graceful_timer", (detail or {}).get("graceful_timer")),
-                                                  ("detail_state", (detail or {}).get("state")))
-                 if name not in problems}
+        added = {
+            name: value for name, value in (
+                ("graceful_timer", (detail or {}).get("graceful_timer")),
+                ("detail_state", (detail or {}).get("state")),
+            )
+            if name not in problems
+        }
         joined.append(replace(
             fact, values={**fact.values, **added}, unreadable=fact.unreadable | set(problems),
             unreadable_reasons={**fact.unreadable_reasons, **dict.fromkeys(problems, "field_unreadable")},
@@ -2216,13 +2220,95 @@ def validate_config(value: Any, label: str = "bgp configuration") -> None:
 # device, IOS XE 17.06.05, 45 unfiltered reads): every line that holds `shut` in them is one of the four lines
 # here, a complete record holds one state line, and it ends with one of the two record ends.
 DETAIL_VALUES = frozenset({"running", "none", "unknown_line", "incomplete"})
-_DETAIL_HEADER = re.compile(r"BGP neighbor is (?P<peer>[^,\s]+),  remote AS (?P<asn>[0-9.]{1,16}), .* link")
-_DETAIL_STATE = re.compile(r"  BGP state = (?P<word>[A-Za-z]+)(?:, (?:up|down) for [0-9a-z:]+)?")
+_DETAIL_HEADER = re.compile(r"BGP neighbor is (?P<peer>[^,\s]+),  remote AS (?P<asn>[0-9.]{1,16}), (?:external|internal) link")
+_DETAIL_STATE = re.compile(r"  BGP state = (?P<word>[A-Za-z]+), (?P<direction>up|down) for [0-9a-z:]+")
 _DETAIL_WORDS = frozenset({"Idle", "Connect", "Active", "OpenSent", "OpenConfirm", "Established"})
 _DETAIL_ADMIN = " Administratively shut down"
 _DETAIL_TIMER = re.compile(r"  Graceful Shutdown Timer running, schedule to reset the peer in \d{2}:\d{2}:\d{2} seconds")
 _DETAIL_ATTRIBUTE = re.compile(r"  Graceful Shutdown (?:Community|Localpref) set to \d{1,10}")
 _DETAIL_ENDS = (re.compile(r"TCP Semaphore +0x[0-9A-F]+ +FREE"), re.compile(r"  No active TCP connection"))
+
+
+def _ordered_detail_sections(content, sections):
+    previous = 0
+    for pattern in sections:
+        positions = [index for index, line in enumerate(content) if re.fullmatch(pattern, line)]
+        if len(positions) != 1 or positions[0] <= previous:
+            return False
+        previous = positions[0]
+    return True
+
+
+def _detail_shape(content, state, peer):
+    """Require ordered sections of the measured form, not header/footer alone.
+
+    This rejects incomplete projections; it does not authenticate raw device text.
+    The binding certifies only the default IPv4-unicast cell.
+    """
+    sections = (
+        r"  BGP version 4, remote router ID [0-9.]+",
+        _DETAIL_STATE.pattern,
+        r"  Last update received: .+",
+        r"  Neighbor sessions:",
+        rf"    {1 if state == 'Established' else 0} active, is not multisession capable \(disabled\)",
+        r"  Do log neighbor state changes \(via global configuration\)",
+        r"  Default minimum time between advertisement runs is [0-9]+ seconds",
+        r" For address family: IPv4 Unicast",
+        r"  BGP table version [0-9]+, neighbor version [0-9]+/[0-9]+",
+        r"  Output queue size : [0-9]+",
+        r"  Prefix activity: +---- +----",
+        r"  Connections established [0-9]+; dropped [0-9]+",
+        r"  Last reset .+",
+        r"  SSO is disabled",
+    )
+    if not _ordered_detail_sections(content, sections):
+        return False
+    families = [line for line in content if re.match(r"For\s+address\s+family\b", line.lstrip(), re.IGNORECASE)]
+    if families != [" For address family: IPv4 Unicast"]:
+        return False
+    if state == "Established":
+        # Scope repeated counter labels (notably Total) to the pre-family block.
+        # An Established record cannot omit capabilities or message statistics.
+        prefix = content[:content.index(" For address family: IPv4 Unicast")]
+        required = (
+            r"  Neighbor capabilities:",
+            r"    Route refresh: advertised and received\(new\)",
+            r"    Four-octets ASN Capability: advertised and received",
+            r"    Address family IPv4 Unicast: advertised and received",
+            r"    Stateful switchover support enabled: NO for session 1",
+            r"  Message statistics:",
+            r"    InQ depth is [0-9]+",
+            r"    OutQ depth is [0-9]+",
+            *(rf"    {label}: +[0-9]+ +[0-9]+" for label in (
+                "Opens", "Notifications", "Updates", "Keepalives", "Route Refresh", "Total")),
+            r"  Do log neighbor state changes \(via global configuration\)",
+        )
+        if not _ordered_detail_sections(prefix, required):
+            return False
+        states = [line for line in content if re.match(r"Connection\s+state\b", line.lstrip(), re.IGNORECASE)]
+        if len(states) != 1 or re.fullmatch(
+                r"Connection state is ESTAB, I/O status: [0-9]+, unread input bytes: [0-9]+", states[0]) is None:
+            return False
+        for label in ("Local", "Foreign"):
+            endpoints = [line for line in content if re.match(rf"{label}\s+host\b", line.lstrip(), re.IGNORECASE)]
+            endpoint = re.fullmatch(rf"{label} host: ([0-9.]+), {label} port: ([0-9]{{1,5}})",
+                                    endpoints[0]) if len(endpoints) == 1 else None
+            if (endpoint is None or _configured_peer(endpoint[1]) != endpoint[1]
+                    or not 1 <= int(endpoint[2]) <= 65535 or (label == "Foreign" and endpoint[1] != peer)):
+                return False
+        transport = (
+            r"  SSO is disabled", re.escape(states[0]),
+            r"Local host: [0-9.]+, Local port: [0-9]+",
+            r"Foreign host: [0-9.]+, Foreign port: [0-9]+",
+            r"Connection tableid \(VRF\): 0",
+        )
+        sessions = [line for line in content if re.match(r"Session\s*:", line.lstrip(), re.IGNORECASE)]
+        return (sessions == [f"  Session: {peer}"]
+                and _ordered_detail_sections(content, transport)
+                and not any("no active tcp connection" in line.lower() for line in content)
+                and _DETAIL_ENDS[0].fullmatch(content[-1]) is not None)
+    return (_DETAIL_ENDS[1].fullmatch(content[-1]) is not None
+            and not any(line.lower().startswith("connection state") for line in content))
 
 
 def parse_neighbor_detail(raw):
@@ -2243,27 +2329,32 @@ def parse_neighbor_detail(raw):
             raise PackError(f"{where}: line {number}: incomplete output")
     content = [line for line in lines if line.strip()]
     header = _DETAIL_HEADER.fullmatch(content[0]) if content else None
-    headers = [line for line in content if re.match(r"BGP\s+neighbor\s+is\b", line.lstrip())]
+    headers = [line for line in content if re.match(r"BGP\s+neighbor\s+is\b", line.lstrip(), re.IGNORECASE)]
     if header is None or len(headers) != 1:
         return {"neighbors": {}}
     peer, remote_as = _configured_peer(header["peer"]), _detail_asn(header["asn"])
     if peer is None or peer != header["peer"] or "." not in peer or remote_as is None:
         return {"neighbors": {}}
-    # Count every state line before checking its syntax, so malformed duplicates cannot disappear.
-    state_lines = [line for line in content if re.match(r"BGP\s+state\b", line.lstrip())]
-    states = [match["word"] for match in map(_DETAIL_STATE.fullmatch, state_lines) if match is not None]
+    # Explicit context must agree with this default-cell read, even when the
+    # header itself is valid. Unknown VRF forms cannot establish timer absence.
+    if any(re.search(r"\bvrf\b", line, re.IGNORECASE) and line != "Connection tableid (VRF): 0" for line in content):
+        return {"neighbors": {}}
+    # Count every state line before checking syntax, including malformed casing.
+    state_lines = [line for line in content if re.match(r"BGP\s+state\b", line.lstrip(), re.IGNORECASE)]
+    states = [match for match in map(_DETAIL_STATE.fullmatch, state_lines) if match is not None]
     timers = sum(_DETAIL_TIMER.fullmatch(line) is not None for line in content)
     attributes = sum(_DETAIL_ATTRIBUTE.fullmatch(line) is not None for line in content)
     admin = sum(line == _DETAIL_ADMIN for line in content)
     unknown = sum("shut" in line.lower() for line in content) - timers - attributes - admin
     state = None
-    if len(state_lines) == len(states) == 1 and states[0] in _DETAIL_WORDS:
-        state = "Established" if states[0] == "Established" else "Idle"
+    if (len(state_lines) == len(states) == 1 and states[0]["word"] in _DETAIL_WORDS
+            and states[0]["direction"] == ("up" if states[0]["word"] == "Established" else "down")):
+        state = "Established" if states[0]["word"] == "Established" else "Idle"
         if admin:
             # Captured only beside `BGP state = Idle`; beside any other state it is not the captured form.
-            unknown += states[0] != "Idle"
+            unknown += states[0]["word"] != "Idle"
             state = "Idle (Admin)"
-    complete = state is not None and any(end.fullmatch(content[-1]) for end in _DETAIL_ENDS)
+    complete = state is not None and _detail_shape(content, state, peer)
     if unknown or timers > 1 or admin > 1 or (attributes and not timers) or (admin and timers):
         timer = "unknown_line"
     elif timers:

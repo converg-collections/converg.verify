@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_verdict.py::test_too_few_healthy_samples_cannot_pass[2]","sha256":{"/context":"2390233d3202878309b96d8c66d7d038","/row_outcomes":"4e4fce6df63bace0f048e872c1acf9e2"}}
+{"nodeid":"tests/unit/test_verdict.py::test_too_few_healthy_samples_cannot_pass[2]","sha256":{"/context":"2390233d3202878309b96d8c66d7d038","/row_outcomes":"24777d945b87e7fd2d9dc3b480b63d56"}}

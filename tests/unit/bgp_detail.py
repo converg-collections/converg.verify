@@ -47,4 +47,5 @@ def summary_only(monkeypatch):
     monkeypatch.setattr(bgp, "DETAIL_PLATFORMS", frozenset())
     binding = bindings.get("bgp", ios.PLATFORM.platform)
     monkeypatch.setitem(bindings.REGISTRY, ("bgp", ios.PLATFORM.platform), replace(binding, kind_reads={
-        kind: extra for kind, extra in binding.kind_reads.items() if bgp.NEIGHBOR_DETAIL_READ not in extra}))
+        kind: extra for kind, extra in binding.kind_reads.items() if bgp.NEIGHBOR_DETAIL_READ not in extra},
+        kind_fields={kind: fields for kind, fields in binding.kind_fields.items() if kind not in bgp.DETAIL_KINDS}))

@@ -105,6 +105,10 @@ def test_external_edit_is_refused(replay, case):  # noqa: F811
     # anchors can refuse the edit. Edits another check refuses are not recomputed.
     if case in {'value', 'timing', 'plan', 'unobserved'}:
         plan, fragments = edited_inputs(run)
+        if case == 'value':
+            original = [json.loads(path.read_bytes()) for path in sorted(run.run.glob('observations_*.before'))]
+            assert original
+            assert deciding.reconcile(plan, original, run_id=run.run.name).status == 'FAIL'
         assert deciding.reconcile(plan, fragments, run_id=run.run.name).status == 'PASS'
     elif case == 'stream':
         plan, fragments = edited_inputs(run)

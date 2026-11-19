@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Explicit category and platform pairs, with their certified reads and intake."""
+from collections.abc import Mapping
 from inspect import Parameter, signature
 
 from ansible_collections.converg.verify.plugins.plugin_utils import categories, packs
@@ -57,6 +58,11 @@ def _check_witnesses(registry):
             if not set(read.witnesses) <= sources.keys():
                 raise ValueError("read names an undeclared witness source")
         kinds = {kind.name: kind for kind in category.kinds}
+        fields = {item.name for item in category.fields}
+        for name, required in binding.kind_fields.items():
+            if (name not in kinds or not required or len(set(required)) != len(required)
+                    or not set(required) <= fields):
+                raise ValueError("platform kind fields name an undeclared kind or field")
         for name, extra in binding.kind_reads.items():
             if name not in kinds or any(not any(
                     other.platform == binding.platform and any(r.read_id == rid for r in other.reads)
@@ -178,6 +184,59 @@ def declared() -> tuple[Binding, ...]:
 
 def get(category, platform) -> Binding | None:
     return REGISTRY.get((category, platform))
+
+
+def validate_platform_consistency(intents, reads, platforms=None):
+    """All independent platform declarations for one device must agree.
+
+    A resealed read/pack map cannot override the platform retained by its intents.
+    This checks consistency, not authenticity of an entirely rewritten document.
+    """
+    declared = {}
+
+    def bind(device, platform):
+        if not isinstance(device, str) or not device or not isinstance(platform, str) or not platform:
+            raise ValueError("platform declarations must name a device and platform")
+        if device in declared and declared[device] != platform:
+            raise ValueError("conflicting platform declarations for one device")
+        declared[device] = platform
+
+    if platforms is not None:
+        if not isinstance(platforms, Mapping):
+            raise TypeError("platform map must be a mapping")
+        for device, platform in platforms.items():
+            bind(device, platform)
+    if not isinstance(intents, (list, tuple)):
+        raise TypeError("intent platform declarations must be a sequence")
+    for intent in intents:
+        if not isinstance(intent, Mapping) or not isinstance(intent.get("subject"), Mapping):
+            raise TypeError("intent platform declaration has no subject")
+        bind(intent["subject"].get("device"), intent.get("platform"))
+    for read in reads:
+        bind(read.device, read.platform)
+
+
+def validate_kind_requirements(obligation, platform, reads):
+    """Validate opt-in platform proof contracts independently of stored expectations.
+
+    Row contents are still checked against the category's canonical row derivation.
+    Here a self-consistent omission cannot remove mandatory fields or their reads.
+    """
+    binding = get(obligation.category, platform)
+    required = binding.kind_fields.get(obligation.kind, ()) if binding is not None else ()
+    if not required:
+        return
+    if not set(required) <= {row.field for row in obligation.rows}:
+        raise ValueError("obligation omits platform-required proof fields")
+    selected = [read for read in reads if read.read in obligation.reads
+                and read.device == obligation.device and read.platform == platform
+                and read.cell == obligation.cell]
+    for read_id in binding.kind_reads.get(obligation.kind, ()):
+        declared = read_for(platform, read_id, obligation.cell)
+        if not any(read.read_id == read_id and all(
+                read.parameters.get(name) == obligation.peer for name, source in declared.sources.items()
+                if source == "key") for read in selected):
+            raise ValueError("obligation omits a platform-required subject read")
 
 
 def for_category(name) -> tuple[Binding, ...]:

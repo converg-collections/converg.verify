@@ -16,8 +16,8 @@
   [
     "fingerprint-refusal-changes-nothing",
     "scripts/vendor_fingerprint.py",
-    "    work_table, work_files = copy.deepcopy(table), copy.deepcopy(files)",
-    "    work_table, work_files = table, files",
+    "    if problems:\n        raise SystemExit(\"\\n\".join(problems))\n    table.clear()",
+    "    if problems:\n        _record(table, files, prints, evidence, set(replace))\n        raise SystemExit(\"\\n\".join(problems))\n    table.clear()",
     "tests/unit/test_vendor_fingerprint.py::test_re_recording_changed_bytes_under_a_lab_version_is_refused"
   ],
   [

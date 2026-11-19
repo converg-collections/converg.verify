@@ -169,15 +169,7 @@ def test_diagnostics_through_publication_and_enforce(probe, monkeypatch, tmp_pat
     plan.run_id, plan.observation_started_at = 'diagnostics', 0
     sealed = seal(plan.to_dict())
     fragments = [fragment(digest=sealed['digest'])]
-    # The IOS session claim also reads its neighbor's detail: a complete record with no timer, with
-    # the summary's read bracket in each round.
-    from read_fixtures import detail_record, timing
-    for read in plan.reads:
-        if read.read_id == 'bgp.neighbor_detail':
-            detail = detail_record(read.parameters['peer']).to_dict()
-            for number, acquisition in enumerate(detail['rounds']):
-                acquisition['timing'] = timing(5 + 5 * number, 5 + 5 * number)
-            fragments[0]['observations'].append(detail)
+    # fragment() already includes the IOS neighbor detail exactly once.
     run, _ = publish(tmp_path, monkeypatch, sealed, fragments, 'PASS')
     public = spool.read_document(run, 'verdict')
     assert public['scope']['unclaimed'] == coverage.unclaimed(plan.coverage)

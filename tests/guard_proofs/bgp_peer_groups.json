@@ -109,7 +109,7 @@
     "plugins/plugin_utils/categories/bgp.py",
     "                neighbor.get(\"vrf\", \"default\") for neighbor in fields[\"neighbors\"] if self._claimable(neighbor)",
     "                neighbor.get(\"vrf\", \"default\") for neighbor in fields[\"neighbors\"]",
-    "tests/unit/test_bgp_peer_groups.py::test_eos_vrf_member_only_keeps_the_vrf_carrier"
+    "tests/unit/test_bgp_peer_groups.py::test_eos_vrf_member_only_claims_nothing_and_says_so"
   ],
   [
     "peer-group-leaf-reasons",

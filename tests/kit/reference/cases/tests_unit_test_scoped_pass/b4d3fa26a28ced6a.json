@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_scoped_pass.py::test_invalid_domain_lists_are_rejected[domains4]","sha256":{"/context":"8665474eb1777f74d93c8816bed9e46c","/row_outcomes":"c7771e73bc1669e23c004ebe22ac5dd4","/verdicts":"a64e94289c684e685f4b70b7ac969534"}}
+{"nodeid":"tests/unit/test_scoped_pass.py::test_invalid_domain_lists_are_rejected[domains4]","sha256":{"/context":"8665474eb1777f74d93c8816bed9e46c","/row_outcomes":"815603a13c47d2691338c1e0b509d730","/verdicts":"a64e94289c684e685f4b70b7ac969534"}}

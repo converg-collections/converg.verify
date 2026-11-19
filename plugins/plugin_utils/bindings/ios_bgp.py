@@ -208,4 +208,6 @@ ADAPTERS = {
 
 BINDING = c.Binding("bgp", PLATFORM.platform, READS, ADMISSIONS, ADAPTERS, witnesses=(AGE,),
                     kind_reads={kind: (NEIGHBOR_DETAIL_READ,) for kind in DETAIL_KINDS
-                                if PLATFORM.platform in DETAIL_PLATFORMS})
+                                if PLATFORM.platform in DETAIL_PLATFORMS},
+                    kind_fields={kind: ("graceful_timer", "detail_state") for kind in DETAIL_KINDS
+                                 if PLATFORM.platform in DETAIL_PLATFORMS})

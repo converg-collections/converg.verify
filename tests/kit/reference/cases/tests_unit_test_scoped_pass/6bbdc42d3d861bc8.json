@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_scoped_pass.py::test_enforce_rejects_scope_or_warning_removal[scope]","sha256":{"/context":"483d9d5f945a8778610e3b5e97f4ed62","/row_outcomes":"c7771e73bc1669e23c004ebe22ac5dd4","/verdicts":"67679fb2fbafc87fb78b91df4ecd7686"}}
+{"nodeid":"tests/unit/test_scoped_pass.py::test_enforce_rejects_scope_or_warning_removal[scope]","sha256":{"/context":"483d9d5f945a8778610e3b5e97f4ed62","/row_outcomes":"815603a13c47d2691338c1e0b509d730","/verdicts":"67679fb2fbafc87fb78b91df4ecd7686"}}

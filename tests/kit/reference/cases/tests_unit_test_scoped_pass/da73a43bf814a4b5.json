@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_scoped_pass.py::test_a_broken_category_description_fails_closed[raises]","sha256":{"/context":"4f9374408a34071a3d1e79531882f555","/row_outcomes":"f43b9d2094385e5ed45e19ffb68c803e"}}
+{"nodeid":"tests/unit/test_scoped_pass.py::test_a_broken_category_description_fails_closed[raises]","sha256":{"/context":"4f9374408a34071a3d1e79531882f555","/row_outcomes":"d094c14ec011a7355e47925021434185"}}

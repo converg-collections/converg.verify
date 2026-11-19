@@ -54,13 +54,17 @@ def test_fragment_timing_schedule_bound_after_change_start():
     assert "sealed schedule" in result.summary
 
 
-@pytest.mark.parametrize("number,start,end", [(1, 22, 23), (2, 50, 51), (2, 51, 52)])
+@pytest.mark.parametrize("number,start,end", [(1, 22, 23), (2, 50, 50), (2, 50, 51), (2, 51, 52)])
 def test_each_round_respects_previous_end_and_exclusive_deadline(number, start, end):
     plan, fragment = scheduled()
     fragment["observations"][0]["rounds"][number]["timing"] = timing(start, end)
+    # Keep within-round order valid so only the intended schedule boundary fails.
+    # At (50, 50), BOTH reads start exactly at expiry: a later read must not mask
+    # a broken >= comparison by independently starting strictly after expiry.
+    fragment["observations"][1]["rounds"][number]["timing"] = timing(end, end)
     result = deciding.reconcile(plan, [fragment])
     assert result.codes[0] == "INTEGRITY_FAILED"
-    assert f"ios-01 round {number}" in result.summary
+    assert f"ios-01 round {number} read start violates the sealed schedule" in result.summary
 
 
 def test_schedule_uses_previous_round_end_across_all_device_reads():

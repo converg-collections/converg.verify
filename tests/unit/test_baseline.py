@@ -40,7 +40,10 @@ def document(vendor='ios', end=1):
 def planned(doc, start=2):
     device = doc['device']
     read = next(ReadInstance.from_dict(item) for item in doc['reads'] if item['read_id'] == 'bgp.summary')
-    item = Obligation('aaaaaaaaaaaaaaaa', device, 'bgp.session.established', '10.100.0.9', {'remote_as': 65002}, 1,
+    # Baseline controls exercise summary population, not session stability. Keep
+    # the deliberately absent peer claim, using the real summary-only configured
+    # kind rather than pretending a summary alone can prove an IOS session.
+    item = Obligation('aaaaaaaaaaaaaaaa', device, bgp.NEIGHBOR_CONFIGURED, '10.100.0.9', {'remote_as': 65002}, 1,
                       cell=bgp.CELL, category='bgp', reads=(read.read,))
     item = replace(item, rows=bgp.rows_for(item))
     plan = planning.Plan(run_id='baseline-test', devices=[device], packs={device: doc['platform']},

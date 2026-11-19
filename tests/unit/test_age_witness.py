@@ -22,6 +22,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import b
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PACK as EOS
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.ios import PACK as IOS
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
+from ios_proof import complete_summary_proof
 from read_fixtures import bgp_read, decide_observations, index_for, record, substitute_parse
 from support.ledger import anchor_run
 from test_observing import Clock
@@ -73,12 +74,14 @@ def test_one_read_replaces_three_and_records_interval_evidence(tmp_path):
     records, count, calls, clock = run()
     assert len(calls) == count == 1
     assert clock.seconds == 0
-    decision = decide_observations([ITEM], records, [])
+    item, detail_read, detail = complete_summary_proof(ITEM, records[0])
+    records = [*records, detail]
+    decision = decide_observations([item], records, [])
     assert decision.status == "PASS"
     assert decision.findings[0].evidence_basis == "age_witness"
     assert decision.findings[0].evidence_scope == "interval"
     written = artifact.write(tmp_path, "age-test", decision, {
-        "intent": [], "reads": [bgp_read().to_dict()], "obligations": [replace(ITEM, rows=bgp.rows_for(ITEM)).to_dict()],
+        "intent": [], "reads": [bgp_read().to_dict(), detail_read.to_dict()], "obligations": [item.to_dict()],
         "observations": [r.to_dict() for r in records],
     }, {})
     persisted = json.loads(written.path.read_text())
@@ -398,15 +401,17 @@ def test_a_sealed_nondefault_policy_is_what_the_observation_must_match():
     policy = planning.SamplingPolicy(initial_delay=0, interval=7, deadline=120)
     assert policy.interval != planning.SamplingPolicy().interval
     records, _, _, _ = run(policy=policy)
+    item, detail_read, detail = complete_summary_proof(ITEM, records[0])
+    records = [*records, detail]
     plan = seal({
         "coverage": [], "run_id": "age-test", "observation_started_at": 0, "devices": ["ios-01"], "packs": {"ios-01": IOS.platform},
-        "reads": [bgp_read().to_dict()],
-        "obligations": [replace(ITEM, rows=bgp.rows_for(ITEM)).to_dict()], "intents": [], "problems": [],
+        "reads": [bgp_read().to_dict(), detail_read.to_dict()],
+        "obligations": [item.to_dict()], "intents": [], "problems": [],
         "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
         "sampling_policy": policy.to_dict(),
     })
     fragment = {"device": "ios-01", "plan_digest": plan["digest"],
-                "observations": [records[0].to_dict()]}
+                "observations": [record.to_dict() for record in records]}
     result = deciding.reconcile(plan, [fragment])
     assert result.status == "PASS", result.problems
 

@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_endpoint_preservation.py::test_point_cell_cannot_be_labelled_preserved","sha256":{"/context":"456d155212ac59f1c5983c583c2c872e","/row_outcomes":"0d7a48d37ddb81841c76727913729659","/verdicts":"efabe6fd17e89be817b0dd9e8ac69ef3"}}
+{"nodeid":"tests/unit/test_endpoint_preservation.py::test_point_cell_cannot_be_labelled_preserved","sha256":{"/context":"456d155212ac59f1c5983c583c2c872e","/row_outcomes":"f62c756729db8165c8a5256e51250456","/verdicts":"efabe6fd17e89be817b0dd9e8ac69ef3"}}

@@ -78,8 +78,11 @@ def mode_case(monkeypatch, value, *, missing=False, unreadable=False):
 def test_bgp_default_vrf_failure_names_observation(tmp_path, monkeypatch, state, remote, expected):
     plan = deepcopy(PLAN)
     frag = fragment(state=state)
-    for acquisition in frag['observations'][0]['rounds']:
-        acquisition['value']['neighbors']['10.100.0.2']['remote_as'] = remote
+    # Both reads describe the same peer; this control targets an observed mismatch
+    # with intent, not an unjoinable summary/detail pair.
+    for observation in frag['observations']:
+        for acquisition in observation['rounds']:
+            acquisition['value']['neighbors']['10.100.0.2']['remote_as'] = remote
     result = published(tmp_path, monkeypatch, plan, [frag])
     assert expected in result.summary
     if state == 'Idle' and remote == 65002:

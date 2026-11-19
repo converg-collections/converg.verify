@@ -1,0 +1,79 @@
+[
+  [
+    "review19-record-shape",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    complete = state is not None and _detail_shape(content, state, peer)",
+    "    complete = state is not None",
+    "tests/unit/test_bgp_review19.py::test_review19_corrupt_detail_cannot_pass_either_claim[header-state-footer-fragment]"
+  ],
+  [
+    "review19-header-casefold",
+    "plugins/plugin_utils/categories/bgp.py",
+    "re.match(r\"BGP\\s+neighbor\\s+is\\b\", line.lstrip(), re.IGNORECASE)",
+    "re.match(r\"BGP\\s+neighbor\\s+is\\b\", line.lstrip())",
+    "tests/unit/test_bgp_review19.py::test_review19_corrupt_detail_cannot_pass_either_claim[mixed-case-extra-header]"
+  ],
+  [
+    "review19-state-casefold",
+    "plugins/plugin_utils/categories/bgp.py",
+    "re.match(r\"BGP\\s+state\\b\", line.lstrip(), re.IGNORECASE)",
+    "re.match(r\"BGP\\s+state\\b\", line.lstrip())",
+    "tests/unit/test_bgp_review19.py::test_review19_corrupt_detail_cannot_pass_either_claim[mixed-case-extra-state]"
+  ],
+  [
+    "review19-state-direction",
+    "plugins/plugin_utils/categories/bgp.py",
+    "            and states[0][\"direction\"] == (\"up\" if states[0][\"word\"] == \"Established\" else \"down\")):",
+    "            and True):",
+    "tests/unit/test_bgp_review19.py::test_review19_corrupt_detail_cannot_pass_either_claim[established-down]"
+  ],
+  [
+    "review19-explicit-vrf",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if any(re.search(r\"\\bvrf\\b\",",
+    "    if False and any(re.search(r\"\\bvrf\\b\",",
+    "tests/unit/test_bgp_review19.py::test_review19_corrupt_detail_cannot_pass_either_claim[body-vrf-marker]"
+  ],
+  [
+    "review19-extra-address-family",
+    "plugins/plugin_utils/categories/bgp.py",
+    "    if families != [\" For address family: IPv4 Unicast\"]:",
+    "    if False:",
+    "tests/unit/test_bgp_review19.py::test_review19_corrupt_detail_cannot_pass_either_claim[extra-address-family]"
+  ],
+  [
+    "review19-required-fields",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "    if not set(required) <= {row.field for row in obligation.rows}:",
+    "    if False:",
+    "tests/unit/test_bgp_review19_contract.py::test_required_field_cannot_disappear_with_all_reads_present"
+  ],
+  [
+    "review19-required-read",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "    for read_id in binding.kind_reads.get(obligation.kind, ()):",
+    "    for read_id in ():",
+    "tests/unit/test_bgp_review19_contract.py::test_required_read_cannot_disappear_with_all_fields_present"
+  ],
+  [
+    "review19-required-subject",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "read.parameters.get(name) == obligation.peer for name, source in declared.sources.items()",
+    "True for name, source in declared.sources.items()",
+    "tests/unit/test_bgp_review19_contract.py::test_another_subjects_detail_cannot_supply_the_required_read"
+  ],
+  [
+    "review19-reconciliation-contract",
+    "plugins/plugin_utils/deciding.py",
+    "            bindings.validate_kind_requirements(obligation, planned_packs.get(obligation.device), reads)",
+    "            pass",
+    "tests/unit/test_bgp_review19_semantics.py::test_reconciliation_rejects_resealed_plan_without_required_detail"
+  ],
+  [
+    "review19-artifact-contract",
+    "plugins/plugin_utils/artifact.py",
+    "            bindings.validate_kind_requirements(obligation, platform, instances)",
+    "            pass",
+    "tests/unit/test_bgp_review19_semantics.py::test_artifact_validation_rejects_self_consistent_missing_detail_contract"
+  ]
+]

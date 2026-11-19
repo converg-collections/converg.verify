@@ -69,6 +69,9 @@ CAPTURES = {
 DETAILS = {
     "cisco.ios.ios": {
         "show ip bgp neighbors 10.100.0.2": "bgp_timer/no_timer_detail.txt",
+        # Deliberately mismatched response for the templated wrong-peer tests: the capture
+        # still describes .2, never .3. This is not a capture of an absent neighbor's output.
+        "show ip bgp neighbors 10.100.0.3": "bgp_timer/no_timer_detail.txt",
         "show ip bgp neighbors 10.100.255.2": "bgp_timer/no_timer_detail.txt",
     },
 }

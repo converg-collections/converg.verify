@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_preservation.py::test_duplicate_device_reads_fail_integrity","sha256":{"/context":"d706dd1d39a4b2d3469cf8a8539f7076","/row_outcomes":"0d7a48d37ddb81841c76727913729659","/verdicts":"9e6738dd79453e491eb50fc07116d198"}}
+{"nodeid":"tests/unit/test_preservation.py::test_duplicate_device_reads_fail_integrity","sha256":{"/context":"d706dd1d39a4b2d3469cf8a8539f7076","/row_outcomes":"f62c756729db8165c8a5256e51250456","/verdicts":"9e6738dd79453e491eb50fc07116d198"}}

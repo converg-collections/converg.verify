@@ -184,7 +184,7 @@
   [
     "verified-rows-graceful-state-compared",
     "plugins/plugin_utils/categories/bgp.py",
-    "    return intent.enabled == GRACEFUL_STATE",
+    "    return intent.enabled == GRACEFUL_STATE or intent.get(GRACEFUL_MARK) is True",
     "    return False",
     "tests/unit/test_bgp_verified_rows.py::test_a_graceful_shutdown_written_last_withholds_the_session_claim_of_every_task[remote-up-then-graceful]"
   ],
@@ -653,8 +653,8 @@
   [
     "verified-rows-vrf-entry-name-empty",
     "tests/unit/verified_rows.py",
-    "             and \"\" not in {vrf for _path, vrf in stored}\n",
-    "             and True\n",
+    "             and \"\" not in {vrf for _path, vrf in stored}\n             and len(set(paths)) == len(paths)\n             and ((\"vrfs\" not in fields and \"vrf_entries\" not in fields) or (\n                 isinstance(declared, (list, tuple))\n                 # Each declared name must be non-empty text before it goes into a set.\n                 and all(isinstance(name, str) and name != \"\" for name in declared)\n",
+    "             and True\n             and len(set(paths)) == len(paths)\n             and ((\"vrfs\" not in fields and \"vrf_entries\" not in fields) or (\n                 isinstance(declared, (list, tuple))\n                 # Each declared name must be non-empty text before it goes into a set.\n                 and all(isinstance(name, str) for name in declared)\n",
     "tests/unit/test_verified_rows_check.py::test_repeated_or_incomplete_vrf_entries_leave_the_name_and_its_neighbors_unchecked"
   ],
   [

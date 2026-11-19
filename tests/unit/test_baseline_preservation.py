@@ -207,7 +207,10 @@ def synthetic(monkeypatch, *, kept=(), count=None, witness=True, vacuous=False, 
         sources += (replace(ios_bgp.AGE, name='uptime', resets_on_leaving=False,
                             certified=tuple(replace(entry, when=None) for entry in ios_bgp.AGE.certified)),)
     monkeypatch.setitem(categories.REGISTRY, 'bgp', category)
-    monkeypatch.setitem(bindings.REGISTRY, ('bgp', IOS), replace(binding, reads=(read,), witnesses=sources))
+    # This synthetic BGP/LAG counter binding intentionally has only a summary read;
+    # declare its alternate proof contract explicitly, not as the real IOS binding.
+    monkeypatch.setitem(bindings.REGISTRY, ('bgp', IOS),
+                        replace(binding, reads=(read,), witnesses=sources, kind_reads={}, kind_fields={}))
     doc = document()
     plan, fragment = planned(doc)
     before = next(item for item in doc['observations'] if item['read'] == plan.reads[0].read)

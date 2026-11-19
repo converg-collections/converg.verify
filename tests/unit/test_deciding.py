@@ -13,7 +13,7 @@ from ansible_collections.converg.verify.plugins.action import enforce as enforce
 from ansible_collections.converg.verify.plugins.plugin_utils import deciding, observing, spool
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
-from read_fixtures import bgp_read, decide_observations, record, timing
+from read_fixtures import bgp_read, decide_observations, detail_read, detail_record, record, timing
 from support.ledger import anchor_run
 
 OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
@@ -24,7 +24,7 @@ PLAN = {
     "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
     "digest": "d1",
     "devices": ["ios-01"],
-    "reads": [bgp_read().to_dict()],
+    "reads": [bgp_read().to_dict(), detail_read().to_dict()],
     "obligations": [
         {
             "obligation_id": OBLIGATION_ID,
@@ -33,9 +33,9 @@ PLAN = {
             "category": bgp.CATEGORY.name,
             "cell": bgp.CELL.to_dict(),
             "peer": "10.100.0.2",
-            "expected": {"remote_as": 65002},
+            "expected": {"remote_as": 65002, "graceful_timer": "none"},
             "required_samples": 3,
-            "reads": [bgp_read().read],
+            "reads": [bgp_read().read, detail_read().read],
         },
     ],
     "intents": [],
@@ -71,7 +71,10 @@ def fragment(
         acquisition["timing"] = timing(5 + 5 * number, 5 + 5 * number)
     if read is not None:
         observation["read"] = read
-    return {"device": device, "plan_digest": digest, "observations": [observation]}
+    detail = detail_record(device=observation_device or device, count=max(1, samples)).to_dict()
+    for number, acquisition in enumerate(detail["rounds"]):
+        acquisition["timing"] = timing(5 + 5 * number, 5 + 5 * number)
+    return {"device": device, "plan_digest": digest, "observations": [observation, detail]}
 
 
 @pytest.fixture(autouse=True)
@@ -293,7 +296,7 @@ def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
     assert result["converg_result"]["counts"] == {
         "tasks": 0,
         "obligations": 1,
-        "observations": 1,
+        "observations": 2,
     }
     assert result["converg_result"]["artifact"]["filename"]
     assert result["converg_result"]["artifact"]["body_sha256"]

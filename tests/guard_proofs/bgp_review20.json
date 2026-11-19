@@ -1,0 +1,79 @@
+[
+  [
+    "review20-established-statistics",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if not _ordered_detail_sections(prefix, required):",
+    "        if False:",
+    "tests/unit/test_bgp_review20.py::test_review20_corrupt_detail_cannot_pass_claims[missing-message-opens]"
+  ],
+  [
+    "review20-foreign-tcp-peer",
+    "plugins/plugin_utils/categories/bgp.py",
+    "(label == \"Foreign\" and endpoint[1] != peer)",
+    "False",
+    "tests/unit/test_bgp_review20.py::test_review20_corrupt_detail_cannot_pass_claims[wrong-tcp-endpoint]"
+  ],
+  [
+    "review20-unique-tcp-state",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if len(states) != 1 or re.fullmatch(",
+    "        if re.fullmatch(",
+    "tests/unit/test_bgp_review20.py::test_review20_corrupt_detail_cannot_pass_claims[trailing-tcp-state]"
+  ],
+  [
+    "review20-complete-tcp-state",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        if len(states) != 1 or re.fullmatch(\n                r\"Connection state is ESTAB, I/O status: [0-9]+, unread input bytes: [0-9]+\", states[0]) is None:",
+    "        if len(states) != 1:",
+    "tests/unit/test_bgp_review20.py::test_review20_corrupt_detail_cannot_pass_claims[malformed-tcp-state]"
+  ],
+  [
+    "review20-unique-tcp-endpoint",
+    "plugins/plugin_utils/categories/bgp.py",
+    "endpoints[0]) if len(endpoints) == 1 else None",
+    "endpoints[0]) if endpoints else None",
+    "tests/unit/test_bgp_review20.py::test_review20_corrupt_detail_cannot_pass_claims[trailing-foreign-endpoint]"
+  ],
+  [
+    "review20-tcp-port-domain",
+    "plugins/plugin_utils/categories/bgp.py",
+    "not 1 <= int(endpoint[2]) <= 65535",
+    "False",
+    "tests/unit/test_bgp_review20.py::test_review20_corrupt_detail_cannot_pass_claims[invalid-foreign-port]"
+  ],
+  [
+    "review20-local-tcp-address",
+    "plugins/plugin_utils/categories/bgp.py",
+    "_configured_peer(endpoint[1]) != endpoint[1]",
+    "False",
+    "tests/unit/test_bgp_review20.py::test_review20_corrupt_detail_cannot_pass_claims[invalid-local-endpoint]"
+  ],
+  [
+    "review20-platform-consistency-conflict",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "        if device in declared and declared[device] != platform:",
+    "        if False:",
+    "tests/unit/test_platform_consistency.py::test_conflicting_platform_sources_are_rejected"
+  ],
+  [
+    "review20-intent-platform-authority",
+    "plugins/plugin_utils/bindings/__init__.py",
+    "    for intent in intents:",
+    "    for intent in ():",
+    "tests/unit/test_platform_consistency.py::test_conflicting_platform_sources_are_rejected[intent-read]"
+  ],
+  [
+    "review20-reconcile-platform-consistency",
+    "plugins/plugin_utils/deciding.py",
+    "        bindings.validate_platform_consistency(plan.get(\"intents\", []), reads, planned_packs)",
+    "        pass",
+    "tests/unit/test_bgp_review20_semantics.py::test_reconciliation_rejects_eos_reads_with_retained_ios_intents"
+  ],
+  [
+    "review20-artifact-platform-consistency",
+    "plugins/plugin_utils/artifact.py",
+    "        bindings.validate_platform_consistency(document[\"intent\"], instances)",
+    "        pass",
+    "tests/unit/test_bgp_review20_semantics.py::test_artifact_rejects_eos_reads_with_retained_ios_intents"
+  ]
+]

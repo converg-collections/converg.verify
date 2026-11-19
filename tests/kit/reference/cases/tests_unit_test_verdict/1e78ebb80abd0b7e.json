@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_verdict.py::test_every_failure_code_is_retained_in_design_order_and_summary_leads_with_first","sha256":{"/context":"77d939ed57ad62805ec530fe4a3c9240","/row_outcomes":"66ad98d97630f8197c742f89f327e286"}}
+{"nodeid":"tests/unit/test_verdict.py::test_every_failure_code_is_retained_in_design_order_and_summary_leads_with_first","sha256":{"/context":"77d939ed57ad62805ec530fe4a3c9240","/row_outcomes":"cce1f3a18d11453d991ffc1a06df9590"}}

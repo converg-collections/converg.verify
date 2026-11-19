@@ -25,7 +25,12 @@ def test_oracle_matches_held_source(source, commit):
     assert value["test_files_sha256"] == snapshot.field_fingerprint(value["test_files"])
     assert value["probe_provenance"].startswith("SYNTHETIC")
     assert value["probe_source_sha256"] == snapshot.digest(snapshot.ROOT / "tests/kit/held.py")
-    source = json.loads((root / "sources.json").read_text())[source]
+    manifest = json.loads((root / "sources.json").read_text())
+    assert manifest["format"] == "converg-oracle-sources-shared-v1"
+    shared = manifest["shared_files"]
+    source = manifest[source]
+    assert not shared.keys() & source["files"].keys()
+    source = {**source, "files": {**shared, **source["files"]}}
     assert source["source_commit"] == commit
     archive_path = root / source["archive"]
     assert snapshot.digest(archive_path) == source["sha256"]
@@ -35,6 +40,8 @@ def test_oracle_matches_held_source(source, commit):
         assert len(members) == len({member.name for member in members})
         assert {member.name for member in members} == set(source["files"])
         contents = {member.name: archive.extractfile(member).read() for member in members}
+    # Check every member, including shared entries, not only those queried below.
+    assert {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()} == source["files"]
     checked = {}
 
     def source_digest(name):

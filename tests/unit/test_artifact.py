@@ -9,7 +9,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import artifact, ve
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Finding
-from read_fixtures import bgp_read, record
+from read_fixtures import bgp_read, detail_read, detail_record, record
 
 
 def a_verdict(
@@ -106,13 +106,20 @@ def a_body() -> dict:
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
     from assertion_fixtures import bgp_intent
     body["intent"] = [bgp_intent(**item, cell=bgp.CELL).to_dict() for item in body["intent"]]
+    body["reads"].append(detail_read().to_dict())
+    body["observations"].append(detail_record(count=1).to_dict())
     for item in body["obligations"]:
+        if item["device"] == "ios-01":
+            item["expected"]["graceful_timer"] = "none"
+            item["reads"] = [bgp_read().read, detail_read().read]
+        else:
+            item["reads"] = [bgp_read("eos-01", eos.PLATFORM.platform).read]
         item["rows"] = [row.to_dict() for row in bgp.rows_for(Obligation(**item))]
     return body
 
 
 def counts() -> dict[str, int]:
-    return {"tasks": 2, "obligations": 2, "observations": 2}
+    return {"tasks": 2, "obligations": 2, "observations": 3}
 
 
 def write_artifact(tmp_path, decision=None):
@@ -195,7 +202,7 @@ def test_the_public_result_carries_every_promised_field(tmp_path):
         "summary": decision.summary,
         "scope": decision.scope,
         "failure_codes": [],
-        "counts": {"tasks": 2, "obligations": 2, "observations": 2},
+        "counts": {"tasks": 2, "obligations": 2, "observations": 3},
         "affected_devices": ["eos-01", "ios-01"],
         "vendors": ["arista.eos.eos", "cisco.ios.ios"],
         "artifact": {

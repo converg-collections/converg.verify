@@ -11,7 +11,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     spool,
 )
-from ansible_collections.converg.verify.plugins.plugin_utils.records import Acquisition
+from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+    Acquisition,
+    Obligation,
+    Observation,
+)
+from ios_proof import complete_summary_proof
 from read_fixtures import bgp_read, record, timing
 from support.ledger import anchor_run
 from test_deciding import action, decide_action, enforce_action, seal
@@ -67,6 +72,17 @@ def samples(case):
     else:
         original = fragment_for(plan, [record(value('Idle'), count=3)])
         edited = fragment_for(plan, [record(value(), count=3)])
+    # Keep independent timer proof aligned with each synthetic timeline, including
+    # the forged one. The consumer must still detect the signed-fragment edits.
+    base = Obligation(**plan['obligations'][0])
+    for fragment in (original, edited):
+        claim, detail_read, detail = complete_summary_proof(base, Observation(**fragment['observations'][0]))
+        fragment['observations'].append(detail.to_dict())
+    plan['reads'].append(detail_read.to_dict())
+    plan['obligations'] = [claim.to_dict()]
+    seal(plan)
+    for fragment in (original, edited):
+        fragment['plan_digest'] = plan['digest']
     return plan, original, edited
 
 

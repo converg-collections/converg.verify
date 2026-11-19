@@ -86,6 +86,11 @@ def edit(root, case):
             frag = load(path)
             for number, observation in enumerate(frag['observations']):
                 rounds = observation['rounds']
+                if case == 'value':
+                    # Forge a successful observation across the whole read group: the deadline
+                    # error can be on the detail read now, not only on the summary. Device
+                    # values are still forged only in the summary; the clear detail is unchanged.
+                    observation['error'] = None
                 if case in {'value', 'timing'} and (
                         observation['read'] not in summaries if case == 'value'
                         else number != len(frag['observations']) - 1):
@@ -95,7 +100,6 @@ def edit(root, case):
                 if case == 'value':
                     # Every Idle sample becomes a session that has been up since
                     # before the first read, with an age that grows with time.
-                    observation['error'] = None
                     first = rounds[0]['timing']['read_started_monotonic']
                     for record in rounds:
                         seconds = 117 + round(record['timing']['read_started_monotonic'] - first)

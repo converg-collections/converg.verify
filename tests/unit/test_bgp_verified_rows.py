@@ -868,6 +868,9 @@ def test_stored_vrf_entries_are_admitted_only_as_extraction_writes_them():
     forged = {
         "unknown-name": [red, {**blue, "vrf": "GREEN"}],
         "unlisted-name": [red],
+        # Omit the empty RED entry while retaining BLUE's neighbor ownership: only the
+        # requirement to cover every declared VRF name can reject this mapping.
+        "unlisted-empty-name": [blue],
         "same-path": [red, {**blue, "path": red["path"]}],
         "extra-key": [red, {**blue, "neighbor": []}],
         "other-list": [red, {**blue, "path": "config.neighbor[1]"}],

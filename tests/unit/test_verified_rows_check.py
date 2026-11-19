@@ -253,6 +253,9 @@ def test_the_leaf_rule_reads_the_proof_rows_of_each_obligation():
         "idle": ([REMOTE, proof("state", "Idle", temporal="samples")], {}, {"shutdown": "admin_down"}),
         # The right state over a single point is not the sampled admin-down proof.
         "point": ([REMOTE, proof("state", "Idle (Admin)")], {}, {"shutdown": "admin_down"}),
+        # Keep the sampled proof's ceiling while forging only its temporal policy.
+        "point-with-points-ceiling": ([REMOTE, replace(ADMIN, temporal="point")], {},
+                                     {"shutdown": "admin_down"}),
         # The obligation names 10.0.0.2, but its rows read 10.0.0.9.
         "other-peer": ([proof("remote_as", 65002, peer="10.0.0.9"),
                         proof("state", "Idle (Admin)", peer="10.0.0.9", temporal="samples")], {},
@@ -534,7 +537,8 @@ def test_repeated_or_incomplete_vrf_entries_leave_the_name_and_its_neighbors_unc
     # A stored name that is not text, or is empty text, would read as the default VRF, where a default
     # process claim holds.
     process = claim(bgp.PROCESS_PRESENT, proof("local_as", 65001, peer=""), peer="", expected={"local_as": 65001})
-    for name in (None, ""):
+    # Unhashable stored names must be refused, not raise while checking set membership.
+    for name in (None, "", ["RED"], {"vrf": "RED"}):
         unnamed = [{"sequence": 1, "host": "eos-01", "action": EOS, "fields": {
             **REPEATED_FIELDS, "vrfs": [name], "vrf_entries": [{"path": "config.vrfs[0]", "vrf": name}],
             "neighbors": []}}]

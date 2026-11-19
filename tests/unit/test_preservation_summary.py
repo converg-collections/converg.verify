@@ -64,15 +64,17 @@ def mixed_case(monkeypatch, seconds):
                        kinds=tuple(replace(kind, reads=(read_id,)) for kind in bgp.CATEGORY.kinds),
                        preservation=replace(bgp.CATEGORY.preservation, describe=lambda cell, count: (
                            ('probe sessions' if count is None else f'{count} probe sessions') + ' in default vrf')))
-    binding = replace(ios_bgp.BINDING, category='probe',
-                      reads=tuple(replace(read, read_id=read_id) for read in ios_bgp.BINDING.reads))
+    # This separate synthetic category has one summary source, not IOS timer semantics.
+    binding = replace(ios_bgp.BINDING, category='probe', kind_reads={}, kind_fields={},
+                      reads=(replace(ios_bgp.BINDING.reads[0], read_id=read_id),))
     monkeypatch.setitem(categories.REGISTRY, 'probe', category)
     monkeypatch.setitem(bindings.REGISTRY, ('probe', binding.platform), binding)
     declared = binding.reads[0]
     monkeypatch.setitem(bindings._READ_REGISTRY, (binding.platform, read_id, declared.cell), declared)
     read = ReadInstance.create('ios-01', binding.platform, read_id, bgp.CELL, {}, declared.command)
     original = Obligation(**plan['obligations'][0])
-    item = replace(original, obligation_id='bbbbbbbbbbbbbbbb', category='probe', reads=(read.read,))
+    item = replace(original, obligation_id='bbbbbbbbbbbbbbbb', category='probe', reads=(read.read,),
+                   expected={name: value for name, value in original.expected.items() if name != 'graceful_timer'})
     item = replace(item, rows=category.rows(item))
     plan['reads'].append(read.to_dict())
     plan['obligations'].append(item.to_dict())
@@ -81,9 +83,11 @@ def mixed_case(monkeypatch, seconds):
     fragment['plan_digest'] = plan['digest']
     extra = deepcopy(fragment['observations'][0])
     extra['read'] = read.read
-    for number, (first, acquisition) in enumerate(zip(fragment['observations'][0]['rounds'], extra['rounds'])):
+    for number, (first, detail, acquisition) in enumerate(zip(
+            fragment['observations'][0]['rounds'], fragment['observations'][1]['rounds'], extra['rounds'], strict=True)):
         # Reads are sequential, with the sealed five-second interval between complete rounds.
         first['timing'].update(read_started_monotonic=16 + 8 * number, read_ended_monotonic=18 + 8 * number)
+        detail['timing'].update(read_started_monotonic=18 + 8 * number, read_ended_monotonic=18 + 8 * number)
         acquisition['timing'].update(read_started_monotonic=18 + 8 * number, read_ended_monotonic=19 + 8 * number)
         acquisition['value']['neighbors']['10.100.0.3']['age']['seconds'] = seconds
     fragment['observations'].append(extra)

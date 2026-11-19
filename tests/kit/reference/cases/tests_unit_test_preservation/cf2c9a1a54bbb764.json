@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope[cell_scope]","sha256":{"/context":"93d988b48f4c2ed05945d2c3fc5d88a6","/row_outcomes":"c7771e73bc1669e23c004ebe22ac5dd4","/verdicts":"a64e94289c684e685f4b70b7ac969534"}}
+{"nodeid":"tests/unit/test_preservation.py::test_preservation_artifact_rejects_extra_data_and_scope[cell_scope]","sha256":{"/context":"93d988b48f4c2ed05945d2c3fc5d88a6","/row_outcomes":"815603a13c47d2691338c1e0b509d730","/verdicts":"a64e94289c684e685f4b70b7ac969534"}}

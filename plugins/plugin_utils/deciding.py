@@ -240,6 +240,7 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
         for read in reads:
             if not isinstance(planned_packs, Mapping) or read.platform != planned_packs.get(read.device):
                 raise ValueError(f"read {read.read_id!r} on {read.device} differs from its planned platform")
+        bindings.validate_platform_consistency(plan.get("intents", []), reads, planned_packs)
     except (ObservationPlanError, TypeError, ValueError, AttributeError) as error:
         return verdict.decide([], facts.FactIndex([], [], []),
                               [("INTEGRITY_FAILED", f"no valid sealed policy or reads: {error}")],
@@ -397,6 +398,11 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
         )
 
     obligations = _obligations(plan, problems)
+    for obligation in obligations:
+        try:
+            bindings.validate_kind_requirements(obligation, planned_packs.get(obligation.device), reads)
+        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            _problem(problems, f"platform proof contract is invalid: {error}")
     baseline = embedded if baseline is None else baseline
     baseline_inputs = []
     try:

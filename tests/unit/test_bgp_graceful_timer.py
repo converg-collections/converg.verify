@@ -397,10 +397,9 @@ def test_the_shutdown_leaf_needs_both_detail_guards_on_both_claims(callback, cas
         ([f"config.{key}[0].shutdown.set"], "neighbor_detail")]
 
 
-# One round's reads are taken one after another, so a timer can end between them. SYNTHETIC: the
-# configuration and summary of `c2b-timer_r05` (no line, Established for 4 min 29 s, 7 s left on the
-# timer) with the detail of the next sample, `c2b-timer_r06`, 10 s later (administratively shut down,
-# Idle, no timer line). The two real samples stand for a timer that ends inside one round.
+# SYNTHETIC contradictory read control: configuration and summary from before expiry with
+# detail from after expiry. This tests row disagreement, not chronology: the CLEAR plan reads
+# detail before summary. Actual ordered expiry is tested separately with expiry_commands().
 TRANSITION = {**ios_commands("near_expiry"), DETAIL_COMMAND: fixture("expired_detail.txt")}
 # The default dwell is 3 samples 5 s apart. With a deadline shorter than one interval the run has one
 # complete round, and the summary's certified age (269 s) already exceeds the dwell, so the age
@@ -408,6 +407,30 @@ TRANSITION = {**ios_commands("near_expiry"), DETAIL_COMMAND: fixture("expired_de
 ONE_ROUND = planning.SamplingPolicy(initial_delay=0, interval=5, deadline=4)
 # A dwell longer than the summary's age: the claim needs three consecutive healthy samples.
 SAMPLED = planning.SamplingPolicy(initial_delay=0, interval=100, deadline=400, required_samples=3)
+
+
+def expiry_commands(plan):
+    """Synthetic one-time expiry between the plan's two state reads.
+
+    Bodies are measured captures, but this interleaving is not a new lab capture.
+    All subsequent reads use the post-expiry bodies, never the earlier sample.
+    """
+    state_reads = [read.command for read in plan.reads
+                   if read.read_id in {'bgp.summary', bgp.NEIGHBOR_DETAIL_READ}]
+    assert len(state_reads) == 2
+    before, after = ios_commands('near_expiry'), ios_commands('after_timer')
+
+    class Expiry(dict):
+        def __init__(self):
+            super().__init__(before)
+            self.expired = False
+
+        def __getitem__(self, command):
+            if command == state_reads[1]:
+                self.expired = True
+            return (after if self.expired else before)[command]
+
+    return Expiry()
 
 
 def policy_plan(callback, entries, policy):  # noqa: F811
@@ -436,7 +459,7 @@ def test_the_dwell_policies_reach_both_licence_paths(callback):  # noqa: F811
 
 @pytest.mark.parametrize("policy", [ONE_ROUND, SAMPLED, None], ids=["age-shortcut", "samples", "default-test"])
 @pytest.mark.parametrize("entry", [CLEAR, REMOTE_ONLY], ids=["clear", "remote-as"])
-def test_a_timer_that_ends_between_the_reads_of_a_round_never_passes(callback, policy, entry):  # noqa: F811
+def test_contradictory_detail_and_summary_never_pass(callback, policy, entry):  # noqa: F811
     plan = policy_plan(callback, [entry], policy) if policy else ios_plan(callback, entry)
     decision = decide(plan, TRANSITION)
     assert decision.status == "FAIL", decision.summary

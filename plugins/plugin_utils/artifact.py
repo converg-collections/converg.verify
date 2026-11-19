@@ -402,6 +402,22 @@ def _validate_body(body: Any) -> tuple[str, ...]:
         for index, item in enumerate(_list(document["reads"], "body.reads"))}
     for index, item in enumerate(_list(document["obligations"], "body.obligations")):
         _validate_obligation(item, index, reads)
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+        Obligation,
+        ReadInstance,
+    )
+
+    # Preserve structural diagnostics before checking the platform proof contract.
+    # Malformed identities and semantic omissions share the public ArtifactError boundary.
+    try:
+        instances = tuple(ReadInstance.from_dict(item) for item in document["reads"])
+        bindings.validate_platform_consistency(document["intent"], instances)
+        for item in document["obligations"]:
+            obligation = Obligation(**dict(item))
+            for platform in {read.platform for read in instances if read.device == obligation.device}:
+                bindings.validate_kind_requirements(obligation, platform, instances)
+    except (ValueError, TypeError, KeyError) as error:
+        raise ArtifactError(str(error)) from error
     vendors = {
         _validate_observation(item, index, reads)
         for index, item in enumerate(_list(document["observations"], "body.observations"))

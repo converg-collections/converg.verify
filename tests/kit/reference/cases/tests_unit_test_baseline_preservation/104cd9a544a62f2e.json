@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_baseline_preservation.py::test_named_deletion_is_excluded","sha256":{"/context":"3a1d2b26f67ffa832bdf080dc4c08757","/row_outcomes":"08a05b117d1abe400ddefdab6d0a9276","/verdicts":"0cbf74d69e96756c3fe0efa50abf9a76"}}
+{"nodeid":"tests/unit/test_baseline_preservation.py::test_named_deletion_is_excluded","sha256":{"/context":"3a1d2b26f67ffa832bdf080dc4c08757","/row_outcomes":"f7b12144c12583fcda2be9032efd69ce","/verdicts":"0cbf74d69e96756c3fe0efa50abf9a76"}}

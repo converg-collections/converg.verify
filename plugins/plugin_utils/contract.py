@@ -41,6 +41,9 @@ class Binding:
     adapters: Mapping[str, Any]
     witnesses: tuple[WitnessSource, ...] = ()
     kind_reads: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
+    # Required proof fields are independent of a stored obligation's expectations.
+    # Empty by default; bindings opt in without changing other categories' contracts.
+    kind_fields: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
 
     def read(self, read_id, cell):
         """Return this binding's declaration of one read in one cell."""

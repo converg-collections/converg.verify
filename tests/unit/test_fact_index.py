@@ -401,8 +401,8 @@ def test_artifact_observation_read_must_be_listed_for_its_device():
 
     body = a_body()
     body["reads"] = body["reads"][1:]
-    # Isolate observation membership from the separate obligation membership rule.
-    assert all(not item["reads"] for item in body["obligations"])
+    # Isolate observation membership from obligation membership and mandatory proof.
+    body["obligations"] = []
     with pytest.raises(artifact.ArtifactError, match="observations.*read is not listed"):
         artifact._validate_body(body)
 

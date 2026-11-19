@@ -67,7 +67,7 @@
     "plugins/plugin_utils/deciding.py",
     "timing[\"read_started_monotonic\"] >= expires",
     "timing[\"read_started_monotonic\"] > expires",
-    "tests/unit/test_fragment_schedule.py::test_each_round_respects_previous_end_and_exclusive_deadline[2-50-51]"
+    "tests/unit/test_fragment_schedule.py::test_each_round_respects_previous_end_and_exclusive_deadline[2-50-50]"
   ],
   [
     "fragment-device-round-bound",

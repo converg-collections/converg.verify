@@ -10,7 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
-from read_fixtures import bgp_read, decide_observations
+from read_fixtures import bgp_read, decide_observations, detail_read
 from test_deciding import PLAN, fragment
 from test_seal_logic import HOSTVARS, bgp_task
 
@@ -29,15 +29,13 @@ def reset_capture():
 def test_refuted_obligation_never_becomes_unclaimed(failure):
     good = Obligation(**PLAN["obligations"][0])
     bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
-                  reads=(bgp_read("ios-02").read,))
-    observed = Observation(**fragment()["observations"][0])
-    observations = [observed]
+                  reads=(bgp_read("ios-02").read, detail_read("ios-02").read))
+    observations = [Observation(**item) for item in fragment()["observations"]]
     if failure != "missing":
-        record = fragment(state="Idle")["observations"][0]
-        record.update(read=bgp_read("ios-02").read, device="ios-02")
+        records = fragment(device="ios-02", state="Idle")["observations"]
         if failure == "read_error":
-            record["error"] = "read failed"
-        observations.append(Observation(**record))
+            records[0]["error"] = "read failed"
+        observations.extend(Observation(**item) for item in records)
     decision = decide_observations([good, bad], observations, [])
     assert decision.status == "FAIL"
     assert decision.codes == (["CONVERGENCE_TIMEOUT"] if failure == "Idle"
@@ -166,11 +164,13 @@ def test_decision_boundary_rejects_outcome_selected_scope(monkeypatch, change):
         decision.scope["unclaimed"] = [unclaimed_record()]
         return decision
 
-    monkeypatch.setattr(verdict, "_decide", forget)
     good = Obligation(**PLAN["obligations"][0])
     bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
-                  reads=(bgp_read("ios-02").read,))
-    decision = decide_observations([good, bad], [Observation(**fragment()["observations"][0])], [])
+                  reads=(bgp_read("ios-02").read, detail_read("ios-02").read))
+    observations = [Observation(**item) for item in fragment()["observations"]]
+    assert decide_observations([good], observations, []).status == "PASS"
+    monkeypatch.setattr(verdict, "_decide", forget)
+    decision = decide_observations([good, bad], observations, [])
     assert decision.status == "FAIL"
     assert decision.codes == ["INTEGRITY_FAILED"]
     assert decision.scope["intent"]["obligations"] == [good.obligation_id, bad.obligation_id]
@@ -422,16 +422,16 @@ def test_evaluator_cannot_shrink_its_obligation_input(monkeypatch, failure):
         obligations.pop()
         return original(obligations, index, *args, **kwargs)
 
-    monkeypatch.setattr(verdict, "_decide", forget_last)
     good = Obligation(**PLAN["obligations"][0])
     bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
-                  reads=(bgp_read("ios-02").read,))
+                  reads=(bgp_read("ios-02").read, detail_read("ios-02").read))
     items = [good, bad]
-    observations = [Observation(**fragment()["observations"][0])]
+    observations = [Observation(**item) for item in fragment()["observations"]]
+    assert decide_observations([good], observations, []).status == "PASS"
     if failure == "Idle":
-        bad_record = fragment(state="Idle")["observations"][0]
-        bad_record.update(read=bgp_read("ios-02").read, device="ios-02")
-        observations.append(Observation(**bad_record))
+        observations.extend(Observation(**item) for item in
+                            fragment(device="ios-02", state="Idle")["observations"])
+    monkeypatch.setattr(verdict, "_decide", forget_last)
     decision = decide_observations(items, observations, [])
     assert decision.status == "FAIL"
     assert decision.codes == ["INTEGRITY_FAILED"]

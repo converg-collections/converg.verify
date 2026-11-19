@@ -142,14 +142,31 @@ running timer, since a session that resets when the timer ends is not the asked
 state. A running timer fails both claims, and the detail says that the neighbor
 has a graceful shutdown timer running and that the session will reset when the
 timer ends. converg reads the timer only in the captured form. When the detail
-names another neighbor, prints a shutdown line converg does not know, or is not a
-complete record, the timer is unreadable and the claim cannot pass (it fails with
+names another neighbor or cell, prints a shutdown line converg does not know, or
+lacks the ordered sections of the captured record, the timer is unreadable and the
+claim cannot pass (it fails with
 `EVIDENCE_UNAVAILABLE`). The reads of one round are taken one after another, and
 a timer can end between them. So the session state in the detail must also agree
 with the claim (Established for the session claim, not Idle (Admin) for the
 no-shutdown-line claim), and the remote AS in the detail must agree with the
 other read. These checks hold at each read. They claim nothing about the time
-between reads. The detail read is declared in the default cell (IPv4 unicast in
+between reads. In particular, an Established summary cannot reveal a timer started
+after the detail read. An age witness for the session's Established state does not
+provide interval evidence of timer absence. The checks are not an atomic device
+snapshot. Tests of expiry follow the actual read order and do not substitute a
+later detail capture before an earlier summary.
+The parser also rejects duplicate header/state fields regardless of casing and
+inconsistent state/transport forms. An Established record needs the measured
+capability and message-statistics blocks with ordered counters, one active session,
+and one complete TCP state. TCP endpoints must be unique and valid, with the foreign
+address matching the BGP peer. These checks validate structure and context, not
+authenticity of raw text. Stored proof contracts independently require the
+platform's mandatory fields and subject-bound detail read. Intent, planned-pack,
+and read platform declarations must agree for each device; redeclaring reads as
+EOS cannot override retained IOS intent. Recomputing a digest cannot make these
+contradictions valid, but consistency alone does not authenticate a wholly
+rewritten document.
+The detail read is declared in the default cell (IPv4 unicast in
 the default VRF), the one cell where converg reads IOS BGP. A cancelled timer
 was not captured in full, so converg has no test of what the detail prints after
 a cancel. The leaf is `verified` only with both claims, and a remaining shutdown
