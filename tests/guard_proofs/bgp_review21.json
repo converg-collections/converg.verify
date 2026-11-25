@@ -1,0 +1,23 @@
+[
+  [
+    "review21-artifact-observation-pack-name",
+    "plugins/plugin_utils/artifact.py",
+    "        if (item[\"pack\"], item[\"pack_version\"]) != (expected_pack.name, expected_pack.version):",
+    "        if item[\"pack_version\"] != expected_pack.version:",
+    "tests/unit/test_bgp_review21_semantics.py::test_artifact_rejects_observation_pack_conflicting_with_ios_reads[pack]"
+  ],
+  [
+    "review21-artifact-observation-pack-version",
+    "plugins/plugin_utils/artifact.py",
+    "        if (item[\"pack\"], item[\"pack_version\"]) != (expected_pack.name, expected_pack.version):",
+    "        if item[\"pack\"] != expected_pack.name:",
+    "tests/unit/test_bgp_review21_semantics.py::test_artifact_rejects_observation_pack_conflicting_with_ios_reads[version]"
+  ],
+  [
+    "review21-readless-intent-proof-requirements",
+    "plugins/plugin_utils/artifact.py",
+    "            bindings.validate_kind_requirements(obligation, platforms[obligation.device], instances)",
+    "            if any(read.device == obligation.device for read in instances):\n                bindings.validate_kind_requirements(obligation, platforms[obligation.device], instances)",
+    "tests/unit/test_bgp_review21_semantics.py::test_artifact_rejects_readless_ios_claims_with_stripped_requirements"
+  ]
+]

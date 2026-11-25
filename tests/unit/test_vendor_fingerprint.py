@@ -97,9 +97,32 @@ def test_compare_prints_a_short_report_and_exits_zero_when_nothing_changed(insta
 # Copies of the installed cisco.ios, edited on purpose
 
 
+def next_free_version(table: dict, collection: str, version: str) -> str:
+    """The smallest patch release above `version` that the table holds no record for."""
+    held = table.get("collections", {}).get(collection) or {}
+    major, minor, patch = version.split(".")[:3]
+    patch = int(patch) + 1
+    while f"{major}.{minor}.{patch}" in held:
+        patch += 1
+    return f"{major}.{minor}.{patch}"
+
+
+def test_the_copy_version_skips_versions_the_table_holds():
+    table = {"collections": {"cisco.ios": {"11.7.0": {}, "11.7.1": {}, "11.7.2": {}}}}
+    assert next_free_version(table, "cisco.ios", "11.7.0") == "11.7.3"
+    assert next_free_version(table, "cisco.ios", "11.7.2") == "11.7.3"
+    assert next_free_version(table, "arista.eos", "11.7.0") == "11.7.1"
+    assert next_free_version({}, "cisco.ios", "11.7.0") == "11.7.1"
+
+
 @pytest.fixture
 def ios_copy(tmp_path, installed):
-    """A copy of the installed cisco.ios with a version the table does not hold."""
+    """A copy of the installed cisco.ios with a version the table does not hold.
+
+    It returns the copy, the table version the tool compares the copy against, and
+    the copy's version. That table version is the nearest one held, which carries the
+    same records as the installed version.
+    """
     collections = vf.Collections(installed_roots())
     source = collections.path("cisco.ios")
     if source is None:
@@ -111,11 +134,14 @@ def ios_copy(tmp_path, installed):
         shutil.copytree(source / name, target / name, symlinks=True,
                         ignore=shutil.ignore_patterns("__pycache__"))
     manifest = json.loads((source / "MANIFEST.json").read_text())
-    major, minor, patch = version.split(".")[:3]
-    unmeasured = f"{major}.{minor}.{int(patch) + 1}"
+    held = TABLE["collections"].get("cisco.ios", {})
+    unmeasured = next_free_version(TABLE, "cisco.ios", version)
+    assert unmeasured not in held, unmeasured
+    against = vf.nearest(list(held), unmeasured)[0]
+    assert held[against]["actions"] == held[version]["actions"], (against, version)
     manifest["collection_info"]["version"] = unmeasured
     (target / "MANIFEST.json").write_text(json.dumps(manifest))
-    return target, version, unmeasured
+    return target, against, unmeasured
 
 
 def copy_report(target: Path) -> tuple[list, str]:

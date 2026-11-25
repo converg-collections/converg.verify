@@ -8,9 +8,16 @@ import json
 import re
 import socket
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import adapting, bindings, classify
+from ansible_collections.converg.verify.plugins.callback import capture as capture_module
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    adapting,
+    bindings,
+    classify,
+    spool,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import acl_fields as f
 from eos_acl_live import ACTION, CONTAINERS, adapter, arguments, capture, publish_record
 from test_capture_arguments import callback as callback  # noqa: PLC0414
@@ -108,6 +115,44 @@ def test_hop_limit_and_ttl(callback, monkeypatch, tmp_path, field, operator):
         assert adapting._claimed_path_is_secret_free(spec, CONTAINERS[2].replace('hop_limit', 'ttl') + '.' + operator)
 
 
+CLOCK_SECONDS = ('started_monotonic', 'ended_monotonic')
+CLOCK_STAMPS = ('started_at', 'ended_at', 'timestamp')
+UTC_STAMP = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{6})?Z')
+
+
+def without_clock(record):
+    """Check the capture clock fields by type, then blank them for the text scan.
+
+    The monotonic clock counts seconds since boot, so a young host can record the
+    same digits as a hidden number. Strict types keep these fields from carrying one.
+    """
+    paired = record['start_status'] == 'paired'
+    for key in CLOCK_SECONDS:
+        value = record[key]
+        if key.startswith('started') and not paired:
+            assert value is None, f'clock field {key} is set without a paired start'
+        else:
+            assert isinstance(value, int | float) and not isinstance(value, bool), (
+                f'clock field {key} is not a number')
+    for key in CLOCK_STAMPS:
+        value = record[key]
+        if key.startswith('started') and not paired:
+            assert value is None, f'clock field {key} is set without a paired start'
+        else:
+            assert isinstance(value, str) and UTC_STAMP.fullmatch(value), (
+                f'clock field {key} is not a UTC timestamp')
+    return {key: None if key in CLOCK_SECONDS + CLOCK_STAMPS else value
+            for key, value in record.items()}
+
+
+def scanned_file(path):
+    if path.name != spool.TASKS_FILE:
+        return path.read_text()
+    # The capture file holds the same records, so it gets the same clock rule.
+    return '\n'.join(json.dumps(without_clock(json.loads(line)))
+                     for line in path.read_text().splitlines())
+
+
 def refused(callback, monkeypatch, tmp_path, raw, reason, *, hidden=()):
     record, classified, _ = capture(callback, monkeypatch, raw)
     assert classified.klass == classify.UNSUPPORTED
@@ -123,11 +168,11 @@ def refused(callback, monkeypatch, tmp_path, raw, reason, *, hidden=()):
         # Numeric payloads must not be mistaken for substrings of run IDs or hashes.
         pattern = (rf"(?<![A-Za-z0-9_]){re.escape(value)}(?![A-Za-z0-9_])"
                    if value.isdigit() else re.escape(value))
-        for text in (json.dumps(record), classified.reason, json.dumps(published)):
+        for text in (json.dumps(without_clock(record)), classified.reason, json.dumps(published)):
             assert re.search(pattern, text) is None
         for path in tmp_path.rglob('*'):
             if path.is_file():
-                assert re.search(pattern, path.read_text()) is None
+                assert re.search(pattern, scanned_file(path)) is None
     return record, published
 
 
@@ -141,12 +186,43 @@ def test_source_digit_unmapped_name(callback, monkeypatch, tmp_path):
     refused(callback, monkeypatch, tmp_path, raw, 'eos_port_name_unmapped', hidden=('8082', name))
 
 
-@pytest.mark.parametrize('service', ['ssh', 'UNADMITTED_SERVICE'])
-def test_source_name_must_map_to_same_number(callback, monkeypatch, tmp_path, service):
+def refused_port_179(callback, monkeypatch, tmp_path, service):
     monkeypatch.setattr(socket, 'getservbyport', lambda number: service)
     raw = arguments()
     raw['config'][0]['acls'][0]['aces'][0]['source']['port_protocol'] = {'eq': '179'}
-    refused(callback, monkeypatch, tmp_path, raw, 'eos_port_name_unmapped', hidden=('179', service))
+    return refused(callback, monkeypatch, tmp_path, raw, 'eos_port_name_unmapped',
+                   hidden=('179', service))
+
+
+@pytest.mark.parametrize('service', ['ssh', 'UNADMITTED_SERVICE'])
+def test_source_name_must_map_to_same_number(callback, monkeypatch, tmp_path, service):
+    refused_port_179(callback, monkeypatch, tmp_path, service)
+
+
+def test_hidden_number_scan_skips_the_clock(callback, monkeypatch, tmp_path):
+    # A host that has been up 179.5 seconds puts the hidden port in the clock fields.
+    monkeypatch.setattr(capture_module, 'time', SimpleNamespace(monotonic=lambda: 179.5))
+    record, _ = refused_port_179(callback, monkeypatch, tmp_path, 'ssh')
+    assert record['ended_monotonic'] == 179.5
+
+
+class Instant:
+    def __init__(self, text):
+        self.text = text
+
+    def isoformat(self):
+        return self.text
+
+
+@pytest.mark.parametrize('clock,attribute', [
+    ('time', SimpleNamespace(monotonic=lambda: '179.5')),
+    ('datetime', SimpleNamespace(now=lambda zone: Instant('2026-11-24T22:51:17.179000 179'))),
+])
+def test_hidden_number_in_a_clock_field_is_still_refused(callback, monkeypatch, tmp_path,
+                                                         clock, attribute):
+    monkeypatch.setattr(capture_module, clock, attribute)
+    with pytest.raises(AssertionError, match='clock field'):
+        refused_port_179(callback, monkeypatch, tmp_path, 'ssh')
 
 
 def test_source_lookup_failure_keeps_number(callback, monkeypatch, tmp_path):

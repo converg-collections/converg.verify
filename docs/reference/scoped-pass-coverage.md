@@ -163,7 +163,10 @@ address matching the BGP peer. These checks validate structure and context, not
 authenticity of raw text. Stored proof contracts independently require the
 platform's mandatory fields and subject-bound detail read. Intent, planned-pack,
 and read platform declarations must agree for each device; redeclaring reads as
-EOS cannot override retained IOS intent. Recomputing a digest cannot make these
+EOS cannot override retained IOS intent. Artifact observations must carry that
+platform's pack name and version. Retained intent still determines mandatory
+proof requirements when reads are removed; an obligation without any platform
+declaration is rejected. Recomputing a digest cannot make these
 contradictions valid, but consistency alone does not authenticate a wholly
 rewritten document.
 The detail read is declared in the default cell (IPv4 unicast in

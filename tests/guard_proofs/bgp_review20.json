@@ -72,8 +72,8 @@
   [
     "review20-artifact-platform-consistency",
     "plugins/plugin_utils/artifact.py",
-    "        bindings.validate_platform_consistency(document[\"intent\"], instances)",
-    "        pass",
+    "        platforms = bindings.validate_platform_consistency(document[\"intent\"], instances)",
+    "        platforms = bindings.validate_platform_consistency([], instances)",
     "tests/unit/test_bgp_review20_semantics.py::test_artifact_rejects_eos_reads_with_retained_ios_intents"
   ]
 ]

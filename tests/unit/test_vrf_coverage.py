@@ -92,7 +92,8 @@ def test_each_measured_version_lists_distinct_leaves(key):
 
 def test_ios_l3_interfaces_versions_differ_by_the_two_mss_leaves():
     rows = INVENTORY['ios/l3_interfaces']['versions']
-    assert set(rows) == {'11.4.2', '11.7.0'}
+    assert set(rows) == {'11.4.2', '11.7.0', '11.7.1'}
+    assert rows['11.7.1'] == rows['11.7.0']
     assert rows['11.4.2']['added'] == []
     assert rows['11.7.0']['added'] == [['tcp_adjust_mss', 'int', [], None, None],
                                        ['ipv6_tcp_adjust_mss', 'int', [], None, None]]

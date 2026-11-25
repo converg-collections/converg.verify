@@ -1,7 +1,10 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
 description = "Verified canonical digest of a committed fixture hash"
 condition = "AND"
 regexTarget = "secret"

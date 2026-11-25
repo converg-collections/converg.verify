@@ -72,7 +72,7 @@
   [
     "review19-artifact-contract",
     "plugins/plugin_utils/artifact.py",
-    "            bindings.validate_kind_requirements(obligation, platform, instances)",
+    "            bindings.validate_kind_requirements(obligation, platforms[obligation.device], instances)",
     "            pass",
     "tests/unit/test_bgp_review19_semantics.py::test_artifact_validation_rejects_self_consistent_missing_detail_contract"
   ]

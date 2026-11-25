@@ -13,7 +13,7 @@ from test_vrf_coverage import installed_version
 L3 = 'cisco.ios.ios_l3_interfaces'
 BGP = 'cisco.ios.ios_bgp_global'
 # Whether the installed cisco.ios argument spec accepts the new options.
-ACCEPTS_NEW_LEAVES = {'11.4.2': False, '11.7.0': True}
+ACCEPTS_NEW_LEAVES = {'11.4.2': False, '11.7.0': True, '11.7.1': True}
 
 
 def l3(state='merged', **leaves):

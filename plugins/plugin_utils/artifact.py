@@ -411,17 +411,21 @@ def _validate_body(body: Any) -> tuple[str, ...]:
     # Malformed identities and semantic omissions share the public ArtifactError boundary.
     try:
         instances = tuple(ReadInstance.from_dict(item) for item in document["reads"])
-        bindings.validate_platform_consistency(document["intent"], instances)
+        platforms = bindings.validate_platform_consistency(document["intent"], instances)
         for item in document["obligations"]:
             obligation = Obligation(**dict(item))
-            for platform in {read.platform for read in instances if read.device == obligation.device}:
-                bindings.validate_kind_requirements(obligation, platform, instances)
+            if obligation.device not in platforms:
+                raise ValueError("obligation has no platform declaration")
+            bindings.validate_kind_requirements(obligation, platforms[obligation.device], instances)
     except (ValueError, TypeError, KeyError) as error:
         raise ArtifactError(str(error)) from error
-    vendors = {
-        _validate_observation(item, index, reads)
-        for index, item in enumerate(_list(document["observations"], "body.observations"))
-    }
+    vendors = set()
+    for index, item in enumerate(_list(document["observations"], "body.observations")):
+        platform = _validate_observation(item, index, reads)
+        expected_pack = packs.for_platform(platforms[item["device"]])
+        if (item["pack"], item["pack_version"]) != (expected_pack.name, expected_pack.version):
+            raise ArtifactError(f"body.observations[{index}] pack identity differs from its declared platform")
+        vendors.add(platform)
     for baseline in _list(document.get("baseline", []), "body.baseline"):
         from ansible_collections.converg.verify.plugins.plugin_utils.baseline import inspect
 

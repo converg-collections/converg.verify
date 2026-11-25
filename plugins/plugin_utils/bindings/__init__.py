@@ -187,7 +187,7 @@ def get(category, platform) -> Binding | None:
 
 
 def validate_platform_consistency(intents, reads, platforms=None):
-    """All independent platform declarations for one device must agree.
+    """Validate and return the agreed platform declaration for each device.
 
     A resealed read/pack map cannot override the platform retained by its intents.
     This checks consistency, not authenticity of an entirely rewritten document.
@@ -214,6 +214,7 @@ def validate_platform_consistency(intents, reads, platforms=None):
         bind(intent["subject"].get("device"), intent.get("platform"))
     for read in reads:
         bind(read.device, read.platform)
+    return declared
 
 
 def validate_kind_requirements(obligation, platform, reads):
