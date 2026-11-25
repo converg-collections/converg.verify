@@ -8,6 +8,7 @@ file.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import math
@@ -73,6 +74,17 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 class ArtifactError(Exception):
     """The evidence file could not be validated or written safely."""
+
+
+def _artifact_boundary(function):
+    """Raise ArtifactError for any malformed input that a public entry point did not name itself."""
+    @functools.wraps(function)
+    def checked(*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            raise ArtifactError(f"the evidence inputs are malformed ({type(error).__name__})") from error
+    return checked
 
 
 @dataclass(frozen=True)
@@ -152,6 +164,10 @@ def _validate_intent(value: Any, index: int) -> None:
         if "state" in item and (item["state"] == "merged" or not isinstance(item["state"], str)
                                 or not getattr(STATE_SEMANTICS.get(item["state"]), "admitted_kinds", ())):
             raise ArtifactError(f"{label}.state is not an admitted resource state")
+        if not isinstance(item["category"], str) or item["category"] not in categories.REGISTRY:
+            raise ArtifactError(f"{label}.category is not a registered category")
+        if not isinstance(item["platform"], str) or item["platform"] not in packs.names():
+            raise ArtifactError(f"{label}.platform is not supported")
         category = get(item["category"])
         if "block" in item:
             dimensions = _list(item["block"], label + ".block")
@@ -169,16 +185,27 @@ def _validate_intent(value: Any, index: int) -> None:
         subject = _mapping(item["subject"], label + ".subject", frozenset({"device", "cell", "key"}))
         _safe_text(subject["device"], label + ".device")
         _subject_key(category, subject["key"], label + ".key", allow_empty=bool(category.block_attributes))
+        _cell_dimensions(subject["cell"], label + ".subject.cell")
         key = SubjectKey.from_dict(subject)
-        bindings.require_cell(item["category"], item["platform"], key.cell)
+        try:
+            bindings.require_cell(item["category"], item["platform"], key.cell)
+        except ValueError as error:
+            raise ArtifactError(f"{label}.subject.cell is not read for its category and platform") from error
         seen = set()
-        for assertion in _list(item["assertions"], label + ".assertions"):
-            _mapping(assertion, label + ".assertion", frozenset({"attribute", "value", "polarity"}))
-            spec = category.attribute(assertion["attribute"])
+        for number, assertion in enumerate(_list(item["assertions"], label + ".assertions")):
+            where = f"{label}.assertions[{number}]"
+            _mapping(assertion, where, frozenset({"attribute", "value", "polarity"}))
+            if not isinstance(assertion["attribute"], str) or not isinstance(assertion["polarity"], str):
+                raise ArtifactError(f"{where} must name its attribute and polarity as text")
+            try:
+                spec = category.attribute(assertion["attribute"])
+                engine.admission(category, bindings.get(item["category"], item["platform"]),
+                                 spec.name, platform=item["platform"])
+            except ValueError as error:
+                raise ArtifactError(f"{where}.attribute is not admitted for {item['category']} "
+                                    f"on {item['platform']}") from error
             if subject["key"] == "" and spec.name not in category.block_attributes:
                 raise ArtifactError(f"{label} empty subject key may name only block attributes")
-            engine.admission(category, bindings.get(item["category"], item["platform"]),
-                             spec.name, platform=item["platform"])
             if (spec.name in seen or assertion["polarity"] not in {"asserted", "default", "absent"}
                     or not spec.domain(assertion["value"])):
                 raise ArtifactError("invalid admitted assertion")
@@ -189,6 +216,12 @@ def _validate_intent(value: Any, index: int) -> None:
             _integer(source, label + ".source", minimum=1)
         return
     raise ArtifactError(f"{label} must be an AssertionSet")
+
+
+def _cell_dimensions(value, label):
+    """A stored cell is an object; the read declarations then decide which cells exist."""
+    if not isinstance(value, Mapping):
+        raise ArtifactError(f"{label} must be an object")
 
 
 def _subject_key(category, key, label, *, allow_empty=False):
@@ -298,8 +331,16 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
     label = f"body.obligations[{index}]"
     item = _mapping(value, label, _OBLIGATION_FIELDS)
     kinds = {kind.name for category in categories.REGISTRY.values() for kind in category.kinds}
-    if item["kind"] not in kinds:
+    if not isinstance(item["kind"], str) or item["kind"] not in kinds:
         raise ArtifactError(f"{label}.kind is not a supported obligation")
+    if not isinstance(item["category"], str) or item["category"] not in categories.REGISTRY:
+        raise ArtifactError(f"{label}.category is not a registered category")
+    _cell_dimensions(item["cell"], f"{label}.cell")
+    if not isinstance(item["expected"], Mapping):
+        raise ArtifactError(f"{label}.expected must be an object")
+    rows = _list(item["rows"], f"{label}.rows")
+    if not all(isinstance(row, Mapping) for row in rows):
+        raise ArtifactError(f"{label}.rows must hold only objects")
     from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
     try:
@@ -314,6 +355,9 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
             raise ValueError("altered obligation rows")
     except (ValueError, TypeError, KeyError) as error:
         raise ArtifactError(str(error)) from error
+    except AttributeError as error:
+        # A row whose nested fields have the wrong types cannot be read back as a row.
+        raise ArtifactError(f"{label}.rows hold a malformed row") from error
     _safe_text(item["obligation_id"], f"{label}.obligation_id", pattern=_OBLIGATION_ID)
     _safe_text(item["device"], f"{label}.device")
     for read in _list(item["reads"], f"{label}.reads"):
@@ -370,6 +414,8 @@ def _validate_observation(value: Any, index: int, reads: Mapping[tuple[str, str]
     if (item["device"], item["read"]) not in reads:
         raise ArtifactError(f"{label} read is not listed for its device")
     pack = item["pack"]
+    if not isinstance(pack, str):
+        raise ArtifactError(f"{label}.pack is not a supported normalized pack")
     try:
         declaration = packs.for_pack(pack)
     except ValueError as error:
@@ -623,6 +669,7 @@ def _validate_written(path: Path, contents: bytes, intended: dict[str, Any]) -> 
         raise ArtifactError(f"{path} does not match the intended evidence")
 
 
+@_artifact_boundary
 def write(
     directory: Path | str,
     run_id: str,
@@ -709,6 +756,7 @@ def _public_fields(decision: Any, vendors: tuple[str, ...]) -> dict[str, Any]:
     }
 
 
+@_artifact_boundary
 def recomputed_result(decision: Any, body: dict[str, Any]) -> dict[str, Any]:
     """Validate replay inputs and project the same public fields without writing evidence."""
     _validate_decision(decision)
@@ -717,6 +765,7 @@ def recomputed_result(decision: Any, body: dict[str, Any]) -> dict[str, Any]:
     return _public_fields(decision, vendors)
 
 
+@_artifact_boundary
 def public_result(
     run_id: str,
     decision: Any,

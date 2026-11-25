@@ -125,7 +125,9 @@ class ActionModule(ActionBase):
                 recomputed = artifact.recomputed_result(decision, body)
                 recomputed["counts"] = counts
                 recomputed = json.loads(json.dumps(recomputed))
-            except (artifact.ArtifactError, KeyError, TypeError, ValueError) as error:
+            # The artifact raises only ArtifactError. The others come from building the replay
+            # body out of the stored documents and from the JSON round trip.
+            except (artifact.ArtifactError, AttributeError, KeyError, TypeError, ValueError) as error:
                 raise AnsibleError(mismatch) from error
 
             if set(verdict_record) != set(recomputed) | {"run_id", "artifact"}:

@@ -12,6 +12,20 @@ from ansible.module_utils.connection import ConnectionError as ModuleConnectionE
 from ansible.plugins.action import ActionBase
 
 
+def _failure_text(error: Exception) -> str:
+    """The read failure, with the class and number of the OS error behind it.
+
+    Ansible raises its connection error from the OS error, so the number is only in the cause.
+    The cause's own text is left out.
+    """
+    text = to_text(error)
+    cause = error.__cause__
+    if isinstance(cause, OSError):
+        number = f", errno {cause.errno}" if isinstance(cause.errno, int) else ""
+        text += f" ({type(cause).__name__}{number})"
+    return text
+
+
 def _read(socket_path: str, command: str, timeout: float) -> str:
     """Run one cliconf read with a bounded controller-side socket wait."""
     previous_timeout = socket.getdefaulttimeout()
@@ -20,7 +34,7 @@ def _read(socket_path: str, command: str, timeout: float) -> str:
         try:
             output = Connection(socket_path).get(command=command)
         except (ModuleConnectionError, AnsibleError) as error:
-            raise RuntimeError(to_text(error)) from error
+            raise RuntimeError(_failure_text(error)) from error
     finally:
         socket.setdefaulttimeout(previous_timeout)
     return to_text(output, errors="surrogate_or_strict") if output is not None else ""

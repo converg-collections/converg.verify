@@ -5,5 +5,19 @@
     "        timer = \"none\" if complete and state != \"Idle\" else \"incomplete\"",
     "        timer = \"none\" if complete else \"incomplete\"",
     "tests/unit/test_bgp_graceful_timer.py::test_a_down_record_without_the_admin_line_never_meets_the_no_shutdown_line_claim[Active]"
+  ],
+  [
+    "review22-artifact-entry-point-errors",
+    "plugins/plugin_utils/artifact.py",
+    "@_artifact_boundary\ndef recomputed_result(",
+    "def recomputed_result(",
+    "tests/unit/test_artifact_error_boundary.py::test_each_entry_point_raises_remaining_errors_as_artifact_errors[recomputed_result-AttributeError]"
+  ],
+  [
+    "review22-read-failure-os-cause",
+    "plugins/action/observe.py",
+    "        text += f\" ({type(cause).__name__}{number})\"",
+    "        text += \"\"",
+    "tests/unit/test_observing.py::test_a_socket_failure_keeps_the_os_error_class_and_number"
   ]
 ]

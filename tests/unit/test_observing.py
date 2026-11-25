@@ -304,6 +304,35 @@ def test_connection_error_keeps_the_devices_text_and_is_not_an_empty_read(monkey
         observe_action._read("/run/ansible.sock", "show nonsense", 30.0)
 
 
+def test_a_socket_failure_keeps_the_os_error_class_and_number(monkeypatch, tmp_path):
+    from ansible.module_utils import connection
+
+    path = tmp_path / "ansible.sock"
+    path.write_text("")
+
+    def refused(self, data):
+        raise ConnectionRefusedError(111, "Connection refused")
+
+    # Ansible's own Connection wraps the OS error and keeps it as the cause.
+    monkeypatch.setattr(connection.Connection, "send", refused)
+    with pytest.raises(RuntimeError) as raised:
+        observe_action._read(str(path), IOS_COMMAND, 7.5)
+    message = str(raised.value)
+    assert message.startswith(f"Unable to connect to socket {str(path)!r}.")
+    assert message.endswith(" (ConnectionRefusedError, errno 111)")
+    assert "Connection refused" not in message
+
+
+def test_a_connection_error_without_an_os_cause_keeps_its_text(monkeypatch, tmp_path):
+    path = tmp_path / "missing.sock"
+    with pytest.raises(ModuleConnectionError) as original:
+        observe_action.Connection(str(path)).get(command=IOS_COMMAND)
+    with pytest.raises(RuntimeError) as raised:
+        observe_action._read(str(path), IOS_COMMAND, 7.5)
+    assert original.value.__cause__ is None
+    assert str(raised.value) == str(original.value)
+
+
 def test_observation_document_names_are_valid_and_do_not_embed_inventory_names():
     name = observing.observation_document_name("site-a/ios-01.example.net")
 
