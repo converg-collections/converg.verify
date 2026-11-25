@@ -1,0 +1,9 @@
+[
+  [
+    "review22-down-detail-without-admin-line",
+    "plugins/plugin_utils/categories/bgp.py",
+    "        timer = \"none\" if complete and state != \"Idle\" else \"incomplete\"",
+    "        timer = \"none\" if complete else \"incomplete\"",
+    "tests/unit/test_bgp_graceful_timer.py::test_a_down_record_without_the_admin_line_never_meets_the_no_shutdown_line_claim[Active]"
+  ]
+]

@@ -2316,7 +2316,8 @@ def parse_neighbor_detail(raw):
 
     An output that does not start with one neighbor's header names no neighbor. For the neighbor it
     names, `graceful_timer` is `running` when the timer line is present, `none` only when the record is
-    complete and holds no shutdown line other than the administrative one, `unknown_line` when a line
+    complete, holds no shutdown line other than the administrative one, and shows the session
+    Established or administratively shut down, `unknown_line` when a line
     about shutdown is not one of the captured forms, and `incomplete` otherwise. The state is kept only
     when the record is read as running or none.
     """
@@ -2361,7 +2362,9 @@ def parse_neighbor_detail(raw):
         # Positive evidence, also in a record cut short.
         timer = "running"
     else:
-        timer = "none" if complete else "incomplete"
+        # Only an Established or an administratively shut down record was captured without a
+        # timer. A record in another state is not the captured form, so it proves no absence.
+        timer = "none" if complete and state != "Idle" else "incomplete"
     record = {"remote_as": remote_as, "graceful_timer": timer}
     if state is not None and timer in {"running", "none"}:
         record["state"] = state

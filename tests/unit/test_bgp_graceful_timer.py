@@ -165,6 +165,37 @@ VARIANTS = {
 }
 
 
+ADMIN_LINE = " Administratively shut down\n"
+# Every session state of the detail form other than Established.
+DOWN_WORDS = ("Idle", "Active", "Connect", "OpenSent", "OpenConfirm")
+
+
+def not_admin(word):
+    """SYNTHETIC: the admin capture without its administrative line, in a state that is not Established.
+
+    No such record was captured, so it is not a form converg reads the timer from.
+    """
+    text = _changed(fixture("admin_detail.txt"), ADMIN_LINE, "")
+    return text if word == "Idle" else _changed(text, "  BGP state = Idle,", f"  BGP state = {word},")
+
+
+@pytest.mark.parametrize("word", DOWN_WORDS)
+def test_a_down_record_without_the_admin_line_is_not_read_as_no_timer(word):
+    parsed = bgp.parse_neighbor_detail(not_admin(word))
+    assert parsed == {"neighbors": {PEER: {"remote_as": 65002, "graceful_timer": "incomplete"}}}
+    bgp.validate_neighbor_detail(parsed)
+
+
+@pytest.mark.parametrize("word", DOWN_WORDS)
+def test_a_down_record_without_the_admin_line_never_meets_the_no_shutdown_line_claim(callback, word):  # noqa: F811
+    plan = ios_plan(callback, CLEAR)
+    decision = decide(plan, ios_commands("no_timer", not_admin(word)))
+    line = finding(decision, plan, bgp.NEIGHBOR_NO_SHUTDOWN_LINE)
+    assert (line.status, line.code) == ("failed", "EVIDENCE_UNAVAILABLE"), line.detail
+    assert INCOMPLETE_TEXT in line.detail, line.detail
+    assert decision.status == "FAIL"
+
+
 @pytest.mark.parametrize("case", sorted(VARIANTS))
 def test_a_record_outside_the_captured_form_is_never_read_as_no_timer(case):
     text, value = VARIANTS[case]
