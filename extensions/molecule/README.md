@@ -147,7 +147,8 @@ and are covered by the existing route-target claim. Live runs on 2026-11-17
 confirmed these lines on IOS-XE 17.6.5 with cisco.ios 11.4.2 and 11.7.0.
 
 The IOS-XE task sets `stitching: false` so the requested route targets match the
-vendor module's parsed state. With cisco.ios 11.4.2 and 11.6.0, the module sends
+vendor module's parsed state. The live idempotence runs on 2026-11-17 with cisco.ios 11.4.2
+and 11.7.0 reported `changed=0`. With cisco.ios 11.4.2 and 11.6.0, the module sends
 no commands on the captured second-run state. A missing route target still
 causes a change. The test sequence keeps idempotence after converge. That step
 runs converge again, and converg verifies a new run with its own run id.
@@ -201,7 +202,7 @@ first read and prints
 `converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_or_unaddressed: condition_unmet (vrf: default)`.
 converg does not judge the connected route of an interface outside the VRF. The
 evidence file also has a `STATE_MISMATCH` for the membership, with the VRF the
-interface is in. This measured line still needs live confirmation.
+interface is in. Live runs on 2026-11-17 confirmed this line with cisco.ios 11.4.2 and 11.7.0.
 
 ### Address set before the VRF join
 

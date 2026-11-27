@@ -10,23 +10,23 @@
       "sha256": "e5e9fb062602bdf071e16a2c524c28d60936ed2b8638e63d96d34dadc5afa681",
       "sources": [
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/plan.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/plan.json",
           "sha256": "892c688800310aa60788b009b3e55e2fa28109ed63e8969f1bd5c7ce6a6e080d"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
           "sha256": "52be625611f1e3ba8b184ff2a5db50665d85d15c7af4682bfc2507d826617b4c"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/verdict.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/verdict.json",
           "sha256": "3c4adbccb677ea4d10d59ed9bf0177571a0936163fdc6d88f80f32953d6f72c7"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/run.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/run.json",
           "sha256": "49c1940cafee2d72788d9d42704283fe34fa0541cdf089b871037a6b6f6aa98f"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/seal.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/b02a05acbb7c59dc13ae4b12a38f5081/seal.json",
           "sha256": "1a866daf3dfef4fd76e1382bc02bf838ee6dcadac97e5eab8ec84a9000749fd7"
         }
       ]
@@ -38,23 +38,23 @@
       "sha256": "9c6754bbb04a3ec0241f2be9eecf38db13f7e3dcb79fb4bf797d1d2d2df3a6bf",
       "sources": [
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/plan.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/plan.json",
           "sha256": "d0da45a29cf80b7c28da5c35f78b1deaa9b56c4eca846df4af066478fcb0792b"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
           "sha256": "d10bdff1b11b750dab7e96ccc44bac190b8ae78ecf6cf30ac497fba93ec035da"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/verdict.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/verdict.json",
           "sha256": "1f0f2c866573a07ec5e1ef57931c3c045241f2bf288efd9f4e2111dba6e950da"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/run.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/run.json",
           "sha256": "4164b1c31138825e78927fc30e184633ca0c25eadb02502925c68c25141bb020"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/seal.json",
+          "path": "lab-2026-11-17/molecule/converg-example/molecule/vrf-ios-xe/.converg/4c1883deb9dca3666e562db10ea4d4a5/seal.json",
           "sha256": "fd1bc00a857fa9e71997bcd501e37525d78799fb4fc21c392edfefc7929ed7d4"
         }
       ]
@@ -66,23 +66,23 @@
       "sha256": "cbb8dded6dd1b47892a7b7f2c1026c32d748de176e5c203df064733cc6ea8771",
       "sources": [
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/plan.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/plan.json",
           "sha256": "022f60c4ff72240407c0c52cbd24720a54dae212ad1853b9e03a8723a19dca5b"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
           "sha256": "a0b211190806c74bf6f6bf4e0716ab1eb128baed0633781c70f16a4405f9c9fa"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/verdict.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/verdict.json",
           "sha256": "4c8e25a85ff8cf62a8cbb964e8aa9683c494412f5e5b5baf671b597f3f4ea1d3"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/run.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/run.json",
           "sha256": "02f9567de1bd8bee3c6c723ba968ef9714721d5e0afc9a890785be7dc8f5770b"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/seal.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/22a94e672d87541e1351b758805184b2/seal.json",
           "sha256": "36881765f77ede39cf212200e447d67023fa5d9f733460c9e55e111d87614630"
         }
       ]
@@ -94,23 +94,23 @@
       "sha256": "4afef4cf9c6ddf253d5329281cce390f37e7408e7e245934a68105fbc2819974",
       "sources": [
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/plan.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/plan.json",
           "sha256": "aadee30971436d24490696d54836028d6e18fe8cf3f2d71617280a893d72c750"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
           "sha256": "39cb5356c331c6614aff79079089dbd894a61cae9fd91dc0b4d74752e3c4de9d"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/verdict.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/verdict.json",
           "sha256": "8fd650b513620320e3e82026172069d73e7f42725c61f541a086aa2c83c52e54"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/run.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/run.json",
           "sha256": "4117f1fd4d9f104a0ee6297f3a0da451fef9f9de839ae40b55bd9bb7590b53b0"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/seal.json",
+          "path": "lab-2026-11-17/molecule/converg-example-newest/molecule/vrf-ios-xe/.converg/24d5b01c28a5e7b60f110ae54da8dc81/seal.json",
           "sha256": "6d39ec9e8d6dc52019439d088aa1c8b09bfb3a7ade09b949c92efb32b5324e55"
         }
       ]
@@ -122,23 +122,23 @@
       "sha256": "a4e1ae577d91cab7ff2a84b478ef9e984f782849ac2d6828adf30223db639f56",
       "sources": [
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/plan.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/plan.json",
           "sha256": "1dc3005b8b26b03448bc8196251d57944774f71e91c269e33d096c96d18c1792"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
           "sha256": "250ce6a916c45db0630e1844f51cd56b3b6b36a159a6dc5bf044aacbd45cdada"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/verdict.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/verdict.json",
           "sha256": "2d5d1db6c4aea3e1221f595ff568866fc416af5997f47a4ba8f8fbf3daedc961"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/run.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/run.json",
           "sha256": "9fca675c93b8dc2820211371c68426f0a6e9baedb5539e1e420ec80ee5834244"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/seal.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray/molecule/vrf-ios-xe/.converg/0c644a7d9c2385efdfb142fddaa614fc/seal.json",
           "sha256": "6494b42a03759bb112977ec3f4fa7cf75c049789464e7c37e026625778ae32c9"
         }
       ]
@@ -150,23 +150,23 @@
       "sha256": "08c45271e2c5d84cd8a59b00f96c3b68635e563523a03e38baf06bb8f5309c55",
       "sources": [
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/plan.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/plan.json",
           "sha256": "fdd36c6c2a1aaa69b965f8229daff426dbbcd300844f263e1b10e1ca7c46bf8e"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
           "sha256": "0960f1a31a0c6868c1fc82bf82f0d054be65eae489522789bc96f579439f8cb6"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/verdict.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/verdict.json",
           "sha256": "c9d4d7d72925867a6cfcee7a02979b27cf0817c216595c0ae6eba38b8c171ed4"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/run.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/run.json",
           "sha256": "3d7cf3783718bd2ef29ac4f1a664f068dd93b6e7510a4a5c0e8c8651b8bb715b"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/seal.json",
+          "path": "lab-2026-11-17/molecule/converg-example-stray-newest/molecule/vrf-ios-xe/.converg/9730a1c3ba0e5cbe3f55519b911ba39d/seal.json",
           "sha256": "03f8b46c670492ac1f0fbd2fa3d96db14158a606f8dfaad91f369f44df73a8c6"
         }
       ]
@@ -178,23 +178,23 @@
       "sha256": "d82270468f64dd6670f0dcc37ac05e0c8435daacfc6acc8d579f5f34672f813e",
       "sources": [
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/plan.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/plan.json",
           "sha256": "ac6ffa9a0beafffeb0c714da0ad2e784990651b4a2fc699a4bf447e8731555bd"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
           "sha256": "8c6bb07b63f08e7f217b58320ca34358050e609c6580586cd5095c792f687964"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/verdict.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/verdict.json",
           "sha256": "b8f0cd94e11a8896fa484a78fcb1ab136ddc01585bd92bb62dc34dd9bad62ddf"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/run.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/run.json",
           "sha256": "4219350754919085a61e3ed635d1a1a2eee868be39d76551c40ca6ecc8594507"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/seal.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped/molecule/vrf-ios-xe/.converg/b417c58628818fbd79dd9a8c7881ab7f/seal.json",
           "sha256": "412c99e0a9154ac9d53a5b9c30f625ad2c628dd7a737c3113a202aef08fcd784"
         }
       ]
@@ -206,23 +206,23 @@
       "sha256": "071453984903f17ccf850c2d3b079dfbbf7d485bc2be515d7e66d4e6427dcf81",
       "sources": [
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/plan.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/plan.json",
           "sha256": "2498e9bb5c29d31c2c4d1fdf89ec9edf82d83730afd9eb928aeb3069c439c126"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
           "sha256": "2d918986fc72417c67207d1baa61ef82cf32760ada131ac6c44cb3d67fbc1a7e"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/verdict.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/verdict.json",
           "sha256": "82c35b911d70be4f7fde1b1eba83172d0093cf1cc37d08da79ba638dca0f7e1b"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/run.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/run.json",
           "sha256": "a198eb161fce12968aeccd66d720a2f09b5c0b9ad5c8fa5e0b1f2eee3393bba0"
         },
         {
-          "path": ".work/lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/seal.json",
+          "path": "lab-2026-11-17/molecule/converg-example-swapped-newest/molecule/vrf-ios-xe/.converg/52837d1f20858a3eb456eab843bc4149/seal.json",
           "sha256": "a411fda61b99d2e16872ca3a817755d68ad9fd98cb1949e66ce064a1ad1b1aef"
         }
       ]
@@ -233,7 +233,8 @@
     "floor": "11.4.2",
     "newest": "11.7.0"
   },
-  "lab_log": ".work/lab-2026-11-17/operator-log.md",
+  "sources_relative_to": "the local lab evidence store, which is not committed",
+  "lab_log": "lab-2026-11-17/operator-log.md",
   "note": "Unchanged recorded plans and observations. These recordings predate the verified-leaf proof contract.",
   "source_commit": "26914ea34a0178009cf4f93cee44b1633a0adbd8"
 }

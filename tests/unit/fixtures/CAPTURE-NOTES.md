@@ -1541,17 +1541,19 @@ is not the timer the `no_timer` detail, with only the header address and remote 
 
 ## IOS Molecule recordings, 2026-11-17
 
-`molecule-2026-11-17/` keeps eight complete replay inputs from the IOS-XE
-17.6.5 lab run at Converg `26914ea3`. The floor setup used cisco.ios 11.4.2;
-the newest setup used 11.7.0. Each setup has clean converge, clean idempotence,
+`molecule-2026-11-17/` keeps the eight complete reconcile inputs (plans and
+observation sets) from the IOS-XE 17.6.5 lab run. The captured task stream is not
+kept, so planning is not replayed. The run used a collection built from a working
+tree whose HEAD was `26914ea3`; the tree's cleanliness was not checked. The floor
+setup used cisco.ios 11.4.2; the newest setup used 11.7.0. Each setup has clean converge, clean idempotence,
 stray membership and address-before-join recordings.
 
 Each fixture contains the original plan and observation fragments without edits,
 plus the recorded status, failure codes, summary, scope and preservation report.
 `provenance.json` lists the run IDs, opening times and hashes of the original plan,
 observations, verdict, run metadata and seal, and the exported fixture hashes.
-Source paths refer to `.work/lab-2026-11-17/molecule/`; session details remain in
-`.work/lab-2026-11-17/operator-log.md`. The source recordings are retained.
+Source paths are relative to the local lab evidence store, which is not committed;
+session details are in that session's operator log. The source recordings are retained.
 
 The clean runs passed. Stray membership failed with `EVIDENCE_UNAVAILABLE` and
 `STATE_MISMATCH`. Address-before-join failed with `STATE_MISMATCH`. Its floor and

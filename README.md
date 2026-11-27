@@ -55,8 +55,9 @@ See [implemented coverage and validation limits](docs/coverage.md) and
 [supported Ansible, Python, and collection versions](docs/compatibility.md).
 
 The recorded IOS-XE replay reports `converg PASS: 6 obligations met on 1 device; scope: ...`
-and `0 unclaimed tasks, 0 unclaimed leaves on 0 devices`. This replay output still
-needs live confirmation; the coverage page gives the evidence and limits.
+and `0 unclaimed tasks, 0 unclaimed leaves on 0 devices`. Live Molecule runs on
+2026-11-17 printed the same lines on IOS-XE 17.6.5 with cisco.ios 11.4.2 and 11.7.0;
+the coverage page gives the evidence and limits.
 
 A PASS proves only its stated scope. Unsupported tasks and fields remain
 visible as unclaimed coverage. An empty scope cannot pass. Converg does not
