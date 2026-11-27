@@ -36,9 +36,9 @@
   ],
   [
     "required-count-from-policy",
-    "plugins/plugin_utils/planning.py",
-    "plan.sampling_policy.required_samples if obligation.kind in category.temporal_kinds else None",
-    "obligation.required_samples if obligation.kind in category.temporal_kinds else None",
+    "plugins/plugin_utils/obligations.py",
+    "required_samples=required_samples if item.kind in get(item.category).temporal_kinds",
+    "required_samples=item.required_samples if item.kind in get(item.category).temporal_kinds",
     "tests/unit/test_fact_index.py::test_required_count_is_filled_from_sealed_policy"
   ],
   [

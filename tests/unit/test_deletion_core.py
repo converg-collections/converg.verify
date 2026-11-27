@@ -135,16 +135,25 @@ def test_contains_membership():
     assert not engine.scope_members(typed, c.FamilyFacts((fact(owners=[1]),)))
 
 
-def select_keys(keys):
-    def select(plan):
-        item = replace(plan.obligations[0], expected={'selection_keys': keys})
-        plan.obligations = [replace(item, rows=rows(item))]
-    return select
+def deriving(expected, category=CATEGORY):
+    """A copy of the category whose first derived claim carries this expectation.
+
+    Seal and both decision boundaries derive through it, so the claim is the one the intent derives.
+    """
+    def omega(intents):
+        derived = category.omega(intents)
+        first = replace(derived[0], expected=expected)
+        return [replace(first, rows=rows(first)), *derived[1:]]
+    return replace(category, omega=omega)
+
+
+def select_keys(keys, category=CATEGORY):
+    return deriving({'selection_keys': keys}, category)
 
 
 def test_selection_hook_selects_from_sealed_data(monkeypatch, tmp_path):
     result, _, _ = execute(monkeypatch, tmp_path, [task()], {'alpha': {}, 'beta': {}},
-                           change_plan=select_keys(['beta']))
+                           category=select_keys(['beta']))
     assert result.status == 'FAIL' and result.codes == ['STATE_MISMATCH'], result.summary
     assert 'beta' in result.summary and 'alpha' not in result.summary
 
@@ -152,7 +161,7 @@ def test_selection_hook_selects_from_sealed_data(monkeypatch, tmp_path):
 def test_selection_hook(monkeypatch, tmp_path):
     selection = {'keys': ['gamma']}
     result, plan, run = execute(monkeypatch, tmp_path, [task()], {'alpha': {}},
-                                change_plan=select_keys(selection['keys']))
+                                category=select_keys(selection['keys']))
     assert result.status == 'PASS', result.summary
     assert any('no selected subject exists' in finding.detail for finding in result.findings)
     row = plan.obligations[0].rows[0]
@@ -243,11 +252,8 @@ def test_classification_checks_required_reads_beside_additions(monkeypatch):
 
 
 def test_scalar_absence_row_is_integrity_failure(monkeypatch, tmp_path):
-    def scalar(plan):
-        item = replace(plan.obligations[0], expected={'claims': [
-            {'field': 'enabled', 'value': True, 'polarity': 'absent'}]})
-        plan.obligations = [replace(item, rows=rows(item))]
-    result, _, _ = execute(monkeypatch, tmp_path, [task()], {'alpha': {'enabled': True}}, change_plan=scalar)
+    scalar = deriving({'claims': [{'field': 'enabled', 'value': True, 'polarity': 'absent'}]})
+    result, _, _ = execute(monkeypatch, tmp_path, [task()], {'alpha': {'enabled': True}}, category=scalar)
     assert result.codes == ['INTEGRITY_FAILED']
     assert 'absence is a presence or sequence claim' in result.summary
 
@@ -297,11 +303,12 @@ def test_merged_after_overridden_keeps_the_override(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize('enumerates', [True, False])
 def test_zero_minimum_needs_an_enumerating_read(monkeypatch, tmp_path, enumerates):
+    category = deriving({'listed': ['gamma']})
+
     def listed(plan):
-        item = replace(plan.obligations[0], expected={'listed': ['gamma']})
-        plan.obligations = [replace(item, rows=rows(item))]
-        install(monkeypatch, IOS, enumerates=enumerates)
-    result, _, _ = execute(monkeypatch, tmp_path, [task('merged')], {'alpha': {}}, change_plan=listed)
+        install(monkeypatch, IOS, enumerates=enumerates, category=category)
+    result, _, _ = execute(monkeypatch, tmp_path, [task('merged')], {'alpha': {}}, change_plan=listed,
+                           category=category)
     if enumerates:
         assert result.status == 'PASS', result.summary
         assert any('no listed subject exists' in finding.detail for finding in result.findings)
@@ -497,11 +504,11 @@ def test_scope_note_reaches_findings_and_summary(monkeypatch, tmp_path):
 
     category = replace(CATEGORY, select_scope=noted)
     result, _, _ = execute(monkeypatch, tmp_path / 'empty', [task()], {'alpha': {}},
-                           change_plan=select_keys(['gamma']), category=category)
+                           category=select_keys(['gamma'], category))
     assert result.status == 'PASS', result.summary
     assert any('scoped by the test selectors; no selected subject exists' in f.detail for f in result.findings)
     result, _, _ = execute(monkeypatch, tmp_path / 'refuted', [task()], {'alpha': {}, 'beta': {}},
-                           change_plan=select_keys(['beta']), category=category)
+                           category=select_keys(['beta'], category))
     assert result.status == 'FAIL' and result.codes == ['STATE_MISMATCH'], result.summary
     assert 'scoped by the test selectors; beta' in result.summary
 

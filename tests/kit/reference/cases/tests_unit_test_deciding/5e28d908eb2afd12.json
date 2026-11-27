@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_deciding.py::test_a_converged_run_passes","sha256":{"/context":"572a0ec76cd2639e5c48a0a1e5201523","/row_outcomes":"815603a13c47d2691338c1e0b509d730","/verdicts":"4038844a9d9909a85bb6132388e21372"}}
+{"nodeid":"tests/unit/test_deciding.py::test_a_converged_run_passes","sha256":{"/context":"572a0ec76cd2639e5c48a0a1e5201523","/obligations":"68544444e5aa9cedcabeb1d538c65fdf","/row_outcomes":"d094c14ec011a7355e47925021434185","/verdicts":"1e7674cd040d95ab33845a89de0d1eaa"}}

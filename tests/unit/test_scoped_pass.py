@@ -8,6 +8,7 @@ from ansible.errors import AnsibleError
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
     bindings,
+    deciding,
     preservation,
     verdict,
 )
@@ -83,14 +84,14 @@ def test_reestablished_fleet_is_visible_and_not_excluded():
 def test_scope_is_in_public_artifact_and_summary(tmp_path, enabled):
     import json
     decision, plan, frag = integrated(enabled=enabled)
-    body = {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"], "observations": frag["observations"]}
+    body, _ = deciding.build_body_and_counts(plan, [frag])
     written = artifact.write(tmp_path, "scoped", decision, body, {})
     public = artifact.public_result("scoped", decision, written,
                                     {"tasks": 1, "obligations": 1, "observations": 1})
     evidence = json.loads(written.path.read_text())
     assert public["scope"] == evidence["result"]["scope"] == decision.scope
     assert verdict.scope_text(public["scope"]) in public["summary"]
-    assert public["scope"]["intent"]["obligations"] == ["aaaaaaaaaaaaaaaa"]
+    assert public["scope"]["intent"]["obligations"] == [item["obligation_id"] for item in plan["obligations"]]
     assert "ipv4 unicast (default vrf)" in public["summary"]
     for hole in ("deletions", "other cells", "other devices"):
         assert hole in public["summary"]
@@ -161,16 +162,15 @@ def test_artifact_rejects_scope_removal(tmp_path):
     object.__setattr__(decision, "scope", None)
     with pytest.raises(artifact.ArtifactError, match="scope"):
         artifact.write(tmp_path, "test", decision,
-                       {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
-                        "observations": frag["observations"]}, {})
+                       deciding.build_body_and_counts(plan, [frag])[0], {})
 
 
 def test_failed_intent_is_never_removed_from_scope():
     decision, _, _ = integrated()
-    failed = replace(decision.findings[0], status="failed", code="STATE_MISMATCH", detail="bad")
-    decision = replace(decision, status="FAIL", codes=["STATE_MISMATCH"], findings=[failed],
+    failed = [replace(finding, status="failed", code="STATE_MISMATCH", detail="bad") for finding in decision.findings]
+    decision = replace(decision, status="FAIL", codes=["STATE_MISMATCH"], findings=failed,
                        domains=[{**decision.domains[0], "proven": 0}])
-    assert decision.scope["intent"]["obligations"] == [failed.obligation_id]
+    assert decision.scope["intent"]["obligations"] == [finding.obligation_id for finding in failed]
     assert decision.scope["intent"]["proven"] == []
     with pytest.raises(ValueError, match="every intent obligation"):
         verdict.validate_scope(decision.scope, decision.summary, decision.preservation, "PASS")
@@ -280,9 +280,11 @@ def hsrp_category(monkeypatch):
                       'point', 'point', 'show hsrp / active'),)
 
     def omega(intents):
-        return [Obligation(f'hsrp-{item.cell.to_dict()["vlan"]}-{item.peer}', item.device,
-                           'hsrp.active', item.peer, {'active': item.enabled},
-                           cell=item.cell, category=item.category) for item in intents]
+        # A safe obligation identifier from the vlan and the group, as production plans use.
+        derived = [Obligation(f'{int(item.cell.to_dict()["vlan"]):08x}{int(item.peer):08x}', item.device,
+                              'hsrp.active', item.peer, {'active': item.enabled},
+                              cell=item.cell, category=item.category) for item in intents]
+        return [replace(item, rows=rows(item)) for item in derived]
 
     def decode(device, value, cell):
         return c.FamilyFacts(tuple(
@@ -318,14 +320,18 @@ def hsrp_category(monkeypatch):
     return category
 
 
-def hsrp_inputs(category, vlan='10', count=5):
+def hsrp_intents(category, vlan='10', count=5):
     from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
-    from ansible_collections.converg.verify.plugins.plugin_utils import obligations
 
-    intents = [c.AssertionSet(category.name, c.SubjectKey(
+    return [c.AssertionSet(category.name, c.SubjectKey(
         'ios-02', c.Cell.from_dict({'vlan': vlan}), str(index)), ios.PLATFORM.platform,
         (c.Assertion('enabled', True),)) for index in range(count)]
-    items = obligations.derive(intents)
+
+
+def hsrp_inputs(category, vlan='10', count=5):
+    from ansible_collections.converg.verify.plugins.plugin_utils import obligations
+
+    items = obligations.derive(hsrp_intents(category, vlan, count))
     value = {'groups': {str(index): True for index in range(count)}}
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
     declared = bindings.read_for(ios.PLATFORM.platform, 'hsrp.groups', items[0].cell)
@@ -352,21 +358,21 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
     assert 'vlan 10; on 2 devices' in verdict.scope_text(decision.scope)
     verdict.validate_scope(decision.scope, decision.summary, None, 'PASS')
     from ansible_collections.converg.verify.plugins.plugin_utils import deciding, observing, spool
-    from test_deciding import PLAN, seal
+    from test_deciding import seal, shared_plan
 
-    # Publication uses the same safe obligation identifiers as production plans.
-    hsrp = [replace(item, obligation_id=f'{index:016x}') for index, item in enumerate(hsrp)]
     run = spool.open_run(tmp_path / 'spool')
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
 
     declared = bindings.read_for('cisco.ios.ios', 'hsrp.groups', hsrp[0].cell)
     hsrp_read = ReadInstance.create('ios-02', 'cisco.ios.ios', declared.read_id,
                                     declared.cell, {}, declared.command)
-    plan = seal({**deepcopy(PLAN), 'run_id': run.token,
+    shared = shared_plan()
+    plan = seal({**shared, 'run_id': run.token,
                  'devices': ['ios-01', 'ios-02'],
-                 # PLAN already seals the IOS detail read exactly once.
-                 'reads': [*PLAN['reads'], hsrp_read.to_dict()],
+                 # The shared plan already seals the IOS detail read exactly once.
+                 'reads': [*shared['reads'], hsrp_read.to_dict()],
                  'packs': {'ios-01': 'cisco.ios.ios', 'ios-02': 'cisco.ios.ios'},
+                 'intents': [item.to_dict() for item in hsrp_intents(hsrp_category)] + shared['intents'],
                  'obligations': [item.to_dict() for item in hsrp + bgp]})
     assert len(plan['reads']) == len({read['read'] for read in plan['reads']})
     spool.write_document(run, 'plan', plan)

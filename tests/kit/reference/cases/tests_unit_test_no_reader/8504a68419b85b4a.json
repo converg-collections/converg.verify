@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_no_reader.py::test_evidence_accepts_no_reader_reason","sha256":{"/context":"895410496603ad86f1778bc517fcc4fa","/published":"51cb1eeca846b6d7135d2aec6502c0e7","/replay":"b3dcfb27958963cc01bae434997ad295"}}
+{"nodeid":"tests/unit/test_no_reader.py::test_evidence_accepts_no_reader_reason","sha256":{"/context":"895410496603ad86f1778bc517fcc4fa","/obligations":"d22bac73ac9d4026d6beced72a2d255e","/published":"c7363b6e88d8db078e0ba3c46aca099e","/replay":"b3dcfb27958963cc01bae434997ad295"}}

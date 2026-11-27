@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     categories,
     classify,
+    deciding,
     planning,
     preservation,
     verdict,
@@ -369,8 +370,7 @@ def test_refutation_cannot_switch_category_by_rewriting_cell(redirected_refutati
     elif consumer == 'artifact':
         with pytest.raises(artifact.ArtifactError, match='preservation cell'):
             artifact.write(tmp_path, 'redirected', decision,
-                           {'reads': plan['reads'], 'intent': [], 'obligations': plan['obligations'],
-                            'observations': frag['observations']}, {})
+                           deciding.build_body_and_counts(plan, [frag])[0], {})
     else:
         stored_run(tmp_path, {'status': 'PASS', 'failure_codes': [], 'summary': decision.summary,
                              'scope': decision.scope, 'preservation': decision.preservation})

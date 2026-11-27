@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     categories,
     deciding,
     engine,
+    obligations,
     observing,
     packs,
     planning,
@@ -22,6 +23,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIn
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Acquisition, Observation
 from read_fixtures import substitute_parse
+from sealed_plans import relabelled_omega
 from test_deciding import action, decided_run, enforce_action
 from test_fact_index import inputs, value
 from test_observing import Clock
@@ -82,7 +84,9 @@ def test_unreadable_key_carried_and_presence_proven(monkeypatch):
     assert engine.evaluate_row(present, fact).status is c.RowStatus.PROVEN
     assert engine.evaluate_row(replace(present, polarity=c.Polarity.ABSENT), fact).status is c.RowStatus.REFUTED
     category = categories.get('bgp')
-    monkeypatch.setitem(categories.REGISTRY, 'bgp', replace(category, rows=lambda item: (present,)))
+    # The probe category derives only the session claim, with its rows left to the category.
+    monkeypatch.setitem(categories.REGISTRY, 'bgp', replace(category, rows=lambda item: (present,), omega=lambda intents: [
+        replace(claim, rows=()) for claim in bgp.omega(intents) if claim.kind == bgp.SESSION_ESTABLISHED]))
     plan.obligations = [replace(item, rows=())]
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
     fragment['plan_digest'] = plan.digest()
@@ -130,12 +134,15 @@ def test_consumed_parts_are_delivered_to_decoder(monkeypatch):
         return replace(family, records=tuple(replace(f, unreadable=frozenset({'state'}))
                                              for f in family.records))
 
-    category = replace(bgp.CATEGORY, name='consumer', decode=decode,
+    category = replace(bgp.CATEGORY, name='consumer', decode=decode, omega=relabelled_omega('consumer'),
                        kinds=tuple(replace(kind, temporal=False, witness=None) for kind in bgp.KINDS))
     monkeypatch.setitem(categories.REGISTRY, 'consumer', category)
     original = bindings.get('bgp', 'cisco.ios.ios')
     monkeypatch.setitem(bindings.REGISTRY, ('consumer', original.platform), replace(original, category='consumer'))
-    plan.obligations = [replace(i, category='consumer') for i in plan.obligations]
+    # The consumer copy derives the same claims from the same intent, under its own name.
+    plan.intents = [replace(i, category='consumer') for i in plan.intents]
+    plan.obligations = [replace(claim, reads=item.reads) for claim, item in zip(
+        obligations.sealed(plan.intents, plan.sampling_policy.required_samples), plan.obligations, strict=True)]
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
     fragment['plan_digest'] = plan.digest()
     result = deciding.reconcile(sealed, [fragment])

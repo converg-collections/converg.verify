@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_device_schedule.py::test_reconcile_refuses_a_round_at_the_devices_own_budget","sha256":{"/context":"a4f520a7b30abb463b6a811bd8055d6e","/row_outcomes":"9e9639dd22000f5eee793d2ba90bce48","/verdicts":"aac16769facfbab3ad82ffa16e6ee25f"}}
+{"nodeid":"tests/unit/test_device_schedule.py::test_reconcile_refuses_a_round_at_the_devices_own_budget","sha256":{"/context":"a4f520a7b30abb463b6a811bd8055d6e","/obligations":"4d6440e242377fa313bc46183e8591fb","/row_outcomes":"3f7f08649757af64c3ab7b10429f103d","/verdicts":"32d3ed3fb30f6a916b654ad5dc5b19b7"}}

@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_baseline_preservation.py::test_kept_unreadable_carries_field_reason","sha256":{"/context":"5b25d581b3cbd6517907cd286759a772","/row_outcomes":"e7d19a4217c8b28b0eb7cbab01975122","/verdicts":"437efe5320ac876bc70e1536f3af01a5"}}
+{"nodeid":"tests/unit/test_baseline_preservation.py::test_kept_unreadable_carries_field_reason","sha256":{"/context":"5b25d581b3cbd6517907cd286759a772","/obligations":"03217bf42aab6350020b6afc514e301a","/row_outcomes":"d5b7325a0cc2bb1540a2a748eaf3cdff","/verdicts":"315d81a6150730f87122bbe08e95875c"}}

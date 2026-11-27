@@ -1,5 +1,4 @@
 """Local regression proofs for retained facts, read identity and declaration authority."""
-from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -24,7 +23,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     ReadInstance,
 )
 from read_fixtures import bgp_read, record, substitute_parse, timing
-from test_deciding import PLAN, fragment, seal
+from sealed_plans import ios_neighbor, relabelled_omega
+from test_deciding import fragment, seal, shared_plan
 from test_fact_index import value
 from test_observing import Clock
 from test_preservation import context, observation
@@ -48,12 +48,10 @@ def test_decode_error_terminal_on_real_observe_and_reconcile(monkeypatch, error_
             raise error_type("broken category decoder")
         return bgp.decode(*args)
 
-    monkeypatch.setitem(categories.REGISTRY, "broken", replace(bgp.CATEGORY, name="broken", decode=decode))
+    # The broken copy derives a session and a neighbor claim from its own intent.
+    monkeypatch.setitem(categories.REGISTRY, "broken", replace(bgp.CATEGORY, name="broken", decode=decode, omega=(
+        relabelled_omega("broken", {bgp.SESSION_ESTABLISHED, bgp.NEIGHBOR_CONFIGURED}))))
     read = bgp_read()
-    good = temporal(read)
-    bad = replace(temporal(read, "broken"), obligation_id="b" * 16)
-    bad_point = replace(bad, obligation_id="c" * 16, kind=bgp.NEIGHBOR_CONFIGURED, required_samples=None)
-    items = [good, bad, bad_point]
     normalized = []
 
     def normalize(*args):
@@ -62,6 +60,14 @@ def test_decode_error_terminal_on_real_observe_and_reconcile(monkeypatch, error_
         return result
 
     substitute_parse(monkeypatch, ios.PLATFORM.platform, normalize)
+    monkeypatch.setitem(bindings.REGISTRY, ("broken", ios.PLATFORM.platform),
+                        replace(bindings.get("bgp", ios.PLATFORM.platform), category="broken"))
+    # Sealed after the parser is substituted, so every claim reads the summary alone.
+    intents = [ios_neighbor(), replace(ios_neighbor(), category="broken")]
+    items = [replace(item, reads=(read.read,)) for item in obligations.sealed(intents, 3)]
+    good = [item for item in items if item.category == "bgp"]
+    bad = [item for item in items if item.category == "broken"]
+    assert [item.kind for item in bad] == [bgp.NEIGHBOR_CONFIGURED, bgp.SESSION_ESTABLISHED]
     pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
     clock = Clock()
     policy = planning.SamplingPolicy(initial_delay=0, interval=1, deadline=10)
@@ -70,16 +76,17 @@ def test_decode_error_terminal_on_real_observe_and_reconcile(monkeypatch, error_
         policy=policy, started_at=0, now=clock.now, sleep=clock.sleep)
     assert count == 3 and clock.seconds == 2
     assert observed[0].error is None
-    plan = planning.Plan(run_id="decode", observation_started_at=0, devices=["ios-01"],
+    plan = planning.Plan(run_id="decode", observation_started_at=0, devices=["ios-01"], intents=intents,
                          reads=[read], obligations=items, packs={"ios-01": ios.PLATFORM.platform},
                          sampling_policy=policy, preservation={"enabled": False,
                          "started_monotonic": None, "excluded": {}})
     result = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [{
         "device": "ios-01", "plan_digest": plan.digest(), "observations": [o.to_dict() for o in observed]}])
     assert result.status == "FAIL" and result.codes == ["INTEGRITY_FAILED"]
-    assert result.findings[0].status == "met"
-    assert all(f.code == "INTEGRITY_FAILED" and f.detail == "broken category decoder"
-               for f in result.findings[1:])
+    findings = {f.obligation_id: f for f in result.findings}
+    assert all(findings[item.obligation_id].status == "met" for item in good)
+    assert all(findings[item.obligation_id].code == "INTEGRITY_FAILED"
+               and findings[item.obligation_id].detail == "broken category decoder" for item in bad)
 
 
 @pytest.mark.parametrize("unhealthy", ["Idle", "wrong-as"])
@@ -136,7 +143,7 @@ def test_not_established_gets_sealed_temporal_requirement(monkeypatch):
 
 
 def test_reconcile_recomputes_sealed_read_id():
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     old = plan["reads"][0]["read"]
     plan["reads"][0]["read"] = "f" * 16
     for item in plan["obligations"]:
@@ -148,7 +155,7 @@ def test_reconcile_recomputes_sealed_read_id():
 
 
 def test_reconcile_sealed_read_platform_matches_plan():
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     read = bgp_read(platform=eos.PLATFORM.platform)
     plan["reads"] = [read.to_dict()]
     for item in plan["obligations"]:
@@ -165,7 +172,7 @@ def test_reconcile_sealed_read_platform_matches_plan():
 @pytest.mark.parametrize("key", ["samples", "evidence_basis", "anything"])
 def test_fragment_has_closed_top_level_keys(key):
     data = {**fragment(), key: "unexpected"}
-    result = deciding.reconcile(PLAN, [data])
+    result = deciding.reconcile(shared_plan(), [data])
     assert result.codes[0] == "INTEGRITY_FAILED"
     assert "fragment" in result.summary and "keys" in result.summary
 
@@ -193,7 +200,7 @@ def test_read_once_refuses_unauthorized_request_before_sending(monkeypatch, chan
 
 @pytest.mark.parametrize("field", ["cell", "platform", "device"])
 def test_malformed_sealed_read_is_integrity_failure(field):
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan["reads"][0][field] = None
     seal(plan)
     result = deciding.reconcile(plan, [fragment(digest=plan["digest"])])

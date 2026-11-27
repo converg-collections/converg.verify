@@ -114,6 +114,10 @@ def compact_case(name, value):
             value.get("replay") or any("replay" in item for item in recordings)
         ):
             raise ValueError(f"publication replay missing in {value['nodeid']}")
+        # The recorder replays each sealed integration run inside the test's recording window,
+        # so a replay it built must also appear as a recorded replay call.
+        if any("replay" in item for item in recordings) and not value.get("replay"):
+            raise ValueError(f"publication replay not recorded in {value['nodeid']}")
     fields = field_values(name, value)
     result = {"sha256": {key: field_fingerprint(child) for key, child in fields.items()}}
     # Small values aid review. Large fields are recovered at BASE by --explain.

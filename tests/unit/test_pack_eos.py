@@ -170,7 +170,7 @@ def test_non_ipv4_peers_do_not_enter_normalized_evidence(peer, tmp_path):
     written = artifact.write(tmp_path, "test", decision, {
         "reads": [bgp_read("eos-01", eos.PLATFORM.platform).to_dict()], "intent": [item.to_dict() for item in intents],
         "obligations": [item.to_dict() for item in items],
-        "observations": [item.to_dict() for item in observations],
+        "observations": [item.to_dict() for item in observations], "required_samples": 3,
     }, {})
     assert written.path.exists()
 

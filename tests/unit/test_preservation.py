@@ -18,7 +18,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import b
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
 from read_fixtures import bgp_read, preservation_evaluate, record
 from support.ledger import anchor_run
-from test_deciding import PLAN, fragment, seal
+from test_deciding import fragment, neighbor_plan, seal, shared_plan
 from test_seal_logic import HOSTVARS, bgp_task
 
 pytestmark = pytest.mark.usefixtures("synthetic_negative_witness")
@@ -183,7 +183,8 @@ def test_transcript_uses_earliest_start_and_names_unchanged_tasks():
 
 
 def integrated(state="Established", seconds=100, enabled=True):
-    plan = seal({**deepcopy(PLAN), "preservation": {**context(), "enabled": enabled}})
+    # Seal now, so a test that patches the categories reconciles the plan seal gives under its patch.
+    plan = seal({**neighbor_plan(), "preservation": {**context(), "enabled": enabled}})
     frag = fragment(digest=plan["digest"])
     extra = observation(state, seconds).to_dict()
     original = frag["observations"][0]
@@ -198,7 +199,9 @@ def integrated(state="Established", seconds=100, enabled=True):
             **summary["timing"],
             "read_started_monotonic": summary["timing"]["read_ended_monotonic"],
         }
-    frag["observations"] = [extra, detail]
+    # Without a sealed detail read, the summary alone answers the claims.
+    sealed = {read["read"] for read in plan["reads"]}
+    frag["observations"] = [extra, *([detail] if detail["read"] in sealed else [])]
     return deciding.reconcile(plan, [frag]), plan, frag
 
 
@@ -208,12 +211,12 @@ def integrated(state="Established", seconds=100, enabled=True):
 def test_reconciliation_gate_and_artifact(state, seconds, status, tmp_path):
     decision, plan, frag = integrated(state, seconds)
     assert decision.status == status
-    assert len(decision.findings) == 1
-    assert decision.findings[0].status == "met"
+    # The process, neighbor and session claims of the one neighbor.
+    assert len(decision.findings) == 3
+    assert all(finding.status == "met" for finding in decision.findings)
     assert ("PRESERVATION_REFUTED" in decision.codes) == (status == "FAIL")
     assert "preservation" in decision.summary.lower()
-    body = {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
-            "observations": frag["observations"]}
+    body, _ = deciding.build_body_and_counts(plan, [frag])
     written = artifact.write(tmp_path, "test", decision, body, {})
     public = artifact.public_result("test", decision, written,
                                     {"tasks": 1, "obligations": 1, "observations": 1})
@@ -233,7 +236,7 @@ def test_explicit_switch_disables_preservation():
 
 
 def test_missing_policy_is_not_silently_disabled():
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan.pop("preservation")
     seal(plan)
     decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
@@ -266,8 +269,7 @@ def test_artifact_rejects_disguised_unknown(tmp_path):
     object.__setattr__(disguised, "summary", "all sessions preserved")
     with pytest.raises(artifact.ArtifactError):
         artifact.write(tmp_path, "test", disguised,
-                       {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
-                        "observations": frag["observations"]}, {})
+                       deciding.build_body_and_counts(plan, [frag])[0], {})
 
 
 def test_equal_but_invalid_brackets_cannot_prove():
@@ -449,8 +451,7 @@ def test_artifact_validates_excluded_keys(tmp_path):
     decision.preservation["context"]["excluded"]["ios-01"].append("password=secret")
     with pytest.raises(artifact.ArtifactError, match="key domain"):
         artifact.write(tmp_path, "test", decision,
-                       {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
-                        "observations": frag["observations"]}, {})
+                       deciding.build_body_and_counts(plan, [frag])[0], {})
 
 
 def test_every_touched_device_has_its_own_population():
@@ -488,8 +489,7 @@ def test_preservation_artifact_rejects_extra_data_and_scope(tmp_path, part):
         target["raw"] = "unclaimed data"
     with pytest.raises(artifact.ArtifactError):
         artifact.write(tmp_path, "test", decision,
-                       {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"],
-                        "observations": frag["observations"]}, {})
+                       deciding.build_body_and_counts(plan, [frag])[0], {})
 
 
 def bounds(values, skew):

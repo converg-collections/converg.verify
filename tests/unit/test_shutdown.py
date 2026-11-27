@@ -16,16 +16,26 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import Obse
 from read_fixtures import bgp_read, decide_observations, record
 from test_observing import Clock
 
+ADAPTER = adapters.for_action("cisco.ios.ios_bgp_global")
+FIELDS = ADAPTER.extract({"state": "merged", "config": {
+    "as_number": "65001", "neighbors": [{"neighbor_address": "10.100.0.2",
+    "remote_as": "65002", "shutdown": {"set": True}}],
+}})
+
 
 def shutdown_items():
-    adapter = adapters.for_action("cisco.ios.ios_bgp_global")
-    fields = adapter.extract({"state": "merged", "config": {
-        "as_number": "65001", "neighbors": [{"neighbor_address": "10.100.0.2",
-        "remote_as": "65002", "shutdown": {"set": True}}],
-    }})
     return [replace(item, reads=(bgp_read().read,), required_samples=(
         3 if item.kind in bgp.CATEGORY.temporal_kinds else None))
-            for item in obligations.derive(adapter.to_intent("ios-01", fields, bindings.get(adapter.category.name, adapter.platform)))]
+            for item in obligations.derive(ADAPTER.to_intent("ios-01", FIELDS, bindings.get(
+                ADAPTER.category.name, ADAPTER.platform)))]
+
+
+def shutdown_plan():
+    """The plan seal stores for the shutdown task, in its stored form."""
+    plan = planning.build_plan([{"sequence": 1, "host": "ios-01", "action": ADAPTER.action, "fields": FIELDS}],
+                               {"ios-01": {"ansible_network_os": "ios"}}, preservation_enabled=False)
+    assert not plan.problems, plan.problems
+    return plan.to_dict()
 
 
 @pytest.mark.parametrize("state", ["Active", "Idle", "Established", "missing", "Idle (Admin)"])
@@ -54,9 +64,11 @@ def test_shutdown_requires_observed_administrative_state(state, tmp_path):
         result = decide_observations([session], [forged], [])
         assert result.status == "FAIL"
         assert "STATE_MISMATCH" in result.codes
+    plan = shutdown_plan()
     artifact.write(tmp_path, "shutdown", result, {
-        "intent": [], "reads": [bgp_read().to_dict()], "obligations": [session.to_dict()],
+        "intent": plan["intents"], "reads": plan["reads"], "obligations": plan["obligations"],
         "observations": [item.to_dict() for item in observed],
+        "required_samples": plan["sampling_policy"]["required_samples"],
     }, {})
 
 

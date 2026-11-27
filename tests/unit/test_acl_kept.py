@@ -93,6 +93,8 @@ def kept_run(tmp_path, platform, before, after, *tasks, with_baseline=True):
                 'observations': [item.to_dict() for item in observations]}
     documents = [document] if with_baseline else []
     result = deciding.reconcile(sealed, [fragment], baseline=documents)
+    # The plan is the one seal stores, so its claims must still match its intents.
+    assert not [detail for _code, detail in result.problems if 'differ from their intents' in detail], result.problems
     body, _ = deciding.build_body_and_counts(sealed, [fragment, *documents])
     written = artifact.write(tmp_path / 'written', plan.run_id, result, body, {})
     assert written.path.is_file()

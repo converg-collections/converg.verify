@@ -62,14 +62,13 @@ def test_parser_errors_do_not_quote_values(read):
 def test_admitted_and_sealed_values_print_but_rejected_values_do_not(
         tmp_path, monkeypatch, caplog, capsys):
     """Synthetic projected BGP values exercise publication and replay on both sides."""
-    from copy import deepcopy
 
-    from test_deciding import PLAN, fragment
+    from test_deciding import fragment, shared_plan
     from test_observed_values import published
     from test_row_outcomes import probe_inputs
 
     # The sealed session predicate and the admitted state explain the same finding.
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     observed = fragment(state='Idle')
     result = published(tmp_path, monkeypatch, plan, [observed])
     session = next(item for item in plan['obligations'] if item['kind'] == 'bgp.session.established')

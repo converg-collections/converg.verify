@@ -18,7 +18,7 @@
     "plugins/plugin_utils/preservation.py",
     "        if device in index.baseline_devices:",
     "        if False:",
-    "tests/unit/test_vrf_kept_member.py::test_the_no_baseline_sentence_needs_a_missing_baseline[ios]"
+    "tests/unit/test_vrf_kept_member.py::test_a_family_the_baseline_does_not_cover_is_judged_as_without_one[ios]"
   ],
   [
     "uncovered-family-keeps-group-claim",
@@ -40,5 +40,12 @@
     "    if base is not None and base is not obligation and item[\"exclusion_reason\"] == \"health_field_unreadable\":",
     "    if False:",
     "tests/unit/test_vrf_kept_member.py::test_a_health_field_missing_from_the_baseline_decode_is_unknown"
+  ],
+  [
+    "uncovered-family-names-its-own-reason",
+    "plugins/plugin_utils/preservation.py",
+    "            item[\"detail\"] += (\" Kept configuration fields are not compared: the baseline holds \"\n                               \"no read of this family's claims.\")",
+    "            item[\"detail\"] += \" Kept configuration fields are not compared.\"",
+    "tests/unit/test_vrf_kept_member.py::test_a_family_the_baseline_does_not_cover_is_judged_as_without_one[eos]"
   ]
 ]

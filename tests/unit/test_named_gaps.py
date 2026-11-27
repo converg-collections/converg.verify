@@ -35,6 +35,7 @@ def publish(tmp_path, plan, observations):
         "reads": [r.to_dict() for r in plan.reads], "intent": [i.to_dict() for i in plan.intents],
         "obligations": [o.to_dict() for o in plan.obligations],
         "observations": [o.to_dict() for o in observations],
+        "required_samples": plan.sampling_policy.required_samples,
     }, {})
     public = artifact.public_result("named", decision, written,
                                     {"tasks": 2, "obligations": len(plan.obligations),

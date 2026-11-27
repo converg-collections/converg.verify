@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_fact_index.py::test_preservation_uses_each_categorys_indexed_neighbors","sha256":{"/context":"469fa7e0cd91edfa35ab30dfb1571210","/row_outcomes":"8b4ecaf551910cd2a90d7bebb61d0005","/verdicts":"3b3158ef7f85d880db5ec387c51cbdb1"}}
+{"nodeid":"tests/unit/test_fact_index.py::test_preservation_uses_each_categorys_indexed_neighbors","sha256":{"/context":"469fa7e0cd91edfa35ab30dfb1571210","/obligations":"4f54acba454cc4a20ee08c3dcdf1232f","/row_outcomes":"8b4ecaf551910cd2a90d7bebb61d0005","/verdicts":"7df1fbcefffab09e46bd33c65076dfef"}}

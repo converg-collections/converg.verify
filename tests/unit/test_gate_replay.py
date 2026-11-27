@@ -66,8 +66,7 @@ def publish_forged_preservation(run, record, tmp_path):
     decision = deciding.reconcile(plan, fragments, run_id=run.token)
     forged = replace(decision, status="PASS", codes=[], summary="intent met",
                      preservation=record["preservation"])
-    body = {"reads": plan["reads"], "intent": plan["intents"], "obligations": plan["obligations"],
-            "observations": [obs for frag in fragments for obs in frag["observations"]]}
+    body, _ = deciding.build_body_and_counts(plan, fragments)
     written = artifact.write(tmp_path / "forged", run.token, forged, body, {})
     public = artifact.public_result(run.token, forged, written, record["counts"])
     record.update({key: public[key] for key in

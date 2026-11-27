@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_artifact.py::test_writing_refuses_a_symlink_without_creating_its_target","sha256":{"/context":"5986a76ec8f8f20f951afc7524b6ca10","/obligations":"d22bac73ac9d4026d6beced72a2d255e"}}

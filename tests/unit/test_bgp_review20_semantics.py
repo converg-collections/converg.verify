@@ -68,6 +68,9 @@ def test_reconciliation_rejects_eos_reads_with_retained_ios_intents(callback):  
     result = deciding.reconcile(sealed, fragments)
     assert result.status == 'FAIL', result.summary
     assert 'INTEGRITY_FAILED' in result.codes
+    # The platform check runs before the obligations are compared, and its own text is the reason.
+    detail = 'no valid sealed policy or reads: conflicting platform declarations for one device'
+    assert ('INTEGRITY_FAILED', detail) in result.problems, result.problems
 
 
 def test_artifact_rejects_eos_reads_with_retained_ios_intents(callback):  # noqa: F811

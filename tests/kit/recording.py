@@ -179,12 +179,69 @@ def append(area, value):
 
 
 WATCHED = {name for _, name in TARGETS} | {"to_assertions"}
+PLUGIN_UTILS = "ansible_collections.converg.verify.plugins.plugin_utils"
+# Import each target's module before collecting code, so no target is missed for import order.
+TARGET_MODULES = tuple(sorted({f"{PLUGIN_UTILS}.{file.removesuffix('.py')}" for file, _ in TARGETS}))
+
+
+def unwrapped(value):
+    """Yield the value and each function it wraps, following `__wrapped__` chains.
+
+    A decorator made with functools.wraps leaves its wrapper on the module. The real function,
+    whose frame holds the locals the recorder reads, is only reachable through `__wrapped__`.
+    """
+    seen = set()
+    while value is not None and id(value) not in seen and len(seen) < 64:
+        seen.add(id(value))
+        yield value
+        value = getattr(value, "__wrapped__", None)
+
+
+def watched_codes():
+    """Return the code objects of every watched function in the loaded plugin modules."""
+    codes = set()
+    for name, module in list(sys.modules.items()):
+        if ".plugins.plugin_utils" not in name or module is None:
+            continue
+        for value in list(vars(module).values()):
+            candidates = list(vars(value).values()) if isinstance(value, type) else [value]
+            for candidate in candidates:
+                for function in unwrapped(candidate):
+                    code = getattr(function, "__code__", None)
+                    if code is not None and code.co_name in WATCHED:
+                        codes.add(code)
+    return codes
+
+
+def missing_targets(codes):
+    """Name each target that no code object implements in its own plugin file."""
+    found = {
+        (code.co_filename.rsplit("/", 1)[-1], code.co_name)
+        for code in codes
+        if "/plugins/plugin_utils/" in code.co_filename
+    }
+    missing = [f"{file}:{name}" for file, name in TARGETS if (file, name) not in found]
+    if not any(name == "to_assertions" for _, name in found):
+        missing.append("to_assertions")
+    return missing
+
+
+def check_targets(codes):
+    """Refuse to record when a target cannot be seen, so a lost area never passes silently."""
+    missing = missing_targets(codes)
+    if missing:
+        raise RuntimeError(f"kit recorder cannot see {', '.join(missing)}")
 
 
 def start_profile():
     """Use local return events when available; avoid profiling unrelated Python."""
-    from ansible_collections.converg.verify.plugins.plugin_utils import artifact  # noqa: F401
+    import importlib
 
+    for module in TARGET_MODULES:
+        importlib.import_module(module)
+    codes = watched_codes()
+    # Both paths record by code name and file, so both need every target to exist.
+    check_targets(codes)
     if not hasattr(sys, "monitoring"):
         old = sys.getprofile()
         sys.setprofile(profile)
@@ -192,16 +249,6 @@ def start_profile():
     monitor = sys.monitoring
     tool = next(i for i in range(6) if monitor.get_tool(i) is None)
     monitor.use_tool_id(tool, "kit-recorder")
-    codes = set()
-    for name, module in list(sys.modules.items()):
-        if ".plugins.plugin_utils" not in name or module is None:
-            continue
-        for value in list(vars(module).values()):
-            candidates = list(vars(value).values()) if isinstance(value, type) else [value]
-            for function in candidates:
-                code = getattr(function, "__code__", None)
-                if code is not None and code.co_name in WATCHED:
-                    codes.add(code)
 
     def returned(code, offset, value):
         profile(sys._getframe(1), "return", value)

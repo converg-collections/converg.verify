@@ -47,5 +47,12 @@
     "if sys._getframe(2).f_globals.get(\"__name__\") == \"_pytest.assertion.rewrite\":",
     "if False:",
     "tests/kit/test_recording.py::test_import_loader_reads_do_not_change_fixture_dependencies"
+  ],
+  [
+    "kit-recorder-unwraps-decorators",
+    "tests/kit/recording.py",
+    "                for function in unwrapped(candidate):",
+    "                for function in [candidate]:",
+    "tests/kit/test_recording.py::test_a_function_behind_a_wrapping_decorator_is_recorded_under_its_area"
   ]
 ]

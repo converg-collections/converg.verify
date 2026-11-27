@@ -12,12 +12,18 @@ from dataclasses import replace
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import categories, preservation
+from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIndex
+from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+    Observation,
+    ReadInstance,
+)
 from test_vrf_kept import (
     IP_READ,
     LOOPBACK0,
     MEMBER,
     by_peer,
     interface_reads,
+    kept_inputs,
     kept_run,
     statuses,
     vrf_task,
@@ -90,34 +96,51 @@ def details(result):
     return [item['detail'] for item in result.preservation['findings'] if item['category'] == 'vrf_interface']
 
 
-def routed_only(obligations):
-    """Drop the member claim, so no claim of the interface family has a read the baseline holds."""
-    return [item for item in obligations if item.kind != 'vrf_interface.member']
-
-
 @pytest.mark.parametrize('vendor', ['ios', 'eos'])
 def test_the_no_baseline_sentence_needs_a_missing_baseline(tmp_path, vendor):
     reads = interface_reads(vendor, stripped=False)
     sealed, _ = kept_run(tmp_path / 'sealed', vendor, reads, reads, member_task(vendor))
     assert details(sealed) and not any(NO_BASELINE in text or UNCOVERED in text for text in details(sealed))
-    uncovered, _ = kept_run(tmp_path / 'uncovered', vendor, reads, reads, member_task(vendor), select=routed_only)
-    assert details(uncovered) and not any(NO_BASELINE in text for text in details(uncovered))
     missing, _ = kept_run(tmp_path / 'missing', vendor, reads, reads, member_task(vendor), with_baseline=False)
     survivors = details(missing)
     assert survivors and all(NO_BASELINE in text for text in survivors)
 
 
+def judged(plan, fragment, documents, absent=()):
+    """Preservation findings for one device, with the baseline reads named in `absent` left out.
+
+    The final reads, claims and policy are the sealed plan's own. Only the baseline given to
+    the fact index is the test's: the documents the opening play collected, less `absent`.
+    """
+    observations = [Observation(**item) for item in fragment['observations']]
+    before = []
+    for document in documents:
+        kept = [ReadInstance.from_dict(item) for item in document['reads'] if item['read_id'] not in absent]
+        names = {read.read for read in kept}
+        before.append((kept, [Observation(**item) for item in document['observations'] if item['read'] in names]))
+    index = FactIndex(list(plan.reads), observations, plan.obligations, before or None)
+    report = preservation.evaluate(plan.to_dict()['preservation'], sorted(plan.devices), index,
+                                   plan.obligations, plan.sampling_policy)
+    return [item for item in report['findings'] if item['category'] == 'vrf_interface']
+
+
 @pytest.mark.parametrize('vendor', ['ios', 'eos'])
-def test_a_family_the_baseline_does_not_cover_is_judged_as_without_one(tmp_path, vendor):
-    # The VRF family is covered and the interface family is not: only the interface family is compared here.
+def test_a_family_the_baseline_does_not_cover_is_judged_as_without_one(vendor):
+    # No accepted IOS or EOS plan reaches this branch: every routed claim comes with a member
+    # claim whose reads the baseline holds. So the fact index gets the play's own baseline less
+    # the interface read every claim of the interface family reads; the VRF family stays covered.
     reads, final = interface_reads(vendor, stripped=False), stripped(vendor, 'Loopback0')
     plays = (member_task(vendor), vrf_task(vendor, 'CV_A'))
-    uncovered, plan = kept_run(tmp_path / 'uncovered', vendor, reads, final, *plays, select=routed_only)
+    plan, _sealed, fragment, documents = kept_inputs(vendor, reads, final, *plays)
     assert {item.category for item in plan.obligations} == {'vrf', 'vrf_interface'}
-    unsealed, _ = kept_run(tmp_path / 'unsealed', vendor, reads, final, *plays, select=routed_only, with_baseline=False)
-    found = [item for item in uncovered.preservation['findings'] if item['category'] == 'vrf_interface']
-    expected = [item for item in unsealed.preservation['findings'] if item['category'] == 'vrf_interface']
+    assert all('platform.interfaces' in {plan_read.read_id for plan_read in plan.reads if plan_read.read in item.reads}
+               for item in plan.obligations if item.category == 'vrf_interface')
+    assert 'Loopback0' in [item['peer'] for item in judged(plan, fragment, documents) if item['status'] == 'REFUTED']
+    found = judged(plan, fragment, documents, absent={'platform.interfaces'})
+    expected = judged(plan, fragment, [])
     assert found and all('baseline' not in item['evidence'] for item in found)
+    assert not any(NO_BASELINE in item['detail'] for item in found)
+    assert any(UNCOVERED in item['detail'] for item in found)
     for item in expected:
         item['detail'] = item['detail'].replace(NO_BASELINE, UNCOVERED)
     assert found == expected

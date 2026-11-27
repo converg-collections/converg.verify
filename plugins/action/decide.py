@@ -41,8 +41,11 @@ class ActionModule(ActionBase):
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error
 
-        decision = deciding.reconcile(plan, fragments, run_id=run.token, problems=problems)
-        body, counts = deciding.build_body_and_counts(plan, fragments)
+        try:
+            decision = deciding.reconcile(plan, fragments, run_id=run.token, problems=problems)
+            body, counts = deciding.build_body_and_counts(plan, fragments)
+        except RecursionError as error:
+            raise AnsibleError(deciding.TOO_DEEP) from error
         counts["tasks"] = task_count
 
         directory = self._task.args.get("artifact_dir") or str(run.path / "artifacts")

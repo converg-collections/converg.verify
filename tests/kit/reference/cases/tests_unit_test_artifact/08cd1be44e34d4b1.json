@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_artifact.py::test_write_reads_back_and_rejects_content_that_does_not_match","sha256":{"/context":"432090a9e63e8f2d9ae694d6650bbbad","/obligations":"d22bac73ac9d4026d6beced72a2d255e"}}

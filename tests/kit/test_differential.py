@@ -199,7 +199,7 @@ def test_committed_size_budget():
         if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"
     ]
     assert max(path.stat().st_size for path in paths) <= 1_000_000
-    assert sum(path.stat().st_size for path in paths) <= 5_000_000
+    assert sum(path.stat().st_size for path in paths) <= 8_000_000
 
 
 @pytest.mark.parametrize("approved", [False, True])

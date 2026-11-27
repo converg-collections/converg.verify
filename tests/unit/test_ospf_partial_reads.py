@@ -114,7 +114,6 @@ def reconcile(monkeypatch, platform, raws, expectations, *, publish_to=None):
     Returns the verdict and the obligation ids in the same order.
     """
     declared = probe_reads(platform)
-    monkeypatch.setitem(categories.REGISTRY, "ospf", CATEGORY)
     monkeypatch.setitem(bindings.REGISTRY, ("ospf", platform), c.Binding(
         "ospf", platform, tuple(declared.values()), (), {}))
     monkeypatch.setattr(bindings, '_READ_REGISTRY', bindings._build_read_registry(bindings.REGISTRY))
@@ -125,6 +124,13 @@ def reconcile(monkeypatch, platform, raws, expectations, *, publish_to=None):
                         cell=CELL, category="ospf", reads=(instances[read_id].read,))
              for number, (read_id, key, fields) in enumerate(expectations)]
     items = [replace(item, rows=rows(item)) for item in items]
+    # The probe derives each expectation's claim from its own intent. One subject can carry
+    # several expectations, so each intent names its expectation by its source number.
+    derived = [replace(item, reads=()) for item in items]
+    monkeypatch.setitem(categories.REGISTRY, "ospf", replace(
+        CATEGORY, omega=lambda intents: [derived[intent.sources[0] - 1] for intent in intents]))
+    intents = [c.AssertionSet("ospf", item.subject, platform, (), sources=(number,))
+               for number, item in enumerate(items, 1)]
     used = {read_id for read_id, _, _ in expectations}
     pack = packs.for_platform(platform)
     observations = []
@@ -135,7 +141,7 @@ def reconcile(monkeypatch, platform, raws, expectations, *, publish_to=None):
         observations.append(record)
     plan = planning.Plan(
         run_id="ospf-partial", observation_started_at=0, devices=[device],
-        reads=[instances[read_id] for read_id in sorted(used)], obligations=items,
+        reads=[instances[read_id] for read_id in sorted(used)], obligations=items, intents=intents,
         packs={device: platform}, sampling_policy=planning.SamplingPolicy(initial_delay=0),
         preservation={"enabled": False, "started_monotonic": None, "excluded": {}})
     sealed = {**plan.to_dict(), "digest": plan.digest()}

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
 from ansible_collections.converg.verify.plugins.plugin_utils import engine
@@ -116,6 +116,19 @@ class Verdict:
         object.__setattr__(self, "scope", scope)
         base = self.summary.split("; scope: ", 1)[0]
         object.__setattr__(self, "summary", bounded_summary(base, scope, self.preservation))
+
+
+def unproven(decision: Verdict, detail: str) -> Verdict:
+    """Return the decision with no finding counted as proven, for obligations that differ from their intents.
+
+    Each finding fails with INTEGRITY_FAILED and this detail, with no evidence, and every
+    domain shows none proven. A finding that already fails with INTEGRITY_FAILED keeps its own,
+    more specific detail. Status, codes and problems are the caller's to set.
+    """
+    findings = [item if (item.status, item.code) == ("failed", "INTEGRITY_FAILED") else
+                replace(item, status="failed", code="INTEGRITY_FAILED", detail=detail,
+                        evidence_basis="none", evidence_scope="none") for item in decision.findings]
+    return replace(decision, findings=findings, domains=[{**domain, "proven": 0} for domain in decision.domains])
 
 
 def _covered_domains(obligations: list[Obligation], findings: list[Finding]) -> list[dict]:

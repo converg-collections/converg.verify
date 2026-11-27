@@ -156,14 +156,18 @@ def test_stored_plan_tampering_cannot_turn_idle_failure_into_pass(tmp_path, monk
 
 
 def test_identical_plans_from_different_runs_reject_replayed_fragments():
+    from ansible_collections.converg.verify.plugins.plugin_utils import categories
+    from ansible_collections.converg.verify.plugins.plugin_utils.contract import AssertionSet
     from ansible_collections.converg.verify.plugins.plugin_utils.records import (
         Obligation,
         ReadInstance,
     )
-    from test_deciding import PLAN, fragment
+    from test_deciding import fragment, shared_plan
 
-    first = planning.Plan(reads=[ReadInstance.from_dict(r) for r in PLAN["reads"]], run_id="first", observation_started_at=0, devices=PLAN["devices"], packs=PLAN["packs"],
-                          obligations=[Obligation(**item) for item in PLAN["obligations"]])
+    shared = shared_plan()
+    first = planning.Plan(reads=[ReadInstance.from_dict(r) for r in shared["reads"]], run_id="first", observation_started_at=0, devices=shared["devices"], packs=shared["packs"],
+                          obligations=[Obligation(**item) for item in shared["obligations"]],
+                          intents=[AssertionSet.from_dict(item, categories.get(item["category"])) for item in shared["intents"]])
     from dataclasses import replace
     second = replace(first, run_id="second")
     evidence = fragment(digest=first.digest())

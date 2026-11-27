@@ -10,11 +10,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     categories,
     deciding,
     evidence_text,
+    obligations,
     spool,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
-from test_deciding import PLAN, action, decided_run, enforce_action, fragment, seal
+from test_deciding import action, decided_run, enforce_action, fragment, seal, shared_plan
 from test_structured_expected import clean_spool, structured_case  # noqa: F401
 
 
@@ -61,8 +62,12 @@ def mode_case(monkeypatch, value, *, missing=False, unreadable=False):
                        preservation=c.PreservationSpec(c.Health('mode', c.Equals('passive')), None,
                                                        lambda cell, count=None: 'members'))
     monkeypatch.setitem(categories.REGISTRY, 'acl', category)
-    item = replace(Obligation(**plan['obligations'][0]), kind='acl.mode', peer='member', expected={'mode': 'passive'})
+    item = Obligation('0000000000000003', 'ios-01', 'acl.mode', 'member', {'mode': 'passive'},
+                      cell={'afi': 'ipv4'}, category='acl', reads=('ff310fed8a928b0a',))
     item = replace(item, rows=rows(item))
+    # No intent derives the mode claim. This stand-in plays that intent at seal and at both
+    # decision boundaries; it is built from literal values, never from the plan under test.
+    monkeypatch.setattr(obligations, 'derive', lambda intents: [replace(item, reads=())])
     plan['obligations'] = [item.to_dict()]
     seal(plan)
     fragments[0]['plan_digest'] = plan['digest']
@@ -76,7 +81,7 @@ def mode_case(monkeypatch, value, *, missing=False, unreadable=False):
     ('Idle', 65999, 'observed remote_as: 65999'),
 ])
 def test_bgp_default_vrf_failure_names_observation(tmp_path, monkeypatch, state, remote, expected):
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     frag = fragment(state=state)
     # Both reads describe the same peer; this control targets an observed mismatch
     # with intent, not an unjoinable summary/detail pair.

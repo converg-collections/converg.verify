@@ -13,7 +13,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+from assertion_fixtures import bgp_intent
 from read_fixtures import bgp_read, decide_observations, record, substitute_parse
+from sealed_plans import sealed, sealed_reads
 
 
 @pytest.mark.parametrize("name", [
@@ -27,7 +29,7 @@ def test_ordinary_task_names_produce_writable_failure_evidence(name, tmp_path):
     document = plan.to_dict()
     decision = decide_observations([], [], plan.problems)
     written = artifact.write(tmp_path, "test", decision,
-                             {"intent": [], "obligations": [], "observations": [], "reads": []}, {})
+                             {"intent": [], "obligations": [], "observations": [], "reads": [], "required_samples": 3}, {})
     saved = json.loads(written.path.read_text())
     assert saved["result"]["failure_codes"][0] == "AUTOMATION_FAILED"
     assert "task 1" in saved["problems"][0]["detail"]
@@ -58,10 +60,10 @@ def test_external_error_is_sanitized_before_spool_and_evidence(monkeypatch, raw,
     real = packs.for_platform("cisco.ios.ios")
     substitute_parse(monkeypatch, real.platform, broken if source == "pack" else bindings.declared_read(real.platform, "bgp.summary").parse)
     pack = SimpleNamespace(name=real.name, version=real.version)
-    item = Obligation("a" * 16, "ios-01", "bgp.session.established", "10.100.0.2",
-                      {"remote_as": 65002}, 3, cell=bgp.CELL, category=bgp.CATEGORY.name)
-    from dataclasses import replace
-    item = replace(item, rows=bgp.rows_for(item))
+    intents = [bgp_intent("ios-01", "10.100.0.2", local_as=65001, remote_as=65002, present=True, enabled=True,
+                          sources=(1,), cell=bgp.CELL)]
+    derived = sealed(intents)
+    (item,) = [claim for claim in derived if claim.kind == bgp.SESSION_ESTABLISHED]
     observations, samples = observing.observe_device(
         "ios-01", pack, [item.to_dict()], broken if source == "reader" else lambda *args: "",
         reads=[bgp_read()], policy=planning.SamplingPolicy(initial_delay=0, deadline=0),
@@ -78,10 +80,12 @@ def test_external_error_is_sanitized_before_spool_and_evidence(monkeypatch, raw,
         spool.write_document(run, "observations", {"observations": [o.to_dict() for o in observations]})
         stored_error = spool.read_document(run, "observations")["observations"][0]["error"]
         assert stored_error == error
-        decision = decide_observations([item], observations, [])
+        decision = decide_observations(derived, observations, [])
         written = artifact.write(tmp_path / "artifacts", "test", decision, {
-            "intent": [], "reads": [bgp_read().to_dict()], "obligations": [item.to_dict()],
-            "observations": [o.to_dict() for o in observations],
+            "intent": [intent.to_dict() for intent in intents],
+            "reads": [read.to_dict() for read in sealed_reads(intents)],
+            "obligations": [claim.to_dict() for claim in derived],
+            "observations": [o.to_dict() for o in observations], "required_samples": 3,
         }, {})
         assert json.loads(written.path.read_text())["observations"][0]["error"] == error
     finally:
@@ -95,7 +99,7 @@ def test_writer_still_refuses_unsanitized_external_text(raw, tmp_path):
                                ["OBSERVATION_FAILED"])
     with pytest.raises(artifact.ArtifactError, match="safe evidence text"):
         artifact.write(tmp_path, "test", decision,
-                       {"intent": [], "obligations": [], "observations": [], "reads": []}, {})
+                       {"intent": [], "obligations": [], "observations": [], "reads": [], "required_samples": 3}, {})
     assert not list(tmp_path.iterdir())
 
 

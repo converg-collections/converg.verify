@@ -1,4 +1,5 @@
 """Record ages cannot claim time before their first linked retained read."""
+import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import replace
@@ -10,6 +11,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     categories,
     deciding,
+    obligations,
     planning,
     verdict,
 )
@@ -49,9 +51,18 @@ def decode(device, values, cell):
         for key, value in values['ospf.neighbor'].items()))
 
 
+def omega(intents):
+    """The probe derives one adjacency claim for each intent subject."""
+    for intent in intents:
+        identity = hashlib.sha256(repr((intent.subject, 'ospf.adjacency.full')).encode()).hexdigest()[:16]
+        item = Obligation(identity, intent.device, 'ospf.adjacency.full', intent.peer, {}, cell=intent.cell,
+                          category='ospf')
+        yield replace(item, rows=rows(item))
+
+
 def captured_history(monkeypatch, group, numbers, *, key=KEY, required=3, interval=5):
     category = replace(bgp.CATEGORY, name='ospf', cells=('vrf', 'protocol', 'process'), fields=FIELDS,
-        decode=decode, rows=rows, key_domain=is_neighbor_key, describe=lambda cell: "OSPF adjacency",
+        decode=decode, rows=rows, omega=omega, key_domain=is_neighbor_key, describe=lambda cell: "OSPF adjacency",
         kinds=(c.ClaimKind('ospf.adjacency.full', ('ospf.neighbor',), True, witness='uptime'),),
         preservation=c.PreservationSpec(c.Health('state', c.Equals('FULL')), 'uptime', lambda cell, count: 'OSPF adjacency'))
     declaration = c.Read('ospf.neighbor', CELL, 'show ip ospf neighbor detail',
@@ -60,9 +71,8 @@ def captured_history(monkeypatch, group, numbers, *, key=KEY, required=3, interv
     monkeypatch.setitem(categories.REGISTRY, 'ospf', category)
     monkeypatch.setitem(bindings.REGISTRY, ('ospf', binding.platform), binding)
     read = ReadInstance.create('ios-01', binding.platform, declaration.read_id, CELL, {}, declaration.command)
-    item = Obligation('record-age-probe', 'ios-01', 'ospf.adjacency.full', key, {}, required,
-                      cell=CELL, category='ospf', reads=(read.read,))
-    item = replace(item, rows=rows(item))
+    intents = [c.AssertionSet('ospf', c.SubjectKey('ios-01', CELL, key), binding.platform, ())]
+    (item,) = (replace(claim, reads=(read.read,)) for claim in obligations.sealed(intents, required))
     files = [f'ios_ospf_neighbor_detail_{group}_{n}.txt' for n in numbers]
     origin = datetime.fromisoformat(TIMING[files[0]]['start'])
     rounds = tuple(Acquisition(n, declaration.parse((FIXTURES / name).read_text()), timing(
@@ -71,7 +81,7 @@ def captured_history(monkeypatch, group, numbers, *, key=KEY, required=3, interv
     observed = replace(record({}, read=read), rounds=rounds)
     policy = planning.SamplingPolicy(initial_delay=0, interval=interval, required_samples=required)
     plan = planning.Plan(run_id='record-age-probe', observation_started_at=0, devices=['ios-01'],
-        packs={'ios-01': binding.platform}, reads=[read], obligations=[item], sampling_policy=policy,
+        packs={'ios-01': binding.platform}, reads=[read], obligations=[item], intents=intents, sampling_policy=policy,
         preservation={'enabled': False, 'started_monotonic': None, 'excluded': {}})
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
     result = deciding.reconcile(sealed, [{'device': 'ios-01', 'plan_digest': plan.digest(),

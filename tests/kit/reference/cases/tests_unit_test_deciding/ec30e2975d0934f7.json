@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_deciding.py::test_a_missing_device_fragment_fails_and_names_the_device","sha256":{"/context":"fb028dc8ab699645dc96255dcfdf3b47","/verdicts":"55bb61ae164e2c6f83c0e42092bda4b9"}}
+{"nodeid":"tests/unit/test_deciding.py::test_a_missing_device_fragment_fails_and_names_the_device","sha256":{"/context":"fb028dc8ab699645dc96255dcfdf3b47","/obligations":"68544444e5aa9cedcabeb1d538c65fdf","/verdicts":"5de34d8b7646351760469929228e6785"}}

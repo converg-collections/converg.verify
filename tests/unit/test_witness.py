@@ -13,7 +13,15 @@ from ansible_collections.converg.verify.plugins.callback import capture
 from ansible_collections.converg.verify.plugins.plugin_utils import observing, spool
 from support.ledger import anchor_run
 from test_capture import make_result
-from test_deciding import PLAN, action, decide_action, decided_run, enforce_action, fragment, seal
+from test_deciding import (
+    action,
+    decide_action,
+    decided_run,
+    enforce_action,
+    fragment,
+    seal,
+    shared_plan,
+)
 
 SENTINEL = 'PRIVATE-LEDGER-SENTINEL-4412'
 
@@ -123,7 +131,7 @@ def test_enforce_prints_line_before_judging(tmp_path, monkeypatch, printed, case
 def test_decide_returns_head_before_its_own_anchors(tmp_path, monkeypatch):
     run = spool.open_run(tmp_path / 'spool')
     spool.seal_run(run)
-    plan = seal({**PLAN, 'run_id': run.token})
+    plan = seal({**shared_plan(), 'run_id': run.token})
     spool.write_document(run, 'plan', plan)
     spool.write_document(run, observing.observation_document_name('ios-01'),
                          fragment(digest=plan['digest']))
@@ -157,7 +165,7 @@ def test_hardening_reported_when_unavailable(tmp_path, monkeypatch, printed):
     assert spool.ledger().hardening == 'unavailable:prctl-eperm'
     assert 'non-dumpable' in warnings[0]
     spool.seal_run(run)
-    plan = seal({**PLAN, 'run_id': run.token})
+    plan = seal({**shared_plan(), 'run_id': run.token})
     spool.write_document(run, 'plan', plan)
     spool.write_document(run, observing.observation_document_name('ios-01'),
                          fragment(digest=plan['digest']))
@@ -225,7 +233,7 @@ def witnessed_run(tmp_path, monkeypatch):
     spool.append_task(run, {'sequence': 1, 'failed': False})
     spool.append_task(run, {'sequence': 2, 'failed': False})
     spool.seal_run(run)
-    plan = seal({**PLAN, 'run_id': run.token})
+    plan = seal({**shared_plan(), 'run_id': run.token})
     spool.write_document(run, 'plan', plan)
     spool.write_document(run, observing.observation_document_name('ios-01'),
                          fragment(digest=plan['digest']))

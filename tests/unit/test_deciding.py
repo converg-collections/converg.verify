@@ -10,39 +10,16 @@ from ansible.errors import AnsibleError
 from ansible.plugins.action import ActionBase
 from ansible_collections.converg.verify.plugins.action import decide as decide_action
 from ansible_collections.converg.verify.plugins.action import enforce as enforce_action
-from ansible_collections.converg.verify.plugins.plugin_utils import deciding, observing, spool
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    adapters,
+    deciding,
+    observing,
+    planning,
+    spool,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
-from ansible_collections.converg.verify.plugins.plugin_utils.planning import SamplingPolicy
-from read_fixtures import bgp_read, decide_observations, detail_read, detail_record, record, timing
+from read_fixtures import decide_observations, detail_record, record, timing
 from support.ledger import anchor_run
-
-OBLIGATION_ID = "aaaaaaaaaaaaaaaa"
-PLAN = {
-    "run_id": "test",
-    "observation_started_at": 0,
-    "coverage": [],
-    "preservation": {"enabled": False, "started_monotonic": None, "excluded": {}},
-    "digest": "d1",
-    "devices": ["ios-01"],
-    "reads": [bgp_read().to_dict(), detail_read().to_dict()],
-    "obligations": [
-        {
-            "obligation_id": OBLIGATION_ID,
-            "device": "ios-01",
-            "kind": "bgp.session.established",
-            "category": bgp.CATEGORY.name,
-            "cell": bgp.CELL.to_dict(),
-            "peer": "10.100.0.2",
-            "expected": {"remote_as": 65002, "graceful_timer": "none"},
-            "required_samples": 3,
-            "reads": [bgp_read().read, detail_read().read],
-        },
-    ],
-    "intents": [],
-    "sampling_policy": SamplingPolicy().to_dict(),
-    "problems": [],
-    "packs": {"ios-01": "cisco.ios.ios"},
-}
 
 
 def seal(plan):
@@ -53,17 +30,66 @@ def seal(plan):
     return plan
 
 
-from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+def neighbor_plan():
+    """The plan seal builds for one merged IOS neighbor, in its stored JSON form.
 
-for item in PLAN['obligations']:
-    item['rows'] = [row.to_dict() for row in bgp.rows_for(Obligation(**item))]
-seal(PLAN)
+    Its intent derives the process, neighbor and session claims. The session claim reads the
+    summary and the neighbor detail of 10.100.0.2.
+    """
+    adapter = adapters.for_action("cisco.ios.ios_bgp_global")
+    fields = adapter.extract({"state": "merged", "config": {"as_number": "65001", "neighbors": [
+        {"neighbor_address": "10.100.0.2", "remote_as": "65002"}]}})
+    plan = planning.build_plan([{"sequence": 1, "host": "ios-01", "action": adapter.action, "fields": fields}],
+                               {"ios-01": {"ansible_network_os": "ios"}}, preservation_enabled=False)
+    assert not plan.problems, plan.problems
+    plan.run_id, plan.observation_started_at = "test", 0
+    return json.loads(json.dumps(plan.to_dict()))
+
+
+class SharedPlanError(Exception):
+    """The shared plan could not be built, so a test that needs it fails."""
+
+
+_SHARED: dict = {}
+
+
+def build_shared_plan():
+    """Build and seal the shared plan once, and keep the error if that fails.
+
+    conftest.py calls this before any test runs, so no test patch changes the plan. Building it
+    at import would turn a bug in seal into a pytest error. Kept, the error fails each test that
+    asks for the plan.
+    """
+    if _SHARED:
+        return
+    try:
+        plan = seal(neighbor_plan())
+        assert any(read["read_id"] == bgp.NEIGHBOR_DETAIL_READ for read in plan["reads"]), plan["reads"]
+    except Exception as error:  # noqa: BLE001  (shared_plan raises it for each test that needs it)
+        _SHARED["error"] = error
+    else:
+        _SHARED["plan"] = plan
+
+
+def shared_plan():
+    """Return a copy of the shared plan, or raise why it could not be built."""
+    if "plan" in _SHARED:
+        return deepcopy(_SHARED["plan"])
+    if "error" in _SHARED:
+        raise SharedPlanError("the shared plan could not be built") from _SHARED["error"]
+    raise SharedPlanError("the shared plan was not built; conftest.py builds it before any test runs")
 
 
 def fragment(
     *, device="ios-01", observation_device=None, read=None,
-    state="Established", digest=PLAN["digest"], samples=3,
+    state="Established", digest=None, samples=3,
 ):
+    """One device fragment that observes the shared plan's neighbor.
+
+    `digest` defaults to the shared plan's digest.
+    """
+    if digest is None:
+        digest = shared_plan()["digest"]
     value = {"local_as": 65001, "neighbors": {"10.100.0.2": {
         "state": state, "remote_as": 65002, "prefixes": 2 if state == "Established" else None}}}
     observation = record(value, device=observation_device or device, count=max(1, samples)).to_dict()
@@ -142,9 +168,9 @@ def decided_run(tmp_path, monkeypatch, plan=None, fragments=None):
     """Store genuine evidence and publish its verdict through the decide action."""
     run = spool.open_run(base_dir=tmp_path / "spool")
     spool.seal_run(run)
-    plan = seal({**deepcopy(PLAN if plan is None else plan), "run_id": run.token})
+    plan = seal({**(shared_plan() if plan is None else deepcopy(plan)), "run_id": run.token})
     spool.write_document(run, "plan", plan)
-    for item in deepcopy([fragment()] if fragments is None else fragments):
+    for item in deepcopy([fragment(digest=plan["digest"])] if fragments is None else fragments):
         item["plan_digest"] = plan["digest"]
         spool.write_document(run, observing.observation_document_name(item["device"]), item)
     anchor_run(run)
@@ -179,31 +205,33 @@ def test_body_builder_preserves_dict_filters_and_record_order():
     fragments = [None, UserDict({"observations": [second]}), {},
                  {"observations": [None, first, UserDict(second), "invalid"]},
                  {"observations": [second, {}]}]
-    body, counts = deciding.build_body_and_counts(PLAN, fragments)
-    assert body == {"reads": PLAN["reads"], "intent": PLAN["intents"], "obligations": PLAN["obligations"],
-                    "observations": [first, second, {}]}
-    assert counts == {"obligations": 1, "observations": 3}
+    plan = shared_plan()
+    body, counts = deciding.build_body_and_counts(plan, fragments)
+    assert body == {"reads": plan["reads"], "intent": plan["intents"], "obligations": plan["obligations"],
+                    "observations": [first, second, {}], "required_samples": 3}
+    assert counts == {"obligations": 3, "observations": 3}
+    # A plan without a sampling policy fails reconcile; its body carries the default count.
     assert deciding.build_body_and_counts({}, []) == (
-        {"intent": [], "obligations": [], "observations": [], "reads": []},
+        {"intent": [], "obligations": [], "observations": [], "reads": [], "required_samples": 3},
         {"obligations": 0, "observations": 0},
     )
 
 
 def test_a_converged_run_passes():
-    decision = deciding.reconcile(PLAN, [fragment()])
+    decision = deciding.reconcile(shared_plan(), [fragment()])
 
     assert decision.status == "PASS"
 
 
 def test_a_down_session_fails_with_a_timeout():
-    decision = deciding.reconcile(PLAN, [fragment(state="Idle", samples=0)])
+    decision = deciding.reconcile(shared_plan(), [fragment(state="Idle", samples=0)])
 
     assert decision.status == "FAIL"
     assert "CONVERGENCE_TIMEOUT" in decision.codes
 
 
 def test_a_missing_device_fragment_fails_and_names_the_device():
-    decision = deciding.reconcile(PLAN, [])
+    decision = deciding.reconcile(shared_plan(), [])
 
     assert decision.status == "FAIL"
     assert "OBSERVATION_FAILED" in decision.codes
@@ -211,21 +239,21 @@ def test_a_missing_device_fragment_fails_and_names_the_device():
 
 
 def test_a_stale_fragment_from_a_different_plan_is_an_integrity_failure():
-    decision = deciding.reconcile(PLAN, [fragment(digest="another")])
+    decision = deciding.reconcile(shared_plan(), [fragment(digest="another")])
 
     assert decision.status == "FAIL"
     assert "INTEGRITY_FAILED" in decision.codes
 
 
 def test_a_duplicate_fragment_for_one_device_is_an_integrity_failure():
-    decision = deciding.reconcile(PLAN, [fragment(), fragment()])
+    decision = deciding.reconcile(shared_plan(), [fragment(), fragment()])
 
     assert decision.status == "FAIL"
     assert "INTEGRITY_FAILED" in decision.codes
 
 
 def test_a_stray_fragment_for_a_device_outside_the_plan_is_an_integrity_failure():
-    decision = deciding.reconcile(PLAN, [fragment(), fragment(device="ios-99")])
+    decision = deciding.reconcile(shared_plan(), [fragment(), fragment(device="ios-99")])
 
     assert decision.status == "FAIL"
     assert "INTEGRITY_FAILED" in decision.codes
@@ -233,7 +261,7 @@ def test_a_stray_fragment_for_a_device_outside_the_plan_is_an_integrity_failure(
 
 def test_an_observation_for_a_read_outside_the_plan_is_an_integrity_failure():
     decision = deciding.reconcile(
-        PLAN,
+        shared_plan(),
         [fragment(read="bbbbbbbbbbbbbbbb")],
     )
 
@@ -242,7 +270,7 @@ def test_an_observation_for_a_read_outside_the_plan_is_an_integrity_failure():
 
 
 def test_an_observation_cannot_be_substituted_between_device_fragments():
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan["devices"] = ["eos-01", "ios-01"]
     seal(plan)
     decision = deciding.reconcile(
@@ -258,7 +286,7 @@ def test_an_observation_cannot_be_substituted_between_device_fragments():
 
 
 def test_plan_problems_are_carried_into_the_decision():
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan["problems"] = [{"code": "CHECK_MODE_ONLY", "detail": "check mode on ios-01"}]
 
     seal(plan)
@@ -274,7 +302,7 @@ def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
 ):
     run = spool.open_run(base_dir=tmp_path / "spool")
     spool.seal_run(run)
-    plan = seal({**deepcopy(PLAN), "run_id": run.token})
+    plan = seal({**shared_plan(), "run_id": run.token})
     spool.write_document(run, "plan", plan)
     spool.write_document(
         run,
@@ -295,7 +323,7 @@ def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
     assert result["converg_result"]["failure_codes"] == ["CONVERGENCE_TIMEOUT"]
     assert result["converg_result"]["counts"] == {
         "tasks": 0,
-        "obligations": 1,
+        "obligations": 3,
         "observations": 2,
     }
     assert result["converg_result"]["artifact"]["filename"]
@@ -369,7 +397,7 @@ def test_enforce_fails_closed_when_the_decide_step_did_not_run(tmp_path, monkeyp
 def test_fragment_pack_must_match_planned_platform(pack, version):
     observed = fragment()
     observed["observations"][0].update(pack=pack, pack_version=version)
-    decision = deciding.reconcile(PLAN, [observed])
+    decision = deciding.reconcile(shared_plan(), [observed])
     assert decision.status == "FAIL"
     assert decision.codes[0] == "INTEGRITY_FAILED"
     assert "pack identity or version" in decision.summary
@@ -378,7 +406,7 @@ def test_fragment_pack_must_match_planned_platform(pack, version):
 
 @pytest.mark.parametrize("planned_packs", [None, {}, {"ios-01": "unknown"}])
 def test_observations_without_a_planned_pack_fail_integrity(planned_packs):
-    plan = seal({**deepcopy(PLAN), "packs": planned_packs})
+    plan = seal({**shared_plan(), "packs": planned_packs})
     decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
     assert decision.status == "FAIL"
     assert decision.codes[0] == "INTEGRITY_FAILED"

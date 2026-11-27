@@ -25,7 +25,7 @@ AFTER_DECIDE = {'timing', 'verdict', 'verdict_fail', 'evidence'}
 REFUSED_WITHOUT_LEDGER = {'rounds', 'delete', 'extra', 'verdict'}
 # The document each refusal must name.
 NAMES = {'value': 'observations_', 'rounds': 'observations_', 'timing': 'observations_',
-         'plan': 'plan', 'early_plan': 'plan', 'flags': 'tasks', 'stream': 'tasks',
+         'plan': 'plan differs from the bytes the controller anchored', 'early_plan': 'plan', 'flags': 'tasks', 'stream': 'tasks',
          'extra': 'observations_', 'unobserved': 'observations_', 'verdict': 'verdict',
          'verdict_fail': 'verdict', 'evidence': 'evidence', 'censored': 'no_log'}
 
@@ -103,12 +103,18 @@ def test_external_edit_is_refused(replay, case):  # noqa: F811
 
     # 1. Recomputing the verdict from the edited files gives PASS, so only the
     # anchors can refuse the edit. Edits another check refuses are not recomputed.
-    if case in {'value', 'timing', 'plan', 'unobserved'}:
+    if case in {'value', 'timing', 'unobserved', 'plan'}:
         plan, fragments = edited_inputs(run)
         if case == 'value':
             original = [json.loads(path.read_bytes()) for path in sorted(run.run.glob('observations_*.before'))]
             assert original
             assert deciding.reconcile(plan, original, run_id=run.run.name).status == 'FAIL'
+        if case == 'plan':
+            # The policy and every claim that takes it now ask for one sample instead of more.
+            before = json.loads((run.run / 'plan.before').read_bytes())
+            assert before['sampling_policy']['required_samples'] > 1
+            assert plan['sampling_policy']['required_samples'] == 1
+            assert any(item['required_samples'] == 1 for item in plan['obligations'])
         assert deciding.reconcile(plan, fragments, run_id=run.run.name).status == 'PASS'
     elif case == 'stream':
         plan, fragments = edited_inputs(run)

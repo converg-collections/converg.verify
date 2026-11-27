@@ -198,8 +198,8 @@
   [
     "coverage-before-outcomes",
     "plugins/plugin_utils/deciding.py",
-    "    decision = verdict.decide(obligations, index, problems, coverage=plan.get(\"coverage\", []), policy=policy)",
-    "    decision = verdict.decide(obligations, index, problems, policy=policy)",
+    "\n    decision = verdict.decide(obligations, index, problems, coverage=plan.get(\"coverage\", []), policy=policy)",
+    "\n    decision = verdict.decide(obligations, index, problems, policy=policy)",
     "tests/unit/test_coverage.py::test_decision_carries_sealed_coverage_without_reclassification"
   ],
   [

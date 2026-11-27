@@ -30,6 +30,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     HORIZON_EXPIRED,
 )
 from read_fixtures import bgp_read, substitute_parse, timing
+from sealed_plans import ios_neighbor, sealed_reads
+from sealed_plans import sealed as sealed_obligations
 from test_deciding import action, decided_run, enforce_action
 from test_evidence_hardening import temporal
 from test_fact_index import value
@@ -70,9 +72,12 @@ def observe(monkeypatch, sealed, *, queued=0.0, state="Established", read_second
 
 
 def sealed_plan(sealed: planning.SamplingPolicy) -> dict:
+    """Seal the IOS neighbor intent. After `observe`, its claims read the summary alone."""
+    intents = [ios_neighbor()]
     plan = planning.Plan(
-        run_id="device-schedule", observation_started_at=0, devices=["ios-01"], reads=[bgp_read()],
-        obligations=[replace(temporal(), rows=bgp.rows_for(temporal()))], packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=sealed,
+        run_id="device-schedule", observation_started_at=0, devices=["ios-01"], reads=sealed_reads(intents),
+        obligations=sealed_obligations(intents, sealed.required_samples), intents=intents,
+        packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=sealed,
         preservation={"enabled": False, "started_monotonic": None, "excluded": {}})
     return {**plan.to_dict(), "digest": plan.digest()}
 
@@ -235,7 +240,6 @@ def test_reconcile_refuses_a_round_at_the_devices_own_budget(monkeypatch):
 
 
 def test_reconcile_budget_is_counted_from_the_earliest_first_read(monkeypatch):
-    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
 
     sealed = policy(overall_horizon=600)

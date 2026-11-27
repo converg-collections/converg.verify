@@ -95,6 +95,10 @@ def test_nested_row_rebuild_is_type_strict(monkeypatch, location, replacement):
     altered = seal({**plan, 'obligations': body['obligations']})
     replay = deciding.reconcile(altered, [{**fragment, 'plan_digest': altered['digest']} for fragment in fragments])
     assert 'INTEGRITY_FAILED' in replay.codes
+    # The verdict's own row check names the damaged claim, behind the obligations comparison.
+    finding = next(found for found in replay.findings if found.obligation_id == item['obligation_id'])
+    assert (finding.code, finding.detail) == (
+        'INTEGRITY_FAILED', 'sealed obligation rows differ from the admitted derivation'), finding
 
 
 def test_three_lists_remain_admitted_with_matching_rows(monkeypatch):

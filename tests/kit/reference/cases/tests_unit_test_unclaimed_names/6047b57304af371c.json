@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_unclaimed_names.py::test_text_unsafe_for_evidence_is_withheld_but_still_counted","sha256":{"/context":"086d8dad5207e8419c793e70bb554c63","/row_outcomes":"815603a13c47d2691338c1e0b509d730","/verdicts":"63af2244a7c755591269d8cd6147ccf5"}}
+{"nodeid":"tests/unit/test_unclaimed_names.py::test_text_unsafe_for_evidence_is_withheld_but_still_counted","sha256":{"/context":"086d8dad5207e8419c793e70bb554c63","/obligations":"68544444e5aa9cedcabeb1d538c65fdf","/row_outcomes":"d094c14ec011a7355e47925021434185","/verdicts":"6899f91bdea78d4bc6a8a904881f2bf4"}}

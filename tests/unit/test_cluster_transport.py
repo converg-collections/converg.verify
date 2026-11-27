@@ -1,7 +1,6 @@
 """TLS trust and the closed transport set at the observation boundary."""
 import base64
 import json
-from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +14,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs import ios
 from support.ledger import anchor_run
 from test_cluster_advertisement import bodies, execute
 from test_cluster_reader import kubeconfig as reader_config
-from test_deciding import PLAN, action, fragment, seal
+from test_deciding import action, fragment, seal, shared_plan
 
 
 @pytest.fixture
@@ -94,7 +93,7 @@ def test_action_dispatches_only_declared_transports(monkeypatch, tmp_path, trans
     run = spool.open_run(base_dir=tmp_path / 'spool')
     try:
         spool.seal_run(run)
-        plan = seal({**deepcopy(PLAN), 'run_id': run.token})
+        plan = seal({**shared_plan(), 'run_id': run.token})
         spool.write_document(run, 'plan', plan)
         anchor_run(run)
         observer = action(observe_action, monkeypatch)
@@ -129,7 +128,7 @@ def test_reconcile_checks_only_kubernetes_history(monkeypatch, transport):
         raise ValueError('cluster_identity_changed: identity differs across observation rounds')
 
     monkeypatch.setattr(api_reader, 'validate_history', history)
-    result = deciding.reconcile(PLAN, [fragment()])
+    result = deciding.reconcile(shared_plan(), [fragment()])
     if transport == 'kubernetes':
         assert len(calls) == 1
         assert calls[0][0] and calls[0][1]

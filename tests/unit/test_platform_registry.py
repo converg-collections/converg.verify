@@ -91,7 +91,7 @@ def test_strict_lookups_refuse_unknown_names(unknown):
 
 @pytest.mark.parametrize("value,error", [
     ("missing", artifact.ArtifactError), (None, artifact.ArtifactError),
-    ([], TypeError), ({}, TypeError),
+    ([], artifact.ArtifactError), ({}, artifact.ArtifactError),
 ])
 def test_artifact_preserves_invalid_pack_failure_type(value, error):
     from test_artifact import a_body

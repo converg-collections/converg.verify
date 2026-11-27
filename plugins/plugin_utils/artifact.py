@@ -28,6 +28,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils import coverage as coverage_record
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    obligations as obligations_module,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import readable_cells
 from ansible_collections.converg.verify.plugins.plugin_utils.contract import Cell, values_equal
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import (
@@ -40,7 +43,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.verdict import CODE_PRECEDENCE
 
-_BODY_FIELDS = frozenset({"intent", "obligations", "observations", "reads"})
+_BODY_FIELDS = frozenset({"intent", "obligations", "observations", "reads", "required_samples"})
 _READ_FIELDS = frozenset({"read", "device", "platform", "read_id", "cell", "parameters", "command"})
 _OBLIGATION_FIELDS = frozenset(
     {
@@ -77,12 +80,16 @@ class ArtifactError(Exception):
 
 
 def _artifact_boundary(function):
-    """Raise ArtifactError for any malformed input that a public entry point did not name itself."""
+    """Raise ArtifactError for any malformed input that a public entry point did not name itself.
+
+    A value nested too deep to walk is malformed too: JSON reads it, but walking it raises
+    RecursionError.
+    """
     @functools.wraps(function)
     def checked(*args, **kwargs):
         try:
             return function(*args, **kwargs)
-        except (ValueError, TypeError, KeyError, AttributeError) as error:
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as error:
             raise ArtifactError(f"the evidence inputs are malformed ({type(error).__name__})") from error
     return checked
 
@@ -441,6 +448,7 @@ def _validate_observation(value: Any, index: int, reads: Mapping[tuple[str, str]
 
 def _validate_body(body: Any) -> tuple[str, ...]:
     document = _mapping(body, "body", _BODY_FIELDS | ({"baseline"} if isinstance(body, Mapping) and "baseline" in body else set()))
+    _integer(document["required_samples"], "body.required_samples", minimum=1)
     for index, item in enumerate(_list(document["intent"], "body.intent")):
         _validate_intent(item, index)
     reads = {_validate_read(item, index): bindings.read_for(
@@ -482,6 +490,33 @@ def _validate_body(body: Any) -> tuple[str, ...]:
         except (ValueError, TypeError, KeyError) as error:
             raise ArtifactError(str(error)) from error
     return tuple(sorted(vendors))
+
+
+def _sealed_difference(body: Mapping[str, Any]) -> str | None:
+    """Name the first way a validated body's obligations differ from its intents.
+
+    The body's intents and sample count rebuild the obligations with the rule seal used. A
+    difference is not a malformed body: it is an integrity failure that the result must report.
+    """
+    differences = obligations_module.sealed_differences(
+        body["obligations"], body["intent"], body["required_samples"])
+    return f"the sealed obligations differ from their intents: {differences[0]}" if differences else None
+
+
+def _integrity_failure(decision: Any, detail: str) -> Any:
+    """Return the decision as a FAIL that leads with INTEGRITY_FAILED for this detail.
+
+    The obligations differ from the ones their intents derive, so no finding over them counts:
+    each finding fails with this detail, and the scope claims no obligation proven.
+    """
+    from dataclasses import replace
+
+    if "INTEGRITY_FAILED" in decision.codes:
+        return decision
+    codes = {*decision.codes, "INTEGRITY_FAILED"}
+    return verdict.unproven(replace(decision, status="FAIL", summary=f"INTEGRITY_FAILED: {detail}",
+                                    codes=[code for code in CODE_PRECEDENCE if code in codes],
+                                    problems=[*decision.problems, ("INTEGRITY_FAILED", detail)]), detail)
 
 
 def _validate_runtime(runtime: Any) -> None:
@@ -681,6 +716,9 @@ def write(
     _safe_text(run_id, "run_id", pattern=_RUN_ID)
     _validate_decision(decision)
     vendors = _validate_body(body)
+    difference = _sealed_difference(body)
+    if difference is not None and "INTEGRITY_FAILED" not in decision.codes:
+        raise ArtifactError(f"the decision does not report that {difference}")
     _validate_baseline_replay(decision, body)
     _validate_runtime(runtime)
     intended = _payload(run_id, decision, body, runtime)
@@ -758,9 +796,16 @@ def _public_fields(decision: Any, vendors: tuple[str, ...]) -> dict[str, Any]:
 
 @_artifact_boundary
 def recomputed_result(decision: Any, body: dict[str, Any]) -> dict[str, Any]:
-    """Validate replay inputs and project the same public fields without writing evidence."""
+    """Validate replay inputs and project the same public fields without writing evidence.
+
+    When the body's obligations differ from the ones its intents derive, the projection is a
+    FAIL with INTEGRITY_FAILED, whatever the decision says.
+    """
     _validate_decision(decision)
     vendors = _validate_body(body)
+    difference = _sealed_difference(body)
+    if difference is not None:
+        decision = _integrity_failure(decision, difference)
     _validate_baseline_replay(decision, body)
     return _public_fields(decision, vendors)
 

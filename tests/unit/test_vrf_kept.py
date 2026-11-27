@@ -56,10 +56,10 @@ def reader(raw):
     return read
 
 
-def kept_run(tmp_path, vendor, before, after, *tasks, with_baseline=True, select=None):
-    """Baseline from `before`, paired changes, ROUNDS final reads from `after`, then replay.
+def kept_inputs(vendor, before, after, *tasks, with_baseline=True):
+    """Seal a plan with a baseline from `before`, and read ROUNDS final rounds from `after`.
 
-    `select` may narrow the derived obligations before the plan is sealed.
+    Return the plan, its sealed form, the device fragment and the baseline documents.
     """
     platform = PLATFORM[vendor]
     device = tasks[0]['host']
@@ -74,8 +74,6 @@ def kept_run(tmp_path, vendor, before, after, *tasks, with_baseline=True, select
     assert not plan.problems, plan.problems
     if with_baseline:
         assert 'rejected' not in plan.baseline[device], plan.baseline
-    if select is not None:
-        plan.obligations = select(plan.obligations)
     plan.run_id, plan.observation_started_at = 'vrf-kept', 12
     pack = packs.for_platform(platform)
     observations = []
@@ -88,7 +86,15 @@ def kept_run(tmp_path, vendor, before, after, *tasks, with_baseline=True, select
     sealed = json.loads(json.dumps({**plan.to_dict(), 'digest': plan.digest()}))
     fragment = {'device': device, 'plan_digest': plan.digest(),
                 'observations': [item.to_dict() for item in observations]}
+    return plan, sealed, fragment, documents
+
+
+def kept_run(tmp_path, vendor, before, after, *tasks, with_baseline=True):
+    """Baseline from `before`, paired changes, ROUNDS final reads from `after`, then replay."""
+    plan, sealed, fragment, documents = kept_inputs(vendor, before, after, *tasks, with_baseline=with_baseline)
     result = deciding.reconcile(sealed, [fragment], baseline=documents)
+    # The plan is the one seal stores, so its claims must still match its intents.
+    assert not [detail for _code, detail in result.problems if 'differ from their intents' in detail], result.problems
     body, _ = deciding.build_body_and_counts(sealed, [fragment, *documents])
     written = artifact.write(tmp_path / 'written', plan.run_id, result, body, {})
     assert written.path.is_file()

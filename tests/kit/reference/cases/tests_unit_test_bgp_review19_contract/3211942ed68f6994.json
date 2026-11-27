@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_bgp_review19_contract.py::test_self_consistent_bad_read_identity_raises_artifact_error","sha256":{"/context":"dd764712850ca920f1316d126726188b","/obligations":"d22bac73ac9d4026d6beced72a2d255e"}}

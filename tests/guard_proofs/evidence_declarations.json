@@ -86,8 +86,8 @@
   [
     "unknown-kind-refused",
     "plugins/plugin_utils/artifact.py",
-    "if item[\"kind\"] not in kinds:",
-    "if False:",
+    "if not isinstance(item[\"kind\"], str) or item[\"kind\"] not in kinds:",
+    "if not isinstance(item[\"kind\"], str):",
     "tests/unit/test_evidence_declarations.py::test_unknown_obligation_kind_is_refused"
   ],
   [

@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_deciding.py::test_an_observation_cannot_be_substituted_between_device_fragments","sha256":{"/context":"307cbe18554ba9efdb6c2960c9505314","/verdicts":"e88d5522158f245e389fe4772c634086"}}
+{"nodeid":"tests/unit/test_deciding.py::test_an_observation_cannot_be_substituted_between_device_fragments","sha256":{"/context":"307cbe18554ba9efdb6c2960c9505314","/obligations":"68544444e5aa9cedcabeb1d538c65fdf","/verdicts":"54a10228062593a148973bb8f6a4db6e"}}

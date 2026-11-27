@@ -65,8 +65,8 @@
   [
     "graceful-timer-parser-complete",
     "plugins/plugin_utils/categories/bgp.py",
-    "        timer = \"none\" if complete else \"incomplete\"",
-    "        timer = \"none\"",
+    "        timer = \"none\" if complete and state != \"Idle\" else \"incomplete\"",
+    "        timer = \"none\" if state != \"Idle\" else \"incomplete\"",
     "tests/unit/test_bgp_graceful_timer.py::test_a_record_outside_the_captured_form_is_never_read_as_no_timer[truncated]"
   ],
   [

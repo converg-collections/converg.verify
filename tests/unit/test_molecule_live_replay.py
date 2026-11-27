@@ -78,8 +78,16 @@ def current_inputs(platform):
 def test_stored_plans_without_parent_checks_are_rejected(platform):
     stored = json.loads((FIXTURES / f'swapped_replay_{platform}.json').read_text())
     decision = deciding.reconcile(stored['plan'], stored['fragments'])
-    assert decision.codes == ['INTEGRITY_FAILED', 'EVIDENCE_UNAVAILABLE']
-    assert decision.summary.startswith('INTEGRITY_FAILED: sealed obligation rows differ from the admitted derivation')
+    assert decision.status == 'FAIL' and decision.codes == ['INTEGRITY_FAILED', 'EVIDENCE_UNAVAILABLE']
+    # The claim whose rows predate the parent checks fails the row check, and the obligation
+    # comparison names the same claim as changed from the one its intent derives. No other
+    # finding counts as proven, since the obligations differ from their intents.
+    assert all((item.status, item.code) == ('failed', 'INTEGRITY_FAILED') for item in decision.findings)
+    [altered] = [item for item in decision.findings
+                 if item.detail == 'sealed obligation rows differ from the admitted derivation']
+    changed = (f'the sealed obligations differ from their intents: obligation {altered.obligation_id} '
+               'is changed from the one the sealed intents derive')
+    assert ('INTEGRITY_FAILED', changed) in decision.problems
     body, _ = deciding.build_body_and_counts(stored['plan'], stored['fragments'])
     with pytest.raises(artifact.ArtifactError, match='altered obligation rows'):
         artifact.recomputed_result(decision, body)

@@ -1,4 +1,5 @@
 """Every malformed artifact body fails as ArtifactError, never as a raw Python error."""
+import json
 import time
 from copy import deepcopy
 
@@ -140,3 +141,11 @@ def test_enforce_reports_a_malformed_replay_input_as_a_mismatch(callback, tmp_pa
             action(enforce_action, monkeypatch).run()
     finally:
         spool.close_run()
+
+
+def test_an_expected_value_nested_too_deep_to_walk_is_an_artifact_error(callback):  # noqa: F811
+    decision, document = passing_body(callback)
+    # JSON reads this value, but walking it recurses past the interpreter's limit.
+    document["obligations"][0]["expected"]["graceful_timer"] = json.loads("[" * 600 + "]" * 600)
+    with pytest.raises(artifact.ArtifactError, match=r"malformed \(RecursionError\)"):
+        artifact.recomputed_result(decision, document)

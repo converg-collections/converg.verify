@@ -238,6 +238,10 @@ def test_rebuilt_rows_compare_leaf_types(tmp_path, monkeypatch, location):
     altered_fragments = [{**fragment, 'plan_digest': altered_plan['digest']} for fragment in fragments]
     result = deciding.reconcile(altered_plan, altered_fragments)
     assert 'INTEGRITY_FAILED' in result.codes
+    # The verdict's own row check names the damaged claim, behind the obligations comparison.
+    finding = next(found for found in result.findings if found.obligation_id == item['obligation_id'])
+    assert (finding.code, finding.detail) == (
+        'INTEGRITY_FAILED', 'sealed obligation rows differ from the admitted derivation'), finding
 
 
 @pytest.mark.parametrize('damage', ['leaf', 'order', 'nested'])

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_artifact.py::test_observation_error_does_not_exempt_nonempty_value_from_schema","sha256":{"/context":"1a9461fb50db08e059f31c03d0e67023","/obligations":"d22bac73ac9d4026d6beced72a2d255e"}}

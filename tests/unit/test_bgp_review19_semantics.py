@@ -11,8 +11,7 @@ from test_bgp_replaced import observe
 
 
 def body(plan, fragments):
-    return {'reads': plan['reads'], 'intent': plan['intents'], 'obligations': plan['obligations'],
-            'observations': [item for fragment in fragments for item in fragment['observations']]}
+    return deciding.build_body_and_counts(plan, fragments)[0]
 
 
 def stripped(capture_callback, keep_detail=False):
@@ -57,3 +56,25 @@ def test_artifact_validation_rejects_self_consistent_missing_detail_contract(cal
     decision = deciding.reconcile(sealed, fragments)
     with pytest.raises(artifact.ArtifactError):
         artifact.recomputed_result(decision, body(sealed, fragments))
+
+
+def test_reconciliation_refuses_claims_that_drop_the_required_detail_read(callback):  # noqa: F811
+    # Only the claims' reads change. The sealed obligations comparison leaves reads to the
+    # platform proof contract, so the claims still match their intents and that contract refuses them.
+    plan = ios_plan(callback, CLEAR)
+    sealed, fragments, _ = observe(plan, ios_commands('direct_timer'))
+    details = {read['read'] for read in sealed['reads'] if read['read_id'] == bgp.NEIGHBOR_DETAIL_READ}
+    assert details
+    for obligation in sealed['obligations']:
+        obligation['reads'] = [ref for ref in obligation['reads'] if ref not in details]
+    sealed['digest'] = hashlib.sha256(json.dumps(
+        {key: value for key, value in sealed.items() if key != 'digest'},
+        sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    for fragment in fragments:
+        fragment['plan_digest'] = sealed['digest']
+    decision = deciding.reconcile(sealed, fragments)
+    assert decision.status == 'FAIL', decision.summary
+    problems = [detail for code, detail in decision.problems if code == 'INTEGRITY_FAILED']
+    assert not [detail for detail in problems if 'differ from their intents' in detail], problems
+    assert ('platform proof contract is invalid: obligation omits a platform-required subject read'
+            in problems), problems

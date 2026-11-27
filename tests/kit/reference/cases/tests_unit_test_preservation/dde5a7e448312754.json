@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_preservation.py::test_missing_policy_is_not_silently_disabled","sha256":{"/context":"447c64414bfb81c9a169f88f96f8e8b3","/row_outcomes":"f62c756729db8165c8a5256e51250456","/verdicts":"ec286422e16a1d5512fd22a4cceb7fc1"}}
+{"nodeid":"tests/unit/test_preservation.py::test_missing_policy_is_not_silently_disabled","sha256":{"/context":"447c64414bfb81c9a169f88f96f8e8b3","/obligations":"68544444e5aa9cedcabeb1d538c65fdf","/row_outcomes":"faa9e0b1a51d38629f38f5b1622d0e06","/verdicts":"159f37d803f1482ef3fe5e4635ce2c13"}}

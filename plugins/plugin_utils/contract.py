@@ -2,6 +2,7 @@
 """Intent categories and their evidence contracts. No module or vendor dispatch lives here."""
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Mapping
 from copy import deepcopy
@@ -237,6 +238,42 @@ class AssertionSet:
         if self.block is not None:
             result["block"] = list(self.block)
         return result
+
+    @classmethod
+    def from_dict(cls, value, category):
+        """Read back the stored form that ``to_dict`` writes into a sealed plan.
+
+        The stored form is JSON, so it keeps no Python value types. A default assertion whose
+        stored value is the JSON form of the attribute's declared default for the platform, with
+        the same JSON types, is read back as that declared default. Seal also stores default
+        assertions whose value no default declares, such as an empty address list on a platform
+        that declares none; those read back like any other value. Any other value of a set
+        attribute is read back as a set, and a list as a tuple.
+        """
+        if not isinstance(value, Mapping):
+            raise TypeError("a stored intent must be an object")
+        if set(value) - {"category", "subject", "platform", "assertions", "sources", "state", "resets", "block"}:
+            raise ValueError("a stored intent has unknown fields")
+        assertions = []
+        for item in value["assertions"]:
+            if not isinstance(item, Mapping) or set(item) != {"attribute", "value", "polarity"}:
+                raise ValueError("a stored assertion must name an attribute, a value and a polarity")
+            spec = category.attribute(item["attribute"])
+            stored = item["value"]
+            default = next((rule.value for rule in spec.defaults if rule.platform == value["platform"]
+                            and values_equal(_stored_value(rule.value), stored)), None)
+            if Polarity(item["polarity"]) is Polarity.DEFAULT and default is not None:
+                stored = default
+            elif spec.kind is Kind.SET and isinstance(stored, list):
+                stored = frozenset(stored)
+            assertions.append(Assertion(item["attribute"], stored, item["polarity"]))
+        return cls(value["category"], SubjectKey.from_dict(value["subject"]), value["platform"], tuple(assertions),
+                   tuple(value["sources"]), value.get("state", "merged"), value.get("resets"), value.get("block"))
+
+
+def _stored_value(value):
+    """The JSON form ``Assertion.to_dict`` gives a value once a plan is written."""
+    return json.loads(json.dumps(Assertion("value", value).to_dict()["value"]))
 
 
 def values_equal(actual, expected):

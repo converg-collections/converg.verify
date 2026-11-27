@@ -276,7 +276,10 @@ unreadable field remains UNKNOWN with its field-local reason. A refuted health
 result (a rebuilt record or a counted transition) takes precedence over `KEPT`.
 Without a baseline the health result stands, and its detail says that kept fields
 were not compared and names the play. When the device has a baseline but it holds
-no read of the family's claims, the detail says that instead. Kept fields today:
+no read of the family's claims, the detail says that instead. No IOS or EOS play
+reaches that case today: the only claim kind with reads the baseline never takes is
+`vrf_interface.routed`, and every routed claim comes with a member claim whose reads
+the baseline holds. The text is the answer for a future claim kind. Kept fields today:
 `acl` `entries`, `acl_attachment` slots, and `vrf_interface` `ipv4`.
 
 A named subject is compared too when the play leaves its kept fields unset. The

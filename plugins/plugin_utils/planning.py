@@ -302,7 +302,7 @@ def _build_plan(
     try:
         plan.intents = intent_module.compile_intent(applied, retirement_audit=retirement_audit)
         plan.coverage.extend(_default_gap_coverage(plan.intents, applied))
-        plan.obligations = obligations_module.derive(plan.intents)
+        plan.obligations = obligations_module.sealed(plan.intents, plan.sampling_policy.required_samples)
         engine.validate_retirements(retirement_audit, plan.intents, plan.obligations, bindings.REGISTRY)
     except engine.RetirementIntegrityError as error:
         plan.problems.append(("INTEGRITY_FAILED", str(error)))
@@ -325,9 +325,6 @@ def _build_plan(
     dependencies: set[tuple[str, str]] = set()
     for index, obligation in enumerate(plan.obligations):
         category = categories.get(obligation.category)
-        obligation = replace(obligation, required_samples=(
-            plan.sampling_policy.required_samples if obligation.kind in category.temporal_kinds else None))
-        plan.obligations[index] = obligation
         platform = hosts[obligation.device]
         # Required kind reads and platform additions must all seal in declared order.
         instances = []

@@ -19,6 +19,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     spool,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    obligations as obligations_module,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.observing import (
     ObservationPlanError,
     policy_from_plan,
@@ -83,6 +86,7 @@ def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict
         "obligations": plan.get("obligations", []),
         "reads": [*plan.get("reads", []), *derived] if derived else plan.get("reads", []),
         "observations": observations,
+        "required_samples": _required_samples(plan),
     }
     if baseline:
         body["baseline"] = baseline_record.accepted(plan, baseline)
@@ -91,6 +95,23 @@ def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict
         "observations": len(observations),
     }
     return body, counts
+
+
+def _required_samples(plan: Mapping[str, Any]) -> int:
+    """The sample count the plan sealed into its temporal claims.
+
+    The artifact rebuilds the obligations with this count. A plan without a valid sampling
+    policy already fails reconcile, so the default count stands in for it.
+    """
+    try:
+        return policy_from_plan(plan).required_samples
+    except (ObservationPlanError, TypeError, ValueError, AttributeError):
+        return planning.SamplingPolicy().required_samples
+
+
+# JSON reads a value nested this deep, but walking it raises RecursionError. Decide and
+# enforce report it with this text, which never prints the value.
+TOO_DEEP = "INTEGRITY_FAILED: a stored converg document holds a value nested too deep to walk"
 
 
 def _problem(problems: list[tuple[str, str]], detail: str) -> None:
@@ -398,6 +419,12 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
         )
 
     obligations = _obligations(plan, problems)
+    # The retained intents decide which claims a run must prove, whatever reads remain.
+    mismatch = []
+    for detail in obligations_module.sealed_differences(plan.get("obligations", []), plan.get("intents", []),
+                                                        policy.required_samples):
+        mismatch.append(f"the sealed obligations differ from their intents: {detail}")
+        _problem(problems, mismatch[-1])
     for obligation in obligations:
         try:
             bindings.validate_kind_requirements(obligation, planned_packs.get(obligation.device), reads)
@@ -417,7 +444,9 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
     try:
         report = preservation.evaluate(plan.get("preservation"), sorted(expected_devices),
                                        index, obligations, policy)
-        return preservation.apply(decision, report)
+        decision = preservation.apply(decision, report)
     except (TypeError, ValueError, KeyError, AttributeError) as error:
         _problem(problems, f"preservation integrity failed: {error}")
-        return verdict.decide(obligations, index, problems, coverage=plan.get("coverage", []), policy=policy)
+        decision = verdict.decide(obligations, index, problems, coverage=plan.get("coverage", []), policy=policy)
+    # No finding over obligations that differ from their intents counts as proven.
+    return verdict.unproven(decision, mismatch[0]) if mismatch else decision

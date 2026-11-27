@@ -9,6 +9,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     deciding,
     facts,
+    obligations,
     preservation,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
@@ -27,20 +28,26 @@ def captured(monkeypatch, group, numbers, *, key='10.100.255.2/GigabitEthernet5'
     from ansible_collections.converg.verify.plugins.plugin_utils import categories
     from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
     from ansible_collections.converg.verify.plugins.plugin_utils.categories.ospf import _scope_cell
-    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
-    from test_record_age_history import FIELDS, decode, rows
+    from test_record_age_history import FIELDS, decode, omega, rows
 
     # The scope text names the cell, as the product category's does, so replay finds this cell
-    # among the several OSPF cells the bindings declare.
-    category = replace(categories.get('ospf'), fields=FIELDS, decode=decode, rows=rows,
+    # among the several OSPF cells the bindings declare. The probe derives one adjacency claim
+    # for each intent subject.
+    category = replace(categories.get('ospf'), fields=FIELDS, decode=decode, rows=rows, omega=omega,
                        preservation=c.PreservationSpec(c.Health('state', c.Equals('FULL')), 'uptime',
                                                        lambda cell, count: 'OSPF adjacency' + _scope_cell(cell)))
     monkeypatch.setitem(categories.REGISTRY, 'ospf', category)
     plan.reads = [read for read in plan.reads if read.read_id == 'ospf.neighbor']
     observed = [record for record in observed if record.read == plan.reads[0].read]
-    item = Obligation('aaaaaaaaaaaaaaaa', 'ios-01', 'ospf.adjacency.full', '10.100.0.9/GigabitEthernet9', {}, 3,
-                      cell=plan.reads[0].cell, category='ospf', reads=(plan.reads[0].read,))
-    plan.obligations = [replace(item, rows=rows(item))]
+
+    # The set gate patched derivation for its own claims; this probe derives its own.
+    monkeypatch.setattr(obligations, 'derive', lambda intents: list(omega(intents)))
+
+    def claim_on(subject_key):
+        plan.intents = [c.AssertionSet('ospf', c.SubjectKey('ios-01', plan.reads[0].cell, subject_key), IOS, ())]
+        plan.obligations = [replace(item, reads=(plan.reads[0].read,)) for item in obligations.sealed(plan.intents, 3)]
+
+    claim_on('10.100.0.9/GigabitEthernet9')
     reads = baseline.read_set('ios-01', IOS)
     by_ref = {item.read: item for item in observed}
     before = []
@@ -59,10 +66,10 @@ def captured(monkeypatch, group, numbers, *, key='10.100.255.2/GigabitEthernet5'
         from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
         row = c.Row(c.SubjectKey('ios-01', plan.obligations[0].cell, key), 'state', c.Equals('FULL'),
                     c.Polarity.ASSERTED, 'stable', 'interval', 'ospf.neighbor / state', witness='uptime')
-        item = replace(plan.obligations[0], peer=key, rows=(row,), required_samples=3)
         category = categories.get('ospf')
         monkeypatch.setitem(categories.REGISTRY, 'ospf', replace(category, rows=lambda item: item.rows))
-        plan.obligations = [item]
+        claim_on(key)
+        assert plan.obligations[0].rows == (row,)
         plan.preservation['subjects'] = [row.subject.to_dict()]
         plan.preservation['excluded'] = {'ios-01': [key]}
         plan.sampling_policy = replace(plan.sampling_policy, interval=2)

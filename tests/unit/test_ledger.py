@@ -2,7 +2,6 @@
 import hashlib
 import json
 import os
-from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +11,15 @@ from ansible_collections.converg.verify.plugins.callback import capture
 from ansible_collections.converg.verify.plugins.plugin_utils import deciding, observing, spool
 from support.ledger import anchor_run
 from test_capture import make_result
-from test_deciding import PLAN, action, decide_action, decided_run, enforce_action, fragment, seal
+from test_deciding import (
+    action,
+    decide_action,
+    decided_run,
+    enforce_action,
+    fragment,
+    seal,
+    shared_plan,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -174,7 +181,7 @@ def test_enforce_requires_ledger(tmp_path, monkeypatch, mode, missing):
 def inputs(tmp_path):
     run = spool.open_run(tmp_path / 'spool')
     spool.seal_run(run)
-    plan = seal({**deepcopy(PLAN), 'run_id': run.token})
+    plan = seal({**shared_plan(), 'run_id': run.token})
     spool.write_document(run, 'plan', plan)
     spool.write_document(run, observing.observation_document_name('ios-01'),
                          fragment(digest=plan['digest']))
@@ -264,7 +271,7 @@ def test_observe_checks_plan_anchor(tmp_path, monkeypatch):
 
 
 def test_integrity_problems_lead():
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan['problems'] = [{'code': 'TASK_FAILED', 'detail': 'older failure'}]
     seal(plan)
     reason = ('INTEGRITY_FAILED', 'controller bytes changed')

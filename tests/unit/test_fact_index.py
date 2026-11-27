@@ -9,6 +9,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     categories,
     deciding,
+    obligations,
     observing,
     planning,
     verdict,
@@ -19,11 +20,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils.facts import FactIn
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Acquisition,
-    Obligation,
     Observation,
     ReadInstance,
 )
 from read_fixtures import bgp_read, detail_value, record, substitute_parse, timing
+from sealed_plans import ios_neighbor, relabelled_omega
+from sealed_plans import sealed as sealed_obligations
 from test_observing import Clock
 from test_seal_logic import HOSTVARS, bgp_task
 
@@ -68,10 +70,12 @@ def temporal(plan):
 
 
 def mixed_licence_run(monkeypatch, *, break_final_streak=False, contradict_age=False):
+    """Observe and reconcile two IOS neighbors; return the stop time, the observation and the result.
+
+    The plan seals the two neighbor intents after the parser is substituted, so every claim reads
+    the summary alone. The session claims are the temporal ones.
+    """
     read = bgp_read()
-    items = [Obligation(str(n) * 16, "ios-01", bgp.SESSION_ESTABLISHED, f"10.100.0.{n + 2}",
-                        {"remote_as": 65002}, 3, cell=bgp.CELL, category="bgp", reads=(read.read,))
-             for n in (0, 1)]
     rounds = []
 
     def normalize(*args):
@@ -87,48 +91,55 @@ def mixed_licence_run(monkeypatch, *, break_final_streak=False, contradict_age=F
     pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
     clock = Clock()
     policy = planning.SamplingPolicy(initial_delay=0, interval=1, deadline=3)
+    intents = [ios_neighbor(peer=f"10.100.0.{n + 2}") for n in (0, 1)]
+    items = sealed_obligations(intents, policy.required_samples)
     observed, count = observing.observe_device(
         "ios-01", pack, [item.to_dict() for item in items], lambda *args: "", reads=[read],
         policy=policy, now=clock.now, sleep=clock.sleep, utcnow=lambda: "2026-09-23T00:00:00Z")
     plan = planning.Plan(run_id="mixed-licence", observation_started_at=0, devices=["ios-01"], reads=[read], obligations=items,
-                         packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=policy,
+                         intents=intents, packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=policy,
                          preservation={"enabled": False, "started_monotonic": None, "excluded": {}})
     result = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [{
         "device": "ios-01", "plan_digest": plan.digest(), "observations": [o.to_dict() for o in observed]}])
     assert len(rounds) == count == len(observed[0].rounds) == 3
-    return clock.seconds, observed[0], result
+    sessions = [item.obligation_id for item in items if item.kind == bgp.SESSION_ESTABLISHED]
+    return clock.seconds, observed[0], result, sessions
+
+
+def session_findings(result, sessions):
+    return [item for item in result.findings if item.obligation_id in sessions]
 
 
 def test_observe_stops_when_temporal_obligations_have_mixed_licences(monkeypatch):
-    stopped, observed, result = mixed_licence_run(monkeypatch)
+    stopped, observed, result, sessions = mixed_licence_run(monkeypatch)
     assert stopped == 2
     assert observed.error is None
     assert result.status == "PASS" and result.codes == []
     assert [(item.obligation_id, item.status, item.evidence_basis, item.evidence_scope)
-            for item in result.findings] == [
-        ("0" * 16, "met", "age_witness", "interval"),
-        ("1" * 16, "met", "samples", "points"),
+            for item in session_findings(result, sessions)] == [
+        (sessions[0], "met", "age_witness", "interval"),
+        (sessions[1], "met", "samples", "points"),
     ]
 
 
 def test_mixed_age_licence_cannot_ignore_a_retained_wrong_as(monkeypatch):
-    stopped, observed, result = mixed_licence_run(monkeypatch, contradict_age=True)
+    stopped, observed, result, sessions = mixed_licence_run(monkeypatch, contradict_age=True)
     assert stopped == 3
     assert observed.error == observing.DEADLINE_EXPIRED
     assert result.codes == ["CONVERGENCE_TIMEOUT"]
-    assert all(item.status == "failed" for item in result.findings)
+    assert all(item.status == "failed" for item in session_findings(result, sessions))
 
 
 def test_mixed_licences_cannot_pass_when_final_round_breaks_the_streak(monkeypatch):
-    stopped, observed, result = mixed_licence_run(monkeypatch, break_final_streak=True)
+    stopped, observed, result, sessions = mixed_licence_run(monkeypatch, break_final_streak=True)
     assert stopped == 3
     assert observed.error == observing.DEADLINE_EXPIRED
     assert result.status == "FAIL" and result.codes == ["CONVERGENCE_TIMEOUT"]
-    assert all(item.status == "failed" for item in result.findings)
+    assert all(item.status == "failed" for item in session_findings(result, sessions))
 
 
 def test_categories_decode_their_own_read_even_when_both_normalize_neighbors(monkeypatch):
-    items, reads, calls = [], [], []
+    intents, reads, calls = [], [], []
     for n, name in enumerate(("left", "right")):
         declared = replace(ios_bgp.BINDING.reads[0], read_id=name + ".summary", command="show " + name)
 
@@ -137,15 +148,17 @@ def test_categories_decode_their_own_read_even_when_both_normalize_neighbors(mon
             return bgp.decode(device, {"bgp.summary": values[name + ".summary"]}, cell)
 
         category = replace(bgp.CATEGORY, name=name, decode=decode,
-                           kinds=tuple(replace(kind, reads=(name + ".summary",)) for kind in bgp.KINDS))
+                           kinds=tuple(replace(kind, reads=(name + ".summary",)) for kind in bgp.KINDS),
+                           omega=relabelled_omega(name, {bgp.NEIGHBOR_CONFIGURED}))
         monkeypatch.setitem(categories.REGISTRY, name, category)
         binding = replace(ios_bgp.BINDING, category=name, reads=(declared,))
         monkeypatch.setitem(bindings.REGISTRY, (name, binding.platform), binding)
         read = ReadInstance.create("ios-01", ios.PLATFORM.platform, name + ".summary", bgp.CELL, {}, declared.command)
         reads.append(read)
-        items.append(Obligation(str(n) * 16, "ios-01", bgp.NEIGHBOR_CONFIGURED, "10.100.0.2",
-                                {"remote_as": 65002 + n}, cell=bgp.CELL, category=name, reads=(read.read,)))
+        intents.append(replace(ios_neighbor(remote_as=65002 + n), category=name))
     monkeypatch.setattr(bindings, "_READ_REGISTRY", bindings._build_read_registry(bindings.REGISTRY))
+    # Each copy derives only its neighbor claim, on its own summary read.
+    items = sealed_obligations(intents)
     real = __import__("ansible_collections.converg.verify.plugins.plugin_utils.packs", fromlist=["for_platform"])
     pack = real.for_platform(ios.PLATFORM.platform)
     for category_name in ("left", "right"):
@@ -159,7 +172,7 @@ def test_categories_decode_their_own_read_even_when_both_normalize_neighbors(mon
     calls.clear()
     plan = planning.Plan(run_id="collision", observation_started_at=0,
                          sampling_policy=planning.SamplingPolicy(initial_delay=0), devices=["ios-01"], reads=reads, obligations=items,
-                         packs={"ios-01": ios.PLATFORM.platform},
+                         intents=intents, packs={"ios-01": ios.PLATFORM.platform},
                          preservation={"enabled": False, "started_monotonic": None, "excluded": {}})
     result = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [{
         "device": "ios-01", "plan_digest": plan.digest(), "observations": [o.to_dict() for o in observed]}])
@@ -238,9 +251,11 @@ def test_fragment_read_and_acquisition_rules(damage, detail):
 def test_missing_read_fails_only_obligations_that_reference_it():
     _, fragment, sealed, _ = inputs(values=[value()] * 3)
     extra = ReadInstance.create("ios-01", ios.PLATFORM.platform, "another", bgp.CELL, {}, "show another")
-    item = replace(sealed.obligations[0], obligation_id="f" * 16, reads=(sealed.reads[0].read, extra.read))
+    # Derivation does not cover reads, so the neighbor claim keeps its sealed identity.
+    index = next(number for number, item in enumerate(sealed.obligations) if item.kind == bgp.NEIGHBOR_CONFIGURED)
+    item = replace(sealed.obligations[index], reads=(sealed.reads[0].read, extra.read))
     sealed.reads.append(extra)
-    sealed.obligations.append(item)
+    sealed.obligations[index] = item
     fragment["plan_digest"] = sealed.digest()
     result = deciding.reconcile({**sealed.to_dict(), "digest": sealed.digest()}, [fragment])
     assert result.codes == ["OBSERVATION_FAILED"]
@@ -425,7 +440,7 @@ def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch, synthet
     from ansible_collections.converg.verify.plugins.plugin_utils import preservation
     from test_preservation import observation
 
-    items, reads, observed, decoded = [], [], [], []
+    intents, reads, observed, decoded = [], [], [], []
     for n, name in enumerate(("left", "right")):
         declared = replace(ios_bgp.BINDING.reads[0], read_id=name + ".summary", command="show " + name)
 
@@ -435,6 +450,7 @@ def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch, synthet
 
         category = replace(bgp.CATEGORY, name=name, decode=decode,
                            kinds=tuple(replace(kind, reads=(name + ".summary",)) for kind in bgp.KINDS),
+                           omega=relabelled_omega(name, {bgp.NEIGHBOR_CONFIGURED}),
                            preservation=replace(bgp.CATEGORY.preservation, describe=(
                                lambda cell, count, name=name:
                                name + ": " + bgp.CATEGORY.preservation.scope(cell, count))))
@@ -443,16 +459,17 @@ def test_preservation_uses_each_categorys_indexed_neighbors(monkeypatch, synthet
         monkeypatch.setitem(bindings.REGISTRY, (name, binding.platform), binding)
         read = ReadInstance.create("ios-01", ios.PLATFORM.platform, name + ".summary", bgp.CELL, {}, declared.command)
         reads.append(read)
-        items.append(Obligation(str(n) * 16, "ios-01", bgp.NEIGHBOR_CONFIGURED, "10.100.0.2",
-                                {"remote_as": 65002 + n}, cell=bgp.CELL, category=name, reads=(read.read,)))
+        intents.append(replace(ios_neighbor(remote_as=65002 + n), category=name))
         source = observation("Established" if n == 0 else "Idle", 100 if n == 0 else 5).to_dict()
         normalized = source["rounds"][0]["value"]
         neighbor = normalized["neighbors"].pop("10.100.0.3")
         normalized["neighbors"][f"10.100.0.{n + 3}"] = neighbor
         normalized["neighbors"].update(value(remote_as=65002 + n)["neighbors"])
         observed.append(record(normalized, read=read, count=1, bracket=timing(30 + 2 * n, 32 + 2 * n)))
+    # Each copy derives only its neighbor claim, on its own summary read.
+    items = [replace(item, reads=(read.read,)) for item, read in zip(obligations.sealed(intents, 3), reads, strict=True)]
     plan = planning.Plan(run_id="preservation-collision", observation_started_at=0, devices=["ios-01"], reads=reads,
-                         obligations=items, packs={"ios-01": ios.PLATFORM.platform}, preservation={
+                         obligations=items, intents=intents, packs={"ios-01": ios.PLATFORM.platform}, preservation={
                              "enabled": True, "started_monotonic": 10,
                              "excluded": {"ios-01": ["10.100.0.2"]},
                              "subjects": [items[0].subject.to_dict()]})

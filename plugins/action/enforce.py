@@ -116,7 +116,10 @@ class ActionModule(ActionBase):
         # Keep replay last so each existing check retains its own diagnostic.
         if status == "PASS":
             mismatch = "the stored converg verdict does not match the evidence"
-            decision = deciding.reconcile(sealed_plan, fragments, run_id=run.token)
+            try:
+                decision = deciding.reconcile(sealed_plan, fragments, run_id=run.token)
+            except RecursionError as error:
+                raise AnsibleError(deciding.TOO_DEEP) from error
             if decision.status != "PASS":
                 raise AnsibleError(mismatch)
 
@@ -125,8 +128,9 @@ class ActionModule(ActionBase):
                 recomputed = artifact.recomputed_result(decision, body)
                 recomputed["counts"] = counts
                 recomputed = json.loads(json.dumps(recomputed))
-            # The artifact raises only ArtifactError. The others come from building the replay
-            # body out of the stored documents and from the JSON round trip.
+            # The artifact raises only ArtifactError, also for a value nested too deep to walk.
+            # The others come from building the replay body out of the stored documents and
+            # from the JSON round trip.
             except (artifact.ArtifactError, AttributeError, KeyError, TypeError, ValueError) as error:
                 raise AnsibleError(mismatch) from error
 

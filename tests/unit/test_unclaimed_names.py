@@ -12,7 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text import UNSAFE_MESSAGE
 from read_fixtures import decide_observations
-from test_deciding import PLAN, fragment, seal
+from test_deciding import fragment, seal, shared_plan
 from test_seal_logic import HOSTVARS, bgp_task
 from test_summary_bound import CODE, report_for
 
@@ -37,7 +37,7 @@ def unclaimed(sequence, device="eos-01", action="ansible.builtin.shell", path=No
 
 def passing(coverage):
     """Reconcile a sealed passing plan that carries the given coverage."""
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan["coverage"] = coverage
     seal(plan)
     decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])

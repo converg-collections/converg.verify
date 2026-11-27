@@ -164,26 +164,29 @@ def test_capped_sleeps_do_not_create_early_rounds(monkeypatch, queued, delay, in
         Plan,
         SamplingPolicy,
     )
-    from test_evidence_hardening import temporal
+    from sealed_plans import ios_neighbor, sealed
     from test_fact_index import value
     from test_observing import Clock
 
     clock = Clock()
     clock.seconds = queued
     policy = SamplingPolicy(initial_delay=delay, interval=interval, deadline=10)
-    read, item = bgp_read(), temporal()
+    read = bgp_read()
     substitute_parse(monkeypatch, ios.PLATFORM.platform, lambda *args: value())
+    # Sealed after the parser is substituted, so every claim reads the summary alone.
+    intents = [ios_neighbor()]
+    items = sealed(intents, policy.required_samples)
     pack = SimpleNamespace(name="converg.verify.ios", version="0.1.0", platform=ios.PLATFORM.platform)
 
     def reader(*args):
         clock.sleep(1)
         return ""
 
-    observed, count = observing.observe_device("ios-01", pack, [item.to_dict()], reader,
+    observed, count = observing.observe_device("ios-01", pack, [item.to_dict() for item in items], reader,
         reads=[read], policy=policy, started_at=0, now=clock.now, sleep=clock.sleep)
     assert count == expected_rounds
     plan = Plan(run_id="capped", observation_started_at=0, devices=["ios-01"], reads=[read],
-                obligations=[item], packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=policy,
+                obligations=items, intents=intents, packs={"ios-01": ios.PLATFORM.platform}, sampling_policy=policy,
                 preservation={"enabled": False, "started_monotonic": None, "excluded": {}})
     result = deciding.reconcile({**plan.to_dict(), "digest": plan.digest()}, [{
         "device": "ios-01", "plan_digest": plan.digest(), "observations": [obs.to_dict() for obs in observed]}])

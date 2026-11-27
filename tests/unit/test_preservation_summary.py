@@ -6,11 +6,14 @@ import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     categories,
+    obligations,
     preservation,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import ios_bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+from ansible_collections.converg.verify.plugins.plugin_utils.contract import AssertionSet
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, ReadInstance
+from sealed_plans import relabelled_omega
 from test_deciding import seal
 from test_observed_values import published
 from test_preservation import integrated
@@ -60,7 +63,14 @@ def mixed_case(monkeypatch, seconds):
     def decode(device, values, cell, unreadable=None):
         return bgp.decode(device, {'bgp.summary': values[read_id]}, cell, unreadable)
 
-    category = replace(bgp.CATEGORY, name='probe', decode=decode,
+    def omega(intents):
+        # The probe derives the session claim of its intent from its own summary, with no timer.
+        for claim in relabelled_omega('probe', {bgp.SESSION_ESTABLISHED})(intents):
+            claim = replace(claim, expected={name: value for name, value in claim.expected.items()
+                                             if name != 'graceful_timer'})
+            yield replace(claim, rows=bgp.rows_for(claim))
+
+    category = replace(bgp.CATEGORY, name='probe', decode=decode, omega=omega,
                        kinds=tuple(replace(kind, reads=(read_id,)) for kind in bgp.CATEGORY.kinds),
                        preservation=replace(bgp.CATEGORY.preservation, describe=lambda cell, count: (
                            ('probe sessions' if count is None else f'{count} probe sessions') + ' in default vrf')))
@@ -72,10 +82,10 @@ def mixed_case(monkeypatch, seconds):
     declared = binding.reads[0]
     monkeypatch.setitem(bindings._READ_REGISTRY, (binding.platform, read_id, declared.cell), declared)
     read = ReadInstance.create('ios-01', binding.platform, read_id, bgp.CELL, {}, declared.command)
-    original = Obligation(**plan['obligations'][0])
-    item = replace(original, obligation_id='bbbbbbbbbbbbbbbb', category='probe', reads=(read.read,),
-                   expected={name: value for name, value in original.expected.items() if name != 'graceful_timer'})
-    item = replace(item, rows=category.rows(item))
+    original = next(Obligation(**item) for item in plan['obligations'] if item['kind'] == bgp.SESSION_ESTABLISHED)
+    plan['intents'].append({**plan['intents'][0], 'category': 'probe'})
+    (item,) = obligations.sealed([AssertionSet.from_dict(plan['intents'][-1], category)], 3)
+    item = replace(item, reads=(read.read,))
     plan['reads'].append(read.to_dict())
     plan['obligations'].append(item.to_dict())
     plan['preservation']['subjects'] = [original.subject.to_dict()]

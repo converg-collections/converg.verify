@@ -186,9 +186,9 @@ def test_artifact_refuses_obligation_read_absent_from_device(damage):
 
 
 def test_fragment_device_requires_a_sealed_read():
-    from test_deciding import PLAN, fragment, seal
+    from test_deciding import fragment, seal, shared_plan
 
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan["reads"] = []
     seal(plan)
     decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])

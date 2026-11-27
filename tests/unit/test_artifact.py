@@ -5,7 +5,7 @@ import json
 from dataclasses import replace
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import artifact, verdict
+from ansible_collections.converg.verify.plugins.plugin_utils import artifact, deciding, verdict
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, ios
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Finding
@@ -55,30 +55,6 @@ def a_body() -> dict:
                 "sources": [2],
             },
         ],
-        "obligations": [
-            {
-                "obligation_id": "aaaaaaaaaaaaaaaa",
-                "device": "ios-01",
-                "kind": "bgp.session.established",
-                "category": bgp.CATEGORY.name,
-                "cell": bgp.CELL.to_dict(),
-                "peer": "10.100.0.2",
-                "expected": {"remote_as": 65002},
-                "required_samples": 3,
-                "reads": [],
-            },
-            {
-                "obligation_id": "bbbbbbbbbbbbbbbb",
-                "device": "eos-01",
-                "kind": "bgp.session.established",
-                "category": bgp.CATEGORY.name,
-                "cell": bgp.CELL.to_dict(),
-                "peer": "10.200.0.2",
-                "expected": {"remote_as": 65102},
-                "required_samples": 3,
-                "reads": [],
-            },
-        ],
         "observations": [
             record({
                     "local_as": 65001,
@@ -103,18 +79,16 @@ def a_body() -> dict:
         ],
     }
 
-    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
     from assertion_fixtures import bgp_intent
-    body["intent"] = [bgp_intent(**item, cell=bgp.CELL).to_dict() for item in body["intent"]]
+    from sealed_plans import sealed
+
+    intents = [bgp_intent(**item, cell=bgp.CELL) for item in body["intent"]]
+    body["intent"] = [item.to_dict() for item in intents]
     body["reads"].append(detail_read().to_dict())
     body["observations"].append(detail_record(count=1).to_dict())
-    for item in body["obligations"]:
-        if item["device"] == "ios-01":
-            item["expected"]["graceful_timer"] = "none"
-            item["reads"] = [bgp_read().read, detail_read().read]
-        else:
-            item["reads"] = [bgp_read("eos-01", eos.PLATFORM.platform).read]
-        item["rows"] = [row.to_dict() for row in bgp.rows_for(Obligation(**item))]
+    # The IOS session claim also reads the neighbor detail; the EOS one reads the summary alone.
+    body["obligations"] = [item.to_dict() for item in sealed(intents)]
+    body["required_samples"] = 3
     return body
 
 
@@ -225,8 +199,7 @@ def test_public_result_matches_bcba925_construction(tmp_path, case, unclaimed):
         decision, plan, frag = integrated(
             "Idle" if case == "fail" else "Established", 5, enabled=case != "disabled",
         )
-        body = {"reads": plan["reads"], "intent": plan["intents"], "obligations": plan["obligations"],
-                "observations": frag["observations"]}
+        body, _ = deciding.build_body_and_counts(plan, [frag])
     if unclaimed:
         decision = replace(decision, coverage=[unclaimed_record(device="unclaimed-01")])
     written = artifact.write(tmp_path, "run-1", decision, body, {})
@@ -345,7 +318,7 @@ def test_evidence_neighbor_state_must_be_normalized(state, tmp_path):
         artifact.write(tmp_path, "test", a_verdict(), body, {})
 
 
-@pytest.mark.parametrize("field", ["intent", "obligations", "observations"])
+@pytest.mark.parametrize("field", ["intent", "obligations", "observations", "required_samples"])
 def test_closed_body_requires_every_field(field, tmp_path):
     body = a_body()
     body.pop(field)

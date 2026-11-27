@@ -164,9 +164,18 @@ authenticity of raw text. Stored proof contracts independently require the
 platform's mandatory fields and subject-bound detail read. Intent, planned-pack,
 and read platform declarations must agree for each device; redeclaring reads as
 EOS cannot override retained IOS intent. Artifact observations must carry that
-platform's pack name and version. Retained intent still determines mandatory
-proof requirements when reads are removed; an obligation without any platform
-declaration is rejected. Recomputing a digest cannot make these
+platform's pack name and version. Reconcile and the artifact rebuild the
+obligations from the retained intents with the rule seal used, and compare every
+field except the reads as canonical JSON text. A missing, extra or changed
+obligation fails the run with INTEGRITY_FAILED. The platform proof contract and
+the decoders check the reads. The sample count comes from the plan's sealed
+sampling policy. The artifact body carries it, and the artifact rebuilds with it.
+So while an intent is retained, removing its claims or reads cannot remove a
+proof requirement. The rebuild trusts the sealed intents and the sealed sampling
+policy. A plan that edits either one, changes its claims to match and is resealed
+is a rewritten plan: these checks accept it, and on a live run the controller's
+document digests refuse it (see the evidence witness in design.md). An obligation
+without any platform declaration is rejected. Recomputing a digest cannot make these
 contradictions valid, but consistency alone does not authenticate a wholly
 rewritten document.
 The detail read is declared in the default cell (IPv4 unicast in

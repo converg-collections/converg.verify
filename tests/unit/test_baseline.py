@@ -12,15 +12,16 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     deciding,
     facts,
+    obligations,
     planning,
     spool,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import (
-    Obligation,
     Observation,
     ReadInstance,
 )
+from assertion_fixtures import bgp_intent
 from read_fixtures import record, timing
 
 FIXTURES = Path(__file__).parent / 'fixtures'
@@ -41,13 +42,13 @@ def planned(doc, start=2):
     device = doc['device']
     read = next(ReadInstance.from_dict(item) for item in doc['reads'] if item['read_id'] == 'bgp.summary')
     # Baseline controls exercise summary population, not session stability. Keep
-    # the deliberately absent peer claim, using the real summary-only configured
-    # kind rather than pretending a summary alone can prove an IOS session.
-    item = Obligation('aaaaaaaaaaaaaaaa', device, bgp.NEIGHBOR_CONFIGURED, '10.100.0.9', {'remote_as': 65002}, 1,
-                      cell=bgp.CELL, category='bgp', reads=(read.read,))
-    item = replace(item, rows=bgp.rows_for(item))
+    # the deliberately absent peer claim. A shutdown neighbor derives only claims the
+    # summary answers, so no claim pretends a summary alone can prove an IOS session.
+    intents = [bgp_intent(device, '10.100.0.9', local_as=65001 if device == 'ios-01' else 65002, remote_as=65002,
+                          present=True, enabled=False, sources=(1,), cell=bgp.CELL)]
+    items = [replace(claim, reads=(read.read,)) for claim in obligations.sealed(intents, 1)]
     plan = planning.Plan(run_id='baseline-test', devices=[device], packs={device: doc['platform']},
-                         reads=[read], obligations=[item], observation_started_at=3,
+                         reads=[read], obligations=items, intents=intents, observation_started_at=3,
                          sampling_policy=planning.SamplingPolicy(initial_delay=0, interval=1, required_samples=1),
                          preservation={'enabled': True, 'started_monotonic': start, 'excluded': {}})
     plan.baseline = baseline.seal([doc], plan.devices, start)

@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_device_schedule.py::test_reconcile_accepts_a_late_device_read_at_s_plus_300","sha256":{"/context":"263b2895b6fef6c2b3ba783737022f79","/row_outcomes":"939b997564c53b2817627366e9bf54ff","/verdicts":"ea0e0a38929eba38742d2714341f78c0"}}
+{"nodeid":"tests/unit/test_device_schedule.py::test_reconcile_accepts_a_late_device_read_at_s_plus_300","sha256":{"/context":"263b2895b6fef6c2b3ba783737022f79","/obligations":"4d6440e242377fa313bc46183e8591fb","/row_outcomes":"6094142f0f79af3dbf91e3ae8481a6b0","/verdicts":"9dceffeb59e90a9781e857daf72dc5dd"}}

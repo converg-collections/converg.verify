@@ -360,16 +360,14 @@ def test_two_healthy_reads_then_error_retains_only_completed_rounds(tmp_path):
     assert calls == 3
     assert samples == len(observations[0].rounds) == 2
     from ios_proof import complete_summary_proof
+    from sealed_plans import neighbor_body
 
-    item, detail_read, detail = complete_summary_proof(Obligation(**items[0]), observations[0])
-    items = [item.to_dict()]
+    _item, _detail_read, detail = complete_summary_proof(Obligation(**items[0]), observations[0])
     observations = [*observations, detail]
+    body, item = neighbor_body(observations)
     decision = decide_observations([item], observations, [])
     assert decision.codes == ["OBSERVATION_FAILED"]
-    written = artifact.write(tmp_path, "test", decision, {
-        "intent": [], "reads": [bgp_read().to_dict(), detail_read.to_dict()], "obligations": items,
-        "observations": [item.to_dict() for item in observations],
-    }, {})
+    written = artifact.write(tmp_path, "test", decision, body, {})
     import json
     assert len(json.loads(written.path.read_text())["observations"][0]["rounds"]) == 2
 

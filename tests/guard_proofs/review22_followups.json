@@ -19,5 +19,33 @@
     "        text += f\" ({type(cause).__name__}{number})\"",
     "        text += \"\"",
     "tests/unit/test_observing.py::test_a_socket_failure_keeps_the_os_error_class_and_number"
+  ],
+  [
+    "review22-reconcile-obligation-comparison",
+    "plugins/plugin_utils/deciding.py",
+    "    for detail in obligations_module.sealed_differences(plan.get(\"obligations\", []), plan.get(\"intents\", []),",
+    "    for detail in () and obligations_module.sealed_differences(plan.get(\"obligations\", []), plan.get(\"intents\", []),",
+    "tests/unit/test_sealed_obligations.py::test_reconcile_refuses_obligations_the_intents_do_not_derive[drop_both]"
+  ],
+  [
+    "review22-artifact-obligation-comparison",
+    "plugins/plugin_utils/artifact.py",
+    "    differences = obligations_module.sealed_differences(\n        body[\"obligations\"], body[\"intent\"], body[\"required_samples\"])",
+    "    differences = () and obligations_module.sealed_differences(\n        body[\"obligations\"], body[\"intent\"], body[\"required_samples\"])",
+    "tests/unit/test_sealed_obligations.py::test_artifact_never_carries_the_untampered_result_over_tampered_obligations[drop_one]"
+  ],
+  [
+    "review22-artifact-sample-count",
+    "plugins/plugin_utils/artifact.py",
+    "        body[\"obligations\"], body[\"intent\"], body[\"required_samples\"])",
+    "        body[\"obligations\"], body[\"intent\"], min([item[\"required_samples\"] for item in body[\"obligations\"]\n                                                     if item[\"required_samples\"]] or [1]))",
+    "tests/unit/test_sealed_obligations.py::test_artifact_rebuilds_with_the_body_sample_count_when_every_claim_lowers_it"
+  ],
+  [
+    "review22-reconcile-claims-none-proven",
+    "plugins/plugin_utils/deciding.py",
+    "    return verdict.unproven(decision, mismatch[0]) if mismatch else decision",
+    "    return decision",
+    "tests/unit/test_sealed_obligations.py::test_reconcile_claims_no_obligation_proven_over_obligations_that_differ[drop_one]"
   ]
 ]

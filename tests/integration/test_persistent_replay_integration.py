@@ -370,9 +370,11 @@ def read_result(run):
     assert set(evidence) == {
         "schema_version", "run_id", "runtime", "result", "findings", "problems",
         "intent", "obligations", "observations", "preservation", "coverage", "reads",
+        "required_samples",
     }
     plan = json.loads((run.run / "plan.json").read_text())
     assert evidence["reads"] == plan["reads"]
+    assert evidence["required_samples"] == plan["sampling_policy"]["required_samples"]
     assert plan["devices"] == sorted({read["device"] for read in plan["reads"]})
     assert plan["devices"] == sorted({item["subject"]["device"] for item in plan["intents"]})
     for item in evidence["obligations"]:

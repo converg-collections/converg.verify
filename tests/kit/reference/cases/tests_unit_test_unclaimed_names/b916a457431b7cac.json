@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_unclaimed_names.py::test_unspellable_action_is_named_by_sequence_and_device_only","sha256":{"/context":"3b1ee372a5f950be61736d28522622e8","/row_outcomes":"815603a13c47d2691338c1e0b509d730","/verdicts":"45bfb8f055af194abe0f1dc123c1efb1"}}
+{"nodeid":"tests/unit/test_unclaimed_names.py::test_unspellable_action_is_named_by_sequence_and_device_only","sha256":{"/context":"3b1ee372a5f950be61736d28522622e8","/obligations":"68544444e5aa9cedcabeb1d538c65fdf","/row_outcomes":"d094c14ec011a7355e47925021434185","/verdicts":"5c84f45d17c100b69e1330f620096e9b"}}

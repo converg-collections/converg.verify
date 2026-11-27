@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_evidence_declarations.py::test_registered_kind_must_belong_to_obligation_category","sha256":{"/context":"82673a02d8f502eb53d2fd091b664fc4","/obligations":"f11ba2a6d5b27899eb16b807cc05eea8"}}
+{"nodeid":"tests/unit/test_evidence_declarations.py::test_registered_kind_must_belong_to_obligation_category","sha256":{"/context":"82673a02d8f502eb53d2fd091b664fc4","/obligations":"b46324e53838bcad5bf87234b04b3c7e"}}

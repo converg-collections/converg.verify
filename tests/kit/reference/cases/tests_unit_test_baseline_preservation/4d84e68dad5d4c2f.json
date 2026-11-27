@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_baseline_preservation.py::test_deleted_out_of_band_refutes","sha256":{"/context":"249ea00a991400e0b3f534a65f06f6f0","/row_outcomes":"f7b12144c12583fcda2be9032efd69ce","/verdicts":"061117f847b188b7424b2e999ebe7ebe"}}
+{"nodeid":"tests/unit/test_baseline_preservation.py::test_deleted_out_of_band_refutes","sha256":{"/context":"249ea00a991400e0b3f534a65f06f6f0","/obligations":"03217bf42aab6350020b6afc514e301a","/row_outcomes":"14848a42a2183d924c824ed6b542e1dd","/verdicts":"2221a8d44d08b6aaba31f3214e619bb6"}}

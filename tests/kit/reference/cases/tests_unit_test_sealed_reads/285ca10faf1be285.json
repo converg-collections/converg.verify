@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_sealed_reads.py::test_fragment_device_requires_a_sealed_read","sha256":{"/context":"89080b6170ea07d7549b9e8f1bae71a0","/verdicts":"3f7ff6e1c1185b5c7b22f6e77a801be1"}}
+{"nodeid":"tests/unit/test_sealed_reads.py::test_fragment_device_requires_a_sealed_read","sha256":{"/context":"89080b6170ea07d7549b9e8f1bae71a0","/obligations":"68544444e5aa9cedcabeb1d538c65fdf","/verdicts":"21c22664701bae320dc58d2c8cf46a02"}}

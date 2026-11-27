@@ -7,6 +7,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     bindings,
     deciding,
     engine,
+    obligations,
     planning,
     preservation,
     verdict,
@@ -23,11 +24,15 @@ from test_witness_sources import counter_probe
 FIXTURES = Path(__file__).parent / 'fixtures'
 
 
-def never_inputs():
+def never_inputs(monkeypatch):
     read = bgp_read()
     item = Obligation('a' * 16, 'ios-01', bgp.PROCESS_PRESENT, '', {'local_as': 65001},
                       cell=bgp.CELL, category='bgp', reads=(read.read,))
     item = replace(item, rows=bgp.rows_for(item))
+    # No intent derives a process claim alone yet: a bgp intent that derives one also derives
+    # claims about a neighbor. This stand-in plays the missing intent, so both decision
+    # boundaries derive exactly this claim and compare the sealed plan with it.
+    monkeypatch.setattr(obligations, 'derive', lambda intents: [item])
     plan = planning.Plan(run_id='never-survivor', observation_started_at=0, devices=['ios-01'],
         reads=[read], obligations=[item], packs={'ios-01': ios_bgp.BINDING.platform},
         sampling_policy=planning.SamplingPolicy(initial_delay=0),
@@ -40,7 +45,7 @@ def never_inputs():
 
 
 def test_never_is_unknown_with_a_named_reason_through_reconcile_and_enforce(tmp_path, monkeypatch):
-    sealed, fragment = never_inputs()
+    sealed, fragment = never_inputs(monkeypatch)
     result = deciding.reconcile(sealed, [fragment])
     assert result.status == 'PASS'
     finding = result.preservation['findings'][0]
@@ -65,8 +70,8 @@ def test_never_is_unknown_with_a_named_reason_through_reconcile_and_enforce(tmp_
     assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
 
 
-def test_never_replay_refuses_a_preserved_finding():
-    sealed, fragment = never_inputs()
+def test_never_replay_refuses_a_preserved_finding(monkeypatch):
+    sealed, fragment = never_inputs(monkeypatch)
     result = deciding.reconcile(sealed, [fragment])
     result.preservation['findings'][0].update(status='PRESERVED', evidence_scope='interval', in_scope=True, exclusion_reason=None)
     with pytest.raises(ValueError, match='finding contradicts its retained witness'):

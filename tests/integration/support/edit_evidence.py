@@ -40,7 +40,15 @@ def edit(root, case):
         import hashlib
         path = run / 'plan.json'
         plan = load(path)
-        plan['obligations'] = plan['obligations'][1:]
+        if case == 'plan':
+            # Lower the sample count of the policy and of every claim that takes it, so the
+            # plan still agrees with its intents and only the anchors can refuse it.
+            plan['sampling_policy']['required_samples'] = 1
+            for item in plan['obligations']:
+                if item['required_samples'] is not None:
+                    item['required_samples'] = 1
+        else:
+            plan['obligations'] = plan['obligations'][1:]
         plan['digest'] = hashlib.sha256(json.dumps(
             {key: value for key, value in plan.items() if key != 'digest'},
             sort_keys=True, separators=(',', ':')).encode()).hexdigest()

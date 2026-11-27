@@ -397,3 +397,60 @@ def test_copied_witness_runs_follow_fixture_identity_instead_of_random_ids(tmp_p
     assert copies == tuple(names[name] for name in expected)
     paths = fixture_paths(tmp_path / "copied", "plan.json", item.path, copies=copies)
     assert [path.parent.name for path in paths] == [*copies, "0" * 32]
+
+
+def publication_inputs():
+    """A real decision and evidence body for the shared IOS neighbor plan."""
+    from ansible_collections.converg.verify.plugins.plugin_utils import deciding
+    from test_deciding import build_shared_plan, fragment, shared_plan
+
+    build_shared_plan()
+    plan = shared_plan()
+    fragments = [fragment()]
+    decision = deciding.reconcile(plan, fragments)
+    body, _ = deciding.build_body_and_counts(plan, fragments)
+    return decision, body
+
+
+def test_a_function_behind_a_wrapping_decorator_is_recorded_under_its_area(tmp_path, monkeypatch):
+    from ansible_collections.converg.verify.plugins.plugin_utils import artifact
+
+    # The module attribute is the functools.wraps wrapper, not the function the recorder reads.
+    assert artifact.write.__code__.co_name != "write"
+    assert artifact.recomputed_result.__code__.co_name != "recomputed_result"
+    decision, body = publication_inputs()
+    captured = {}
+    monkeypatch.setattr(recording, "ACTIVE", captured)
+    stop = recording.start_profile()
+    try:
+        artifact.write(tmp_path, "kit-wrapped", decision, body, {})
+        replay = artifact.recomputed_result(decision, body)
+    finally:
+        stop()
+    assert [item["body"] for item in captured["published"]] == [recording.canonical(body)]
+    assert captured["replay"][-1] == recording.canonical(replay)
+
+
+def test_a_target_without_a_code_object_stops_the_recording(monkeypatch):
+    from ansible_collections.converg.verify.plugins.plugin_utils import artifact
+
+    real = artifact.write
+
+    def checked(*args, **kwargs):  # A wrapper that does not name the function it wraps.
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(artifact, "write", checked)
+    monkeypatch.setattr(recording, "ACTIVE", {})
+    with pytest.raises(RuntimeError, match=r"kit recorder cannot see artifact\.py:write$"):
+        stop = recording.start_profile()
+        stop()
+
+
+def test_a_replay_the_recorder_built_must_also_be_recorded():
+    replay = {"status": "PASS", "failure_codes": []}
+    case = {"nodeid": "probe", "recordings": [{"sealed": {}, "replay": replay}]}
+    with pytest.raises(ValueError, match="publication replay not recorded in probe"):
+        snapshot.compact_case("cases/probe.json", case)
+    snapshot.compact_case("cases/probe.json", {**case, "replay": [replay]})
+    # A capture-only run builds no replay, so it needs no recorded one.
+    snapshot.compact_case("cases/probe.json", {"nodeid": "probe", "recordings": [{"tasks": []}]})

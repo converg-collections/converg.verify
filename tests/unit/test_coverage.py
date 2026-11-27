@@ -9,10 +9,16 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     verdict,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, Observation
 from read_fixtures import bgp_read, decide_observations, detail_read
-from test_deciding import PLAN, fragment
+from test_deciding import fragment, shared_plan
 from test_seal_logic import HOSTVARS, bgp_task
+
+
+def session_claim():
+    """The session claim of the shared plan; the other claims do not read the session state."""
+    return next(Obligation(**item) for item in shared_plan()["obligations"] if item["kind"] == bgp.SESSION_ESTABLISHED)
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +33,7 @@ def reset_capture():
 
 @pytest.mark.parametrize("failure", ["missing", "Idle", "read_error"])
 def test_refuted_obligation_never_becomes_unclaimed(failure):
-    good = Obligation(**PLAN["obligations"][0])
+    good = session_claim()
     bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
                   reads=(bgp_read("ios-02").read, detail_read("ios-02").read))
     observations = [Observation(**item) for item in fragment()["observations"]]
@@ -101,7 +107,7 @@ def test_coverage_is_part_of_plan_digest():
 
 
 def test_decision_carries_sealed_coverage_without_reclassification():
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan["coverage"] = [{"sequence": 2, "device": "ios-01", "action": "cisco.ios.ios_config", "path": None,
                          "disposition": "unclaimed", "reason": "no_adapter_for_action"}]
     from test_deciding import seal
@@ -164,7 +170,7 @@ def test_decision_boundary_rejects_outcome_selected_scope(monkeypatch, change):
         decision.scope["unclaimed"] = [unclaimed_record()]
         return decision
 
-    good = Obligation(**PLAN["obligations"][0])
+    good = session_claim()
     bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
                   reads=(bgp_read("ios-02").read, detail_read("ios-02").read))
     observations = [Observation(**item) for item in fragment()["observations"]]
@@ -233,12 +239,12 @@ def test_artifact_and_public_result_retain_coverage(tmp_path):
 
     from ansible_collections.converg.verify.plugins.plugin_utils import artifact
     from test_deciding import seal
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan["coverage"] = [unclaimed_record()]
     seal(plan)
     frag = fragment(digest=plan["digest"])
     decision = deciding.reconcile(plan, [frag])
-    body = {"reads": plan["reads"], "intent": [], "obligations": plan["obligations"], "observations": frag["observations"]}
+    body, _ = deciding.build_body_and_counts(plan, [frag])
     written = artifact.write(tmp_path, "coverage", decision, body, {})
     public = artifact.public_result("coverage", decision, written,
                                     {"tasks": 2, "obligations": 1, "observations": 1})
@@ -253,7 +259,7 @@ def test_artifact_and_public_result_retain_coverage(tmp_path):
 
 def test_plan_reader_rejects_invalid_coverage_even_with_matching_digest():
     from test_deciding import seal
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan["coverage"] = [unclaimed_record(reason="refuted")]
     seal(plan)
     with pytest.raises(planning.PlanIntegrityError, match="invalid coverage"):
@@ -262,7 +268,7 @@ def test_plan_reader_rejects_invalid_coverage_even_with_matching_digest():
 
 def test_plan_requires_coverage_even_when_resigned():
     from test_deciding import seal
-    plan = deepcopy(PLAN)
+    plan = shared_plan()
     plan.pop("coverage", None)
     seal(plan)
     with pytest.raises(planning.PlanIntegrityError, match="invalid coverage"):
@@ -333,9 +339,7 @@ def test_capture_to_evidence_never_persists_unclaimed_values(tmp_path, monkeypat
         assert decision.status == "FAIL"
         assert decision.coverage == stored["coverage"]
         written = artifact.write(tmp_path / "evidence", run.token, decision,
-                                 {"reads": stored["reads"], "intent": stored["intents"],
-                                  "obligations": stored["obligations"],
-                                  "observations": []}, {})
+                                 deciding.build_body_and_counts(stored, [])[0], {})
         public = artifact.public_result(run.token, decision, written,
                                         {"tasks": 1, "obligations": 4, "observations": 0})
         assert secret not in json.dumps(public)
@@ -360,7 +364,8 @@ def test_artifact_revalidates_mutated_coverage(tmp_path):
     decision.coverage.append(unclaimed_record(disposition="irrelevant", reason=None, value="SECRET"))
     with pytest.raises(artifact.ArtifactError, match="value-free"):
         artifact.write(tmp_path, "invalid", decision,
-                       {"intent": [], "obligations": [], "observations": [], "reads": []}, {})
+                       {"intent": [], "obligations": [], "observations": [], "reads": [],
+                        "required_samples": 3}, {})
 
 
 def test_scope_reader_revalidates_availability_reasons():
@@ -397,7 +402,7 @@ def test_invalid_coverage_is_rejected_before_evaluation(monkeypatch):
         return original(*args, **kwargs)
 
     monkeypatch.setattr(verdict, "_decide", evaluate)
-    item = Obligation(**PLAN["obligations"][0])
+    item = session_claim()
     decision = decide_observations([item], [], [], coverage=[unclaimed_record(reason="refuted")])
     assert calls == []
     assert decision.status == "FAIL"
@@ -407,7 +412,7 @@ def test_invalid_coverage_is_rejected_before_evaluation(monkeypatch):
 
 
 def test_invalid_coverage_failure_does_not_republish_untrusted_records():
-    item = Obligation(**PLAN["obligations"][0])
+    item = session_claim()
     decision = decide_observations([item], [], [], coverage=[unclaimed_record(reason="refuted")])
     assert decision.status == "FAIL"
     assert decision.coverage == []
@@ -422,7 +427,7 @@ def test_evaluator_cannot_shrink_its_obligation_input(monkeypatch, failure):
         obligations.pop()
         return original(obligations, index, *args, **kwargs)
 
-    good = Obligation(**PLAN["obligations"][0])
+    good = session_claim()
     bad = replace(good, rows=(), obligation_id="bbbbbbbbbbbbbbbb", device="ios-02",
                   reads=(bgp_read("ios-02").read, detail_read("ios-02").read))
     items = [good, bad]

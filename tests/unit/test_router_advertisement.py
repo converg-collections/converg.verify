@@ -1,7 +1,8 @@
 """The router half of the advertisement claim on EOS, from recorded router reads.
 
 No router intent exists yet, so these tests seal the router obligation by hand, with literal
-read parameters, and run it through the real observe, reconcile, artifact and enforce path.
+read parameters, and run it through the real observe, reconcile, artifact and enforce path. A
+stand-in for the missing intent derives the same obligation at both decision boundaries.
 Every device answer is a committed capture (see CAPTURE-NOTES.md). Where a test changes a
 value, it identifies whether the edit is to raw JSON or the parsed value.
 """
@@ -19,6 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     baseline,
     bindings,
     deciding,
+    obligations,
     observing,
     packs,
     planning,
@@ -38,7 +40,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import Obli
 from test_capture import callback as capture_callback
 from test_cluster_intake import send
 from test_cluster_reader import kubeconfig as reader_config
-from test_deciding import action, decided_run, enforce_action
+from test_deciding import action, decided_run, enforce_action, seal
 from test_observing import Clock
 from test_parameter_reads import UNSAFE_PARAMETERS
 
@@ -86,6 +88,15 @@ def obligation(reads):
     return replace(item, rows=category.rows_for(item))
 
 
+def router_intent(monkeypatch):
+    """Derive the router obligation where its intent would.
+
+    No intent derives this claim yet. This stand-in plays the missing intent: both decision
+    boundaries derive exactly the obligation these tests seal and compare the plan with it.
+    """
+    monkeypatch.setattr(obligations, 'derive', lambda intents: [obligation(instances())])
+
+
 def plan_for(policy=POLICY, preservation=False):
     reads = instances()
     plan = planning.Plan(devices=[DEVICE], packs={DEVICE: EOS}, reads=reads, obligations=[obligation(reads)],
@@ -126,6 +137,7 @@ def observation(fragment, role):
 
 def execute(monkeypatch, tmp_path, rounds, *, plan=None, edit=None):
     """Observe, decide, write, recompute and enforce one router run."""
+    router_intent(monkeypatch)
     plan = plan or plan_for()
     fragment, commands = observe(plan, rounds)
     if edit is not None:
@@ -249,7 +261,8 @@ def test_schema_is_closed(role, edit):
 
 
 @pytest.mark.parametrize('role', ['received', 'path', 'rib'])
-def test_stored_value_with_an_extra_field_is_refused_at_replay(tmp_path, role):
+def test_stored_value_with_an_extra_field_is_refused_at_replay(monkeypatch, tmp_path, role):
+    router_intent(monkeypatch)
     plan = plan_for()
     fragment, _ = observe(plan, ['baseline'])
     for item in observation(fragment, role)['rounds']:
@@ -474,6 +487,32 @@ def test_answer_about_another_peer_or_prefix_never_passes(monkeypatch, tmp_path,
     assert decision.status == 'FAIL' and list(decision.codes) == ['INTEGRITY_FAILED'], decision.summary
     entry = records(plan_for(), fragment)[0]
     assert entry.family is None and 'other than the one it was sealed for' in str(entry.error)
+
+
+def test_an_obligation_changed_after_sealing_never_passes(monkeypatch, tmp_path):
+    """The sealed claim names another speaker; its rows match it and the digest is resealed."""
+    router_intent(monkeypatch)
+    plan = plan_for()
+    fragment, _ = observe(plan, ['baseline'])
+    untampered = deciding.reconcile(json.loads(json.dumps({**plan.to_dict(), 'digest': plan.digest()})), [fragment])
+    assert untampered.status == 'PASS', untampered.summary
+    changed = replace(plan.obligations[0], peer=f'{PREFIX} from 192.168.126.11',
+                      expected={'prefix': PREFIX, 'speaker': '192.168.126.11'})
+    stored = {**plan.to_dict(), 'obligations': [replace(changed, rows=category.rows_for(changed)).to_dict()]}
+    sealed = seal(json.loads(json.dumps(stored)))
+    fragment = {**fragment, 'plan_digest': sealed['digest']}
+    decision = deciding.reconcile(sealed, [fragment])
+    assert decision.status == 'FAIL' and decision.codes[0] == 'INTEGRITY_FAILED', decision.summary
+    detail = ('the sealed obligations differ from their intents: '
+              'obligation 00000000000000a1 is changed from the one the sealed intents derive')
+    assert ('INTEGRITY_FAILED', detail) in decision.problems
+    body, _counts = deciding.build_body_and_counts(sealed, [fragment])
+    recomputed = artifact.recomputed_result(untampered, body)
+    assert recomputed['status'] == 'FAIL' and recomputed['failure_codes'][0] == 'INTEGRITY_FAILED'
+    assert '192.168.126.11' not in recomputed['summary']
+    with pytest.raises(artifact.ArtifactError, match='does not report'):
+        artifact.write(tmp_path / 'untampered', 'router-test', untampered, body, {})
+    artifact.write(tmp_path / 'tampered', 'router-test', decision, body, {})
 
 
 def test_unreadable_as_path_leaves_receipt_unjudged(monkeypatch, tmp_path):

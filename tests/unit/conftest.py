@@ -15,7 +15,23 @@ ENABLE = "CONVERG_CHECK_VERIFIED_ROWS"
 OUTPUT = "CONVERG_CHECK_VERIFIED_ROWS_OUT"
 
 
+def _build_shared_plan():
+    """Build the shared plan before any test patches a category.
+
+    Every test then sees the plan seal stores for the product's own derivation. A failure to
+    build it is kept and fails each test that needs it, so pytest itself never stops here.
+    """
+    try:
+        import test_deciding
+    except Exception:  # noqa: BLE001
+        # A product module that fails at import raises again in each test module that imports
+        # test_deciding, so those tests error. A test that imports neither still runs.
+        return
+    test_deciding.build_shared_plan()
+
+
 def pytest_configure(config):
+    _build_shared_plan()
     if os.environ.get(ENABLE) == "1" and not os.environ.get(OUTPUT):
         raise pytest.UsageError(f"{ENABLE}=1 needs {OUTPUT} to name the JSON lines file")
     if os.environ.get(ENABLE) == "1":

@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_artifact.py::test_the_file_is_readable_json_with_the_verdict_inside","sha256":{"/context":"78fc6b5455f7cf959cbbccee9a55ca16","/published":"1f2083593126d36592528e015a0a06af"}}
+{"nodeid":"tests/unit/test_artifact.py::test_the_file_is_readable_json_with_the_verdict_inside","sha256":{"/context":"78fc6b5455f7cf959cbbccee9a55ca16","/obligations":"d22bac73ac9d4026d6beced72a2d255e","/published":"beded18d03244caa6d17582199e3917e"}}
