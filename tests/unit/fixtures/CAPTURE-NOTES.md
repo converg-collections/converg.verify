@@ -1538,3 +1538,23 @@ is not the timer the `no_timer` detail, with only the header address and remote 
 | Recording | Provenance and replacement |
 | --- | --- |
 | `molecule-2026-10-21/swapped_replay_ios.json` | Migrated on 2026-10-28 from live run `5e3cbc1397c093444dc63daed52a4001`. That run retained projections but no raw reads, so regeneration is impossible. `tests/unit/migrate_ios_live_replay.py` imports the current decoder's description digest function. The pre-migration fixture replaces both description values with the fixed `migrationdescriptioncanary` before commitment; the migrated recording therefore stores that canary's digest. Every other value is unchanged. The only stored hashes cover the unchanged plan and are checked with the current verifier; there are no observation witnesses to reseal. A live Molecule rerun before release replaces this migrated recording. |
+
+## IOS Molecule recordings, 2026-11-17
+
+`molecule-2026-11-17/` keeps eight complete replay inputs from the IOS-XE
+17.6.5 lab run at Converg `26914ea3`. The floor setup used cisco.ios 11.4.2;
+the newest setup used 11.7.0. Each setup has clean converge, clean idempotence,
+stray membership and address-before-join recordings.
+
+Each fixture contains the original plan and observation fragments without edits,
+plus the recorded status, failure codes, summary, scope and preservation report.
+`provenance.json` lists the run IDs, opening times and hashes of the original plan,
+observations, verdict, run metadata and seal, and the exported fixture hashes.
+Source paths refer to `.work/lab-2026-11-17/molecule/`; session details remain in
+`.work/lab-2026-11-17/operator-log.md`. The source recordings are retained.
+
+The clean runs passed. Stray membership failed with `EVIDENCE_UNAVAILABLE` and
+`STATE_MISMATCH`. Address-before-join failed with `STATE_MISMATCH`. Its floor and
+newest live runs report three healthy and three not proven. No device output was invented
+or changed for these fixtures. These plans predate verified-leaf proof metadata;
+they do not establish that later contract. The October recordings remain unchanged.

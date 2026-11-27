@@ -143,16 +143,19 @@ the loopback. The replay prints
 the evidence line. The scope says
 `0 unclaimed tasks, 0 unclaimed leaves on 0 devices`: every task and every leaf
 of this change is claimed. The explicit `stitching: false` settings select ordinary route targets
-and are covered by the existing route-target claim. These printed lines still
-need live confirmation.
+and are covered by the existing route-target claim. Live runs on 2026-11-17
+confirmed these lines on IOS-XE 17.6.5 with cisco.ios 11.4.2 and 11.7.0.
 
 The IOS-XE task sets `stitching: false` so the requested route targets match the
 vendor module's parsed state. With cisco.ios 11.4.2 and 11.6.0, the module sends
 no commands on the captured second-run state. A missing route target still
 causes a change. The test sequence keeps idempotence after converge. That step
 runs converge again, and converg verifies a new run with its own run id.
-Verify checks the second run and prints `MATCH: converg PASS` in the replay.
-This scenario still needs a live Molecule rerun.
+Verify checks the second run and prints `MATCH: converg PASS`. The live
+Molecule runs passed converge, idempotence and verification with cisco.ios
+11.4.2 and 11.7.0. Their unchanged plans and observations are replayed from
+`tests/unit/fixtures/molecule-2026-11-17/`. Those recordings predate the
+verified-leaf proof contract and do not establish that later contract.
 
 ## One EOS device: vrf-eos
 
@@ -208,14 +211,15 @@ On IOS-XE, the routed claim holds when both address reads confirm there is
 nothing to route. EOS cannot confirm this until converg reads its IPv6
 addresses, so its routed claim also reports `EVIDENCE_UNAVAILABLE`.
 
-The following lines were measured on captures with the synthetic inputs
-described in `tests/unit/fixtures/CAPTURE-NOTES.md`. They need live
-confirmation from capture S1.
+The IOS-XE line below comes from the live runs on 2026-11-17. Both collection
+versions produced the same result. The EOS line uses captured device output
+with the synthetic inputs described in `tests/unit/fixtures/CAPTURE-NOTES.md`;
+it still needs live confirmation from capture S1.
 
 IOS-XE:
 
 ```text
-converg FAIL: STATE_MISMATCH: Loopback101 ipv4 differs from the expressed value; observed ipv4: null; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF); scope: 1/1 obligations proven for VRFs on the device; 2/2 obligations proven for VRF address families in ipv4 unicast; effective route targets, including VRF-level targets the family inherits; the family's own route targets and configuration are read from the VRF definition; 2/3 obligations proven for VRF interface membership; on 1 device (evidence: read, sampled reads); and 6 more scope clauses (see scope.preservation); 8 healthy at the final read (no certified window witness; health across the change window not claimed); 2 not proven (no certified age witness); 0 unclaimed tasks, 0 unclaimed leaves on 0 devices ... (the full text is in the evidence file)
+converg FAIL: STATE_MISMATCH: Loopback101 ipv4 differs from the expressed value; observed ipv4: null; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF); scope: 1/1 obligations proven for VRFs on the device; 2/2 obligations proven for VRF address families in ipv4 unicast; effective route targets, including VRF-level targets the family inherits; the family's own route targets and configuration are read from the VRF definition; 2/3 obligations proven for VRF interface membership; on 1 device (evidence: read, sampled reads); and 6 more scope clauses (see scope.preservation); 3 healthy at the final read (no certified window witness; health across the change window not claimed); 3 not proven (no certified age witness); 0 unclaimed tasks, 0 unclaimed leaves on 0 devices ... (the full text is in the evidence file)
 ```
 
 EOS:

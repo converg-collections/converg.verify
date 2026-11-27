@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Migrated live projections retain their verdicts; current copies add parent checks."""
+"""Replay retained live runs and explicitly updated historical inputs."""
 import hashlib
 import json
 from pathlib import Path
@@ -151,3 +151,32 @@ def test_swapped_order_replays_keep_the_same_explanation(tmp_path):
         causes.append(cause)
     # Extra decoded fields can add context, but the judged V1 failure stays unchanged.
     assert causes[0] == causes[1]
+
+
+NOVEMBER_FIXTURES = Path(__file__).parent / 'fixtures/molecule-2026-11-17'
+NOVEMBER_RUNS = (
+    'floor-clean-converge', 'floor-clean-idempotence',
+    'newest-clean-converge', 'newest-clean-idempotence',
+    'floor-stray-converge', 'newest-stray-converge',
+    'floor-swapped-converge', 'newest-swapped-converge',
+)
+
+
+@pytest.mark.parametrize('name', NOVEMBER_RUNS)
+def test_november_ios_live_recordings_replay_without_changes(name, tmp_path):
+    stored = json.loads((NOVEMBER_FIXTURES / f'{name}.json').read_text())
+    plan, fragments = stored['plan'], stored['fragments']
+    decision = deciding.reconcile(plan, fragments, run_id=plan['run_id'])
+    body, _counts = deciding.build_body_and_counts(plan, fragments)
+    projected = artifact.recomputed_result(decision, body)
+    assert {key: projected[key] for key in stored['expected']} == stored['expected']
+    assert len(plan['obligations']) == 6
+    assert sum(len(fragment['observations']) for fragment in fragments) == 7
+    written = artifact.write(tmp_path / name, plan['run_id'], decision, body, runtime={})
+    evidence = json.loads(written.path.read_text())
+    assert evidence['observations'] == [item for fragment in fragments for item in fragment['observations']]
+    assert evidence['preservation'] == stored['expected']['preservation']
+    for key in ('status', 'failure_codes', 'summary', 'scope'):
+        assert evidence['result'][key] == stored['expected'][key]
+    if 'swapped' in name:
+        assert 'converg FAIL: ' + projected['summary'] in README.read_text()

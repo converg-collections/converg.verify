@@ -1,0 +1,3016 @@
+{
+  "expected": {
+    "failure_codes": [],
+    "preservation": {
+      "cells": [
+        {
+          "device": "router-01",
+          "population": "present_at_read"
+        },
+        {
+          "afi": "ipv4",
+          "device": "router-01",
+          "population": "present_at_read",
+          "safi": "unicast"
+        },
+        {
+          "device": "router-01",
+          "population": "present_at_read"
+        }
+      ],
+      "claim_class": "preservation",
+      "context": {
+        "enabled": true,
+        "excluded": {
+          "router-01": [
+            "CV_A",
+            "Loopback101"
+          ]
+        },
+        "started_monotonic": 96175.588462424,
+        "subjects": [
+          {
+            "cell": {},
+            "device": "router-01",
+            "key": "CV_A"
+          },
+          {
+            "cell": {},
+            "device": "router-01",
+            "key": "Loopback101"
+          },
+          {
+            "cell": {
+              "afi": "ipv4",
+              "safi": "unicast"
+            },
+            "device": "router-01",
+            "key": "CV_A"
+          }
+        ]
+      },
+      "counts": {
+        "healthy_at_read": 3,
+        "preserved": 0,
+        "reestablished": 0,
+        "refuted": 0,
+        "unknown": 3
+      },
+      "enabled": true,
+      "findings": [
+        {
+          "category": "vrf_interface",
+          "claim": "healthy_at_read",
+          "claim_class": "preservation",
+          "detail": "The subject meets the health rule (protocol 'up') at the final read. Health across the change window is not claimed: no age witness is available. Kept configuration fields are not compared: no baseline; add the converg.verify.baseline play before the first change.",
+          "device": "router-01",
+          "evidence": {
+            "age": null,
+            "age_bounds_seconds": null,
+            "clock_drift_bound_ppm": 100,
+            "clock_skew_bound_seconds": 1.0,
+            "counter": null,
+            "fields": {
+              "protocol": "up"
+            },
+            "read_timing": {
+              "read_ended_at": "2026-11-17T20:17:49.150962Z",
+              "read_ended_monotonic": 96219.711800737,
+              "read_started_at": "2026-11-17T20:17:48.769484Z",
+              "read_started_monotonic": 96219.330281679
+            },
+            "started_monotonic": 96175.588462424,
+            "state": "up",
+            "unreadable": [
+              "parent_being_deleted"
+            ],
+            "window_bounds_seconds": [
+              43.74181925499579,
+              44.12333831300202
+            ]
+          },
+          "evidence_scope": "point",
+          "exclusion_reason": null,
+          "healthy_at_start": "UNKNOWN",
+          "in_scope": true,
+          "peer": "GigabitEthernet1",
+          "status": "HEALTHY_AT_READ"
+        },
+        {
+          "category": "vrf_interface",
+          "claim": "healthy_at_read",
+          "claim_class": "preservation",
+          "detail": "The subject meets the health rule (protocol 'up') at the final read. Health across the change window is not claimed: no age witness is available. Kept configuration fields are not compared: no baseline; add the converg.verify.baseline play before the first change.",
+          "device": "router-01",
+          "evidence": {
+            "age": null,
+            "age_bounds_seconds": null,
+            "clock_drift_bound_ppm": 100,
+            "clock_skew_bound_seconds": 1.0,
+            "counter": null,
+            "fields": {
+              "protocol": "up"
+            },
+            "read_timing": {
+              "read_ended_at": "2026-11-17T20:17:49.150962Z",
+              "read_ended_monotonic": 96219.711800737,
+              "read_started_at": "2026-11-17T20:17:48.769484Z",
+              "read_started_monotonic": 96219.330281679
+            },
+            "started_monotonic": 96175.588462424,
+            "state": "up",
+            "unreadable": [
+              "parent_being_deleted"
+            ],
+            "window_bounds_seconds": [
+              43.74181925499579,
+              44.12333831300202
+            ]
+          },
+          "evidence_scope": "point",
+          "exclusion_reason": null,
+          "healthy_at_start": "UNKNOWN",
+          "in_scope": true,
+          "peer": "GigabitEthernet2",
+          "status": "HEALTHY_AT_READ"
+        },
+        {
+          "category": "vrf_interface",
+          "claim": "healthy_before_implies_healthy_after",
+          "claim_class": "preservation",
+          "detail": "No certified age witness covers this session; preservation is unknown. Kept configuration fields are not compared: no baseline; add the converg.verify.baseline play before the first change.",
+          "device": "router-01",
+          "evidence": {
+            "age": null,
+            "age_bounds_seconds": null,
+            "clock_drift_bound_ppm": 100,
+            "clock_skew_bound_seconds": 1.0,
+            "counter": null,
+            "fields": {
+              "protocol": "down"
+            },
+            "read_timing": {
+              "read_ended_at": "2026-11-17T20:17:49.150962Z",
+              "read_ended_monotonic": 96219.711800737,
+              "read_started_at": "2026-11-17T20:17:48.769484Z",
+              "read_started_monotonic": 96219.330281679
+            },
+            "started_monotonic": 96175.588462424,
+            "state": "down",
+            "unreadable": [
+              "parent_being_deleted"
+            ],
+            "window_bounds_seconds": null
+          },
+          "evidence_scope": "none",
+          "exclusion_reason": "no_certified_age_witness",
+          "healthy_at_start": "UNKNOWN",
+          "in_scope": false,
+          "peer": "GigabitEthernet3",
+          "status": "UNKNOWN"
+        },
+        {
+          "category": "vrf_interface",
+          "claim": "healthy_before_implies_healthy_after",
+          "claim_class": "preservation",
+          "detail": "No certified age witness covers this session; preservation is unknown. Kept configuration fields are not compared: no baseline; add the converg.verify.baseline play before the first change.",
+          "device": "router-01",
+          "evidence": {
+            "age": null,
+            "age_bounds_seconds": null,
+            "clock_drift_bound_ppm": 100,
+            "clock_skew_bound_seconds": 1.0,
+            "counter": null,
+            "fields": {
+              "protocol": "down"
+            },
+            "read_timing": {
+              "read_ended_at": "2026-11-17T20:17:49.150962Z",
+              "read_ended_monotonic": 96219.711800737,
+              "read_started_at": "2026-11-17T20:17:48.769484Z",
+              "read_started_monotonic": 96219.330281679
+            },
+            "started_monotonic": 96175.588462424,
+            "state": "down",
+            "unreadable": [
+              "parent_being_deleted"
+            ],
+            "window_bounds_seconds": null
+          },
+          "evidence_scope": "none",
+          "exclusion_reason": "no_certified_age_witness",
+          "healthy_at_start": "UNKNOWN",
+          "in_scope": false,
+          "peer": "GigabitEthernet4",
+          "status": "UNKNOWN"
+        },
+        {
+          "category": "vrf_interface",
+          "claim": "healthy_before_implies_healthy_after",
+          "claim_class": "preservation",
+          "detail": "No certified age witness covers this session; preservation is unknown. Kept configuration fields are not compared: no baseline; add the converg.verify.baseline play before the first change.",
+          "device": "router-01",
+          "evidence": {
+            "age": null,
+            "age_bounds_seconds": null,
+            "clock_drift_bound_ppm": 100,
+            "clock_skew_bound_seconds": 1.0,
+            "counter": null,
+            "fields": {
+              "protocol": "down"
+            },
+            "read_timing": {
+              "read_ended_at": "2026-11-17T20:17:49.150962Z",
+              "read_ended_monotonic": 96219.711800737,
+              "read_started_at": "2026-11-17T20:17:48.769484Z",
+              "read_started_monotonic": 96219.330281679
+            },
+            "started_monotonic": 96175.588462424,
+            "state": "down",
+            "unreadable": [
+              "parent_being_deleted"
+            ],
+            "window_bounds_seconds": null
+          },
+          "evidence_scope": "none",
+          "exclusion_reason": "no_certified_age_witness",
+          "healthy_at_start": "UNKNOWN",
+          "in_scope": false,
+          "peer": "GigabitEthernet5",
+          "status": "UNKNOWN"
+        },
+        {
+          "category": "vrf_interface",
+          "claim": "healthy_at_read",
+          "claim_class": "preservation",
+          "detail": "The subject meets the health rule (protocol 'up') at the final read. Health across the change window is not claimed: no age witness is available. Kept configuration fields are not compared: no baseline; add the converg.verify.baseline play before the first change.",
+          "device": "router-01",
+          "evidence": {
+            "age": null,
+            "age_bounds_seconds": null,
+            "clock_drift_bound_ppm": 100,
+            "clock_skew_bound_seconds": 1.0,
+            "counter": null,
+            "fields": {
+              "protocol": "up"
+            },
+            "read_timing": {
+              "read_ended_at": "2026-11-17T20:17:49.150962Z",
+              "read_ended_monotonic": 96219.711800737,
+              "read_started_at": "2026-11-17T20:17:48.769484Z",
+              "read_started_monotonic": 96219.330281679
+            },
+            "started_monotonic": 96175.588462424,
+            "state": "up",
+            "unreadable": [
+              "parent_being_deleted"
+            ],
+            "window_bounds_seconds": [
+              43.74181925499579,
+              44.12333831300202
+            ]
+          },
+          "evidence_scope": "point",
+          "exclusion_reason": null,
+          "healthy_at_start": "UNKNOWN",
+          "in_scope": true,
+          "peer": "Loopback0",
+          "status": "HEALTHY_AT_READ"
+        }
+      ],
+      "open": [
+        {
+          "closing_evidence": "Add the converg.verify.baseline play before the first change.",
+          "detail": "deletions not covered on router-01: no baseline; add the converg.verify.baseline play before the first change",
+          "reason": "deleted_out_of_band"
+        },
+        {
+          "closing_evidence": "Reads covering the other cells and their neighbour key sets.",
+          "detail": "Every cell outside default VRF, IPv4 unicast is open, including IPv6, VPNv4, EVPN and other VRFs.",
+          "reason": "unread_cells"
+        },
+        {
+          "closing_evidence": "Routing-domain evidence; no finite distance bounds the domain.",
+          "detail": "Effects on untouched devices across the routing domain are open.",
+          "reason": "untouched_devices"
+        }
+      ],
+      "policy": "preservation_unknown_nonblocking",
+      "scope": "VRFs outside intent must not start being deleted in the device; VRF families outside intent in ipv4 unicast; VRF interfaces outside intent; interfaces must keep their primary IPv4 address unless the play sets it; vrf makes no endpoint claim because its health rule is presence only; vrf_af makes no endpoint claim because its health rule is presence only"
+    },
+    "scope": {
+      "intent": {
+        "devices": [
+          "router-01"
+        ],
+        "domain": "1/1 obligations proven for VRFs on the device; 2/2 obligations proven for VRF address families in ipv4 unicast; effective route targets, including VRF-level targets the family inherits; the family's own route targets and configuration are read from the VRF definition; 3/3 obligations proven for VRF interface membership",
+        "domains": [
+          {
+            "category": "vrf",
+            "cell": {},
+            "obligations": 1,
+            "proven": 1
+          },
+          {
+            "category": "vrf_af",
+            "cell": {
+              "afi": "ipv4",
+              "safi": "unicast"
+            },
+            "obligations": 2,
+            "proven": 2
+          },
+          {
+            "category": "vrf_interface",
+            "cell": {},
+            "obligations": 3,
+            "proven": 3
+          }
+        ],
+        "evidence_scopes": [
+          "point",
+          "points"
+        ],
+        "obligations": [
+          "a26a667922a9b4d9",
+          "e2ecd4ce488bcc86",
+          "aa5c083c517325d1",
+          "e53aa28ad98efc3a",
+          "91f36e705b8d3573",
+          "4b06f4fb64bc5c70"
+        ],
+        "proven": [
+          "a26a667922a9b4d9",
+          "e2ecd4ce488bcc86",
+          "aa5c083c517325d1",
+          "e53aa28ad98efc3a",
+          "91f36e705b8d3573",
+          "4b06f4fb64bc5c70"
+        ]
+      },
+      "preservation": "preservation evaluated for VRFs outside intent must not start being deleted in the device; VRF families outside intent in ipv4 unicast; VRF interfaces outside intent; interfaces must keep their primary IPv4 address unless the play sets it; vrf, vrf_af make no endpoint claim because their health rule is presence only; 3 healthy at the final read (no certified window witness; health across the change window not claimed); 3 not proven (no certified age witness); deletions not covered on router-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices",
+      "unclaimed": []
+    },
+    "status": "PASS",
+    "summary": "6 obligations met on 1 device; scope: 1/1 obligations proven for VRFs on the device; 2/2 obligations proven for VRF address families in ipv4 unicast; effective route targets, including VRF-level targets the family inherits; the family's own route targets and configuration are read from the VRF definition; 3/3 obligations proven for VRF interface membership; on 1 device (evidence: read, sampled reads); preservation evaluated for VRFs outside intent must not start being deleted in the device; VRF families outside intent in ipv4 unicast; and 2 more scope clauses (see scope.preservation); 3 healthy at the final read (no certified window witness; health across the change window not claimed); 3 not proven (no certified age witness); deletions not covered on router-01: no baseline; add the converg.verify.baseline play before the first change; not covered: other cells, other devices; 0 unclaimed tasks, 0 unclaimed leaves on 0 devices ... (the full text is in the evidence file)"
+  },
+  "fragments": [
+    {
+      "device": "router-01",
+      "observations": [
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.ios",
+          "pack_version": "0.1.0",
+          "read": "23c54e1a084e28d0",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:34.672284Z",
+                "read_ended_monotonic": 96205.233120314,
+                "read_started_at": "2026-11-17T20:17:32.848784Z",
+                "read_started_monotonic": 96203.409568138
+              },
+              "value": {
+                "address_families": {
+                  "CV_A": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [
+                        "65002:101"
+                      ],
+                      "rt_import": [
+                        "65002:102"
+                      ]
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  },
+                  "clab-mgmt": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  }
+                },
+                "vrfs": {
+                  "CV_A": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": null,
+                    "key": "CV_A",
+                    "members": [
+                      "Loopback101"
+                    ],
+                    "present": true,
+                    "rd": "65002:101",
+                    "vpn_id": null
+                  },
+                  "clab-mgmt": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": "sha256:6ad47f6c660510c4:331349af66dde583:360ed8ce9f19c2b0:164310fb8727c234",
+                    "key": "clab-mgmt",
+                    "members": [
+                      "GigabitEthernet1"
+                    ],
+                    "present": true,
+                    "rd": null,
+                    "vpn_id": null
+                  }
+                }
+              }
+            },
+            {
+              "round": 1,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:41.693824Z",
+                "read_ended_monotonic": 96212.25466331,
+                "read_started_at": "2026-11-17T20:17:41.473272Z",
+                "read_started_monotonic": 96212.034066772
+              },
+              "value": {
+                "address_families": {
+                  "CV_A": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [
+                        "65002:101"
+                      ],
+                      "rt_import": [
+                        "65002:102"
+                      ]
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  },
+                  "clab-mgmt": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  }
+                },
+                "vrfs": {
+                  "CV_A": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": null,
+                    "key": "CV_A",
+                    "members": [
+                      "Loopback101"
+                    ],
+                    "present": true,
+                    "rd": "65002:101",
+                    "vpn_id": null
+                  },
+                  "clab-mgmt": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": "sha256:6ad47f6c660510c4:331349af66dde583:360ed8ce9f19c2b0:164310fb8727c234",
+                    "key": "clab-mgmt",
+                    "members": [
+                      "GigabitEthernet1"
+                    ],
+                    "present": true,
+                    "rd": null,
+                    "vpn_id": null
+                  }
+                }
+              }
+            },
+            {
+              "round": 2,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:48.539018Z",
+                "read_ended_monotonic": 96219.099856926,
+                "read_started_at": "2026-11-17T20:17:48.305625Z",
+                "read_started_monotonic": 96218.866419418
+              },
+              "value": {
+                "address_families": {
+                  "CV_A": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [
+                        "65002:101"
+                      ],
+                      "rt_import": [
+                        "65002:102"
+                      ]
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  },
+                  "clab-mgmt": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  }
+                },
+                "vrfs": {
+                  "CV_A": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": null,
+                    "key": "CV_A",
+                    "members": [
+                      "Loopback101"
+                    ],
+                    "present": true,
+                    "rd": "65002:101",
+                    "vpn_id": null
+                  },
+                  "clab-mgmt": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": "sha256:6ad47f6c660510c4:331349af66dde583:360ed8ce9f19c2b0:164310fb8727c234",
+                    "key": "clab-mgmt",
+                    "members": [
+                      "GigabitEthernet1"
+                    ],
+                    "present": true,
+                    "rd": null,
+                    "vpn_id": null
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.ios",
+          "pack_version": "0.1.0",
+          "read": "5658e386e7786ea0",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:35.041698Z",
+                "read_ended_monotonic": 96205.602535383,
+                "read_started_at": "2026-11-17T20:17:34.673732Z",
+                "read_started_monotonic": 96205.234527751
+              },
+              "value": {
+                "address_families": {
+                  "CV_A": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [
+                        "65002:101"
+                      ],
+                      "rt_import": [
+                        "65002:102"
+                      ]
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  },
+                  "clab-mgmt": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  }
+                },
+                "vrfs": {
+                  "CV_A": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": null,
+                    "key": "CV_A",
+                    "members": [
+                      "Loopback101"
+                    ],
+                    "present": true,
+                    "rd": "65002:101",
+                    "vpn_id": null
+                  },
+                  "clab-mgmt": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": "sha256:6ad47f6c660510c4:331349af66dde583:360ed8ce9f19c2b0:164310fb8727c234",
+                    "key": "clab-mgmt",
+                    "members": [
+                      "GigabitEthernet1"
+                    ],
+                    "present": true,
+                    "rd": null,
+                    "vpn_id": null
+                  }
+                }
+              }
+            },
+            {
+              "round": 1,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:41.915404Z",
+                "read_ended_monotonic": 96212.476240273,
+                "read_started_at": "2026-11-17T20:17:41.695314Z",
+                "read_started_monotonic": 96212.256110356
+              },
+              "value": {
+                "address_families": {
+                  "CV_A": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [
+                        "65002:101"
+                      ],
+                      "rt_import": [
+                        "65002:102"
+                      ]
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  },
+                  "clab-mgmt": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  }
+                },
+                "vrfs": {
+                  "CV_A": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": null,
+                    "key": "CV_A",
+                    "members": [
+                      "Loopback101"
+                    ],
+                    "present": true,
+                    "rd": "65002:101",
+                    "vpn_id": null
+                  },
+                  "clab-mgmt": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": "sha256:6ad47f6c660510c4:331349af66dde583:360ed8ce9f19c2b0:164310fb8727c234",
+                    "key": "clab-mgmt",
+                    "members": [
+                      "GigabitEthernet1"
+                    ],
+                    "present": true,
+                    "rd": null,
+                    "vpn_id": null
+                  }
+                }
+              }
+            },
+            {
+              "round": 2,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:48.768465Z",
+                "read_ended_monotonic": 96219.329300667,
+                "read_started_at": "2026-11-17T20:17:48.542135Z",
+                "read_started_monotonic": 96219.102930637
+              },
+              "value": {
+                "address_families": {
+                  "CV_A": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [
+                        "65002:101"
+                      ],
+                      "rt_import": [
+                        "65002:102"
+                      ]
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "CV_A",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  },
+                  "clab-mgmt": {
+                    "ipv4 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv4 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 multicast": {
+                      "active": false,
+                      "being_deleted": false,
+                      "export_form": null,
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": null,
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    },
+                    "ipv6 unicast": {
+                      "active": true,
+                      "being_deleted": false,
+                      "export_form": "none",
+                      "export_limit": null,
+                      "export_map": null,
+                      "global_export_map": null,
+                      "import_form": "none",
+                      "import_limit": null,
+                      "import_map": null,
+                      "key": "clab-mgmt",
+                      "present": true,
+                      "rt_export": [],
+                      "rt_import": []
+                    }
+                  }
+                },
+                "vrfs": {
+                  "CV_A": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": null,
+                    "key": "CV_A",
+                    "members": [
+                      "Loopback101"
+                    ],
+                    "present": true,
+                    "rd": "65002:101",
+                    "vpn_id": null
+                  },
+                  "clab-mgmt": {
+                    "being_deleted": false,
+                    "cli_format": "new",
+                    "description": "sha256:6ad47f6c660510c4:331349af66dde583:360ed8ce9f19c2b0:164310fb8727c234",
+                    "key": "clab-mgmt",
+                    "members": [
+                      "GigabitEthernet1"
+                    ],
+                    "present": true,
+                    "rd": null,
+                    "vpn_id": null
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.ios",
+          "pack_version": "0.1.0",
+          "read": "7f53867074b5422d",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:35.451675Z",
+                "read_ended_monotonic": 96206.012512946,
+                "read_started_at": "2026-11-17T20:17:35.042626Z",
+                "read_started_monotonic": 96205.603421848
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": "clab-mgmt"
+                },
+                "GigabitEthernet2": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet3": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet4": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet5": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Loopback0": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Loopback101": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": "CV_A"
+                }
+              }
+            },
+            {
+              "round": 1,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:42.307675Z",
+                "read_ended_monotonic": 96212.868687168,
+                "read_started_at": "2026-11-17T20:17:41.916457Z",
+                "read_started_monotonic": 96212.477255342
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": "clab-mgmt"
+                },
+                "GigabitEthernet2": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet3": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet4": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet5": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Loopback0": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Loopback101": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": "CV_A"
+                }
+              }
+            },
+            {
+              "round": 2,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:49.150962Z",
+                "read_ended_monotonic": 96219.711800737,
+                "read_started_at": "2026-11-17T20:17:48.769484Z",
+                "read_started_monotonic": 96219.330281679
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": "clab-mgmt"
+                },
+                "GigabitEthernet2": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet3": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet4": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "GigabitEthernet5": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": true,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Loopback0": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": null
+                },
+                "Loopback101": {
+                  "access_group_in": null,
+                  "access_group_out": null,
+                  "admin_down": false,
+                  "channel_group": null,
+                  "channel_mode": null,
+                  "lacp_fast_switchover": false,
+                  "lacp_max_bundle": null,
+                  "traffic_filter_in": null,
+                  "traffic_filter_out": null,
+                  "vrf_forwarding": "CV_A"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.ios",
+          "pack_version": "0.1.0",
+          "read": "bbf5e26c983f9688",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:35.712956Z",
+                "read_ended_monotonic": 96206.273792769,
+                "read_started_at": "2026-11-17T20:17:35.452287Z",
+                "read_started_monotonic": 96206.013084958
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "has_ipv4": true,
+                  "ipv4": "10.0.0.15/24",
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet1",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "GigabitEthernet2": {
+                  "has_ipv4": true,
+                  "ipv4": "10.100.0.1/30",
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet2",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "GigabitEthernet3": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet3",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "GigabitEthernet4": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet4",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "GigabitEthernet5": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet5",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "Loopback0": {
+                  "has_ipv4": true,
+                  "ipv4": "10.100.255.1/32",
+                  "ipv4_secondary": [],
+                  "key": "Loopback0",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "Loopback101": {
+                  "has_ipv4": true,
+                  "ipv4": "10.202.1.1/24",
+                  "ipv4_secondary": [],
+                  "key": "Loopback101",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                }
+              }
+            },
+            {
+              "round": 1,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:42.591677Z",
+                "read_ended_monotonic": 96213.152515551,
+                "read_started_at": "2026-11-17T20:17:42.308504Z",
+                "read_started_monotonic": 96212.869300085
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "has_ipv4": true,
+                  "ipv4": "10.0.0.15/24",
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet1",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "GigabitEthernet2": {
+                  "has_ipv4": true,
+                  "ipv4": "10.100.0.1/30",
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet2",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "GigabitEthernet3": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet3",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "GigabitEthernet4": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet4",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "GigabitEthernet5": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet5",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "Loopback0": {
+                  "has_ipv4": true,
+                  "ipv4": "10.100.255.1/32",
+                  "ipv4_secondary": [],
+                  "key": "Loopback0",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "Loopback101": {
+                  "has_ipv4": true,
+                  "ipv4": "10.202.1.1/24",
+                  "ipv4_secondary": [],
+                  "key": "Loopback101",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                }
+              }
+            },
+            {
+              "round": 2,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:49.406564Z",
+                "read_ended_monotonic": 96219.967404087,
+                "read_started_at": "2026-11-17T20:17:49.151541Z",
+                "read_started_monotonic": 96219.712339154
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "has_ipv4": true,
+                  "ipv4": "10.0.0.15/24",
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet1",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "GigabitEthernet2": {
+                  "has_ipv4": true,
+                  "ipv4": "10.100.0.1/30",
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet2",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "GigabitEthernet3": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet3",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "GigabitEthernet4": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet4",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "GigabitEthernet5": {
+                  "has_ipv4": false,
+                  "ipv4": null,
+                  "ipv4_secondary": [],
+                  "key": "GigabitEthernet5",
+                  "present": true,
+                  "protocol": "down",
+                  "raw_protocol": "down"
+                },
+                "Loopback0": {
+                  "has_ipv4": true,
+                  "ipv4": "10.100.255.1/32",
+                  "ipv4_secondary": [],
+                  "key": "Loopback0",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                },
+                "Loopback101": {
+                  "has_ipv4": true,
+                  "ipv4": "10.202.1.1/24",
+                  "ipv4_secondary": [],
+                  "key": "Loopback101",
+                  "present": true,
+                  "protocol": "up",
+                  "raw_protocol": "up"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.ios",
+          "pack_version": "0.1.0",
+          "read": "19fda0b706dd2d2d",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:35.949828Z",
+                "read_ended_monotonic": 96206.510667613,
+                "read_started_at": "2026-11-17T20:17:35.713521Z",
+                "read_started_monotonic": 96206.274318904
+              },
+              "value": {
+                "routes": {
+                  "10.202.1.0/24": {
+                    "interface": "Loopback101",
+                    "type": "connected"
+                  },
+                  "10.202.1.1/32": {
+                    "interface": "Loopback101",
+                    "type": "local"
+                  }
+                },
+                "table_exists": true,
+                "vrf": "CV_A"
+              }
+            },
+            {
+              "round": 1,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:42.810696Z",
+                "read_ended_monotonic": 96213.371532609,
+                "read_started_at": "2026-11-17T20:17:42.592332Z",
+                "read_started_monotonic": 96213.153130145
+              },
+              "value": {
+                "routes": {
+                  "10.202.1.0/24": {
+                    "interface": "Loopback101",
+                    "type": "connected"
+                  },
+                  "10.202.1.1/32": {
+                    "interface": "Loopback101",
+                    "type": "local"
+                  }
+                },
+                "table_exists": true,
+                "vrf": "CV_A"
+              }
+            },
+            {
+              "round": 2,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:49.640027Z",
+                "read_ended_monotonic": 96220.200872692,
+                "read_started_at": "2026-11-17T20:17:49.414736Z",
+                "read_started_monotonic": 96219.975530433
+              },
+              "value": {
+                "routes": {
+                  "10.202.1.0/24": {
+                    "interface": "Loopback101",
+                    "type": "connected"
+                  },
+                  "10.202.1.1/32": {
+                    "interface": "Loopback101",
+                    "type": "local"
+                  }
+                },
+                "table_exists": true,
+                "vrf": "CV_A"
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.ios",
+          "pack_version": "0.1.0",
+          "read": "de138c319f0d41b8",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:36.188693Z",
+                "read_ended_monotonic": 96206.749531193,
+                "read_started_at": "2026-11-17T20:17:35.950046Z",
+                "read_started_monotonic": 96206.510844592
+              },
+              "value": {
+                "routes": {},
+                "table_exists": false,
+                "vrf": "CV_A"
+              }
+            },
+            {
+              "round": 1,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:43.039623Z",
+                "read_ended_monotonic": 96213.600465264,
+                "read_started_at": "2026-11-17T20:17:42.810925Z",
+                "read_started_monotonic": 96213.371723631
+              },
+              "value": {
+                "routes": {},
+                "table_exists": false,
+                "vrf": "CV_A"
+              }
+            },
+            {
+              "round": 2,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:49.858973Z",
+                "read_ended_monotonic": 96220.419809648,
+                "read_started_at": "2026-11-17T20:17:49.640301Z",
+                "read_started_monotonic": 96220.201098459
+              },
+              "value": {
+                "routes": {},
+                "table_exists": false,
+                "vrf": "CV_A"
+              }
+            }
+          ]
+        },
+        {
+          "device": "router-01",
+          "error": null,
+          "pack": "converg.verify.ios",
+          "pack_version": "0.1.0",
+          "read": "5e8f7d9cdb008476",
+          "rounds": [
+            {
+              "round": 0,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:36.425263Z",
+                "read_ended_monotonic": 96206.986102405,
+                "read_started_at": "2026-11-17T20:17:36.188882Z",
+                "read_started_monotonic": 96206.749680296
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "has_ipv6": true,
+                  "ipv6_addresses": [
+                    "2001:db8::2/64"
+                  ],
+                  "ipv6_eui_prefixes": [],
+                  "ipv6_link_local": "fe80::e00:b8ff:fef6:8f00",
+                  "key": "GigabitEthernet1",
+                  "present": true
+                }
+              }
+            },
+            {
+              "round": 1,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:43.268997Z",
+                "read_ended_monotonic": 96213.829835816,
+                "read_started_at": "2026-11-17T20:17:43.039821Z",
+                "read_started_monotonic": 96213.60061825
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "has_ipv6": true,
+                  "ipv6_addresses": [
+                    "2001:db8::2/64"
+                  ],
+                  "ipv6_eui_prefixes": [],
+                  "ipv6_link_local": "fe80::e00:b8ff:fef6:8f00",
+                  "key": "GigabitEthernet1",
+                  "present": true
+                }
+              }
+            },
+            {
+              "round": 2,
+              "timing": {
+                "read_ended_at": "2026-11-17T20:17:50.079133Z",
+                "read_ended_monotonic": 96220.639968551,
+                "read_started_at": "2026-11-17T20:17:49.859160Z",
+                "read_started_monotonic": 96220.419958544
+              },
+              "value": {
+                "GigabitEthernet1": {
+                  "has_ipv6": true,
+                  "ipv6_addresses": [
+                    "2001:db8::2/64"
+                  ],
+                  "ipv6_eui_prefixes": [],
+                  "ipv6_link_local": "fe80::e00:b8ff:fef6:8f00",
+                  "key": "GigabitEthernet1",
+                  "present": true
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "plan_digest": "6dc418625ddc3b8734939ba517fe91ea899c4e0a061daf6afcb3efbb6df53338"
+    }
+  ],
+  "plan": {
+    "coverage": [
+      {
+        "action": "ansible.builtin.include_tasks",
+        "device": "router-01",
+        "disposition": "irrelevant",
+        "path": null,
+        "reason": null,
+        "sequence": 1
+      },
+      {
+        "action": "cisco.ios.ios_vrf_global",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": null,
+        "reason": null,
+        "sequence": 2
+      },
+      {
+        "action": "cisco.ios.ios_vrf_global",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config.vrfs[0].name",
+        "reason": null,
+        "sequence": 2
+      },
+      {
+        "action": "cisco.ios.ios_vrf_global",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config.vrfs[0].rd",
+        "reason": null,
+        "sequence": 2
+      },
+      {
+        "action": "cisco.ios.ios_vrf_global",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "state",
+        "reason": null,
+        "sequence": 2
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": null,
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].address_families[0].afi",
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].address_families[0].route_target.exports[0].rt_value",
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].address_families[0].route_target.exports[0].stitching",
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].address_families[0].route_target.imports[0].rt_value",
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].address_families[0].route_target.imports[0].stitching",
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].address_families[0].safi",
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].name",
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_address_family",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "state",
+        "reason": null,
+        "sequence": 3
+      },
+      {
+        "action": "cisco.ios.ios_vrf_interfaces",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": null,
+        "reason": null,
+        "sequence": 4
+      },
+      {
+        "action": "cisco.ios.ios_vrf_interfaces",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].name",
+        "reason": null,
+        "sequence": 4
+      },
+      {
+        "action": "cisco.ios.ios_vrf_interfaces",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].vrf_name",
+        "reason": null,
+        "sequence": 4
+      },
+      {
+        "action": "cisco.ios.ios_vrf_interfaces",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "state",
+        "reason": null,
+        "sequence": 4
+      },
+      {
+        "action": "cisco.ios.ios_l3_interfaces",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": null,
+        "reason": null,
+        "sequence": 5
+      },
+      {
+        "action": "cisco.ios.ios_l3_interfaces",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].ipv4[0].address",
+        "reason": null,
+        "sequence": 5
+      },
+      {
+        "action": "cisco.ios.ios_l3_interfaces",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "config[0].name",
+        "reason": null,
+        "sequence": 5
+      },
+      {
+        "action": "cisco.ios.ios_l3_interfaces",
+        "device": "router-01",
+        "disposition": "verified",
+        "path": "state",
+        "reason": null,
+        "sequence": 5
+      },
+      {
+        "action": "ansible.builtin.validate_argument_spec",
+        "device": "localhost",
+        "disposition": "irrelevant",
+        "path": null,
+        "reason": null,
+        "sequence": 6
+      }
+    ],
+    "devices": [
+      "router-01"
+    ],
+    "digest": "6dc418625ddc3b8734939ba517fe91ea899c4e0a061daf6afcb3efbb6df53338",
+    "intents": [
+      {
+        "assertions": [
+          {
+            "attribute": "cli_format",
+            "polarity": "asserted",
+            "value": "new"
+          },
+          {
+            "attribute": "present",
+            "polarity": "asserted",
+            "value": true
+          },
+          {
+            "attribute": "rd",
+            "polarity": "asserted",
+            "value": "65002:101"
+          }
+        ],
+        "category": "vrf",
+        "platform": "cisco.ios.ios",
+        "sources": [
+          2
+        ],
+        "subject": {
+          "cell": {},
+          "device": "router-01",
+          "key": "CV_A"
+        }
+      },
+      {
+        "assertions": [
+          {
+            "attribute": "active",
+            "polarity": "asserted",
+            "value": true
+          },
+          {
+            "attribute": "configured_rt_comparison",
+            "polarity": "asserted",
+            "value": [
+              "contains"
+            ]
+          },
+          {
+            "attribute": "configured_rt_export",
+            "polarity": "asserted",
+            "value": [
+              "65002:101"
+            ]
+          },
+          {
+            "attribute": "configured_rt_import",
+            "polarity": "asserted",
+            "value": [
+              "65002:102"
+            ]
+          }
+        ],
+        "category": "vrf_af",
+        "platform": "cisco.ios.ios",
+        "sources": [
+          3
+        ],
+        "subject": {
+          "cell": {
+            "afi": "ipv4",
+            "safi": "unicast"
+          },
+          "device": "router-01",
+          "key": "CV_A"
+        }
+      },
+      {
+        "assertions": [
+          {
+            "attribute": "vrf",
+            "polarity": "asserted",
+            "value": "CV_A"
+          },
+          {
+            "attribute": "ipv4",
+            "polarity": "asserted",
+            "value": "10.202.1.1/24"
+          }
+        ],
+        "category": "vrf_interface",
+        "platform": "cisco.ios.ios",
+        "sources": [
+          4,
+          5
+        ],
+        "subject": {
+          "cell": {},
+          "device": "router-01",
+          "key": "Loopback101"
+        }
+      }
+    ],
+    "obligations": [
+      {
+        "category": "vrf",
+        "cell": {},
+        "device": "router-01",
+        "expected": {
+          "cli_format": "new",
+          "present": true,
+          "rd": "65002:101"
+        },
+        "kind": "vrf.present",
+        "obligation_id": "a26a667922a9b4d9",
+        "peer": "CV_A",
+        "reads": [
+          "23c54e1a084e28d0"
+        ],
+        "required_samples": null,
+        "rows": [
+          {
+            "ceiling": "point",
+            "detail": "A vrf definition claim is not satisfied by the old ip vrf CLI format; the subject must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      true
+                    ],
+                    "field": "being_deleted"
+                  },
+                  {
+                    "kind": "one_of",
+                    "values": []
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "kind": "equals",
+                    "value": "new"
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "cli_format",
+            "human_read": "vrf.table / cli_format",
+            "missing_detail": "CV_A is absent from vrf.table",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "CV_A"
+            },
+            "temporal": "point",
+            "witness": null
+          },
+          {
+            "ceiling": "point",
+            "detail": "CV_A present differs from the expressed value; the subject must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      true
+                    ],
+                    "field": "being_deleted"
+                  },
+                  {
+                    "kind": "one_of",
+                    "values": []
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "kind": "equals",
+                    "value": true
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "present",
+            "human_read": "vrf.table / present",
+            "missing_detail": "CV_A is absent from vrf.table",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "CV_A"
+            },
+            "temporal": "point",
+            "witness": null
+          },
+          {
+            "ceiling": "point",
+            "detail": "CV_A rd differs from the expressed value; the subject must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      true
+                    ],
+                    "field": "being_deleted"
+                  },
+                  {
+                    "kind": "one_of",
+                    "values": []
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "kind": "equals",
+                    "value": "65002:101"
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "rd",
+            "human_read": "vrf.table / rd",
+            "missing_detail": "CV_A is absent from vrf.table",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "CV_A"
+            },
+            "temporal": "point",
+            "witness": null
+          }
+        ]
+      },
+      {
+        "category": "vrf_af",
+        "cell": {
+          "afi": "ipv4",
+          "safi": "unicast"
+        },
+        "device": "router-01",
+        "expected": {
+          "active": true
+        },
+        "kind": "vrf_af.active",
+        "obligation_id": "e2ecd4ce488bcc86",
+        "peer": "CV_A",
+        "reads": [
+          "5658e386e7786ea0"
+        ],
+        "required_samples": null,
+        "rows": [
+          {
+            "ceiling": "point",
+            "detail": "VRF CV_A address family is inactive; the module sends nothing for an address family without children; the subject must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      true
+                    ],
+                    "field": "being_deleted"
+                  },
+                  {
+                    "kind": "one_of",
+                    "values": []
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "kind": "equals",
+                    "value": true
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "active",
+            "human_read": "vrf.table / active",
+            "missing_detail": "CV_A is absent from vrf.table",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {
+                "afi": "ipv4",
+                "safi": "unicast"
+              },
+              "device": "router-01",
+              "key": "CV_A"
+            },
+            "temporal": "point",
+            "witness": null
+          }
+        ]
+      },
+      {
+        "category": "vrf_af",
+        "cell": {
+          "afi": "ipv4",
+          "safi": "unicast"
+        },
+        "device": "router-01",
+        "expected": {
+          "comparison": "contains",
+          "rt_export": [
+            "65002:101"
+          ],
+          "rt_import": [
+            "65002:102"
+          ]
+        },
+        "kind": "vrf_af.route_targets",
+        "obligation_id": "aa5c083c517325d1",
+        "peer": "CV_A",
+        "reads": [
+          "5658e386e7786ea0"
+        ],
+        "required_samples": null,
+        "rows": [
+          {
+            "ceiling": "point",
+            "detail": "CV_A rt_export differs from the expressed value; the subject must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      true
+                    ],
+                    "field": "being_deleted"
+                  },
+                  {
+                    "kind": "one_of",
+                    "values": []
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "items": [
+                      "65002:101"
+                    ],
+                    "kind": "ordered_subsequence"
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "rt_export",
+            "human_read": "vrf.table / rt_export",
+            "missing_detail": "CV_A is absent from vrf.table",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {
+                "afi": "ipv4",
+                "safi": "unicast"
+              },
+              "device": "router-01",
+              "key": "CV_A"
+            },
+            "temporal": "point",
+            "witness": null
+          },
+          {
+            "ceiling": "point",
+            "detail": "CV_A rt_import differs from the expressed value; the subject must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      true
+                    ],
+                    "field": "being_deleted"
+                  },
+                  {
+                    "kind": "one_of",
+                    "values": []
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "items": [
+                      "65002:102"
+                    ],
+                    "kind": "ordered_subsequence"
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "rt_import",
+            "human_read": "vrf.table / rt_import",
+            "missing_detail": "CV_A is absent from vrf.table",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {
+                "afi": "ipv4",
+                "safi": "unicast"
+              },
+              "device": "router-01",
+              "key": "CV_A"
+            },
+            "temporal": "point",
+            "witness": null
+          }
+        ]
+      },
+      {
+        "category": "vrf_interface",
+        "cell": {},
+        "device": "router-01",
+        "expected": {
+          "vrf": "CV_A"
+        },
+        "kind": "vrf_interface.member",
+        "obligation_id": "e53aa28ad98efc3a",
+        "peer": "Loopback101",
+        "reads": [
+          "7f53867074b5422d",
+          "bbf5e26c983f9688",
+          "23c54e1a084e28d0"
+        ],
+        "required_samples": null,
+        "rows": [
+          {
+            "ceiling": "point",
+            "detail": "Loopback101 vrf differs from the expressed value; the parent VRF must not be being deleted",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      "CV_A"
+                    ],
+                    "field": "vrf"
+                  },
+                  {
+                    "alternatives": [
+                      [
+                        {
+                          "accepted": [
+                            true
+                          ],
+                          "field": "parent_being_deleted"
+                        },
+                        {
+                          "kind": "one_of",
+                          "values": []
+                        }
+                      ],
+                      [
+                        null,
+                        {
+                          "kind": "equals",
+                          "value": "CV_A"
+                        }
+                      ]
+                    ],
+                    "kind": "conditional"
+                  }
+                ],
+                [
+                  null,
+                  {
+                    "kind": "equals",
+                    "value": "CV_A"
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "vrf",
+            "human_read": "platform.interfaces / vrf",
+            "missing_detail": "Loopback101 is absent from platform.interfaces",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "Loopback101"
+            },
+            "temporal": "point",
+            "witness": null
+          }
+        ]
+      },
+      {
+        "category": "vrf_interface",
+        "cell": {},
+        "device": "router-01",
+        "expected": {
+          "unaddressed": "holds",
+          "vrf": "CV_A"
+        },
+        "kind": "vrf_interface.routed",
+        "obligation_id": "91f36e705b8d3573",
+        "peer": "Loopback101",
+        "reads": [
+          "7f53867074b5422d",
+          "19fda0b706dd2d2d",
+          "de138c319f0d41b8",
+          "bbf5e26c983f9688",
+          "5e8f7d9cdb008476",
+          "23c54e1a084e28d0"
+        ],
+        "required_samples": 3,
+        "rows": [
+          {
+            "ceiling": "points",
+            "detail": "Loopback101 is addressed but no connected route in VRF CV_A names it yet",
+            "expected": {
+              "alternatives": [
+                [
+                  {
+                    "accepted": [
+                      "CV_A"
+                    ],
+                    "field": "vrf"
+                  },
+                  {
+                    "kind": "equals",
+                    "value": true
+                  }
+                ]
+              ],
+              "kind": "conditional"
+            },
+            "failure_code": "CONVERGENCE_TIMEOUT",
+            "field": "connected_or_unaddressed",
+            "human_read": "vrf.connected / connected route, or no address to route",
+            "missing_detail": "Loopback101 is not configured on the device, so no connected route can name it",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "Loopback101"
+            },
+            "temporal": "stable",
+            "witness": null
+          }
+        ]
+      },
+      {
+        "category": "vrf_interface",
+        "cell": {},
+        "device": "router-01",
+        "expected": {
+          "comparison": "contains",
+          "ipv4": "10.202.1.1/24"
+        },
+        "kind": "vrf_interface.address",
+        "obligation_id": "4b06f4fb64bc5c70",
+        "peer": "Loopback101",
+        "reads": [
+          "7f53867074b5422d",
+          "bbf5e26c983f9688",
+          "5e8f7d9cdb008476"
+        ],
+        "required_samples": null,
+        "rows": [
+          {
+            "ceiling": "point",
+            "detail": "Loopback101 ipv4 differs from the expressed value",
+            "expected": {
+              "kind": "equals",
+              "value": "10.202.1.1/24"
+            },
+            "failure_code": "STATE_MISMATCH",
+            "field": "ipv4",
+            "human_read": "interface address read / ipv4",
+            "missing_detail": "Loopback101 is absent from the interface address read",
+            "polarity": "asserted",
+            "subject": {
+              "cell": {},
+              "device": "router-01",
+              "key": "Loopback101"
+            },
+            "temporal": "point",
+            "witness": null
+          }
+        ]
+      }
+    ],
+    "observation_started_at": 96198.398884866,
+    "packs": {
+      "router-01": "cisco.ios.ios"
+    },
+    "preservation": {
+      "enabled": true,
+      "excluded": {
+        "router-01": [
+          "CV_A",
+          "Loopback101"
+        ]
+      },
+      "started_monotonic": 96175.588462424,
+      "subjects": [
+        {
+          "cell": {},
+          "device": "router-01",
+          "key": "CV_A"
+        },
+        {
+          "cell": {},
+          "device": "router-01",
+          "key": "Loopback101"
+        },
+        {
+          "cell": {
+            "afi": "ipv4",
+            "safi": "unicast"
+          },
+          "device": "router-01",
+          "key": "CV_A"
+        }
+      ]
+    },
+    "problems": [],
+    "reads": [
+      {
+        "cell": {},
+        "command": "show vrf detail",
+        "device": "router-01",
+        "parameters": {},
+        "platform": "cisco.ios.ios",
+        "read": "23c54e1a084e28d0",
+        "read_id": "vrf.table"
+      },
+      {
+        "cell": {
+          "afi": "ipv4",
+          "safi": "unicast"
+        },
+        "command": "show vrf detail",
+        "device": "router-01",
+        "parameters": {},
+        "platform": "cisco.ios.ios",
+        "read": "5658e386e7786ea0",
+        "read_id": "vrf.table"
+      },
+      {
+        "cell": {},
+        "command": "show running-config | section ^interface",
+        "device": "router-01",
+        "parameters": {},
+        "platform": "cisco.ios.ios",
+        "read": "7f53867074b5422d",
+        "read_id": "platform.interfaces"
+      },
+      {
+        "cell": {},
+        "command": "show ip interface",
+        "device": "router-01",
+        "parameters": {},
+        "platform": "cisco.ios.ios",
+        "read": "bbf5e26c983f9688",
+        "read_id": "vrf.ip_interface"
+      },
+      {
+        "cell": {},
+        "command": "show ip route vrf CV_A connected",
+        "device": "router-01",
+        "parameters": {
+          "vrf": "CV_A"
+        },
+        "platform": "cisco.ios.ios",
+        "read": "19fda0b706dd2d2d",
+        "read_id": "vrf.connected"
+      },
+      {
+        "cell": {},
+        "command": "show ipv6 route vrf CV_A connected",
+        "device": "router-01",
+        "parameters": {
+          "vrf": "CV_A"
+        },
+        "platform": "cisco.ios.ios",
+        "read": "de138c319f0d41b8",
+        "read_id": "vrf.connected6"
+      },
+      {
+        "cell": {},
+        "command": "show ipv6 interface",
+        "device": "router-01",
+        "parameters": {},
+        "platform": "cisco.ios.ios",
+        "read": "5e8f7d9cdb008476",
+        "read_id": "vrf.ip_interface6"
+      }
+    ],
+    "run_id": "24d5b01c28a5e7b60f110ae54da8dc81",
+    "sampling_policy": {
+      "acquisition_budget": 115.0,
+      "clock_drift_bound_ppm": 100,
+      "clock_skew_bound_seconds": 1.0,
+      "deadline": 120.0,
+      "initial_delay": 5.0,
+      "interval": 5.0,
+      "overall_horizon": 150.0,
+      "read_timeout": 30.0,
+      "required_samples": 3
+    }
+  }
+}
