@@ -92,6 +92,35 @@ Use a conventional commit type such as `feat:`, `fix:`, `docs:`, `ci:` or
 By contributing you agree that your contribution is licensed under
 GPL-3.0-or-later, the license of this project.
 
+## Sign off every commit (DCO)
+
+converg uses the Developer Certificate of Origin (DCO), version 1.1. The DCO is
+a short statement that you wrote the change, or otherwise have the right to
+submit it under the project's open source license. The full text is in the
+[`DCO`](DCO) file and at <https://developercertificate.org/>.
+
+You agree to the DCO by adding this line to the end of every commit message:
+
+```text
+Signed-off-by: Your Name <your.email@example.org>
+```
+
+The name and email must match the commit author. `git commit -s` adds the line
+for you from your `user.name` and `user.email` git settings. By signing off you
+certify that:
+
+- you created the change, or it is based on earlier work under a compatible
+  open source license, or it was given to you by someone who certified the same;
+- you have the right to submit it under GPL-3.0-or-later; and
+- you understand that the contribution and your sign-off are public and are
+  kept as part of the project's history.
+
+The `DCO` check on each pull request lists every commit whose sign-off is
+missing or does not match its author. To fix the last commit, run
+`git commit --amend -s --no-edit`. To sign off every commit on your branch, run
+`git rebase --signoff main`. Then force-push the branch. Commits by Dependabot
+are exempt, because a bot cannot make the certification.
+
 ## Recorded test evidence
 
 Historical oracle sources are archived with their original commit IDs and file

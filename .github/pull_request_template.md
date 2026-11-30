@@ -9,6 +9,7 @@ Distinguish recorded-output tests from live device validation.
 
 ## Review
 
+- [ ] Every commit is signed off (`git commit -s`) by its author. See the DCO section in CONTRIBUTING.md.
 - [ ] The change preserves scoped verdicts and evidence integrity.
 - [ ] Tests cover the changed behavior and relevant failure cases.
 - [ ] Diagnostics and fixtures contain no credentials or private values.
