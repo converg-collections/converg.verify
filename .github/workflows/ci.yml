@@ -70,6 +70,56 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
 
+  collection-lint:
+    name: collection lint
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Install the lint tools
+        run: |
+          python -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/python" -m pip install -r requirements-lint.txt
+          echo "$RUNNER_TEMP/lint/bin" >> "$GITHUB_PATH"
+      - name: Install vendor collections
+        # ansible-lint resolves the vendor modules the Molecule playbooks use.
+        run: |
+          for attempt in 1 2 3; do
+            status=0
+            ansible-galaxy collection install -r tests/requirements/collections-floor.yml \
+              -p ~/.ansible/collections || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::ansible-galaxy collection install failed 3 times (exit $status)"
+              exit "$status"
+            fi
+            sleep 20
+          done
+      - name: ansible-lint roles and the Molecule example
+        run: ansible-lint roles extensions/molecule
+      - name: Build the collection
+        run: |
+          mkdir -p "$RUNNER_TEMP/build" "$RUNNER_TEMP/tree/ansible_collections/converg"
+          ansible-galaxy collection build --output-path "$RUNNER_TEMP/build" .
+          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/tree/ansible_collections/converg/verify"
+      - name: Lint the plugin and role documentation
+        working-directory: ${{ runner.temp }}/tree/ansible_collections/converg/verify
+        run: antsibull-docs lint-collection-docs --plugin-docs .
+      - name: Galaxy importer check
+        working-directory: ${{ runner.temp }}/build
+        run: |
+          printf '[galaxy-importer]\nRUN_ANSIBLE_TEST = False\nRUN_ANSIBLE_LINT = True\n' > importer.cfg
+          GALAXY_IMPORTER_CONFIG="$PWD/importer.cfg" python -m galaxy_importer.main converg-verify-*.tar.gz
+
   test:
     name: core ${{ matrix.ansible-core }}, py ${{ matrix.python }}, ${{ matrix.collections }} collections
     needs: plan
@@ -235,7 +285,7 @@ jobs:
   checks:
     name: checks
     if: always()
-    needs: [plan, lint, test, reference, security]
+    needs: [plan, lint, collection-lint, test, reference, security]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -1,0 +1,13 @@
+---
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ansible-lint settings for the roles and the Molecule example. CI runs
+# `ansible-lint roles extensions/molecule`; .pre-commit-config.yaml runs the same.
+offline: true
+kinds:
+  - inventory: "extensions/molecule/**/inventory.yml"
+  - inventory: "extensions/molecule/inventory.yml"
+  - tasks: "extensions/molecule/shared/neighbors.yml"
+skip_list:
+  # The run role's variables are its public interface and use the converg_ prefix
+  # on purpose, so one prefix covers the role, its results and the callback.
+  - var-naming[no-role-prefix]

@@ -1,0 +1,5 @@
+# The two deliberate ignore_errors uses. The run role prints the evidence line even
+# when a verification stage failed, and the hidden-failure scenario lets a vendor
+# failure through so converg must report it.
+roles/run/tasks/main.yml ignore-errors
+extensions/molecule/bgp-hidden-failure/converge.yml ignore-errors

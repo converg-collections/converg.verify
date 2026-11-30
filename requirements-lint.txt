@@ -1,0 +1,8 @@
+# Collection lint tools for CI and pre-commit: ansible-lint for the roles and the
+# Molecule example, antsibull-docs for the plugin and role documentation, and the
+# Galaxy importer check.
+ansible-core==2.20.12
+ansible-lint==26.11.1
+antsibull-docs==2.29.2
+galaxy-importer==0.4.45
+yamllint==1.38.0
