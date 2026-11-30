@@ -239,7 +239,7 @@ S-transcript. The configured skew bound is an assumption, not a measurement.
 Existing fixture recognition does not establish the reset and reboot properties
 for every platform version.
 
-See the [per-guard red output and release gates](preservation-guards.md).
+See the [scoped PASS and preservation mutation tests](preservation-guards.md).
 
 
 ## Optional pre-change baseline

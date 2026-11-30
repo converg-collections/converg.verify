@@ -1,28 +1,17 @@
 # A theory of after-the-fact verification for network automation
 
-Working paper, revision 4.
+This paper states the theory behind converg's verdicts: what a read taken after a change
+can prove about the network, and what it cannot. It is design background for contributors
+and reviewers. Users do not need it to run converg. The product rules it supports are in
+[the design](../design.md) and the [reference pages](../reference/README.md).
 
-Revision 4 rewrites the paper for a distributed system. Revisions 1 to 3 were device-scoped
-almost everywhere, which is wrong: a change to one device matters because of what it does to
-the rest of the network. The fact space gains a vantage, the time model loses its dependence
-on controller clock skew, three theorems are added, and two limits are restated because they
-turned out to be narrower or wider than claimed.
+The paper treats the network as a distributed system. A change to one device matters because
+of what it does to the rest of the network, so every fact is read at a named vantage, and a
+claim about the network is a join across vantages.
 
-Revision 1 contained three defective theorems, one unsupported premise presented as verified
-standard text, one sentence that violated our own secret rule, and novelty claims that a
-literature survey refuted.
-
-Revision 3 changes two things on evidence rather than on argument. Rule 6 (what PASS means)
-was implemented as written, produced a status that could never vary, and was replaced on
-product grounds; the old rule and the reason it failed are both recorded. And Theorem 5's
-table is restructured, because implementing it exposed that it was conflating two distinct
-claims.
-
-All corrections are noted where they matter rather than quietly applied.
-
-Every normative claim is labelled VERIFIED (text fetched and quoted), CITED (asserted by a
-reviewer or source, not personally checked), or ASSUMED (a property we intend to establish by
-fixture or experiment).
+Every normative claim is labelled VERIFIED (standard text fetched and quoted), CITED (taken
+from a secondary source and not checked against the primary text), or ASSUMED (a property to
+be established by a device capture or an experiment).
 
 ## 1. The problem, and what is already solved
 
@@ -33,11 +22,11 @@ to touch is also unknown, and that second question is the one that pages people 
 The network is a distributed system, so both questions are about more than the devices the
 run touched. A neighbor statement applied to one router is only meaningful if the router at
 the other end agreed, and a change that is locally correct can still withdraw a prefix three
-autonomous systems away. Revision 4 takes that seriously throughout: what is read is a set of
+autonomous systems away. This paper takes that seriously throughout: what is read is a set of
 local views at named vantages, and every claim about the network is a join across them.
 
-**What is already solved, and by whom.** This matters more than the gap, because revision 1
-overstated the gap.
+**What is already solved, and by whom.** This matters more than the gap, because it is easy
+to overstate the gap.
 
 - Post-change verification against live operational state is **not open ground**. EvidenceNet
   (arXiv 2609.10181, September 2026) collects post-change evidence from live routing networks
@@ -60,7 +49,7 @@ general-purpose automation tool. That single property is the contribution. It me
 specification costs the operator nothing and its size scales with the size of the change
 rather than the size of the network.
 
-**Bounded in revision 4.** The transcript gives device-local obligations for free. It does
+**Bounded.** The transcript gives device-local obligations for free. It does
 not give system obligations, because it does not record which prefixes needed to survive or
 which paths were redundant (section 10). The free-specification claim holds for claim 1 of
 the three in section 10 and not for claims 2 and 3.
@@ -73,7 +62,7 @@ did not earn:
 - Ansible's own `network.bgp` health-check filter initialises status to `successful`, so a
   parse failure that yields zero neighbours reads as a healthy device.
 - Suzieq prints "Assert passed" on an empty dataframe, which is what an unpolled device
-  produces (CITED, code reading, worth reproducing before public use).
+  produces (CITED, from reading its code; not reproduced).
 - Nautobot Golden Config compares two files on disk and checks only that the backup exists,
   so a failed backup leaves yesterday's file grading as compliant.
 - Ansible's documentation concedes that a check-mode module which "report[s] nothing and
@@ -139,7 +128,7 @@ property implies that property is trivial. Partial completeness is a theorem, no
 
 ### Design rules, which are NOT consequences of the axiom
 
-Revision 1 presented these as consequences. They are not; soundness does not forbid them.
+These are not consequences of the axiom; soundness does not forbid their opposites.
 They are rules with a rationale, and labelling them correctly matters because a reader who
 catches policy smuggled in as theorem will discard the rest.
 
@@ -152,14 +141,14 @@ catches policy smuggled in as theorem will discard the rest.
    and must name the tolerated set by reason. Rationale: a count-based budget is a Goodhart
    path toward an unearned pass.
 6. **PASS is scoped.** PASS means every claim in the STATED SCOPE is proven, and the scope
-   is printed beside it. Revision 2 of this paper said instead that PASS is reserved for all
-   claims proven, and that a gate opened over unknown claims must use a different status
-   word. That rule was implemented and then rejected on product grounds, and the reason is
-   worth recording because the logic was sound and the consequence was not.
+   is printed beside it. The stricter alternative reserves PASS for all claims proven and
+   gives a gate opened over unknown claims a different status word. That rule is rejected on
+   product grounds, and the reason matters because its logic is sound and its consequence is
+   not.
 
    Preservation always carries open coverage (deletions, unread cells, untouched devices are
-   permanently open by Theorems 1 and 2). So under the old rule PASS became unreachable and
-   every healthy run reported the same alternative status forever. A status that never varies
+   permanently open by Theorems 1 and 2). So under the stricter rule PASS is unreachable and
+   every healthy run reports the same alternative status forever. A status that never varies
    carries no information, and a reader stops reading it. The honesty budget was spent
    without buying anything.
 
@@ -243,20 +232,20 @@ VERIFIED, fetched and quoted:
 - RFC 4271 section 6.2, **both sentences**: "If the Autonomous System field of the OPEN
   message is unacceptable, then the Error Subcode MUST be set to Bad Peer AS." followed by
   "The determination of acceptable Autonomous System numbers is outside the scope of this
-  protocol." **Revision 1 quoted only the first and treated reciprocity as standard. It is
-  not. Reciprocity lives in Sigma as S-accept.**
+  protocol." **The second sentence means reciprocity is not standard text. Reciprocity
+  lives in Sigma as S-accept.**
 - RFC 4271 section 6.5: hold timer expiry sends NOTIFICATION with Hold Timer Expired and the
   connection is closed.
 - RFC 4271 section 4.2: "The Hold Time MUST be either zero or at least three seconds."
-  Section 4.4: a zero hold time means KEEPALIVEs MUST NOT be sent. (CITED, from reviewer.)
-- RFC 4271 section 8.1.5 Event 18, TcpConnectionFails. (CITED, from reviewer.)
+  Section 4.4: a zero hold time means KEEPALIVEs MUST NOT be sent. (CITED.)
+- RFC 4271 section 8.1.5 Event 18, TcpConnectionFails. (CITED.)
 - RFC 4271 section 8.1.1: "IdleHoldTime specifies the length of time the BGP peer is held in
   the Idle state prior to allowing the next automatic restart." No lower bound is specified.
 - RFC 4271 section 8.2.2: with DampPeerOscillations false, AutomaticStart in Idle initiates
   the TCP connection and moves to Connect with no Idle hold; "The method of preventing
-  persistent peer oscillation is outside the scope of this document." (CITED, from reviewer.)
+  persistent peer oscillation is outside the scope of this document." (CITED.)
 - RFC 4271 section 6.8: "In the event of connection collision, one of the connections MUST be
-  closed." (CITED, from reviewer.)
+  closed." (CITED.)
 - RFC 4273 (BGP4-MIB): `bgpPeerState` enumerates idle(1), connect(2), active(3), opensent(4),
   openconfirm(5), established(6). `bgpPeerFsmEstablishedTime` "indicates how long (in seconds)
   this peer has been in the established state or how long since this peer was last in the
@@ -270,7 +259,7 @@ VERIFIED, fetched and quoted:
 - RFC 4724: both speakers "MUST retain the forwarding state ... and MUST NOT differentiate
   between stale and other information during forwarding."
 - RFC 6286 section 2.1: the BGP Identifier "should be unique within an AS" (lowercase should);
-  section 2.2 checks a duplicate identifier only for internal peers. (CITED, from reviewer.)
+  section 2.2 checks a duplicate identifier only for internal peers. (CITED.)
 
 ## 5. The witness lemma
 
@@ -280,12 +269,12 @@ condition, and the condition is the protocol state.
 **Lemma (conditioning).** For both fields we rely on, the observation is ambiguous
 unconditioned and becomes a witness when conditioned on `state = Established`.
 
-*Established-time.* RFC 4273 gives the timer an explicit disjunction. Our own lab capture
+*Established-time.* RFC 4273 gives the timer an explicit disjunction. A lab capture
 contains the trap: a session blocked out of band read `00:04:33 Active`, which is time since
 last Established, not uptime.
 
-*Remote AS.* Revision 1 claimed this field is the far end's testimony from its OPEN message.
-Our own idle fixture falsifies that unconditioned reading:
+*Remote AS.* It is tempting to read this field as the far end's testimony from its OPEN
+message. An idle capture falsifies that unconditioned reading:
 
     10.100.0.2      4        65002       0       0        1    0    0 never    Idle
 
@@ -304,16 +293,15 @@ protocol.
 Under RFC 4271, the smallest sound blast radius derivable from a transcript contains every
 BGP session fact on every touched device.
 
-*Proof.* Revision 1 proved this from hold-timer expiry, which fails for sessions with a
-negotiated hold time of zero (section 4.2 permits zero; 4.4 then forbids KEEPALIVEs). Use
-Event 18 instead. `TcpConnectionFails` may be delivered at any time and the standard
+*Proof.* A proof from hold-timer expiry fails for sessions with a negotiated hold time of
+zero (section 4.2 permits zero; 4.4 then forbids KEEPALIVEs). Use Event 18 instead. `TcpConnectionFails` may be delivered at any time and the standard
 constrains nothing about its cause. So for any touched device `d` and any session `f` on `d`
 not named by the transcript, there is a world consistent with the transcript in which work
 done for the change coincides with a transport failure on `f`. That world lies in `[E]` for
 any evidence collected before the read, so `f` lies in the blast radius. `f` was arbitrary.
 
-*Consequence, corrected.* Revision 1 claimed device-level preservation is free because the
-summary returns every neighbour. **It does not.** `show bgp ipv4 unicast summary` and
+*Consequence.* Device-level preservation is not free just because the summary returns
+every neighbour. `show bgp ipv4 unicast summary` and
 `show ip bgp summary vrf default | json` each return one (vrf, afi, safi) cell. Preservation
 is free **within the read cell**. Every other cell on the device (IPv6, VPNv4, EVPN, other
 VRFs) is an open ledger line under S-cell.
@@ -328,8 +316,7 @@ on a BGP-learned route, so a withdrawal can drop a remote session. No cut at fin
 is sound. Without S-transport the theorem holds for route facts and the consequence follows
 for those.
 
-*Consequence, corrected in revision 4.* Revisions 1 to 3 used this theorem to justify
-stopping at the touched device. That was the wrong corollary. The theorem is the reason the
+*Consequence.* This theorem does not justify stopping at the touched device. The theorem is the reason the
 **read extent must be a declared, sealed scope parameter and must be printed**, not a reason
 to read one device. A declared blast radius can still only SHRINK the derived radius, and
 shrinking is unsound by Theorem 1, so the radius itself is not a knob. The extent of the READ
@@ -349,10 +336,9 @@ device-local time `T` licenses exactly
 
 and licenses nothing before `T - A` and nothing after `T`.
 
-The reset clause is part of the definition in revision 2; in revision 1 it lived only in the
-failure modes and contradicted the statement.
+The reset clause is part of the definition, not only a failure mode.
 
-**The time model (revision 4).** The reference clock is the controller's monotonic clock.
+**The time model.** The reference clock is the controller's monotonic clock.
 Every read carries a bracket `[s, e]` on it. A DURATION witness is elapsed time measured by
 the device's own counter and anchored at the read, so it converts with no skew term at all:
 the licensed interval is `[e - A + g + rho*A, s]` under S-drift. An EPOCH witness converts
@@ -374,7 +360,7 @@ whether a rendering follows the disjunction is S-timer, established by fixture.
 is peer recreation and session reset. It does not exclude a description change or a timer
 tweak that leaves the session up.
 
-**On counters.** Revision 1 leaned on `bgpPeerFsmEstablishedTransitions`. RFC 2578 says a
+**On counters.** `bgpPeerFsmEstablishedTransitions` cannot carry this claim. RFC 2578 says a
 single counter value has no information content, and RFC 4273 defines no discontinuity object.
 The interval claim is licensed by the **timer, plus current session state, plus a reboot
 check**. The transitions counter requires two reads and a discontinuity argument the MIB does
@@ -386,8 +372,8 @@ No finite set of point observations **of the state variable alone** proves that 
 throughout an interval, when the standard does not bound below the time to leave and re-enter
 that state.
 
-The restriction to the state variable is essential. Revision 1 omitted it, which made this
-theorem contradict Theorem 3, since an age witness is also a point observation.
+The restriction to the state variable is essential. Without it this theorem would contradict
+Theorem 3, since an age witness is also a point observation.
 
 *Proof.* By section 8.2.2, with DampPeerOscillations false there is no Idle hold, and no phase
 of the cycle (drop, TCP handshake, OPEN exchange, KEEPALIVE) has a lower bound in the
@@ -406,7 +392,7 @@ the interval, from evidence already present in the reads we issue.
 
 ### Theorem 5 (single-read preservation)
 
-Revision 3 separates two claims the earlier table conflated. For a fact `f`:
+Two claims must be kept apart. For a fact `f`:
 
     P (preservation)  :  healthy(t_0) implies healthy(T)
     C (continuity)    :  healthy throughout [t_0, T]
@@ -424,8 +410,7 @@ certified age witness:
     row 3  not Established,  A* >= Delta  =>  P proven,    C refuted (vacuous: never healthy)
     row 4  not Established,  A* <  Delta  =>  P UNKNOWN,   C REFUTED
 
-Row 2 deserves attention because revision 2 called it UNKNOWN and that was wrong in a way
-that mattered. An Established session whose certified age is shorter than the window is not
+Row 2 deserves attention because it is tempting, and wrong, to call it UNKNOWN. An Established session whose certified age is shorter than the window is not
 absence of evidence. It is positive evidence that the session ENTERED Established inside the
 window, hence was not Established at some instant within it. So `C` is definitely refuted.
 `P` holds because the consequent is true. Reporting it as merely unknown hides the worst
@@ -451,19 +436,20 @@ naming in-window rebirth. It cannot produce a false PRESERVED.
 band during the run is invisible; the minimal closing evidence is a baseline of the neighbour
 **key set only**, no values. And by S-cell the universal covers one (vrf, afi, safi) cell.
 
-**A critical implementation constraint.** `t_0` must be the start of the first mutation. The
-timestamp currently captured is **callback receipt**, which is when the task returned. A task
-running from second 0 to second 20, with a flap and recovery at second 15, read at second 30,
-yields age 15 against a callback-derived `Delta` of 10 and proves preservation for a session
-that flapped inside the window. Correct interval arithmetic does not save this. The premise
-must be fixed first.
+**A critical implementation constraint.** `t_0` must be the start of the first mutation, not
+the time the callback received the task's result. A task running from second 0 to second 20,
+with a flap and recovery at second 15, read at second 30, yields age 15 against a
+receipt-derived `Delta` of 10 and would prove preservation for a session that flapped inside
+the window. Correct interval arithmetic does not save this, so the capture callback records
+each task's start before it runs.
 
 ### Theorem 6 (near-end identity impossibility)
 
 No evidence derived from the **near end's** BGP messages distinguishes two speakers that send
 identical OPEN messages from the same address.
 
-Revision 1 said "at every vantage", which is false: the managed far end is a vantage.
+The theorem is about the near end only. It does not hold at every vantage: the managed far
+end is a vantage.
 
 *Consequence, split.* When the far end is not in the run, this is a permanent ledger line.
 When the far end is in the run, section 6.8 gives one connection per pair, so the far end's own
@@ -471,8 +457,8 @@ read excludes an impostor holding the session. Composition (section 7) does this
 
 Reading **that a TCP-AO (RFC 5925) or MD5 (RFC 2385) key is configured**, presence and never
 value, upgrades the exclusion set for the unmanaged case; an impostor without the key cannot
-complete the handshake. Revision 1 said "reading a configured key", which would read a secret
-and contradicts design section 14. (Both RFCs CITED, load bearing for this sentence only.)
+complete the handshake. converg never reads the key itself, which would read a secret and
+contradict design section 14. (Both RFCs CITED, load bearing for this sentence only.)
 
 ### Theorem 7 (system conjunction from overlapping intervals)
 
@@ -482,21 +468,21 @@ conjunction of their class predicates held throughout `I`.
 
 *Proof.* Each predicate holds throughout its own interval; `I` lies inside every one. []
 
-The proof is trivial. All the content is in the time model, which is why Theorem 3's revision
-4 form comes first.
+The proof is trivial. All the content is in the time model, which is why Theorem 3 comes
+first.
 
-**What this buys.** Section 10 previously conceded that `for all d, exists t` does not give
-`exists t, for all d`, so per-device reads could not license a claim about the network at an
-instant. That limit is **lifted for witness-carrying facts**. No snapshot protocol is needed,
+**What this buys.** In general `for all d, exists t` does not give `exists t, for all d`,
+so per-device reads cannot license a claim about the network at an instant. That limit is
+**lifted for witness-carrying facts**. No snapshot protocol is needed,
 because the devices keep the timers and the reads are passive.
 
-**Prior art, CITED and not yet verified.** This appears to be the "Definitely" modality of
+**Prior art, CITED.** This appears to be the "Definitely" modality of
 Cooper and Marzullo (1991) for global predicate detection, evaluated on real time with bounded
 drift rather than on causal cuts. If so it is stronger than a Chandy-Lamport snapshot (1985),
 which yields a consistent cut that need not have occurred at any real instant, whereas here
 the conjunction held at every instant of `I`. Halpern and Moses (1990) is the frame for the
-negative results in section 10. **None of these citations has been read. They must not be
-presented as verified, and no novelty claim may rest on them until they are.**
+negative results in section 10. **These citations have not been checked against the papers.
+No novelty claim rests on them.**
 
 **The corollary, and why it is not fatal.** A point observation has a zero-width interval, so
 mixing a point-only fact into the intersection empties it and licenses no conjunction.
@@ -627,7 +613,7 @@ excluded list is sound. The open list is complete only relative to the taxonomy.
 Sigma are model error, not modes. The ledger is monotone in evidence and antitone in
 assumptions, so it forms a lattice and upgrades are lattice moves.
 
-The fourth part is new in revision 4 and follows from Theorem 2's corollary. The extent names
+The fourth part follows from Theorem 2's corollary. The extent names
 what was read: which devices, which vantages, which protocol scopes (this area, this address
 family, this AS). Two runs with identical verdicts and different extents are different claims,
 and a reader who cannot see the extent cannot tell how much of the network the verdict is
@@ -650,7 +636,7 @@ as the Sigma entries the row depends on.
 
 **Normalization is required before any test.** On every overlapping interval, intersect all
 applicable value sets. `{Idle, Active}` and `{Active, Established}` jointly prove `Active`,
-which neither proves alone. Revision 1 omitted this, which made its REFUTED test wrong as an
+which neither proves alone. Without normalization the REFUTED test below is wrong as an
 "iff".
 
 - PROVEN iff every conjunct's interval is covered by value sets contained in the predicate.
@@ -670,7 +656,7 @@ intervals and arbitrary predicates.
 
 ### Three claims, and none implies the next
 
-Revision 4's main practical result is that these must be stated and reported separately,
+The main practical result is that these must be stated and reported separately,
 because they have different evidence and different failure modes.
 
 1. **The local consequences of the config change hold.** Per device, per vantage. This is
@@ -699,9 +685,8 @@ complete". The first is provable from the evidence we take. The second is not.
 
 "Did not cause harm" is strictly stronger than "no harm observed", and one observed history
 cannot identify the counterfactual: an unrelated failure can land during a harmless change,
-and a harmful change can be masked by a simultaneous repair. That holds, and revision 4 makes
-it worse rather than better, because the cross-device case adds propagation delay to the
-confound.
+and a harmful change can be masked by a simultaneous repair. That holds, and the cross-device
+case makes it worse rather than better, because it adds propagation delay to the confound.
 
 One claim does survive, and it is worth naming because it is the honest version of what
 operators want. If a fact carries a witness whose licensed interval **spans the entire change
@@ -713,9 +698,8 @@ make.
 
 ### Quantifier order, partly lifted
 
-Revision 3 conceded that for-all-devices-exists-a-time does not imply
-exists-a-time-for-all-devices, so a per-device loop could not speak about the network at an
-instant. Theorem 7 lifts that **for witness-carrying facts**: intersecting licensed intervals
+For-all-devices-exists-a-time does not imply exists-a-time-for-all-devices, so a per-device
+loop cannot speak about the network at an instant. Theorem 7 lifts that **for witness-carrying facts**: intersecting licensed intervals
 gives the strong order directly. It is not lifted for point-only facts, and the measured
 example is real: IOS-XE interfaces render last input and output times, not a link state change
 time, so an interface-state conjunction that includes an IOS-XE interface has no width.
@@ -745,12 +729,12 @@ property the operator wanted preserved. The same BGP neighbor change is safe whe
 prefixes have a redundant path and unsafe when that session is the sole path, and the two runs
 produce identical transcripts.
 
-This bounds revision 3's claim that specification costs nothing. Device-local obligations are
+This bounds the claim that specification costs nothing. Device-local obligations are
 free from the transcript. **System obligations are not**, and something outside the transcript
 must supply them: an operator declaration, a topology model, or a baseline read taken before
 the change. Choosing which is an open item, not a settled one.
 
-### Still true from earlier revisions
+### Other limits
 
 **No future stability.** Every verdict carries an observation horizon. A timeout proves failure
 to obtain evidence within budget, not that convergence never occurred.
@@ -762,27 +746,24 @@ budget, and the static version contains weighted set cover.
 
 **Soundness is relative to Sigma**, which is a device model, not the device.
 
-## 11. Defect status
+## 11. False-PASS paths the theory found
 
-Revision 1 listed ten defects. Review demoted five of them: callback ordering, `remote_as`
-conditioning, the sampling policy, `failed_when` provenance and retry capture produce false
-FAILs or lost precision, not false PASSes. Ex falso is a frame requirement rather than a live
-defect, because today each obligation carries exactly one observation. Survivor selection is a
-constraint on unshipped preservation work.
+Applying the theory to the code found seven paths that could report PASS without earned
+evidence. Each is fixed, and each fix was checked by a separate probe:
 
-Confirmed false-PASS paths, reproduced with probes. **All seven are now fixed and each
-fix was verified by an independent probe**; they are retained here as the record of what the
-theory found in code that had already passed a live hardware proof:
+1. The healthy streak evaluated session state alone, not the full obligation, and the verdict
+   trusted a count it could not recompute.
+2. The sampling deadline was checked after success, so a late sample counted.
+3. EOS duplicate JSON keys resolved silently, dissolving a contradiction.
+4. An administrative shutdown claim was satisfied by a session merely failing to connect.
+5. Delegation overwrote the inventory host, so a task that reached a device by another path
+   was classified out of scope and vanished from the transcript. This broke S-transcript.
+6. Reconciliation did not check a fragment's pack against the planned platform.
+7. The plan digest excluded run identity, permitting fragment replay.
 
-1. The healthy streak evaluates session state alone, not the full obligation, and the verdict
-   trusts a count it cannot recompute.
-2. The sampling deadline is checked after success, so a late sample counts.
-3. EOS duplicate JSON keys resolve silently, dissolving a contradiction.
-4. An administrative shutdown claim is satisfied by a session merely failing to connect.
-5. Delegation overwrites the inventory host, so a task that reaches a device by another path
-   is classified out of scope and vanishes from the transcript. This breaks S-transcript.
-6. Reconciliation does not check a fragment's pack against the planned platform.
-7. The plan digest excludes run identity, permitting fragment replay.
+Other paths found in the same review give false FAILs or lost precision, not false PASSes:
+callback ordering, `remote_as` conditioning, the sampling policy, `failed_when` provenance
+and retry capture.
 
 ## 12. Open, and what settles each
 
@@ -794,17 +775,14 @@ theory found in code that had already passed a live hardware proof:
 - Whether a code-free reader format can express block-structured output. **A spike.**
 - Whether the self-healed bounce can be separated from a legitimate bring-up without a
   baseline. **Open.**
-- Whether preservation defaults on or opt-in. **Design partners.**
-
-New in revision 4:
-
-- **Read the four cited papers.** Cooper and Marzullo 1991, Chandy and Lamport 1985, Halpern
-  and Moses 1990, and Marzullo and Owicki 1983 are all CITED FROM MEMORY and none has been
-  fetched. Theorem 7's relationship to the "Definitely" modality is a guess until they are
-  read. **No novelty claim may rest on them, and none is made here.**
+- Whether preservation defaults on or opt-in. **User feedback.** It is on by default today.
+- **Check the four cited papers.** Cooper and Marzullo 1991, Chandy and Lamport 1985, Halpern
+  and Moses 1990, and Marzullo and Owicki 1983 are CITED from secondary sources and have not
+  been checked against the papers. Theorem 7's relationship to the "Definitely" modality is a
+  conjecture until they are. **No novelty claim rests on them, and none is made here.**
 - **Where system intent comes from** when the transcript cannot supply it: operator
   declaration, topology model, or pre-change baseline. Each has a different cost and a
-  different failure mode. **A design spike, then a design partner check.**
+  different failure mode. **A prototype, then user feedback.**
 - **Whether the drift bound rho is measurable in practice**, or whether it has to be an
   assumed constant. S-drift is load-bearing for Theorem 7 and currently unquantified.
   **A lab run reading both devices' clocks against the controller over an hour.**

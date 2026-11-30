@@ -1,8 +1,9 @@
 # Live proof runbook
 
-Run from the repository root on the controller. Set `LAB_HOST` to the SSH name
-of the lab host. Use `.venv-dev` with ansible-core 2.20.8. Do not run Ansible on
-the lab host, which has 2.16.16. Do not change `meta/runtime.yml` to bypass its version gate.
+Run from the repository root on a controller that can reach the lab devices'
+management addresses, usually the containerlab host itself. Use `.venv-dev` with a
+supported ansible-core (see `docs/compatibility.md`). Do not change
+`meta/runtime.yml` to bypass its version gate.
 
 These are operator instructions, not a transcript. No live result is supplied.
 Read [README.md](README.md) for the lab layout.
@@ -10,109 +11,20 @@ Stop at any failed prerequisite. A nonzero command exit alone is not a converg
 FAIL. Each scenario needs a completed verdict, fresh evidence, and the intended
 cause. Do not use check mode, host limits, tag filters, or audit mode.
 
-## 0. Bystander hold
+## 1. Reach the devices
 
-Read the marker on the lab host before anything else:
-
-```bash
-ssh "$LAB_HOST" 'cat ~/converg-lab/NOT-AT-REST.txt 2>/dev/null || echo "no marker: lab at rest"'
-```
-
-If there is no marker, the lab is at rest and this section does not apply. If the
-marker declares a hold, the lab carries extra BGP sessions that are not part of
-any scenario. They are bystanders: sessions between loopbacks, reached by static
-routes over the fixture link. A live proof may run during the hold only by
-following every rule in this section and the hold notes in steps 3 to 10.
-
-During the 2026-09-27 hold the bystanders are:
-
-| Device | Peer | Held state | Purpose |
-| --- | --- | --- | --- |
-| ios-01 | 10.100.255.2 (Loopback0) | Established, Up/Down numeric | 8-day age clock |
-| ios-01 | 10.100.254.2 (Loopback1) | `Idle` | Idle age clock |
-| ios-01 | 10.100.253.2 (Loopback2) | `Idle (Admin)` | admin-shut age clock |
-| eos-01 | 10.100.255.1 (Loopback0) | `Established` | 8-day age clock |
-| eos-01 | 10.100.253.1 (Loopback2) | not Established, `peerStateIdleReason: Admin` | admin shut |
-
-eos-01 has no neighbor 10.100.254.1 on purpose. That is what holds the ios-01 side
-Idle. The OSPF segment (ios-01 Gi5, eos-01 Ethernet4, eos-02 Ethernet1) and the
-area 1 loopbacks (Loopback9) are also held. eos-02 runs no BGP.
-
-Never do any of these while a hold is declared. Each one ends the hold:
-
-- Redeploy or reboot any lab node, or reboot the lab host.
-- `write memory` or `copy running-config startup-config` on any device.
-- `clear ip bgp *` on ios-01, or a bare `clear ip bgp` on eos-01. A bare
-  `clear ip bgp` is a complete command on EOS that resets every peer.
-- Shut ios-01 GigabitEthernet2 or eos-01 Ethernet1. The static routes to the
-  loopbacks use the fixture link.
-- Add, remove, shut or clear any 10.100.25x.x neighbor, static route or loopback.
-- Change the BGP router id or the BGP process on either router.
-- Any OSPF clear or OSPF change on any router.
-- A filter broader than the two fixture data addresses 10.100.0.1 and 10.100.0.2.
-  A deny on all TCP 179 drops every bystander.
-
-No proof may start within 10 minutes of a dense capture window, and none may
-still be running when one opens. The windows are listed in
-`~/converg-lab-cert/schedule-table.txt` on the lab host. This keeps the ios-01
-vty lines free (it has five) and keeps the window reads clean.
-
-What converg reports about the bystanders. The scenario playbooks name only the
-fixture peers 10.100.0.2 and 10.100.0.1, so the bystanders create no intent
-obligation: scenario 1 still reports 6 obligations on 2 devices. (The 2026-09-18
-proof counted 8: IPv4 unicast activation was its own obligation then. The
-`bgp.neighbor.configured` row now reads the per-family summary, which lists only
-activated peers, so a configured neighbor that is not activated still fails.) converg treats
-every other peer in the read cell as a preservation subject and reports each
-bystander as a preservation finding. Only a REFUTED finding blocks the gate.
-UNKNOWN and PRESERVED do not. Expected findings, as read from the tree on
-2026-09-27:
-
-- ios-01 10.100.255.2: PRESERVED with `healthy_at_start` PROVEN while its age
-  renders as `hh:mm:ss` or `NdHHh` (up to 6 days), then UNKNOWN
-  `no_certified_age_witness` from `1w0d` until the `NwNd` rendering is certified.
-- ios-01 10.100.254.2 and 10.100.253.2: UNKNOWN, because non-Established ages are
-  not certified yet. Once they are certified: PRESERVED with `healthy_at_start`
-  REFUTED (the peer was already down before the change).
-- every eos-01 bystander: UNKNOWN `uncertified_clock_basis` until the EOS clock
-  basis is certified.
-
-These expectations follow the code, not the lab. Before each proof run, re-read
-`preservation.py` and the IOS and EOS BGP bindings on the tree you are proving,
-and adjust the expected findings to that tree. Never adjust the lab to match an
-expectation.
-
-A bystander that changes state during a run is REFUTED or REESTABLISHED, and a
-REFUTED finding fails the gate. That is converg working, but the attempt is not
-proof of the scenario. Stop and report it.
-
-Record the marker text and the bystander reads with each proof.
-
-## 1. Open the tunnel
-
-After any lab redeploy, clear both stale device keys on this controller. The
-third node, eos-02 on 127.0.0.1:46013, takes no part in these scenarios, so the
-proof tunnel does not forward its port.
+Deploy the lab as described in [README.md](README.md). After any redeploy, clear the
+old device host keys on the controller:
 
 ```bash
-ssh-keygen -R "[127.0.0.1]:46011"
-ssh-keygen -R "[127.0.0.1]:46012"
+ssh-keygen -R 172.30.32.11
+ssh-keygen -R 172.30.32.12
 ```
 
-Expect removal of old entries or a report that none exist. Stop for other
-errors. Host key checking is disabled for these disposable lab endpoints.
-
-In a separate terminal on this controller, run:
-
-```bash
-ssh -N -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:46011:127.0.0.1:46011 \
-  -L 127.0.0.1:46012:127.0.0.1:46012 "$LAB_HOST"
-```
-
-Expect the command to stay open without a prompt after login. Keep it running.
-A bind error or closed SSH connection is a failed prerequisite. Do not connect
-to an unrelated process already listening on either local port.
+Expect removal of old entries or a report that none exist. Host key checking is
+disabled for these disposable lab devices only. If the controller is not the
+containerlab host, forward SSH to both management addresses yourself and change
+`ansible_host` and `ansible_port` in `inventory.yml` to match.
 
 ## 2. Prepare the controller and collection
 
@@ -169,10 +81,10 @@ printf 'ANSIBLE_CONFIG=%s\nANSIBLE_COLLECTIONS_PATH=%s\n' \
 printf '%s\n' "$PROOF_ROOT"
 ```
 
-Expect core 2.20.8, converg.verify 0.1.0 in the temporary collection path,
-cisco.ios 11.4.2, and arista.eos 12.2.0. Record ansible.netcommon and ansible.utils
-versions too. The 2026-09-18 proof used 8.5.3 and 6.0.3 respectively. If these
-differ, record the difference and resolve compatibility before accepting proof.
+Expect a supported ansible-core, converg.verify 0.1.0 in the temporary collection
+path, and supported cisco.ios and arista.eos versions. Record ansible.netcommon and
+ansible.utils versions too. If a version is outside `docs/compatibility.md`, resolve
+compatibility before accepting proof.
 `sshpass` is required only for scenario 4. `.venv-dev` needs a supported
 network_cli SSH backend, `paramiko` or `pylibsshext`, before live runs.
 A missing command, missing collection, version warning, build failure, or
@@ -215,37 +127,14 @@ so the EOS read uses `show running-config section ^interface`.
 Expect both reads to succeed. Confirm IOS-XE 17.06.05 and EOS 4.32.0F, the two
 local AS values, and the addresses in the inventory record. IOS must be
 privilege 15. EOS must enter enable without a password. Inspect the actual
-interface names, addresses, link state, and IPv4 unicast settings. Compare the
-authoritative files under `~/converg-lab/` on the lab host with the copies in
-`lab/`. Preserve actual exports if available.
+interface names, addresses, link state, and IPv4 unicast settings, and compare
+them with `configs/` and `topology.clab.yml`.
 
 An SSH failure, parser error, missing interface address, disabled routing,
 wrong AS, or unexpected platform is a failed prerequisite. Resolve it outside
 the proof and record what changed. The playbook does not configure baseline
 interfaces or address-family policy. A configured but inactive address family
 can prevent the first PASS.
-
-During a bystander hold (step 0), the two BGP summaries also show the bystander
-rows. Expect on ios-01: 10.100.255.2 with a numeric State/PfxRcd, 10.100.254.2
-`Idle` or `Active`, 10.100.253.2 `Idle (Admin)`. Expect on eos-01: 10.100.255.1
-`Established`, and 10.100.253.1 not Established with `peerStateIdleReason`
-`Admin`. Record them. Stop if any bystander is missing or in another state.
-
-During a hold, also prove out of band that the vendor modules parse the
-bystander configuration (multihop, update-source, shutdown) before a merged run
-depends on them. These reads change nothing:
-
-```bash
-.venv-dev/bin/ansible ios-01 -i lab/inventory.yml -m cisco.ios.ios_bgp_global \
-  -a '{"state":"gathered"}' \
-  2>&1 | tee "$PROOF_ROOT/records/ios-bgp-gathered.txt"
-.venv-dev/bin/ansible eos-01 -i lab/inventory.yml -m arista.eos.eos_bgp_global \
-  -a '{"state":"gathered"}' \
-  2>&1 | tee "$PROOF_ROOT/records/eos-bgp-gathered.txt"
-```
-
-Expect both to succeed and to list the bystander neighbors. A parse failure
-blocks the proof: a merged run would fail in the same module.
 
 The scenario 2 filter goes on ios-01 GigabitEthernet2, the IOS-XE side of the
 fixture link (cEOS rejects interface ACLs; see step 6). Check that interface:
@@ -269,7 +158,7 @@ SSHPASS=admin sshpass -e ssh -T \
   -o StrictHostKeyChecking=no -o ConnectTimeout=15 \
   -o NumberOfPasswordPrompts=1 \
   -o PreferredAuthentications=password,keyboard-interactive \
-  -o PubkeyAuthentication=no -p 46012 admin@127.0.0.1 'show version' \
+  -o PubkeyAuthentication=no admin@172.30.32.12 'show version' \
   2>&1 | tee "$PROOF_ROOT/records/eos-shell-preflight.txt"
 ```
 
@@ -341,36 +230,6 @@ PY
 }
 ```
 
-During a bystander hold, also paste this function. It reads both BGP summaries
-out of band, with the capture callback disabled, into the attempt's directory:
-
-```bash
-bystander_read() {
-  local attempt="$1" when="$2"
-  mkdir -p "$PROOF_ROOT/records/bystanders"
-  .venv-dev/bin/ansible ios-01 -i lab/inventory.yml -m cisco.ios.ios_command \
-    -a '{"commands":["show clock","show bgp ipv4 unicast summary"]}' \
-    2>&1 | tee "$PROOF_ROOT/records/bystanders/$attempt-$when-ios.txt"
-  .venv-dev/bin/ansible eos-01 -i lab/inventory.yml -m arista.eos.eos_command \
-    -a '{"commands":["show clock","show ip bgp summary vrf default | json"]}' \
-    2>&1 | tee "$PROOF_ROOT/records/bystanders/$attempt-$when-eos.txt"
-}
-```
-
-Run `bystander_read <attempt> before` just before each `run_scenario` and
-`bystander_read <attempt> after` just after it. After the run, the ios-01
-10.100.255.2 Up/Down must equal its value before plus the elapsed time, at the
-grain it renders (seconds for `hh:mm:ss`, hours for `NdHHh`, days for `NwNd`).
-The eos-01 10.100.255.1 `upDownTime` must not have moved by more than a second.
-The Idle and Idle (Admin) rows must keep their state words. Anything else means
-the attempt disturbed the hold: stop and report before any further run.
-
-During a hold, every scenario below keeps the status and failure codes it
-expects without a hold. The evidence also lists each bystander as a preservation
-finding with the outcomes given in step 0. A bystander REFUTED or REESTABLISHED
-means a bystander moved during the run. That attempt is not proof of the
-scenario, even if its status matches: stop and report.
-
 Do not enable Bash `errexit` for these runs. Expected negative scenarios return
 nonzero from Ansible. The function records that code; its own final exit code
 only describes evidence extraction. Inspect `exit-status.txt`, `result.txt`,
@@ -380,8 +239,7 @@ rerun, for example `2-retry-1`. Never overwrite a failed attempt.
 ## 5. Scenario 1: the automation adds the neighbors
 
 Start without the fixture-link neighbors 10.100.0.2 (on ios-01) and 10.100.0.1
-(on eos-01). Never remove a 10.100.25x.x neighbor. Inspect the baseline reads
-first. If a target neighbor already exists, remove only that peer outside
+(on eos-01). Inspect the baseline reads first. If a target neighbor already exists, remove only that peer outside
 capture. Run each of these commands only for a peer that is present:
 
 ```bash
@@ -420,34 +278,24 @@ nothing. Resolve the cause before scenario 2.
 
 ## 6. Scenario 2: block BGP outside capture
 
-Note, 2026-10-15: `arista.eos.eos_config` and `cisco.ios.ios_config` worked
-under ansible.netcommon 8.7.1 on that date, in the prepare and cleanup steps of
-a Molecule run on this lab. Deviation 3 of the 2026-09-18 proof
-(`arista.eos.eos_config` broken) no longer holds. The direct SSH session below
-stays the documented path for the filter until a run that applies it with
-`cisco.ios.ios_config` is measured.
-
 The filter goes on ios-01 GigabitEthernet2, the interface checked in step 3.
 cEOS rejects interface ACLs with `% Unavailable command (not supported on this
-hardware platform)`, so the 2026-09-18 proof applied this filter on the IOS-XE
-side, and this step does the same. The ACL drops TCP 179 in both source-port and
-destination-port forms from 10.100.0.2 to 10.100.0.1 and permits all other IP
-traffic. It names only the two fixture data addresses, so the loopback
-bystanders of a hold keep their sessions. Never widen it: a deny on any TCP 179
-drops every bystander. SSH uses the management path. These changes affect
+hardware platform)`, so this step applies the filter on the IOS-XE side. The ACL
+drops TCP 179 in both source-port and destination-port forms from 10.100.0.2 to
+10.100.0.1 and permits all other IP traffic. It names only the two fixture data
+addresses, so any other BGP session in the lab keeps running. SSH uses the
+management path. These changes affect
 running config only; do not save them to startup config.
 
-Apply the lines over a direct SSH session, as on 2026-09-18. Ansible's config
-modules were not reliable for this out of band change on that date
-(`ansible.netcommon.cli_config` reported no change while skipping an interface
-stanza). Record the session:
+Apply the lines over a direct SSH session and record it. A direct session shows
+every line the device accepts or rejects:
 
 ```bash
-script -q -c 'ssh -o StrictHostKeyChecking=no -p 46011 admin@127.0.0.1' \
+script -q -c 'ssh -o StrictHostKeyChecking=no admin@172.30.32.11' \
   "$PROOF_ROOT/records/filter-create.txt"
 ```
 
-Log in with `admin`/`admin` and enter exactly these lines, then `exit`:
+Log in with the lab default credentials, `admin`/`admin`, and enter exactly these lines, then `exit`:
 
 ```text
 configure terminal
@@ -482,7 +330,7 @@ Check actual enforcement before the measured run:
 
 Expect working SSH, valid BGP summaries, configured peers with the same AS
 values, and a fixture session that cannot reestablish. Ping should still work.
-During a hold, the bystander rows must be unchanged. Check these outputs again
+Check these outputs again
 after at least one reconnect attempt. Preserve the second reads under new
 filenames. The ACL match counters in `show ip access-lists CONVERG_PROOF_BGP` help
 confirm packet drops. Do not use a single transient reset state as proof that
@@ -509,8 +357,8 @@ device sampling. Keep the filter attached throughout the run.
 Failed proof: PASS, no completed verdict, an unreachable device, a read/parser
 failure, a failed configuration task, or failure codes caused by anything other
 than the blocked session. Require `CONVERGENCE_TIMEOUT` without integrity,
-capture, automation, observation, or state-mismatch failures. A broken tunnel
-is not the negative scenario. Preserve failed attempts, then remove the filter.
+capture, automation, observation, or state-mismatch failures. Lost management
+reachability is not the negative scenario. Preserve failed attempts, then remove the filter.
 
 ## 7. Scenario 3: remove the filter and recover
 
@@ -519,7 +367,7 @@ scenario 2. The preflight required no previous inbound ACL, so there is no old
 attachment to restore. Use a recorded direct SSH session again:
 
 ```bash
-script -q -c 'ssh -o StrictHostKeyChecking=no -p 46011 admin@127.0.0.1' \
+script -q -c 'ssh -o StrictHostKeyChecking=no admin@172.30.32.11' \
   "$PROOF_ROOT/records/filter-remove.txt"
 ```
 
@@ -624,12 +472,6 @@ Check that the test ACL is gone and both devices remain reachable. Leave the
 intended neighbor change in place. Do not persist temporary faults or delete
 capture directories. If a run was interrupted, finish filter cleanup first.
 
-During a bystander hold the end state is different: fixture-link neighbors
-removed (10.100.0.2 on ios-01 and 10.100.0.1 on eos-01, with the step 5 reset
-commands); bystanders unchanged and still in their held state; test ACL gone.
-Take a final `bystander_read final after` and check it as in step 4. The
-end-of-hold cleanup expects no fixture-link neighbor and no ACL.
-
 Copy `docs/proof/live-proof-TEMPLATE.md` to a dated document only when filling it
 with actual observations. Include all five expanded commands, complete status
 lines, failure codes, evidence filenames, and SHA-256 values. Include the
@@ -644,16 +486,6 @@ If a sensitive artifact cannot be committed, record its digest and controlled
 storage location and mark that review limitation. The transcript must reference
 artifacts a reviewer can retrieve; a path in `/tmp` alone is not enough.
 
-After review, the operator can commit a filled transcript and its safe evidence
-by explicit path. This is a separate live execution step. Example, after setting
-`PROOF_DATE` to the actual run date and creating that file:
-
-```bash
-git add "docs/proof/live-proof-$PROOF_DATE.md"
-git commit -m "docs: record the live two vendor proof"
-```
-
-Stage any evidence files by their explicit paths too. Do not stage the template
-as a result. Do not use broad staging, merge, or push as part of this runbook.
-A live proof is complete only when all five scenarios have reviewable live
+After review, a filled transcript and its safe evidence can be proposed in a pull
+request. A live proof is complete only when all five scenarios have reviewable live
 evidence and the filled transcript is committed.

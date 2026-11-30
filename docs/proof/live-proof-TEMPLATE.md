@@ -18,13 +18,13 @@ Copy it to a dated file and fill it only from actual execution records.
 - Python SSH backend and version: <fill>
 - ios-01 actual device version and version output file: <fill>
 - eos-01 actual device version and version output file: <fill>
-- Authoritative lab topology/config files reviewed and export locations: <fill>
+- Lab topology and config files used, and export locations: <fill>
 - Differences from the lab files in this repository: <fill>
-- Tunnel command and confirmed endpoints: <fill>
+- How the controller reached each device (address and port): <fill>
 - EOS data interface and baseline inbound ACL: <fill>
 - Baseline routing and IPv4 unicast activation checks: <fill>
 - Baseline neighbor absence and reset commands, if needed: <fill>
-- Bystanders present (hold marker text and before/after bystander reads, or none): <fill>
+- Other BGP sessions present on the devices, with before and after reads, or none: <fill>
 - SSH shell preflight command, exit status, and output file: <fill>
 - Durable evidence and complete transcript location: <fill>
 - Unresolved limitations or deviations: <fill>

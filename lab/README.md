@@ -1,95 +1,95 @@
 # converg lab
 
-The first live proof ran on 2026-09-18 and all five scenarios passed. See
-[../docs/proof/live-proof-2026-09-18.md](../docs/proof/live-proof-2026-09-18.md).
+This folder holds a small containerlab topology for live tests of converg against
+real network operating systems, and five scenario playbooks that exercise PASS and
+FAIL on a BGP change. containerlab runs network operating systems in containers on
+one Linux host. No part of the unit or integration test suite needs this lab.
 
-The controller is this repository's `.venv-dev`, with ansible-core 2.20.8.
-The lab host has ansible-core 2.16.16, which is outside the collection contract.
-Keep `meta/runtime.yml` unchanged. Use the SSH tunnel in [RUNBOOK.md](RUNBOOK.md).
-In the commands below and in the runbook, `LAB_HOST` is the SSH name of the lab host.
+## What you need
 
-`topology.clab.yml` and `configs/*.cfg` are real exports, copied from
-`~/converg-lab/` on the lab host on 2026-09-18. `topology.clab.yml` and
-`configs/eos-02.cfg` were copied again on 2026-09-27, after the third node was
-added (the lab host keeps it as `ceos/eos-02.cfg`). The lab host remains
-authoritative; these files are a point-in-time copy.
+- A Linux host with [containerlab](https://containerlab.dev/) and Docker or Podman.
+- A Cisco c8000v IOS-XE 17.06.05 image built with
+  [vrnetlab](https://github.com/hellt/vrnetlab), and an Arista cEOS 4.32.0F image
+  imported from Arista. converg does not ship either image. Set the image names in
+  `topology.clab.yml` to the names on your host.
+- The development environment from [CONTRIBUTING.md](../CONTRIBUTING.md), with a
+  network_cli SSH backend in `.venv-dev` (`paramiko` or `pylibsshext`), and `sshpass`
+  on the controller for scenario 4.
 
-The device configs carry load-bearing comments recovered with them. Two are worth
-reading before any lab work: the IOS-XE box restricts its SSH host key algorithms
-to SHA-2 because Fedora's default crypto policy makes paramiko refuse SHA-1 RSA
-signatures, and the cEOS box needs `no switchport`, `ip routing`, and a local
-`username` line because none of those are its defaults.
-
-| Device | Reported platform | Local AS | Data address | Lab host SSH endpoint |
+| Device | Platform | Local AS | Data address | Management address |
 | --- | --- | --- | --- | --- |
-| ios-01 | Cisco c8000v IOS-XE 17.06.05 | 65001 | 10.100.0.1/30 | 127.0.0.1:46011 |
-| eos-01 | Arista cEOS 4.32.0F | 65002 | 10.100.0.2/30 | 127.0.0.1:46012 |
-| eos-02 | Arista cEOS 4.32.0F | no BGP | none at rest | 127.0.0.1:46013 |
+| ios-01 | Cisco c8000v IOS-XE 17.06.05 | 65001 | 10.100.0.1/30 | 172.30.32.11 |
+| eos-01 | Arista cEOS 4.32.0F | 65002 | 10.100.0.2/30 | 172.30.32.12 |
+| eos-02 | Arista cEOS 4.32.0F | no BGP | none at rest | 172.30.32.13 |
 
-eos-02 was added on 2026-09-27. It is a third OSPF speaker on a shared broadcast
-segment, the host bridge `convergbr0`, with ios-01 Gi5 and eos-01 Ethernet4. It
-is not in `inventory.yml` because no scenario uses it; add it there, and its port
-to the tunnel, when an OSPF live proof needs it.
+eos-02 is a third OSPF speaker on a shared broadcast segment, the host bridge
+`convergbr0`, with ios-01 Gi5 and eos-01 Ethernet4. It is not in `inventory.yml`
+because no scenario uses it yet. `veos.clab.yml` adds an optional Arista vEOS-lab
+router on the same bridge for ACL captures.
 
-The bridge is host state. Create it before the first deploy on a host and after
-every host reboot, or the deploy has no segment:
-`sudo ip link add convergbr0 type bridge && sudo ip link set convergbr0 up`.
+## Deploy
 
-ios-01 is a VM inside its container, and its NIC count is fixed when the VM
-starts. A new ios-01 link therefore needs a full destroy and deploy of the lab.
-A partial deploy would drop ios-01's links to eos-01, including the fixture link.
+The bridge is host state. Create it before the first deploy and after every host
+reboot, then deploy:
 
-## Bystander hold
+```sh
+sudo ip link add convergbr0 type bridge && sudo ip link set convergbr0 up
+cd lab
+sudo containerlab deploy -t topology.clab.yml
+```
 
-The lab can be in a declared hold: extra BGP sessions between loopbacks, held
-for days to measure device age renderings. The lab host then carries
-`~/converg-lab/NOT-AT-REST.txt`, which gives the dates, the bystander sessions
-and the commands that would end the hold. Read it before any lab work. Live
-proofs may still run during a hold, but only by the rules in
-[RUNBOOK.md](RUNBOOK.md) step 0.
+Add `--runtime podman` on a host that runs Podman. ios-01 is a VM inside its
+container and takes about 3 minutes before SSH answers. Its NIC count is fixed when
+the VM starts, so a new ios-01 link needs a full destroy and deploy.
 
-Both devices use `admin/admin`. EOS requires enable without a password.
-IOS is already privilege 15. The inventory records these supplied facts.
-Its controller group and variable layout are new fixture choices.
+The startup configs in `configs/` carry comments on the lines each platform needs.
+The IOS-XE router restricts its SSH host key algorithms to SHA-2, because some
+client crypto policies make paramiko refuse SHA-1 RSA signatures. The cEOS switches
+need `no switchport`, `ip routing` and a local `username` line, because none of those
+are cEOS defaults.
 
-## What the live proof settled
+## Credentials
 
-The container kinds, images, ports, interface names, link endpoints and routing
-settings are recorded in the exported files. IPv4 unicast activation is the
-default on both platforms, and the sessions established without it being set.
-cEOS rejects interface ACLs with "% Unavailable command (not supported on this
-hardware platform)", so the scenario 2 filter goes on the IOS-XE side. The cEOS
-nodes need the `iptables -P INPUT ACCEPT` post-deploy commands in
-`topology.clab.yml`, because the lab host kernel lacks the `ip_tables` module.
-Scenario 4 needs `sshpass` on the controller, and `.venv-dev` needs a
-network_cli SSH backend (`paramiko` or `pylibsshext`).
+Every device uses `admin`/`admin`. These are lab defaults, set in `configs/` so
+Ansible can log in to a fresh lab. Never reuse them outside this lab. EOS enters
+enable without a password. IOS-XE is already at privilege 15. Host key checking is
+off in `inventory.yml` because the lab is rebuilt often.
 
-Compare these files with the authoritative files on the lab host before running.
-Preserve actual exports with the proof after checking them for credentials. Do
-not replace an unknown with a guessed image, interface name, or command result.
+## Run the scenarios
 
-## Runnable fixtures
+`inventory.yml` assumes Ansible runs on the containerlab host and reaches the
+management addresses directly. From another machine, forward SSH to each device and
+change `ansible_host` and `ansible_port` to match.
 
-`change-bgp.yml` has two plays. The first imports the two real vendor tasks from
-`tasks/add-neighbors.yml`. The second runs `converg.verify.run` on localhost.
-Cisco uses `neighbors`. Arista uses `neighbor`. Both use `state: merged`.
+[RUNBOOK.md](RUNBOOK.md) gives the exact steps, the expected verdict of each scenario,
+and what makes a run count as proof:
 
-`scenario-1-pass.yml` imports that playbook. Scenarios 2 and 3 run it again after
-an operator changes an ingress ACL on ios-01 GigabitEthernet2 outside the captured
-playbook.
+- `change-bgp.yml` has two plays. The first imports the vendor tasks in
+  `tasks/add-neighbors.yml`, which add the BGP neighbor on both ends. The second runs
+  `converg.verify.run` on localhost. Cisco uses `neighbors`, Arista uses `neighbor`,
+  and both use `state: merged`.
+- `scenario-1-pass.yml` imports that playbook and expects PASS. Scenarios 2 and 3 run
+  it again after an ingress ACL on ios-01 GigabitEthernet2 blocks BGP outside the
+  captured playbook (FAIL with `CONVERGENCE_TIMEOUT`), and after the ACL is removed
+  (PASS).
+- `scenario-4-unsupported.yml` runs a shell task for inventory host `eos-01` that
+  reads EOS over SSH. Only that task uses a local connection, and it is not
+  delegated. converg has no adapter for the shell module, so the expected result is
+  a scoped `converg PASS` whose summary names the shell task as unclaimed, for
+  example `unclaimed: task 6 ansible.builtin.shell on eos-01 (no_adapter_for_action)`.
+- `scenario-5-ignored-failure.yml` asks the EOS module to merge AS 65003 over the
+  running AS 65002. arista.eos rejects that conflict with `Only one bgp instance is
+  allowed per device` before sending changes, and Ansible ignores the error. converg
+  must report FAIL with `AUTOMATION_FAILED`.
 
-`scenario-4-unsupported.yml` runs a shell task associated with inventory host
-`eos-01`. Only that task uses a local connection. Its shell runs SSH to the real
-EOS endpoint. There is no delegation. A successful shell read is necessary for
-the expected result: a scoped `converg PASS` whose summary names the shell task as
-unclaimed, for example
-`unclaimed: task 6 ansible.builtin.shell on eos-01 (no_adapter_for_action)`.
-A shell task using `network_cli` would fail before execution and exercise
-`AUTOMATION_FAILED` instead. The local SSH wrapper is an
-explicit fixture choice, not a claim that EOS supports the Ansible shell module.
+## Platform notes
 
-`scenario-5-ignored-failure.yml` asks the real EOS module to merge AS 65003 over
-the existing AS 65002. Installed arista.eos 12.2.0 source rejects that conflict
-with `Only one bgp instance is allowed per device` before sending changes.
-The operator must confirm that actual rejection. This choice avoids inventing a
-failure with `failed_when` and avoids sending an invalid AS to the router.
+IPv4 unicast activation is the default on both platforms, and the sessions
+establish without it being set. cEOS rejects interface ACLs with "% Unavailable
+command (not supported on this hardware platform)", so the scenario 2 filter goes on
+the IOS-XE side. On a host kernel without the `ip_tables` module, cEOS drops inbound
+BGP until the `iptables -P INPUT ACCEPT` commands in `topology.clab.yml` run after
+deploy.
+
+A record of a past live run is in
+[docs/proof/live-proof-2026-09-18.md](../docs/proof/live-proof-2026-09-18.md).

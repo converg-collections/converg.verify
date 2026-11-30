@@ -12,7 +12,7 @@ c8000v and a cEOS. All five passed. The lab was restored to its unpeered baselin
 | Vendor collections | cisco.ios 11.4.2, arista.eos 12.2.0, ansible.netcommon 8.5.3 |
 | ios-01 | Cisco c8000v IOS-XE 17.06.05, AS 65001, 10.100.0.1/30 |
 | eos-01 | Arista cEOS 4.32.0F, AS 65002, 10.100.0.2/30 |
-| Reachability | SSH tunnel from the controller to the lab host, ports 46011 and 46012 |
+| Reachability | SSH port forwarding from the controller to both devices |
 
 The lab host runs ansible-core 2.16.16, which is outside the collection contract
 (`requires_ansible: ">=2.20.0,<2.21.0"`). The proof therefore ran from the controller on

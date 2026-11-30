@@ -1,10 +1,11 @@
 ---
-# Run Ansible on this controller. An SSH tunnel through the lab host is required:
-# ssh -N -L 46011:127.0.0.1:46011 -L 46012:127.0.0.1:46012 "$LAB_HOST"
-# Both devices use admin/admin. These are lab credentials.
+# Run Ansible on the containerlab host, which reaches the management addresses in
+# topology.clab.yml. From another controller, forward SSH to each device and change
+# ansible_host and ansible_port to match.
+# admin/admin are the lab default credentials set in configs/. Never reuse them.
 # Host key checking is off for this disposable lab only. After any redeploy:
-# ssh-keygen -R "[127.0.0.1]:46011"
-# ssh-keygen -R "[127.0.0.1]:46012"
+# ssh-keygen -R 172.30.32.11
+# ssh-keygen -R 172.30.32.12
 all:
   children:
     routers:
@@ -14,16 +15,15 @@ all:
         ansible_connection: ansible.netcommon.network_cli
         ansible_command_timeout: 90
         ansible_host_key_checking: false
+        ansible_port: 22
       hosts:
         ios-01:
-          ansible_host: 127.0.0.1
-          ansible_port: 46011
+          ansible_host: 172.30.32.11
           ansible_network_os: cisco.ios.ios
           # IOS-XE is already privilege 15. Do not run enable.
           ansible_become: false
         eos-01:
-          ansible_host: 127.0.0.1
-          ansible_port: 46012
+          ansible_host: 172.30.32.12
           ansible_network_os: arista.eos.eos
           # cEOS starts SSH in unprivileged mode. There is no enable password.
           ansible_become: true

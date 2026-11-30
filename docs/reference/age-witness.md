@@ -189,6 +189,7 @@ five-second initial delay is unchanged. Persistent RPC integration also checks
 the actual per-device command count, retained timing, artifact digest, and
 verdict. Real Ansible callback tests cover shared loop starts.
 
-The earlier duration guard results are in [the guard proof](age-witness-guards.md).
+The duration guards and their tests are listed in
+[the age witness mutation tests](age-witness-guards.md).
 Clock anchor, drift, schema, and replay mutations are declared in
 `tests/guard_proofs/device_clock.json`.

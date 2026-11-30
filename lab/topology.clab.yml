@@ -1,37 +1,36 @@
-# converg lab: one Cisco IOS-XE, two Arista EOS.
-#   Before the first deploy on a host (and after a host reboot), create the segment bridge:
-#     sudo ip link add convergbr0 type bridge && sudo ip link set convergbr0 up
-#   Deploy  ON the lab host: sudo containerlab deploy  -t topology.clab.yml --runtime podman
-#   Destroy ON the lab host: sudo containerlab destroy -t topology.clab.yml --runtime podman
-# containerlab runs on podman here; the docker socket is disabled, so --runtime podman is required.
+# converg lab: one Cisco IOS-XE router and two Arista EOS switches, for containerlab.
 #
-# The fixture starts UNPEERED on purpose. Each BGP router carries a BGP process with its own local
-# AS and router-id and ZERO configured neighbors in its startup config. converg's test automation
-# adds the neighbor on both ends and then verifies the session reaches Established. Do not add a
-# neighbor here. During a declared hold, running config may carry loopback bystander sessions;
-# see ~/converg-lab/NOT-AT-REST.txt and lab/RUNBOOK.md.
+#   Before the first deploy, and after every host reboot, create the segment bridge:
+#     sudo ip link add convergbr0 type bridge && sudo ip link set convergbr0 up
+#   Deploy:  sudo containerlab deploy  -t topology.clab.yml
+#   Destroy: sudo containerlab destroy -t topology.clab.yml
+#   Add --runtime podman to both commands on a host that runs podman instead of docker.
+#
+# You supply the images. Build the c8000v image with vrnetlab and import the cEOS image
+# from Arista, then set the image names below to the names on your host.
+#
+# The fixture starts UNPEERED on purpose. Each BGP router carries a BGP process with its own
+# local AS and router-id and no configured neighbors in its startup config. The test
+# automation adds the neighbor on both ends, and converg verifies the session reaches
+# Established. Do not add a neighbor here.
 #
 # Nodes:
 #   ios-01  Cisco c8000v  AS 65001  router-id 10.100.255.1  Loopback0 10.100.255.1/32
 #   eos-01  Arista cEOS   AS 65002  router-id 10.100.255.2  Loopback0 10.100.255.2/32
-#   eos-02  Arista cEOS   no BGP    router-id 10.100.255.3  Loopback0 10.100.255.3/32   NEW
+#   eos-02  Arista cEOS   no BGP    router-id 10.100.255.3  Loopback0 10.100.255.3/32
 # Links:
-#   ios-01:Gi2 (10.100.0.1/30) <-> eos-01:eth1 (10.100.0.2/30)   BGP fixture link. Do not reuse.
+#   ios-01:Gi2 (10.100.0.1/30) <-> eos-01:eth1 (10.100.0.2/30)   BGP fixture link
 #   ios-01:Gi3 <-> eos-01:eth2   spare, unaddressed
 #   ios-01:Gi4 <-> eos-01:eth3   spare, unaddressed
-#   ios-01:Gi5, eos-01:eth4, eos-02:eth1 on bridge convergbr0   OSPF broadcast segment   NEW
+#   ios-01:Gi5, eos-01:eth4, eos-02:eth1 on bridge convergbr0   OSPF broadcast segment
 #
-# The two spare links exist so a two-member LACP bundle can be built and one member deliberately
-# broken while the other stays healthy. The fixture link cannot carry that measurement because it
-# is addressed and load bearing. Leave the spares unaddressed and unbundled at rest.
-# The segment exists so three routers share one broadcast network: with two of them at OSPF
-# priority 0 it holds a DROther to DROther adjacency in 2WAY. Unaddressed at rest.   NEW
+# The two spare links let a two-member LACP bundle be built and one member broken while the
+# other stays healthy. Leave them unaddressed and unbundled at rest. The segment lets three
+# routers share one broadcast network for OSPF captures. eos-02 is not in inventory.yml
+# because no scenario uses it yet.
 #
-# The c8000v is a full VM inside its container and needs roughly 3 minutes before SSH answers.
-# Its NIC count is fixed when the VM starts, so any new ios-01 link means a full redeploy.   NEW
-# A vEOS-lab router, veos-01, runs as its own lab from veos.clab.yml and shares the segment
-# bridge convergbr0 (Ethernet1). It is deployed and destroyed separately; never add it here
-# without the full-redeploy cost above.
+# The c8000v is a VM inside its container and needs about 3 minutes before SSH answers.
+# Its NIC count is fixed when the VM starts, so any new ios-01 link needs a full redeploy.
 name: converg-lab
 
 mgmt:
@@ -41,25 +40,22 @@ mgmt:
 topology:
   kinds:
     cisco_c8000v:
-      # Image repository on this host is localhost/vrnetlab/cisco_c8000v, not localhost/cisco_c8000v.
-      image: localhost/vrnetlab/cisco_c8000v:17.06.05
+      image: vrnetlab/cisco_c8000v:17.06.05
     arista_ceos:
-      image: localhost/ceos:4.32.0F
+      image: ceos:4.32.0F
 
   nodes:
     ios-01:
       kind: cisco_c8000v
       mgmt-ipv4: 172.30.32.11
-      startup-config: ios/ios-01.cfg
-      ports: ["127.0.0.1:46011:22"]
+      startup-config: configs/ios-01.cfg
 
     eos-01:
       kind: arista_ceos
       mgmt-ipv4: 172.30.32.12
-      startup-config: ceos/eos-01.cfg
-      ports: ["127.0.0.1:46012:22"]
-      # This host's kernel lacks the ip_tables module, so cEOS boots with a broken control-plane
-      # firewall that silently drops inbound BGP. Open it post-deploy.
+      startup-config: configs/eos-01.cfg
+      # On a host kernel without the ip_tables module, cEOS boots with a control-plane
+      # firewall that silently drops inbound BGP. These commands open it after deploy.
       exec:
         - iptables -P INPUT ACCEPT
         - iptables -P OUTPUT ACCEPT
@@ -67,8 +63,7 @@ topology:
     eos-02:
       kind: arista_ceos
       mgmt-ipv4: 172.30.32.13
-      startup-config: ceos/eos-02.cfg
-      ports: ["127.0.0.1:46013:22"]
+      startup-config: configs/eos-02.cfg
       exec:
         - iptables -P INPUT ACCEPT
         - iptables -P OUTPUT ACCEPT
