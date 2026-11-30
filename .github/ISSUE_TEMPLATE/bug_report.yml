@@ -4,25 +4,77 @@ title: "bug: "
 body:
   - type: markdown
     attributes:
-      value: "For sensitive reports, follow SECURITY.md. Do not attach secrets or private device output."
+      value: "For sensitive reports, follow SECURITY.md. Do not attach secrets or private device output. Replace addresses and names you cannot share with synthetic values."
+  - type: textarea
+    id: summary
+    attributes:
+      label: converg summary line
+      description: Paste the `converg PASS` or `converg FAIL` line from the job output, and the `converg evidence` line if there is one.
+      render: text
+    validations:
+      required: true
   - type: textarea
     id: behavior
     attributes:
       label: Expected and actual behavior
-      description: Include the verdict and its stated scope when relevant.
+      description: What did you expect converg to report, and what did it report? Include the stated scope when it matters.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - Cisco IOS-XE
+        - Arista EOS
+        - OpenShift
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: service
+    attributes:
+      label: Service
+      multiple: true
+      options:
+        - BGP
+        - VRF
+        - ACL
+        - OSPF
+        - EtherChannel and LACP
+        - OpenShift route advertisement
+        - Capture, evidence or the run role
+        - Other
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
       label: Reproduction
-      description: Provide a minimal playbook and synthetic configuration.
+      description: A minimal playbook and synthetic configuration that show the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: ansible-version
+    attributes:
+      label: ansible --version
+      description: Paste the output of `ansible --version`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: collections
+    attributes:
+      label: ansible-galaxy collection list
+      description: Paste the lines for converg.verify, ansible.netcommon, ansible.utils, cisco.ios, arista.eos and kubernetes.core.
+      render: text
     validations:
       required: true
   - type: textarea
     id: environment
     attributes:
-      label: Environment
-      description: Commit, Ansible, Python, collection versions, device platform, and device software.
+      label: Device and environment
+      description: The device platform and software version, the converg commit if you built from source, and whether the job ran in AAP or on the command line.
     validations:
       required: true
