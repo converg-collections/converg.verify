@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - The public summary line puts a failure's cause and fix text ahead of the scope
+    listing. An overlong cause is cut only between words and points to the full
+    evidence file.

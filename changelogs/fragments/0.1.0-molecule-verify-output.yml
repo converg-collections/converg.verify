@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - The Molecule verify playbook prints the evidence check and the verdict at default
+    verbosity. The example README quotes the replayed results and the capture scope.

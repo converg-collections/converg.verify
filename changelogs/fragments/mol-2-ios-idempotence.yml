@@ -1,5 +1,0 @@
----
-bugfixes:
-  - >-
-    The Molecule VRF example states ``stitching: false`` for IOS-XE route targets.
-    This prevents the vendor module from resending targets that already match.
