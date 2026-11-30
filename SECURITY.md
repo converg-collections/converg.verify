@@ -5,10 +5,10 @@ branch. No released version has a support commitment yet.
 
 ## Report a vulnerability
 
-Do not post credentials, private device output, or exploit details in a public issue.
-If the repository's Security tab offers **Report a vulnerability**, use that private
-channel. Otherwise, open an issue requesting a private contact from `@eparenti`,
-without technical details, and wait for that contact before sending the report.
+Report vulnerabilities privately through GitHub private vulnerability reporting:
+open the repository's **Security** tab and select **Report a vulnerability**. Only the
+maintainers can read the report. Do not post credentials, private device output, or
+exploit details in a public issue.
 
 Include the affected commit, environment versions, expected behavior, observed
 behavior, and a minimal reproduction with synthetic values. A verification PASS
