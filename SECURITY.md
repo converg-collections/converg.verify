@@ -19,7 +19,7 @@ based on missing, altered, or unrelated evidence is a security concern.
 Converg reads devices using the job's credentials and writes evidence on the
 controller. Protect those credentials and restrict access to retained artifacts.
 An evidence digest needs an independently retained trusted record to detect later
-changes. Read [the architecture and threat model](docs/design.md) and
-[the coverage contract](docs/reference/scoped-pass-coverage.md).
+changes. Read [the architecture and threat model](docs/design/design.md) and
+[the coverage contract](docs/design/reference/scoped-pass-coverage.md).
 
 Automated checks do not replace a security review or establish production approval.

@@ -2,7 +2,7 @@
 
 Run from the repository root on a controller that can reach the lab devices'
 management addresses, usually the containerlab host itself. Use `.venv-dev` with a
-supported ansible-core (see `docs/compatibility.md`). Do not change
+supported ansible-core (see `docs/user/compatibility.md`). Do not change
 `meta/runtime.yml` to bypass its version gate.
 
 These are operator instructions, not a transcript. No live result is supplied.
@@ -83,7 +83,7 @@ printf '%s\n' "$PROOF_ROOT"
 
 Expect a supported ansible-core, converg.verify 0.1.0 in the temporary collection
 path, and supported cisco.ios and arista.eos versions. Record ansible.netcommon and
-ansible.utils versions too. If a version is outside `docs/compatibility.md`, resolve
+ansible.utils versions too. If a version is outside `docs/user/compatibility.md`, resolve
 compatibility before accepting proof.
 `sshpass` is required only for scenario 4. `.venv-dev` needs a supported
 network_cli SSH backend, `paramiko` or `pylibsshext`, before live runs.
@@ -472,7 +472,7 @@ Check that the test ACL is gone and both devices remain reachable. Leave the
 intended neighbor change in place. Do not persist temporary faults or delete
 capture directories. If a run was interrupted, finish filter cleanup first.
 
-Copy `docs/proof/live-proof-TEMPLATE.md` to a dated document only when filling it
+Copy `docs/design/proof/live-proof-TEMPLATE.md` to a dated document only when filling it
 with actual observations. Include all five expanded commands, complete status
 lines, failure codes, evidence filenames, and SHA-256 values. Include the
 preflight, filter, recovery, and rejected-AS records. Mark incomplete or failed

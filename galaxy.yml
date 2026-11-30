@@ -32,9 +32,9 @@ build_ignore:
   # Only docs/docsite ships. It holds the user guide for the collection docsite.
   - docs/*.md
   - docs/*.html
-  - docs/proof
-  - docs/reference
-  - docs/theory
+  - docs/contributors
+  - docs/design
+  - docs/user
   - lab
   - pyproject.toml
   - requirements-dev.txt

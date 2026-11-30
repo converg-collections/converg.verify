@@ -92,4 +92,4 @@ BGP until the `iptables -P INPUT ACCEPT` commands in `topology.clab.yml` run aft
 deploy.
 
 A record of a past live run is in
-[docs/proof/live-proof-2026-09-18.md](../docs/proof/live-proof-2026-09-18.md).
+[docs/design/proof/live-proof-2026-09-18.md](../docs/design/proof/live-proof-2026-09-18.md).

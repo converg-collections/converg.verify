@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml)
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
-[![Status: development](https://img.shields.io/badge/status-in%20development-yellow)](docs/coverage.md)
+[![Status: development](https://img.shields.io/badge/status-in%20development-yellow)](docs/user/coverage.md)
 
 **Verify network changes from the Ansible tasks that ran.**
 
@@ -42,7 +42,7 @@ Append a final verification play after your configuration plays:
 Include `localhost` in your inventory and any execution limit. The final play
 must run. The default `enforce` mode fails the play when verification fails.
 
-Start with [installation](docs/getting-started.md), then follow the
+Start with [installation](docs/user/getting-started.md), then follow the
 [complete verification guide](docs/docsite/rst/guide_verify.rst).
 The same workflow runs inside an AAP execution environment.
 
@@ -51,8 +51,8 @@ The same workflow runs inside an AAP execution environment.
 Supported changes include BGP, VRFs, ACLs, OSPF, and EtherChannel/LACP on
 IOS-XE and EOS, plus OpenShift 4.22 route advertisement.
 Coverage is specific to supported tasks and fields.
-See [implemented coverage and validation limits](docs/coverage.md) and
-[supported Ansible, Python, and collection versions](docs/compatibility.md).
+See [implemented coverage and validation limits](docs/user/coverage.md) and
+[supported Ansible, Python, and collection versions](docs/user/compatibility.md).
 
 The recorded IOS-XE replay reports `converg PASS: 6 obligations met on 1 device; scope: ...`
 and `0 unclaimed tasks, 0 unclaimed leaves on 0 devices`. Live Molecule runs on
@@ -66,10 +66,10 @@ configure devices, repair changes, or provide continuous monitoring.
 ## Documentation
 
 - [Verification and evidence handling](docs/docsite/rst/guide_verify.rst)
-- [Coverage contract](docs/reference/scoped-pass-coverage.md) and [preservation limits](docs/reference/preservation.md)
-- [Architecture and trust boundaries](docs/design.md)
+- [Coverage contract](docs/design/reference/scoped-pass-coverage.md) and [preservation limits](docs/design/reference/preservation.md)
+- [Architecture and trust boundaries](docs/design/design.md)
 - [Molecule examples](extensions/molecule/README.md)
-- [Roadmap](docs/roadmap.md)
+- [Roadmap](docs/user/roadmap.md)
 
 ## Contribute
 

@@ -449,6 +449,6 @@ def test_the_reference_names_every_closed_availability_reason():
 
     from ansible_collections.converg.verify.plugins.plugin_utils import coverage
 
-    reference = Path(__file__).parents[2] / "docs/reference/scoped-pass-coverage.md"
+    reference = Path(__file__).parents[2] / "docs/design/reference/scoped-pass-coverage.md"
     text = " ".join(reference.read_text().split())
     assert [reason for reason in sorted(coverage.AVAILABILITY_REASONS) if f"`{reason}`" not in text] == []

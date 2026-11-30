@@ -17,7 +17,7 @@ mkdir -p .build
 
 The version in the development artifact is not a release announcement.
 
-Follow [Verify a network change](docsite/rst/guide_verify.rst) to enable capture,
+Follow [Verify a network change](../docsite/rst/guide_verify.rst) to enable capture,
 create an inventory, make a change, and run verification. Keep the final
 `localhost` play in the job's inventory limit.
 
@@ -30,12 +30,14 @@ line from the job output. An execution environment may be temporary, so arrange
 artifact retention before relying on later evidence checks.
 
 Use the evidence line from a trusted record such as retained AAP job events.
-The [guide](docsite/rst/guide_verify.rst) explains verification modes, storage,
+The [guide](../docsite/rst/guide_verify.rst) explains verification modes, storage,
 and evidence checks. A successful job exit alone does not prove Converg ran.
 
 ## OpenShift reader
 
 The optional OpenShift API reader also needs the packages in
-[`requirements-openshift.txt`](../requirements-openshift.txt). Install them in
-the same environment as Ansible. The [coverage page](coverage.md) states the
-remaining cluster and provider validation limits.
+[`requirements-openshift.txt`](../../requirements-openshift.txt). Install them in
+the same environment as Ansible. [OpenShift reader setup](openshift-reader.md)
+shows how to create the read-only cluster credentials and declare them on the
+inventory host. The [coverage page](coverage.md) states the remaining cluster and
+provider validation limits.

@@ -1,7 +1,12 @@
-# Cluster reader credentials
+# OpenShift reader setup
+
+converg reads an OpenShift cluster through the Kubernetes API with its own
+read-only credentials. This page shows how to create them and declare them on the
+inventory host.
 
 Install `requirements-openshift.txt` in the controller's Python environment. Apply
-`files/openshift-reader.yml` with an administrator's kubeconfig, then build a
+[`files/openshift-reader.yml`](../../files/openshift-reader.yml), which ships with the
+collection, with an administrator's kubeconfig, then build a
 kubeconfig for `system:serviceaccount:openshift-frr-k8s:converg-reader` using a
 short-lived token. The role grants only get and list on the seven observed resources.
 

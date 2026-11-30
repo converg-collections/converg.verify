@@ -27,7 +27,7 @@ REPORT = re.compile(r'converg (PASS|FAIL): .*; evidence head at decide: ([0-9a-f
 
 def recipe():
     """The recipe exactly as the design document prints it."""
-    path = REPO / 'docs' / 'design.md'
+    path = REPO / 'docs' / 'design' / 'design.md'
     text = path.read_text()
     section = text[text.index('### The evidence witness and the check after the run'):]
     start = section.index('```python\n') + len('```python\n')

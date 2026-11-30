@@ -19,7 +19,7 @@ you write code.
 
 The tests and `scripts/sanity.sh` run Ansible from a virtual environment named
 `.venv-dev` in the repository root. Use a supported ansible-core and Python pair
-from the [compatibility guide](docs/compatibility.md).
+from the [compatibility guide](docs/user/compatibility.md).
 
 ```sh
 python3.13 -m venv .venv-dev

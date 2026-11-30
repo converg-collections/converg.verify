@@ -3,9 +3,9 @@
 Converg is in development. Support is through
 [GitHub issues](https://github.com/converg-collections/converg.verify/issues); no response time is promised.
 
-Read the [installation guide](docs/getting-started.md),
+Read the [installation guide](docs/user/getting-started.md),
 [verification guide](docs/docsite/rst/guide_verify.rst), and
-[compatibility table](docs/compatibility.md) before reporting a problem.
+[compatibility table](docs/user/compatibility.md) before reporting a problem.
 
 For a bug, include the commit, Ansible and Python versions, vendor collection
 versions, device software version, expected result, and actual result. Use

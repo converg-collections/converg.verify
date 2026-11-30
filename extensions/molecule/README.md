@@ -229,9 +229,9 @@ EOS:
 converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_or_unaddressed: unreadable (field_unreadable); evidence needed from vrf.connected / connected route, or no address to route to evaluate conditional on router-01; converg does not read IPv6 addresses on this platform yet, so it cannot tell an unaddressed member from one with only an IPv6 address; no later read can change this; vrf_interface on router-01: Loopback101 connected_prefix_present unreadable (field_unreadable; Loopback101 holds no address converg can see: never set, or removed by the VRF join (IOS-XE and EOS both remove it); set the address after the interface joins the VRF); vrf_interface on router-01: Loopback101 connected_or_unaddressed ... (the full text is in the evidence file); scope: 1/1 obligations proven for VRFs on the device; and 1 more domain (see scope.intent.domains); on 1 device (evidence: read); and 6 more scope clauses (see scope.preservation); 0 unclaimed tasks, 0 unclaimed leaves on 0 devices ... (the full text is in the evidence file)
 ```
 
-#### Historical plans
+#### Plans stored before the address claim
 
-The stored plans from 2026-10-21 did not claim the address. Their routed row
+The plans stored by the first live VRF runs did not claim the address. Their routed row
 cannot tell a removed address from one that was never set. Both platforms
 name the cause and the fix: set the address after the interface joins the VRF.
 Current code rejects these original plans because their membership rows lack
