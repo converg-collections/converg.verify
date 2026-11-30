@@ -183,8 +183,8 @@ def test_the_captured_empty_rendering_is_zero_bytes_and_zero_members(parse, name
     assert parse(read(name)) == {}
 
 
-# The merge wave 1 review: a legend with no channel group is what a populated
-# table cut short looks like. c8000v prints nothing at all when no group
+# A legend with no channel group is what a populated table looks like when the
+# output is cut short. c8000v prints nothing at all when no group
 # exists, so a legend-only prefix is never zero members.
 LEGEND_ONLY = [
     (ios_lag.parse_lacp_internal, "ios_lacp_internal_plain.txt", "Channel group 5"),

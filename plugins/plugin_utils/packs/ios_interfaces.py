@@ -30,8 +30,8 @@ _NO_LAB = "a platform that has this interface type; the c8000v lab has none"
 _BRIEF = "tests/unit/fixtures/ios_ip_interface_brief_day0.txt"
 _VRF = "tests/unit/fixtures/vrf-captures-2026-09-28/"
 # One VRF capture session: the short forms, then the canonical names.
-_LI10_SHORT = _VRF + "LI10__ios__002__LI10-00-show-ip-vrf-interfaces.txt"
-_LI10_LONG = _VRF + "LI10__ios__003__LI10-01-show-ip-interface-brief.txt"
+_SHORT_CAPTURE = _VRF + "LI10__ios__002__LI10-00-show-ip-vrf-interfaces.txt"
+_CANONICAL_CAPTURE = _VRF + "LI10__ios__003__LI10-01-show-ip-interface-brief.txt"
 
 
 def _genie(canonical, abbreviations, number, certifies=_NO_PORTS, **captures):
@@ -44,7 +44,7 @@ TABLE = NameTable(
     types=(
         _genie("GigabitEthernet", ("Gi", "Gig", "GE"), _PHYSICAL,
                spelling_capture="tests/unit/fixtures/ios_ospf_neighbor_full.txt",
-               abbreviation_capture=_LI10_SHORT, abbreviation_pair=_LI10_LONG,
+               abbreviation_capture=_SHORT_CAPTURE, abbreviation_pair=_CANONICAL_CAPTURE,
                certifies="`Gig` and `GE`: a read that prints them; c8000v prints `Gi`"),
         _genie("FastEthernet", ("Fa", "Fas"), _PHYSICAL),
         _genie("Ethernet", ("Et", "Eth"), _PHYSICAL),
@@ -64,7 +64,7 @@ TABLE = NameTable(
                certifies="a bundle capture: `show etherchannel summary` (Po5) in the same "
                          "session as `show running-config interface Port-channel5`"),
         _genie("Loopback", ("Lo", "lo"), LOGICAL_NUMBER, spelling_capture=_BRIEF,
-               abbreviation_capture=_LI10_SHORT, abbreviation_pair=_LI10_LONG,
+               abbreviation_capture=_SHORT_CAPTURE, abbreviation_pair=_CANONICAL_CAPTURE,
                certifies="`lo`: a read that prints it; c8000v prints `Lo`"),
         _genie("Vlan", ("Vl",), LOGICAL_NUMBER,
                certifies="an SVI on a switching platform; the c8000v lab has none"),
@@ -77,8 +77,8 @@ TABLE = NameTable(
         _genie("BDI", ("BD",), LOGICAL_NUMBER,
                certifies="a bridge-domain interface printed by `show vrf detail`; "
                          "the Genie sample prints `BD106`"),
-        _genie("vasileft", ("vl",), LOGICAL_NUMBER, spelling_capture=_LI10_LONG,
-               abbreviation_capture=_LI10_SHORT, abbreviation_pair=_LI10_LONG,
+        _genie("vasileft", ("vl",), LOGICAL_NUMBER, spelling_capture=_CANONICAL_CAPTURE,
+               abbreviation_capture=_SHORT_CAPTURE, abbreviation_pair=_CANONICAL_CAPTURE,
                certifies="certified by one c8000v VRF capture session (`vl1` beside "
                          "`vasileft1`)"),
         _genie("vasiright", ("vr",), LOGICAL_NUMBER,

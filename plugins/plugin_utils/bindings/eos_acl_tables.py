@@ -15,7 +15,7 @@ from __future__ import annotations
 
 SOURCE = "P-E6t and P-E6n (vEOS-lab 4.36.1F, 2026-09-28)"
 
-# eos-port-names-tcp.tsv: TCP port name to number (P-E6n num-tcp.json)
+# TCP port name to number: each number entered in a vEOS list and the name read back.
 TCP_PORTS = {
     "tcpmux": 1, "rje": 5, "echo": 7, "discard": 9, "systat": 11, "daytime": 13, "qotd": 17,
     "msp": 18, "chargen": 19, "ftp-data": 20, "ftp": 21, "ssh": 22, "telnet": 23, "smtp": 25,
@@ -49,7 +49,7 @@ TCP_PORTS = {
     "eco-ipfix": 50006,
 }
 
-# eos-port-names-udp.tsv: UDP port name to number (P-E6n num-udp.json)
+# UDP port name to number: each number entered in a vEOS list and the name read back.
 UDP_PORTS = {
     "tcpmux": 1, "rje": 5, "echo": 7, "discard": 9, "systat": 11, "daytime": 13, "qotd": 17,
     "msp": 18, "chargen": 19, "nsw-fe": 27, "msg-icp": 29, "dsp": 33, "time": 37, "rlp": 39,

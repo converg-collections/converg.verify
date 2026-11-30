@@ -6,7 +6,11 @@ The tests check every recorded fixture against these bytes. They do not require
 old Git objects or use the current source as a substitute for historical evidence.
 
 The archives were copied from the original commits before history curation.
-Their file content and the recorded oracle outcomes are unchanged. Archive members
+The recorded oracle outcomes are unchanged. One file differs from its original
+commit: in `tests/unit/fixtures/cluster/intake-02-other-methods.json` a controller
+home directory in two `_ansible_tmpdir` values now reads `/home/user`. The tests
+do not read that value. `sources.json` and the oracle shards record the hash of
+the file as archived. Archive members
 are regular files with deterministic metadata. Tests read them without extracting
 them to the filesystem.
 

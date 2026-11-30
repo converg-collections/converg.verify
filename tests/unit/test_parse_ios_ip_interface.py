@@ -319,9 +319,9 @@ def _genie_block(name="GigabitEthernet1/0/1"):
 
 
 def test_a_cut_global_address_list_is_refused_not_read_as_a_shorter_one():
-    # SYNTHETIC, the merge wave 1 review probe `vrf_ipv6_partial_address.txt`: the
-    # published block kept to its first complete global address, then cut right
-    # after `subnet is 2001:DB8:1:1::/` on the second.
+    # SYNTHETIC: the published block kept to its first complete global address,
+    # then cut right after `subnet is 2001:DB8:1:1::/` on the second. A partial
+    # list must fail the read, not pass as a shorter list.
     block = _genie_block()
     cut = block[:block.index("2001:DB8:1:1::/") + len("2001:DB8:1:1::/")]
     with pytest.raises(PackError, match="not closed by 'Joined group address"):
@@ -333,9 +333,9 @@ def test_a_cut_global_address_list_is_refused_not_read_as_a_shorter_one():
 
 
 def test_an_unknown_address_flag_is_named_not_dropped():
-    # SYNTHETIC, the merge wave 1 review probe `vrf_ipv6_unknown_flag.txt`: the
-    # last global address's `[EUI/TEN]` replaced with `[BOGUS-FLAG]`. The flag is a
-    # part on the addresses of that interface; test_vrf_parts.py covers the part.
+    # SYNTHETIC: the last global address's `[EUI/TEN]` replaced with `[BOGUS-FLAG]`.
+    # The flag is a part on the addresses of that interface; test_vrf_parts.py
+    # covers the part.
     block = _genie_block().replace("[EUI/TEN]", "[BOGUS-FLAG]")
     parsed = ios_vrf.parse_ipv6_interface(block)
     [part] = parsed.unreadable

@@ -60,13 +60,13 @@ ATTACHMENT_CERTIFIED = False
 _V4_SUMMARY_WHERE = f"{PLATFORM.pack_name} {attachment.SUMMARY4}"
 _V6_SUMMARY_WHERE = f"{PLATFORM.pack_name} {attachment.SUMMARY6}"
 
-_TYPES = {"ipv4": "Ip4Acl", "ipv6": "Ip6Acl"}  # P-E9 (cEOS 4.32), P-E8 (vEOS 4.36)
+_TYPES = {"ipv4": "Ip4Acl", "ipv6": "Ip6Acl"}  # as cEOS 4.32 and vEOS 4.36 list reads print them
 _CLOSES_RULE = {"ipv4": "a capture of this rule form (eos-01 or the vEOS probe)",
                 "ipv6": "a capture of this rule form (eos-01 or the vEOS probe)"}
 _IMPLICIT = {"ipv4": frozenset({"deny ip any any", "deny any"}),
              "ipv6": frozenset({"deny ipv6 any any", "deny any"})}
 
-# Binding points that are not interfaces. Each is certified by P-E9 on cEOS 4.32 and by the
+# Binding points that are not interfaces. Each is certified by the eos-01 read on cEOS 4.32 and the
 # vEOS captures: `bgp` carries the dynamic `$$arbgp-ttlSec-...$$` list and `control-plane`
 # the default control-plane list. Both carry a VRF; a service point is keyed with its VRF.
 SERVICE_BINDINGS = frozenset({"bgp", "control-plane"})
@@ -269,7 +269,7 @@ def _hits(rule: dict, where: str, owner: str) -> int:
 
 # The ruleFilter cross-check ------------------------------------------
 
-_ANY_CODE = 65535  # `icmp.type` and `icmp.code` when every value matches (P-E9)
+_ANY_CODE = 65535  # `icmp.type` and `icmp.code` when every value matches, as cEOS 4.32 prints them
 # TCP header flag bits (RFC 9293). Uncertified: no capture yet prints a flag rule, so the
 # encoding is the RFC's. A wrong encoding refuses the rule, never proves it.
 _TCP_FLAG_BITS = {"fin": 1, "syn": 2, "rst": 4, "psh": 8, "ack": 16, "urg": 32}

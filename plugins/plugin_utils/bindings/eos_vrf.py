@@ -50,7 +50,7 @@ _INTERFACES_WHERE = f"{PLATFORM.pack_name} {f.INTERFACES_READ}"
 _CONNECTED_WHERE = f"{PLATFORM.pack_name} {f.CONNECTED_READ}"
 _CONNECTED6_WHERE = f"{PLATFORM.pack_name} {f.CONNECTED6_READ}"
 
-# EOS printed `deleting` in VE-3 round 17 on 2026-10-28 (CAPTURE-NOTES.md).
+# EOS printed `deleting` while removing a VRF (vrf-captures-2026-10-28/VE-r017.json).
 # Every other uncertified state remains unreadable with reason unknown_word.
 VRF_STATES = frozenset({"up", "deleting"})
 _VRF_STATE_CLOSES = "a capture that prints the word"
@@ -190,7 +190,7 @@ def _vrf(data: Any, where: str, name: str,
     as printed.
 
     EOS prints vrfState "deleting" with empty members and routingState "up".
-    See VE-3 round 17, 2026-10-28, in tests/unit/fixtures/CAPTURE-NOTES.md.
+    See the EOS VRF deletion captures in tests/unit/fixtures/CAPTURE-NOTES.md.
     """
     rd = _field(data, "routeDistinguisher", str, where)
     protocols = _field(data, "protocols", dict, where)

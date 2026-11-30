@@ -321,8 +321,8 @@ def refuse(message: str) -> NoReturn:
 
 # IOS tables are the device's own where the device prints them: the port-name capture on
 # ios-01 lists every TCP and UDP port name with its number in `?` help, and the IGMP
-# capture entered each type word and read back its number. P-I6 also printed some of them
-# in a list read.
+# capture entered each type word and read back its number. The ios-01 IPv4 list read (PI6)
+# also printed some of them.
 PI6 = "P-I6 (ios-01 show ip access-lists, CONVERG_ACL_V4)"
 PORT_HELP = ios_tables.PORT_CAPTURE
 IGMP_CAPTURE = ios_tables.IGMP_CAPTURE
@@ -331,7 +331,7 @@ _IOS_PORT_CLOSES = "an IOS port help capture (`eq ?`) on the IOS version that pr
 # `cmd`; the `syslog` TCP alias remains uncertified.
 _IOS_514_CLOSES = ("a capture on ios-01 that enters `permit tcp any any eq 514` and reads "
                    "which name `show ip access-lists` prints")
-# What P-I6 and the port capture's CV_PORTS list printed beside the help.
+# What the ios-01 list read (PI6) and the port capture's CV_PORTS list printed beside the help.
 _IOS_TCP_PRINTS = {
     "www": f"; {PI6}: eq 80 prints www",
     "bgp": f"; {PI6}: eq 179 prints bgp",
@@ -362,8 +362,8 @@ IOS_UDP_PORTS = _table("IOS UDP port name", ios_tables.UDP_PORTS, PORT_HELP, _IO
                        _ios_port_certified(ios_tables.UDP_PORTS, "udp", _IOS_UDP_PRINTS))
 
 # EOS tables are the device's own: every name vEOS-lab 4.36.1F lists
-# in `?` help, each entered as a number and read back (P-E6n). All are certified. The P-E9
-# capture on eos-01 (cEOS 4.32.0F) also certifies the names its control-plane list prints.
+# in `?` help, each entered as a number and read back (PE6N). All are certified. The list
+# read on eos-01 (cEOS 4.32.0F, PE9) also certifies the names its control-plane list prints.
 PE6N = "P-E6n (vEOS-lab 4.36.1F prints this name for its number)"
 PE9 = "P-E9 (eos-01 cEOS 4.32.0F show ip access-lists | json, default-control-plane-acl)"
 _EOS_CLOSES = "a P-E6t and P-E6n capture of this EOS version's name tables"
@@ -421,7 +421,7 @@ EOS_ICMP4 = _table("EOS ICMP name", eos_tables.ICMP4, eos_tables.SOURCE, _EOS_CL
                    _eos_certified(eos_tables.ICMP4))
 # eos_acls argspec ICMP words that are not the device word for the same message. The
 # argspec documents `mobile_redirect` as "Mobile host redirect", ICMP type 32; vEOS
-# names type 32 `mobile-host-redirect` (P-E6t). The module sends `mobile-redirect`, a
+# names type 32 `mobile-host-redirect` in its `?` help. The module sends `mobile-redirect`, a
 # word the vEOS help does not list, so such a task should fail on the device; where it
 # succeeds, the intake reads it as type 32.
 EOS_ICMP4_ARGSPEC_WORDS = MappingProxyType({"mobile-redirect": "mobile-host-redirect"})
@@ -473,7 +473,7 @@ IOS_PROTOCOLS = {
                    _IOS_PROTOCOL_CLOSES),
 }
 # `ip` and `ipv6` match any protocol; the device prints them with `protoMask` 0. `rsvp` on
-# IPv6 is outside the P-E6n rows (46 was not entered there); the vEOS IPv6
+# IPv6 is outside the number read-back capture (46 was not entered); the vEOS IPv6
 # default-control-plane-acl prints `permit rsvp any any` with `ruleFilter.protocol` 46.
 _EOS_RSVP6 = "BASE (vEOS-lab 4.36.1F show ipv6 access-lists | json, default-control-plane-acl)"
 EOS_PROTOCOLS = {
@@ -1101,7 +1101,7 @@ def parse_mac_rule(text: str) -> dict:
     protocol is `lsap LSAP MASK`, an ethertype number and mask, or an ethertype name
     right after the destination. Ethertype names are kept as printed: no task
     expresses a MAC list, so nothing compares a name with a number, and the name
-    table waits for P-I10. Canonical keys: `action`, `src`, `dst`, `ethertype`
+    table waits for a capture that prints them. Canonical keys: `action`, `src`, `dst`, `ethertype`
     (name, or `(value, mask)`), `lsap` (`(value, mask)`), `cos`, `vlan_id`.
     """
     if not isinstance(text, str) or not text.strip():
@@ -1187,8 +1187,8 @@ def ios_list_type(acl: Mapping, afi: str, path: str = "config[].acls[]") -> str 
     name = acl.get("name")
     if isinstance(name, str) and _DIGITS.fullmatch(name):
         number = int(name)
-        # The ranges ios_acls documents. P-I8 prints 1300 as a standard list and 2000 as
-        # an extended one on 17.06.
+        # The ranges ios_acls documents. A list read on 17.06 prints 1300 as a standard list
+        # and 2000 as an extended one.
         if 1 <= number <= 99 or 1300 <= number <= 1999:
             return "standard"
         if 100 <= number <= 199 or 2000 <= number <= 2699:

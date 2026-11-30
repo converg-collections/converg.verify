@@ -88,7 +88,7 @@ def integer(value):
     return value is None or isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-# The vrf.config projection (A1): every key a VRF definition or address-family block can
+# The vrf.config projection: every key a VRF definition or address-family block can
 # set, with its grammar. A key the device did not print is absent and reads as its default:
 # False for a flag, None for a value, the empty set for route targets. Keys follow the
 # module leaf they mirror, one key per leaf; the four route-target sets are named for the
