@@ -8,14 +8,23 @@ converg is tested on these ansible-core and controller Python pairs:
 | 2.20 | 3.12, 3.13, 3.14 |
 | 2.21 | 3.12, 3.13, 3.14 |
 
-It is tested with these vendor collection versions, lowest and newest:
+It is tested with these vendor collection versions:
 
-| Collection | Lowest tested | Newest tested |
+| Collection | Lowest tested | Newest fingerprinted |
 | --- | --- | --- |
-| `ansible.netcommon` | 8.6.0 | 8.7.1 |
-| `ansible.utils` | 6.0.3 | 6.1.1 |
-| `cisco.ios` | 11.4.2 | 11.6.0 |
+| `ansible.netcommon` | 8.6.0 | 8.8.0 |
+| `ansible.utils` | 6.0.3 | not fingerprinted |
+| `cisco.ios` | 11.4.2 | 11.7.1 |
 | `arista.eos` | 12.2.0 | 12.3.0 |
+| `kubernetes.core` | 6.6.0 | 6.6.0 |
+
+The lowest versions are pinned in `tests/requirements/collections-floor.yml`.
+CI also installs the newest release of every collection on each run and every
+week, so a vendor release that breaks converg shows up the week it appears.
+A fingerprint is a hash of the vendor files that decide how an adapted module
+behaves. `plugins/plugin_utils/vendor_fingerprints.json` lists every fingerprinted
+release. `scripts/vendor_fingerprint.py compare` checks an installed release
+against that list and names every vendor file that changed, for review.
 
 The collection declares `ansible.netcommon` 8.6.0 or later. `arista.eos` 12.2.0
 declares 8.5.2 or later but needs 8.6.0, so an older netcommon breaks

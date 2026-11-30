@@ -5,7 +5,7 @@ Use a supported [Ansible and Python combination](compatibility.md).
 
 ```sh
 git clone https://github.com/converg-collections/converg.verify.git
-cd converg
+cd converg.verify
 python3.13 -m venv .venv-dev
 .venv-dev/bin/python -m pip install "ansible-core~=2.20.0"
 .venv-dev/bin/ansible-galaxy collection install \
@@ -16,7 +16,6 @@ mkdir -p .build
 ```
 
 The version in the development artifact is not a release announcement.
-Repository access is required while the repository is private.
 
 Follow [Verify a network change](docsite/rst/guide_verify.rst) to enable capture,
 create an inventory, make a change, and run verification. Keep the final

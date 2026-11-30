@@ -1,8 +1,5 @@
 # converg 0.1.0 design
 
-Status: approved 2026-09-09. Section 5 was revised on 2026-09-28 to the 0.1.0 scope
-set on 2026-09-22.
-
 Scope of this document: what converg is, what it must never do, how it works, and what
 0.1.0 covers. It is deliberately short. Anything not written here is an implementation
 decision, not a product decision.
@@ -71,9 +68,6 @@ point and touches no Ansible internals.
 
 ## 5. Release scope for 0.1.0
 
-This section was revised on 2026-09-28. It states the 0.1.0 scope set on 2026-09-22,
-which replaces the scope approved on 2026-09-09.
-
 **Five services on two vendors.** 0.1.0 verifies BGP, VRF, ACLs, OSPF, and EtherChannel
 with LACP on Cisco IOS-XE and Arista EOS. The automation expresses each service through
 Ansible network resource modules:
@@ -87,7 +81,7 @@ Ansible network resource modules:
 | EtherChannel and LACP | `ios_lag_interfaces`, `ios_lacp`, `ios_lacp_interfaces` | `eos_lag_interfaces`, `eos_lacp`, `eos_lacp_interfaces` |
 
 The L3 interface modules contribute address leaves as a second intake of the VRF
-interface claims (2026-10-23). IOS-XE admits IPv4 and IPv6 address slots; EOS admits
+interface claims. IOS-XE admits IPv4 and IPv6 address slots; EOS admits
 IPv4 address slots while its IPv6 read is pending.
 
 The module list was checked against `cisco.ios` 11.4.2 and `arista.eos` 12.2.0. Within
@@ -337,8 +331,10 @@ on its own.
 
 ## 11. Runtime and layout
 
-Development and tests target ansible-core 2.20, which matches the AAP 2.7 stream. The
-supported range widens only to versions actually tested.
+converg supports ansible-core 2.19, 2.20 and 2.21. The range is `requires_ansible` in
+`meta/runtime.yml`, and CI tests every version in it. The recorded-behavior comparison
+runs on ansible-core 2.20, which matches the AAP 2.7 stream. The supported range widens
+only to versions actually tested.
 
 The collection depends on the Python standard library and Ansible. No third party runtime
 dependency is added without a measured need. The network platforms need no separately installed Python package.
@@ -349,11 +345,14 @@ The repository root is the collection root:
 
     galaxy.yml, meta/runtime.yml, README.md, LICENSE
     plugins/callback/       capture
-    plugins/action/         seal, observe, decide, enforce, check_evidence
+    plugins/action/         baseline, seal, observe, decide, enforce, check_evidence
     plugins/modules/        documentation shims for the actions
-    plugins/plugin_utils/   spool, classify, intent, obligations, verdict, artifact, packs
-    roles/run/
-    tests/unit/, tests/integration/
+    plugins/plugin_utils/   spool, classify, intent, obligations, verdict, artifact,
+                            categories, bindings, packs
+    roles/run/              the final verification play
+    roles/baseline/         the optional opening play
+    extensions/molecule/    Molecule examples
+    tests/unit/, tests/integration/, tests/kit/, tests/guard_proofs/
     lab/
     docs/
 
@@ -368,7 +367,6 @@ The repository root is the collection root:
 
 ## 13. Open items
 
-- The supported ansible-core range is a candidate until the test matrix proves it.
 - CLI and rendered template input forms, called line intake, are 0.2.0 work
   (section 5).
 - Whether both ends of a peering must be in the same run, or whether one end plus declared

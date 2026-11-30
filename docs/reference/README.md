@@ -11,6 +11,6 @@ These files describe how converg works in detail. The product design is
   change did not name.
 - [Age witness evidence](age-witness.md): task timing, read timing and device age
   witnesses.
-- [Age witness guard proof](age-witness-guards.md) and
-  [scoped PASS guard proof](preservation-guards.md): the mutation proofs for those
-  guards.
+- [Age witness mutation tests](age-witness-guards.md) and
+  [scoped PASS and preservation mutation tests](preservation-guards.md): the
+  mutation tests that show each guard is covered by a test.
