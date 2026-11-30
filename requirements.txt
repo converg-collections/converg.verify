@@ -1,0 +1,5 @@
+# Python packages the collection needs at run time. ansible-builder reads this file
+# through meta/execution-environment.yml when it builds an execution environment.
+# The network platforms need no extra package. The OpenShift API reader needs the
+# Kubernetes client; requirements-openshift.txt pins the version CI tests.
+kubernetes>=36.0.3

@@ -1,0 +1,7 @@
+---
+# Read by ansible-builder when it builds an execution environment that includes
+# this collection. The vendor collections (cisco.ios, arista.eos, ansible.netcommon)
+# declare their own dependencies, such as the SSH library network_cli uses.
+version: 1
+dependencies:
+  python: requirements.txt

@@ -6,15 +6,24 @@ readme: README.md
 authors:
   - eparenti
 description: >-
-  Verify that network automation reached the state it asked for, by reading the
-  affected devices after the change.
+  Verify network changes from executed Ansible tasks and independent device evidence.
 license:
   - GPL-3.0-or-later
 tags:
   - networking
+  - network
   - infrastructure
   - validation
+  - verification
+  - cisco
+  - ios
+  - arista
+  - eos
+  - bgp
+  - openshift
 repository: https://github.com/converg-collections/converg.verify
+documentation: https://github.com/converg-collections/converg.verify/blob/main/docs/README.md
+homepage: https://github.com/converg-collections/converg.verify
 issues: https://github.com/converg-collections/converg.verify/issues
 dependencies:
   ansible.netcommon: ">=8.6.0"

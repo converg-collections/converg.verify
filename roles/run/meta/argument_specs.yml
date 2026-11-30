@@ -1,7 +1,7 @@
 ---
 argument_specs:
   main:
-    short_description: Verify that network automation reached the requested state
+    short_description: Verify network changes from executed Ansible tasks and independent device evidence
     description:
       - >-
         Reads the tasks this playbook actually ran, derives their intended state,
