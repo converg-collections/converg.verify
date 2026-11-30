@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Record the existing test corpus, or compare it with the reviewed reference.
 
 Lists retain execution order. Object keys and mathematical sets alone are sorted.

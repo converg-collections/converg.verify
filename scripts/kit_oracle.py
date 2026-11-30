@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Export held test outcomes from an exact detached checkout.
 
 The caller creates and removes the scratch worktree. This command runs the held source's
