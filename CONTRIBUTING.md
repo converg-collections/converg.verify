@@ -6,7 +6,7 @@ Everyone in project spaces follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Report a problem
 
-Open an issue at <https://github.com/coverg/converg/issues>. Include the
+Open an issue at <https://github.com/converg-collections/converg.verify/issues>. Include the
 ansible-core version, the Python version, the versions of `ansible.netcommon`,
 `cisco.ios` and `arista.eos`, the device platform and software version, and the
 converg evidence file if you have one. Remove secrets and addresses you cannot

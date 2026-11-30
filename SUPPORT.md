@@ -1,7 +1,7 @@
 # Support
 
 Converg is in development. Support is through
-[GitHub issues](https://github.com/coverg/converg/issues); no response time is promised.
+[GitHub issues](https://github.com/converg-collections/converg.verify/issues); no response time is promised.
 
 Read the [installation guide](docs/getting-started.md),
 [verification guide](docs/docsite/rst/guide_verify.rst), and

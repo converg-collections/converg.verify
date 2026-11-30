@@ -5,5 +5,5 @@ converg follows the
 It applies to issues, pull requests, reviews and every other project space.
 
 Report a problem to the maintainer, eparenti, through the issue tracker at
-<https://github.com/coverg/converg/issues>. If the report should not be public,
+<https://github.com/converg-collections/converg.verify/issues>. If the report should not be public,
 ask there for a private contact and leave out the details.

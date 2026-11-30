@@ -4,7 +4,7 @@ Converg has no published release yet. Build and install from a reviewed checkout
 Use a supported [Ansible and Python combination](compatibility.md).
 
 ```sh
-git clone https://github.com/coverg/converg.git
+git clone https://github.com/converg-collections/converg.verify.git
 cd converg
 python3.13 -m venv .venv-dev
 .venv-dev/bin/python -m pip install "ansible-core~=2.20.0"

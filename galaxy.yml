@@ -14,8 +14,8 @@ tags:
   - networking
   - infrastructure
   - validation
-repository: https://github.com/coverg/converg
-issues: https://github.com/coverg/converg/issues
+repository: https://github.com/converg-collections/converg.verify
+issues: https://github.com/converg-collections/converg.verify/issues
 dependencies:
   ansible.netcommon: ">=8.6.0"
 build_ignore:

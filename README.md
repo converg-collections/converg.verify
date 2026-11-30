@@ -1,6 +1,6 @@
 # Converg
 
-[![CI](https://github.com/coverg/converg/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/coverg/converg/actions/workflows/ci.yml)
+[![CI](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml)
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![Status: development](https://img.shields.io/badge/status-in%20development-yellow)](docs/coverage.md)
 
@@ -74,7 +74,7 @@ configure devices, repair changes, or provide continuous monitoring.
 ## Contribute
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and review requirements.
-Use [issues](https://github.com/coverg/converg/issues) for bugs and proposals.
+Use [issues](https://github.com/converg-collections/converg.verify/issues) for bugs and proposals.
 For sensitive reports, follow [SECURITY.md](SECURITY.md).
 Project spaces follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
