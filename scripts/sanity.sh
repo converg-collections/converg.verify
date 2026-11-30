@@ -3,9 +3,15 @@
 # Run the full sanity gate against the installed collection tarball.
 set -euo pipefail
 
+# The lock keeps heavy test runs on one shared machine from running at the same time.
 # Wrappers that already hold this lock pass the same marker to avoid taking it twice.
+# The flock command is part of util-linux and is missing on macOS. Without it the
+# gate runs unlocked; that is safe on a machine that runs one gate at a time.
 if [[ "${CONVERG_GATE_LOCK_HELD:-}" != 1 ]]; then
-    exec flock /tmp/converg-gate.lock env CONVERG_GATE_LOCK_HELD=1 "$0" "$@"
+    if command -v flock >/dev/null 2>&1; then
+        exec flock /tmp/converg-gate.lock env CONVERG_GATE_LOCK_HELD=1 "$0" "$@"
+    fi
+    echo "sanity.sh: flock not found; running without the /tmp/converg-gate.lock lock" >&2
 fi
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)

@@ -81,3 +81,38 @@ def test_sanity_holds_or_reuses_the_gate_lock(tmp_path, held, exit_code):
         assert calls.read_text() == f"/tmp/converg-gate.lock env CONVERG_GATE_LOCK_HELD=1 {script}"
     with lock.open("a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def test_sanity_runs_unlocked_where_flock_is_missing(tmp_path):
+    """macOS has no flock command; the gate then runs without the lock and says so."""
+    script = tmp_path / "scripts/sanity.sh"
+    script.parent.mkdir()
+    shutil.copy2(Path(__file__).resolve().parents[2] / "scripts/sanity.sh", script)
+    binaries = tmp_path / ".venv-dev/bin"
+    binaries.mkdir(parents=True)
+    fake_tool = f"#!{sys.executable}\n" + textwrap.dedent("""\
+        import os
+        import sys
+        from pathlib import Path
+
+        assert 'CONVERG_GATE_LOCK_HELD' not in os.environ
+        name = Path(sys.argv[0]).name
+        if name == 'python':
+            print('3.11')
+        elif name == 'ansible-galaxy' and 'install' in sys.argv:
+            (Path(os.environ['ANSIBLE_COLLECTIONS_PATH']) / 'ansible_collections/converg/verify').mkdir(parents=True)
+        """)
+    for name in ("python", "ansible-galaxy", "ansible-test"):
+        tool = binaries / name
+        tool.write_text(fake_tool)
+        tool.chmod(0o755)
+    # A PATH with only the commands the script needs, and no flock.
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("bash", "dirname", "mktemp", "rm"):
+        (tools / name).symlink_to(shutil.which(name))
+    environment = {key: value for key, value in os.environ.items() if key != "CONVERG_GATE_LOCK_HELD"}
+    environment["PATH"] = str(tools)
+    result = subprocess.run([str(script)], env=environment, capture_output=True, text=True, timeout=30, check=False)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "flock not found; running without the /tmp/converg-gate.lock lock" in result.stderr
