@@ -36,32 +36,165 @@ tested with. `collections-newest.yml` installs the newest releases.
 
 ## Checks
 
-Run these from the repository root. CI runs the full supported matrix on main,
-on every pull request, on the weekly schedule, and on manual dispatch. Other
-branch pushes run the oldest and newest supported combinations.
+Run these from the repository root. The suite has about 9,400 tests. Start with
+the quick check while you work, and run the full check before you ask for review.
+The times below were measured on an 8-core Linux machine with four pytest workers.
+
+### Quick check
+
+Lint, then run the tests of the files you changed:
 
 ```sh
 .venv-dev/bin/ruff check .
-flock /tmp/converg-gate.lock .venv-dev/bin/python -m pytest -n 4 --dist loadfile tests/unit tests/integration tests/kit
+.venv-dev/bin/python -m pytest -n 4 --dist loadfile tests/unit/test_check_dco.py
+```
+
+One test file takes 5 to 10 seconds, most of it starting the workers. The whole
+unit folder takes about three minutes:
+
+```sh
+.venv-dev/bin/python -m pytest -n 4 --dist loadfile tests/unit
+```
+
+Most of the full check time is in `tests/integration`, which replays complete
+Ansible runs. Add `-m "not slow"` there to leave out the longest replays.
+
+To find every test your change can reach, let the selector read your diff:
+
+```sh
+.venv-dev/bin/python scripts/select_gates.py --base main
+.venv-dev/bin/python scripts/select_gates.py --base main --run
+```
+
+The first command prints the test files and mutation tests your committed and
+uncommitted changes reach, with the reason for each, in about 15 seconds. The
+second also runs them. A change to a test, a script or a document reaches a few
+files. A change under `plugins/` usually reaches most of the suite, because the
+registries import every service; for those, run the full check.
+
+### Full check
+
+This is what CI runs for each supported ansible-core and Python pair:
+
+```sh
+.venv-dev/bin/ruff check .
+.venv-dev/bin/python -m pytest -n 4 --dist loadfile tests/unit tests/integration tests/kit
 .venv-dev/bin/python scripts/check_vendor_imports.py
 ./scripts/sanity.sh
 ```
 
-A separate job compares recorded behavior against the committed reference. It uses
-Python 3.14.8, ansible-core 2.20.8 and the lowest supported collections, which
-reproduce the reference. Other Ansible versions can expose different invocation
-metadata. The compatibility matrix still tests every supported version. CI retains
-full reference recordings, logs and metrics for 14 days, including failed attempts.
+The pytest step takes 21 to 30 minutes. `tests/kit` is named explicitly and is
+not in the `testpaths` of `pyproject.toml`: run without workers, it would start the
+full recorded-behavior comparison inside the suite. Under `-n 4` that test skips,
+as it does in CI.
 
-CI also checks for secrets and known vulnerabilities in the optional OpenShift
-Python dependencies. These checks do not certify live device behavior.
+`check_vendor_imports.py` imports every vendor module converg reads through. It
+catches a vendor collection that installs cleanly but cannot load with the
+installed `ansible.netcommon`. `sanity.sh` builds the collection tarball, installs
+it in a temporary path and runs `ansible-test sanity` against the installed copy.
 
-`check_vendor_imports.py` imports every vendor module converg reads through.
-It catches a vendor collection that installs cleanly but cannot load with the
-installed `ansible.netcommon`.
+The maintainers' shared build machine runs one heavy check at a time.
+`scripts/sanity.sh`, `select_gates.py` and `kit_snapshot.py` therefore take the
+lock `/tmp/converg-gate.lock` themselves, and a long run may first print that it is
+waiting for it. On macOS, which has no `flock` command, `sanity.sh` prints a note and
+runs without the lock. You never need to wrap a command in `flock` yourself.
 
-`sanity.sh` builds the collection tarball, installs it in a temporary path and
-runs `ansible-test sanity` against the installed copy.
+CI runs the full supported matrix on main, on every pull request, on the weekly
+schedule, and on manual dispatch. Other branch pushes run the oldest and newest
+supported combinations. CI also checks for secrets and for known vulnerabilities
+in the optional OpenShift Python dependencies, lints the roles and the Molecule
+example with ansible-lint, lints the plugin and role documentation, and runs the
+Galaxy importer check. These checks do not certify live device behavior.
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the fast ones before each
+commit if you install pre-commit.
+
+## When your change alters recorded behavior
+
+A CI job named `recorded behavior` compares what the suite computes with a
+committed reference in `tests/kit/reference/`. For every test case it records the
+values converg produced: how each task was classified, the intent, the
+obligations, the rows and the verdict, plus which fixtures the test read. A change
+that alters any of these, on purpose or not, fails this job and names the case and
+the field that differ.
+
+Run the comparison yourself:
+
+```sh
+.venv-dev/bin/python scripts/kit_snapshot.py
+```
+
+It needs the environment CI uses for this job: Python 3.14.8, ansible-core 2.20.8
+and the collections in `tests/requirements/collections-floor.yml`. Other versions
+can record different invocation details. It runs the unit and integration suites
+again and takes about as long as the full check.
+
+To see one difference in detail, pass the case and field from the failure message:
+
+```sh
+.venv-dev/bin/python scripts/kit_snapshot.py --explain registry.json /platforms
+```
+
+If the difference is what your change intends, regenerate the reference and
+commit the changed files under `tests/kit/reference/` in the same pull request:
+
+```sh
+.venv-dev/bin/python scripts/kit_snapshot.py --write
+```
+
+Review that diff as carefully as code: each changed field must follow from your
+change. A new test adds new cases; a removed or renamed test removes cases. If you
+cannot run the comparison, say so in the pull request, and a maintainer will
+regenerate the reference after review.
+
+`tests/kit/README.md` describes the recording format. Historical oracle sources
+are archived with their original commit IDs and file hashes; see
+[the source record](tests/kit/oracle/SOURCES.md). Intentional test identity changes
+are listed in [`tests/kit/metadata-corrections.json`](tests/kit/metadata-corrections.json).
+Each names one exact collection entry, and the comparison still fails any other
+membership change.
+
+## Mutation tests
+
+A guard is a check in `plugins/` that stops converg from reporting more than its
+evidence supports, such as "an empty scope cannot pass". A mutation test proves a
+guard is tested: it replaces the guard's exact source text with a broken version,
+runs one named test, and passes only if that test fails. The definitions are JSON
+files in `tests/guard_proofs/`. Each entry has five fields: the guard name, the
+file, the exact text to replace, the replacement, and the pytest node that must
+fail.
+
+Run the mutation tests your change reaches; the selector picks them from your diff:
+
+```sh
+.venv-dev/bin/python scripts/select_gates.py --base main --run
+```
+
+Or run one definition file directly:
+
+```sh
+.venv-dev/bin/python tests/guard_proofs/run.py tests/guard_proofs/scoped_pass.json
+```
+
+The runner restores every source file after each mutation and writes its logs
+under `/tmp`. A missing or ambiguous anchor is reported as a failure. The unit test
+`tests/unit/test_mutation_anchors.py` also checks on every CI run that each anchor
+still matches exactly once.
+
+When your change edits guarded source text, update the anchor in the matching
+JSON entry. When you add a check that protects a verdict, add an entry that
+breaks it and names the test that catches it.
+
+## Extend converg
+
+[Extend converg](docs/contributors/extending.md) explains how to add a field, a
+resource module, a platform or a service: the adapters, categories, packs and
+bindings, how to record a device capture, and the rule that every claim is
+certified by a real capture. Regenerate the [supported modules
+page](docs/user/supported-modules.md) after such a change:
+
+```sh
+.venv-dev/bin/python scripts/supported_modules.py
+```
 
 ## What a change must include
 
@@ -69,8 +202,13 @@ runs `ansible-test sanity` against the installed copy.
 - A changelog fragment in `changelogs/fragments/`, unless the change is not
   visible to users. See the
   [fragment format](https://docs.ansible.com/projects/antsibull-changelog/changelogs/).
-  Describe what changed for the user.
-- An SPDX line, `GPL-3.0-or-later`, at the top of each new source file.
+  Describe what changed for the user. A CI check fails a pull request that changes
+  `plugins/`, `roles/` or `meta/` without a fragment; a maintainer can add the
+  `skip-changelog` label when users cannot see the change.
+- An SPDX line, `# SPDX-License-Identifier: GPL-3.0-or-later`, near the top of each
+  new Python, shell or workflow file under `plugins/`, `scripts/` and
+  `.github/workflows/`. A unit test checks these trees. Tests, fixtures and
+  documentation are covered by the repository's [LICENSE](LICENSE) and need no line.
 - A reason, after `#`, for every line added to a `tests/sanity/ignore-*.txt`
   file. Keep the ignore files for all supported ansible-core versions the same
   unless a version needs its own entry.
@@ -120,16 +258,3 @@ missing or does not match its author. To fix the last commit, run
 `git commit --amend -s --no-edit`. To sign off every commit on your branch, run
 `git rebase --signoff main`. Then force-push the branch. Commits by Dependabot
 are exempt, because a bot cannot make the certification.
-
-## Recorded test evidence
-
-Historical oracle sources are archived with their original commit IDs and file
-hashes. See [the source record](tests/kit/oracle/SOURCES.md). The reference comparison
-keeps its original metadata and resolves the same baseline tree through a checked
-history map. Use a full clone when explaining a reference difference.
-
-Intentional test identity changes are listed separately in
-[`tests/kit/metadata-corrections.json`](tests/kit/metadata-corrections.json).
-Each change names one exact collection entry. The comparison restores that entry
-and checks the original whole-list digest, so other membership changes still fail.
-Raw recordings and the original reference remain unchanged.
