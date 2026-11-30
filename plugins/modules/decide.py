@@ -10,6 +10,10 @@ module: decide
 short_description: Reconcile observations and publish the converg result
 version_added: "0.1.0"
 description:
+  - This module is one step of the C(converg.verify.run) role, which runs
+    C(converg.verify.seal), C(converg.verify.observe), C(converg.verify.decide) and
+    C(converg.verify.enforce) in that order. Use the role. Do not call this module on
+    its own.
   - Reconciles stored device observations against the sealed plan.
   - Writes normalized evidence and publishes the result without failing the task.
   - Keeps intent counts and preservation findings separate. PASS always carries its proven scope.

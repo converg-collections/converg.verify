@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  author: eparenti
+  description: Read each network device before the first change, so converg can check deletions.
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.19.0"
+dependencies: []

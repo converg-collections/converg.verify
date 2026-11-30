@@ -10,6 +10,10 @@ module: seal
 short_description: Seal the converg capture and plan the observation
 version_added: "0.1.0"
 description:
+  - This module is one step of the C(converg.verify.run) role, which runs
+    C(converg.verify.seal), C(converg.verify.observe), C(converg.verify.decide) and
+    C(converg.verify.enforce) in that order. Use the role. Do not call this module on
+    its own.
   - Reads the captured tasks for this run, classifies them, compiles intent,
     derives obligations, and stores one immutable observation plan.
   - Stores the sampling policy in the digested plan.
