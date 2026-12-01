@@ -21,7 +21,7 @@ repos:
         pass_filenames: false
       - id: ansible-lint
         name: ansible-lint (roles and Molecule example)
-        entry: ansible-lint roles extensions/molecule
+        entry: scripts/lint_ansible.sh
         language: system
         files: ^(roles|extensions/molecule)/
         pass_filenames: false

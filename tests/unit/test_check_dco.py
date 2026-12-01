@@ -116,3 +116,21 @@ def test_the_script_passes_signed_commits_and_skips_merges(repo):
 def test_the_script_rejects_a_wrong_argument_count(repo):
     assert _run(repo, "HEAD", "HEAD").returncode == 0
     assert _run(repo, "HEAD").returncode == 2
+
+
+def test_the_merge_commit_parents_leave_out_commits_from_main(repo):
+    # CI passes HEAD^1 and HEAD^2 of the pull request merge commit. A branch that merged
+    # main still checks only its own commits, not an unsigned commit that main carries.
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "topic")
+    _git(repo, "commit", "-q", "--allow-empty", "-s", "-m", "feat: topic")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "chore: unsigned on main")
+    _git(repo, "checkout", "-q", "topic")
+    _git(repo, "merge", "-q", "--no-ff", "--no-edit", "main")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--no-ff", "--no-edit", "topic")
+    assert _run(repo, base, "HEAD^2").returncode == 1
+    result = _run(repo, "HEAD^1", "HEAD^2")
+    assert result.returncode == 0, result.stdout
+    assert result.stdout.strip() == "All 1 commits are signed off by their author."

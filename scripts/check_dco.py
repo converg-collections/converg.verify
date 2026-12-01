@@ -10,8 +10,10 @@ commit has no sign-off line whose name and email match the commit author.
 
 Usage: check_dco.py BASE HEAD
 
-CI passes the pull request's base and head commits. The script needs only the
-Python standard library and git.
+CI checks out the pull request's merge commit and passes its two parents,
+HEAD^1 (the base branch tip the merge used) and HEAD^2 (the pull request head).
+The range then holds only the pull request's own commits, even when the branch
+merged main. The script needs only the Python standard library and git.
 """
 from __future__ import annotations
 

@@ -8,6 +8,9 @@ users cannot see, such as a comment or a test-only helper, can skip the rule wit
 the pull request label named in SKIP_LABEL.
 
 Usage: check_changelog.py BASE HEAD [LABEL ...]
+
+CI passes the two parents of the pull request's merge commit, as for check_dco.py,
+and the labels the pull request has when the job runs.
 """
 from __future__ import annotations
 

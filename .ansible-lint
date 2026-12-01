@@ -1,7 +1,8 @@
 ---
 # SPDX-License-Identifier: GPL-3.0-or-later
 # ansible-lint settings for the roles and the Molecule example. CI runs
-# `ansible-lint roles extensions/molecule`; .pre-commit-config.yaml runs the same.
+# `ansible-lint roles extensions/molecule`; scripts/lint_ansible.sh runs the same from a
+# checkout, and the pre-commit hook calls that script.
 offline: true
 kinds:
   - inventory: "extensions/molecule/**/inventory.yml"

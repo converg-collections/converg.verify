@@ -104,13 +104,20 @@ jobs:
             fi
             sleep 20
           done
+      - name: Put this checkout on a collections path
+        # .ansible-lint sets offline, so ansible-lint does not install converg.verify
+        # itself. The roles and playbooks resolve it through this link.
+        run: |
+          mkdir -p "$RUNNER_TEMP/tree/ansible_collections/converg"
+          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/tree/ansible_collections/converg/verify"
       - name: ansible-lint roles and the Molecule example
-        run: ansible-lint roles extensions/molecule
+        run: |
+          ANSIBLE_COLLECTIONS_PATH="$RUNNER_TEMP/tree:$HOME/.ansible/collections" \
+            ansible-lint roles extensions/molecule
       - name: Build the collection
         run: |
-          mkdir -p "$RUNNER_TEMP/build" "$RUNNER_TEMP/tree/ansible_collections/converg"
+          mkdir -p "$RUNNER_TEMP/build"
           ansible-galaxy collection build --output-path "$RUNNER_TEMP/build" .
-          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/tree/ansible_collections/converg/verify"
       - name: Lint the plugin and role documentation
         working-directory: ${{ runner.temp }}/tree/ansible_collections/converg/verify
         run: antsibull-docs lint-collection-docs --plugin-docs .
@@ -282,23 +289,104 @@ jobs:
           python -m pip install -r requirements-security.txt
           pip-audit --strict -r requirements-openshift.txt
 
+  dco:
+    name: DCO sign-off
+    # Pull requests only. On other events this job is skipped, and `checks` accepts
+    # that skip for this job and the changelog job only.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check that every commit is signed off by its author
+        # The checkout is the pull request's merge commit. Its first parent is the base
+        # branch tip the merge used and its second parent is the pull request head, so
+        # HEAD^1..HEAD^2 holds only the pull request's commits. The base branch copy of
+        # the script runs, so a pull request cannot change its own check.
+        run: |
+          git rev-parse --verify --quiet "HEAD^2" > /dev/null || {
+            echo "::error::expected the pull request merge commit"
+            exit 1
+          }
+          script="$RUNNER_TEMP/check_dco.py"
+          if git cat-file -e "HEAD^1:scripts/check_dco.py" 2> /dev/null; then
+            git show "HEAD^1:scripts/check_dco.py" > "$script"
+          else
+            echo "::notice::The base branch has no scripts/check_dco.py yet; using the pull request's copy."
+            cp scripts/check_dco.py "$script"
+          fi
+          python3 "$script" "HEAD^1" "HEAD^2"
+
+  changelog:
+    name: changelog fragment
+    # Pull requests only, like the DCO job.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check for a changelog fragment
+        # The same merge commit parents and base branch script as the DCO job. The
+        # labels are read when the job runs, not from the event, so a maintainer can
+        # add the skip-changelog label and re-run this job.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git rev-parse --verify --quiet "HEAD^2" > /dev/null || {
+            echo "::error::expected the pull request merge commit"
+            exit 1
+          }
+          script="$RUNNER_TEMP/check_changelog.py"
+          if git cat-file -e "HEAD^1:scripts/check_changelog.py" 2> /dev/null; then
+            git show "HEAD^1:scripts/check_changelog.py" > "$script"
+          else
+            echo "::notice::The base branch has no scripts/check_changelog.py yet; using the pull request's copy."
+            cp scripts/check_changelog.py "$script"
+          fi
+          labels_text=$(gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq '.labels[].name')
+          labels=()
+          if [ -n "$labels_text" ]; then
+            mapfile -t labels <<< "$labels_text"
+          fi
+          python3 "$script" "HEAD^1" "HEAD^2" "${labels[@]}"
+
   checks:
     name: checks
     if: always()
-    needs: [plan, lint, collection-lint, test, reference, security]
+    needs: [plan, lint, collection-lint, test, reference, security, dco, changelog]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every check to pass
         env:
           RESULTS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
         run: |
           python3 - <<'PYCODE'
           import json
           import os
           import sys
           results = json.loads(os.environ["RESULTS"])
-          failed = [name for name, job in results.items() if job["result"] != "success"]
+          # These jobs run only for pull requests. Elsewhere they are skipped.
+          pull_request_only = {"dco", "changelog"}
+          failed = []
+          for name, job in results.items():
+              allowed = {"success"}
+              if name in pull_request_only and os.environ["EVENT"] != "pull_request":
+                  allowed.add("skipped")
+              if job["result"] not in allowed:
+                  failed.append(name)
           if failed:
               print("Required checks did not pass: " + ", ".join(failed))
               sys.exit(1)

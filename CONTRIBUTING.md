@@ -104,7 +104,9 @@ schedule, and on manual dispatch. Other branch pushes run the oldest and newest
 supported combinations. CI also checks for secrets and for known vulnerabilities
 in the optional OpenShift Python dependencies, lints the roles and the Molecule
 example with ansible-lint, lints the plugin and role documentation, and runs the
-Galaxy importer check. These checks do not certify live device behavior.
+Galaxy importer check. On a pull request it also checks commit sign-offs and the
+changelog fragment. A final job named `checks` passes only when every other job
+passed. These checks do not certify live device behavior.
 [`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the fast ones before each
 commit if you install pre-commit.
 
@@ -202,9 +204,10 @@ page](docs/user/supported-modules.md) after such a change:
 - A changelog fragment in `changelogs/fragments/`, unless the change is not
   visible to users. See the
   [fragment format](https://docs.ansible.com/projects/antsibull-changelog/changelogs/).
-  Describe what changed for the user. A CI check fails a pull request that changes
-  `plugins/`, `roles/` or `meta/` without a fragment; a maintainer can add the
-  `skip-changelog` label when users cannot see the change.
+  Describe what changed for the user. The `changelog fragment` CI job fails a pull
+  request that changes `plugins/`, `roles/` or `meta/` without a fragment. When
+  users cannot see the change, a maintainer adds the `skip-changelog` label and runs
+  the job again.
 - An SPDX line, `# SPDX-License-Identifier: GPL-3.0-or-later`, near the top of each
   new Python, shell or workflow file under `plugins/`, `scripts/` and
   `.github/workflows/`. A unit test checks these trees. Tests, fixtures and
@@ -253,7 +256,7 @@ certify that:
 - you understand that the contribution and your sign-off are public and are
   kept as part of the project's history.
 
-The `DCO` check on each pull request lists every commit whose sign-off is
+The `DCO sign-off` CI job on each pull request lists every commit whose sign-off is
 missing or does not match its author. To fix the last commit, run
 `git commit --amend -s --no-edit`. To sign off every commit on your branch, run
 `git rebase --signoff main`. Then force-push the branch. Commits by Dependabot
