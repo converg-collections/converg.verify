@@ -16,5 +16,5 @@ playbook starts.
     - converg.verify.baseline
 ```
 
-The role takes no options. Run `ansible-doc -t role converg.verify.baseline` for its
-description.
+The role takes no options. [Preservation](https://github.com/converg-collections/converg.verify/blob/main/docs/design/reference/preservation.md)
+explains what a baseline adds to the result.

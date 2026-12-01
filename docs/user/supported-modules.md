@@ -11,6 +11,10 @@ The evidence ceiling is the strongest evidence a field can reach: `point` (one
 read), `points` (sampled reads), or `interval` (a certified device timer). See
 the [glossary](../glossary.md) for these terms.
 
+Each service also lists the states its modules offer that converg refuses, with
+the reason. A task that uses a refused state is reported as unclaimed with the
+reason `unsupported_state`, and the result names the state.
+
 ## Modules and states
 
 | Service | Platform | Module | Supported states |
@@ -69,11 +73,22 @@ the [glossary](../glossary.md) for these terms.
 Refused states:
 
 - IOS-XE `cisco.ios.ios_bgp_global` `deleted`: The module keeps the router bgp process and removes neighbors in a way that differs by platform and by what the task names; converg does not claim it yet.
+- IOS-XE `cisco.ios.ios_bgp_global` `gathered`: This state makes no device change, so there is nothing to verify.
 - IOS-XE `cisco.ios.ios_bgp_global` `overridden`: Override removes every unnamed neighbor in every VRF and family; proving that needs the configuration read in every cell.
+- IOS-XE `cisco.ios.ios_bgp_global` `parsed`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_bgp_global` `purged`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_bgp_global` `rendered`: This state makes no device change, so there is nothing to verify.
 - EOS `arista.eos.eos_bgp_address_family` `deleted`: Deleting an address family returns its neighbors to the VRF's default activation; proving that needs the configuration read, which lands with the BGP deletion pass.
+- EOS `arista.eos.eos_bgp_address_family` `gathered`: This state makes no device change, so there is nothing to verify.
 - EOS `arista.eos.eos_bgp_address_family` `overridden`: Override removes every unnamed address family and activation in every VRF; proving that needs the configuration read in every cell.
+- EOS `arista.eos.eos_bgp_address_family` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_bgp_address_family` `rendered`: This state makes no device change, so there is nothing to verify.
 - EOS `arista.eos.eos_bgp_global` `deleted`: The module keeps the router bgp process and removes neighbors in a way that differs by platform and by what the task names; converg does not claim it yet.
+- EOS `arista.eos.eos_bgp_global` `gathered`: This state makes no device change, so there is nothing to verify.
 - EOS `arista.eos.eos_bgp_global` `overridden`: Override removes every unnamed neighbor in every VRF and family; proving that needs the configuration read in every cell.
+- EOS `arista.eos.eos_bgp_global` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_bgp_global` `purged`: converg does not claim this state yet.
+- EOS `arista.eos.eos_bgp_global` `rendered`: This state makes no device change, so there is nothing to verify.
 
 ## VRF
 
@@ -98,18 +113,20 @@ Refused states:
 
 Refused states:
 
-- IOS-XE `cisco.ios.ios_vrf` `deleted`: Removal and unnamed subjects need absence claims.
-- IOS-XE `cisco.ios.ios_vrf` `merged`: no reason declared
-- IOS-XE `cisco.ios.ios_vrf` `overridden`: Removal and unnamed subjects need absence claims.
-- IOS-XE `cisco.ios.ios_vrf` `replaced`: no reason declared
+- IOS-XE `cisco.ios.ios_vrf` `absent`: Removal and unnamed subjects need absence claims.
 - IOS-XE `cisco.ios.ios_vrf_global` `deleted`: Removal and unnamed subjects need absence claims.
+- IOS-XE `cisco.ios.ios_vrf_global` `gathered`: This state makes no device change.
 - IOS-XE `cisco.ios.ios_vrf_global` `overridden`: Removal and unnamed subjects need absence claims.
-- EOS `arista.eos.eos_vrf` `deleted`: Removal and unnamed subjects need absence claims.
-- EOS `arista.eos.eos_vrf` `merged`: no reason declared
-- EOS `arista.eos.eos_vrf` `overridden`: Removal and unnamed subjects need absence claims.
-- EOS `arista.eos.eos_vrf` `replaced`: no reason declared
+- IOS-XE `cisco.ios.ios_vrf_global` `parsed`: This state makes no device change.
+- IOS-XE `cisco.ios.ios_vrf_global` `purged`: Removal and unnamed subjects need absence claims.
+- IOS-XE `cisco.ios.ios_vrf_global` `rendered`: This state makes no device change.
+- EOS `arista.eos.eos_vrf` `absent`: Removal and unnamed subjects need absence claims.
 - EOS `arista.eos.eos_vrf_global` `deleted`: Removal and unnamed subjects need absence claims.
+- EOS `arista.eos.eos_vrf_global` `gathered`: This state makes no device change.
 - EOS `arista.eos.eos_vrf_global` `overridden`: Removal and unnamed subjects need absence claims.
+- EOS `arista.eos.eos_vrf_global` `parsed`: This state makes no device change.
+- EOS `arista.eos.eos_vrf_global` `purged`: Removal and unnamed subjects need absence claims.
+- EOS `arista.eos.eos_vrf_global` `rendered`: This state makes no device change.
 
 ## VRF address families
 
@@ -174,7 +191,10 @@ Refused states:
 Refused states:
 
 - IOS-XE `cisco.ios.ios_vrf_address_family` `deleted`: Removal and unnamed subjects need absence claims.
+- IOS-XE `cisco.ios.ios_vrf_address_family` `gathered`: This state makes no device change.
 - IOS-XE `cisco.ios.ios_vrf_address_family` `overridden`: Removal and unnamed subjects need absence claims.
+- IOS-XE `cisco.ios.ios_vrf_address_family` `parsed`: This state makes no device change.
+- IOS-XE `cisco.ios.ios_vrf_address_family` `rendered`: This state makes no device change.
 
 ## VRF interface membership and addresses
 
@@ -193,11 +213,20 @@ Refused states:
 Refused states:
 
 - IOS-XE `cisco.ios.ios_l3_interfaces` `deleted`: Removal and unnamed subjects need absence claims.
+- IOS-XE `cisco.ios.ios_l3_interfaces` `gathered`: This state makes no device change.
 - IOS-XE `cisco.ios.ios_l3_interfaces` `overridden`: Removal and unnamed subjects need absence claims.
+- IOS-XE `cisco.ios.ios_l3_interfaces` `parsed`: This state makes no device change.
+- IOS-XE `cisco.ios.ios_l3_interfaces` `rendered`: This state makes no device change.
 - IOS-XE `cisco.ios.ios_vrf_interfaces` `deleted`: Removal and unnamed subjects need absence claims.
+- IOS-XE `cisco.ios.ios_vrf_interfaces` `gathered`: This state makes no device change.
 - IOS-XE `cisco.ios.ios_vrf_interfaces` `overridden`: Removal and unnamed subjects need absence claims.
+- IOS-XE `cisco.ios.ios_vrf_interfaces` `parsed`: This state makes no device change.
+- IOS-XE `cisco.ios.ios_vrf_interfaces` `rendered`: This state makes no device change.
 - EOS `arista.eos.eos_l3_interfaces` `deleted`: Removal and unnamed subjects need absence claims.
+- EOS `arista.eos.eos_l3_interfaces` `gathered`: This state makes no device change.
 - EOS `arista.eos.eos_l3_interfaces` `overridden`: Removal and unnamed subjects need absence claims.
+- EOS `arista.eos.eos_l3_interfaces` `parsed`: This state makes no device change.
+- EOS `arista.eos.eos_l3_interfaces` `rendered`: This state makes no device change.
 
 ## Access control lists
 
@@ -213,9 +242,15 @@ Refused states:
 Refused states:
 
 - IOS-XE `cisco.ios.ios_acls` `deleted`: List and entry removal need absence claims; they land with the ACL absence pass.
+- IOS-XE `cisco.ios.ios_acls` `gathered`: This state makes no device change, so there is nothing to verify.
 - IOS-XE `cisco.ios.ios_acls` `overridden`: Override removes every unnamed list; proving that needs absence claims.
+- IOS-XE `cisco.ios.ios_acls` `parsed`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_acls` `rendered`: This state makes no device change, so there is nothing to verify.
 - EOS `arista.eos.eos_acls` `deleted`: List and entry removal need absence claims; they land with the ACL absence pass.
+- EOS `arista.eos.eos_acls` `gathered`: This state makes no device change, so there is nothing to verify.
 - EOS `arista.eos.eos_acls` `overridden`: Override removes every unnamed list; proving that needs absence claims.
+- EOS `arista.eos.eos_acls` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_acls` `rendered`: This state makes no device change, so there is nothing to verify.
 
 ## ACL interface attachment
 
@@ -233,9 +268,15 @@ Refused states:
 Refused states:
 
 - IOS-XE `cisco.ios.ios_acl_interfaces` `deleted`: attachment deletion needs absence claims
+- IOS-XE `cisco.ios.ios_acl_interfaces` `gathered`: gathering expresses no change and misses measured EOS attachments
 - IOS-XE `cisco.ios.ios_acl_interfaces` `overridden`: attachment replacement across interfaces needs absence claims
+- IOS-XE `cisco.ios.ios_acl_interfaces` `parsed`: parsing applies no attachment
+- IOS-XE `cisco.ios.ios_acl_interfaces` `rendered`: rendering applies no attachment
 - EOS `arista.eos.eos_acl_interfaces` `deleted`: attachment deletion needs absence claims
+- EOS `arista.eos.eos_acl_interfaces` `gathered`: gathering expresses no change and misses measured EOS attachments
 - EOS `arista.eos.eos_acl_interfaces` `overridden`: attachment replacement across interfaces needs absence claims
+- EOS `arista.eos.eos_acl_interfaces` `parsed`: parsing applies no attachment
+- EOS `arista.eos.eos_acl_interfaces` `rendered`: rendering applies no attachment
 
 ## OSPF
 
@@ -261,18 +302,36 @@ Refused states:
 
 Refused states:
 
-- IOS-XE `cisco.ios.ios_ospf_interfaces` `deleted`: no reason declared
-- IOS-XE `cisco.ios.ios_ospf_interfaces` `overridden`: no reason declared
-- IOS-XE `cisco.ios.ios_ospfv2` `deleted`: no reason declared
-- IOS-XE `cisco.ios.ios_ospfv2` `overridden`: no reason declared
-- IOS-XE `cisco.ios.ios_ospfv3` `deleted`: no reason declared
-- IOS-XE `cisco.ios.ios_ospfv3` `overridden`: no reason declared
-- EOS `arista.eos.eos_ospf_interfaces` `deleted`: no reason declared
-- EOS `arista.eos.eos_ospf_interfaces` `overridden`: no reason declared
-- EOS `arista.eos.eos_ospfv2` `deleted`: no reason declared
-- EOS `arista.eos.eos_ospfv2` `overridden`: no reason declared
-- EOS `arista.eos.eos_ospfv3` `deleted`: no reason declared
-- EOS `arista.eos.eos_ospfv3` `overridden`: no reason declared
+- IOS-XE `cisco.ios.ios_ospf_interfaces` `deleted`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_ospf_interfaces` `gathered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_ospf_interfaces` `overridden`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_ospf_interfaces` `parsed`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_ospf_interfaces` `rendered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_ospfv2` `deleted`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_ospfv2` `gathered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_ospfv2` `overridden`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_ospfv2` `parsed`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_ospfv2` `rendered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_ospfv3` `deleted`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_ospfv3` `gathered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_ospfv3` `overridden`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_ospfv3` `parsed`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_ospfv3` `rendered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospf_interfaces` `deleted`: converg does not claim this state yet.
+- EOS `arista.eos.eos_ospf_interfaces` `gathered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospf_interfaces` `overridden`: converg does not claim this state yet.
+- EOS `arista.eos.eos_ospf_interfaces` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospf_interfaces` `rendered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospfv2` `deleted`: converg does not claim this state yet.
+- EOS `arista.eos.eos_ospfv2` `gathered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospfv2` `overridden`: converg does not claim this state yet.
+- EOS `arista.eos.eos_ospfv2` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospfv2` `rendered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospfv3` `deleted`: converg does not claim this state yet.
+- EOS `arista.eos.eos_ospfv3` `gathered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospfv3` `overridden`: converg does not claim this state yet.
+- EOS `arista.eos.eos_ospfv3` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_ospfv3` `rendered`: This state makes no device change, so there is nothing to verify.
 
 ## EtherChannel and LACP
 
@@ -295,18 +354,35 @@ Refused states:
 
 Refused states:
 
-- IOS-XE `cisco.ios.ios_lacp` `deleted`: no reason declared
-- IOS-XE `cisco.ios.ios_lacp` `overridden`: no reason declared
-- IOS-XE `cisco.ios.ios_lacp_interfaces` `deleted`: no reason declared
-- IOS-XE `cisco.ios.ios_lacp_interfaces` `overridden`: no reason declared
-- IOS-XE `cisco.ios.ios_lag_interfaces` `deleted`: no reason declared
-- IOS-XE `cisco.ios.ios_lag_interfaces` `overridden`: no reason declared
-- EOS `arista.eos.eos_lacp` `deleted`: no reason declared
-- EOS `arista.eos.eos_lacp` `overridden`: no reason declared
-- EOS `arista.eos.eos_lacp_interfaces` `deleted`: no reason declared
-- EOS `arista.eos.eos_lacp_interfaces` `overridden`: no reason declared
-- EOS `arista.eos.eos_lag_interfaces` `deleted`: no reason declared
-- EOS `arista.eos.eos_lag_interfaces` `overridden`: no reason declared
+- IOS-XE `cisco.ios.ios_lacp` `deleted`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_lacp` `gathered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_lacp` `overridden`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_lacp` `parsed`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_lacp` `rendered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_lacp_interfaces` `deleted`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_lacp_interfaces` `gathered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_lacp_interfaces` `overridden`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_lacp_interfaces` `parsed`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_lacp_interfaces` `rendered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_lag_interfaces` `deleted`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_lag_interfaces` `gathered`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_lag_interfaces` `overridden`: converg does not claim this state yet.
+- IOS-XE `cisco.ios.ios_lag_interfaces` `parsed`: This state makes no device change, so there is nothing to verify.
+- IOS-XE `cisco.ios.ios_lag_interfaces` `rendered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lacp` `deleted`: converg does not claim this state yet.
+- EOS `arista.eos.eos_lacp` `gathered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lacp` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lacp` `rendered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lacp_interfaces` `deleted`: converg does not claim this state yet.
+- EOS `arista.eos.eos_lacp_interfaces` `gathered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lacp_interfaces` `overridden`: converg does not claim this state yet.
+- EOS `arista.eos.eos_lacp_interfaces` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lacp_interfaces` `rendered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lag_interfaces` `deleted`: converg does not claim this state yet.
+- EOS `arista.eos.eos_lag_interfaces` `gathered`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lag_interfaces` `overridden`: converg does not claim this state yet.
+- EOS `arista.eos.eos_lag_interfaces` `parsed`: This state makes no device change, so there is nothing to verify.
+- EOS `arista.eos.eos_lag_interfaces` `rendered`: This state makes no device change, so there is nothing to verify.
 
 ## OpenShift route advertisement
 
@@ -322,22 +398,3 @@ Refused states:
 | OpenShift | `node_selector` | point | LIST RouteAdvertisements and FRRConfiguration |
 | OpenShift | `routers` | point | LIST RouteAdvertisements and FRRConfiguration |
 | OpenShift | `earlier_context` | point | LIST RouteAdvertisements and FRRConfiguration |
-
-Refused states:
-
-- OpenShift `community.okd.k8s` `deleted`: this module spells it absent
-- OpenShift `community.okd.k8s` `merged`: this module spells both as present
-- OpenShift `community.okd.k8s` `overridden`: the module has no override state
-- OpenShift `community.okd.k8s` `replaced`: this module spells both as present
-- OpenShift `kubernetes.core.k8s` `deleted`: this module spells it absent
-- OpenShift `kubernetes.core.k8s` `merged`: this module spells both as present
-- OpenShift `kubernetes.core.k8s` `overridden`: the module has no override state
-- OpenShift `kubernetes.core.k8s` `replaced`: this module spells both as present
-- OpenShift `kubernetes.core.k8s_json_patch` `deleted`: this module cannot delete an object
-- OpenShift `kubernetes.core.k8s_json_patch` `merged`: this module applies a JSON patch, verified as patched
-- OpenShift `kubernetes.core.k8s_json_patch` `overridden`: the module has no override state
-- OpenShift `kubernetes.core.k8s_json_patch` `replaced`: this module applies a JSON patch, verified as patched
-- OpenShift `redhat.openshift.k8s` `deleted`: this module spells it absent
-- OpenShift `redhat.openshift.k8s` `merged`: this module spells both as present
-- OpenShift `redhat.openshift.k8s` `overridden`: the module has no override state
-- OpenShift `redhat.openshift.k8s` `replaced`: this module spells both as present

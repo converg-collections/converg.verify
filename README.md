@@ -86,9 +86,9 @@ tasks on RouteAdvertisements and FRRConfiguration objects.
 
 Coverage is specific to supported fields. The
 [supported modules page](docs/user/supported-modules.md), generated from the code,
-lists every field converg can claim on each platform and why each other state is
-refused. [Coverage and validation](docs/user/coverage.md) states which services have
-live proof.
+lists every field converg can claim on each platform, and why each other state
+the module offers is refused. [Coverage and validation](docs/user/coverage.md)
+states which services have live proof.
 
 ## What a result looks like
 

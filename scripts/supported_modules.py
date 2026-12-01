@@ -3,14 +3,23 @@
 """Write docs/user/supported-modules.md from the catalogue, or check that it is current.
 
 The page lists every Ansible module converg reads, the resource states it supports,
-the fields it can claim on each platform, and why each other state is refused. It is
-generated from the same declarations that plugins/plugin_utils/catalogue.py prints,
-so it cannot drift from the code. Run it after changing an adapter, a binding or a
-category, and commit the result. --check exits 1 when the page is out of date.
+the fields it can claim on each platform, and why each other state the module offers
+is refused. It is generated from the same declarations that
+plugins/plugin_utils/catalogue.py prints, so it cannot drift from the code. The states
+a module offers come from the vendor's own argument specification, so the vendor
+collections must be installed: the page is generated from the versions pinned in
+tests/requirements/collections-floor.yml. Run it after changing an adapter, a binding
+or a category, and commit the result. --check exits 1 when the page is out of date.
+
+Usage: supported_modules.py [--check]
+Vendor collections are found on ANSIBLE_COLLECTIONS_PATH, else ~/.ansible/collections.
 """
 from __future__ import annotations
 
 import argparse
+import importlib
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -18,6 +27,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/user/supported-modules.md"
 COLLECTIONS = ROOT / ".collections"
 LINK = COLLECTIONS / "ansible_collections/converg/verify"
+FLOOR = ROOT / "tests/requirements/collections-floor.yml"
+UNCLAIMED = "converg does not claim this state yet"
+# Vendor resource module states that only read or render configuration.
+NO_CHANGE = frozenset({"gathered", "parsed", "rendered"})
 
 # Reader-facing names for each category, in the order the page lists them.
 SERVICES = {
@@ -34,14 +47,55 @@ SERVICES = {
 PLATFORMS = {"cisco.ios.ios": "IOS-XE", "arista.eos.eos": "EOS", "openshift": "OpenShift"}
 
 
+def search_paths() -> list[Path]:
+    """This checkout's collection tree, then the vendor collection roots."""
+    configured = os.environ.get("ANSIBLE_COLLECTIONS_PATH", "")
+    vendor = ([Path(value) for value in configured.split(os.pathsep) if value]
+              if configured else [Path.home() / ".ansible" / "collections"])
+    return [COLLECTIONS, *vendor]
+
+
+def installed_versions() -> dict[str, str | None]:
+    """The installed version of each collection pinned in collections-floor.yml."""
+    import yaml
+
+    versions = {}
+    for entry in yaml.safe_load(FLOOR.read_text())["collections"]:
+        namespace, collection = entry["name"].split(".")
+        versions[entry["name"]] = None
+        for root in search_paths():
+            manifest = root / "ansible_collections" / namespace / collection / "MANIFEST.json"
+            if manifest.is_file():
+                versions[entry["name"]] = json.loads(manifest.read_text())["collection_info"]["version"]
+                break
+    return versions
+
+
+def floor_versions() -> dict[str, str]:
+    import yaml
+
+    return {entry["name"]: str(entry["version"])
+            for entry in yaml.safe_load(FLOOR.read_text())["collections"]}
+
+
+def offered_states(adapter) -> frozenset | None:
+    """The states the module's own argument specification accepts, or None without one."""
+    module = importlib.import_module(adapter.argspec_module)
+    state = getattr(module, adapter.argspec_class).argument_spec.get("state")
+    if not isinstance(state, dict) or not state.get("choices"):
+        return None
+    return frozenset(state["choices"])
+
+
 def _import_catalogue():
     LINK.parent.mkdir(parents=True, exist_ok=True)
     if not LINK.is_symlink() and not LINK.exists():
         LINK.symlink_to(ROOT, target_is_directory=True)
     if LINK.resolve() != ROOT:
         raise SystemExit(f"{LINK} does not point at this checkout")
-    if str(COLLECTIONS) not in sys.path:
-        sys.path.insert(0, str(COLLECTIONS))
+    for path in reversed(search_paths()):
+        if str(path) not in sys.path:
+            sys.path.insert(0, str(path))
     from ansible_collections.converg.verify.plugins.plugin_utils import bindings, catalogue
     from ansible_collections.converg.verify.plugins.plugin_utils.categories import get, names
     from ansible_collections.converg.verify.plugins.plugin_utils.contract import STATE_SEMANTICS
@@ -72,6 +126,10 @@ def render() -> str:
         "read), `points` (sampled reads), or `interval` (a certified device timer). See",
         "the [glossary](../glossary.md) for these terms.",
         "",
+        "Each service also lists the states its modules offer that converg refuses, with",
+        "the reason. A task that uses a refused state is reported as unclaimed with the",
+        "reason `unsupported_state`, and the result names the state.",
+        "",
         "## Modules and states",
         "",
         "| Service | Platform | Module | Supported states |",
@@ -88,11 +146,14 @@ def render() -> str:
             for action, adapter in sorted(binding.adapters.items()):
                 lines.append(f"| {service} | {platform} | `{action}` | "
                              f"{', '.join(sorted(adapter.states))} |")
-                for state in sorted(set(state_semantics) - set(adapter.states)):
+                offered = offered_states(adapter)
+                for state in sorted((offered or frozenset()) - set(adapter.states)):
                     reason = adapter.state_reasons.get(state)
-                    if reason is None and not state_semantics[state].admitted_kinds:
-                        reason = "not admitted by the contract yet"
-                    refused.append((platform, action, state, reason or "no reason declared"))
+                    if reason is None and state in state_semantics and not state_semantics[state].admitted_kinds:
+                        reason = "The verification contract does not admit this state yet."
+                    if reason is None and state in NO_CHANGE:
+                        reason = "This state makes no device change, so there is nothing to verify."
+                    refused.append((platform, action, state, reason or f"{UNCLAIMED}."))
         details += ["| Platform | Field | Evidence ceiling | How to check it by hand |",
                     "| --- | --- | --- | --- |"]
         for binding in bindings.for_category(name):
