@@ -27,12 +27,16 @@ python3.13 -m venv .venv-dev
 .venv-dev/bin/python -m pip install -r requirements-openshift.txt
 .venv-dev/bin/ansible-galaxy collection install \
     -r tests/requirements/collections-floor.yml -p ~/.ansible/collections
-mkdir -p .collections/ansible_collections
+mkdir -p .collections/ansible_collections/converg
+ln -s "$PWD" .collections/ansible_collections/converg/verify
 ln -s "$HOME/.ansible/collections/ansible_collections/kubernetes" .collections/ansible_collections/kubernetes
 ```
 
 `collections-floor.yml` pins the lowest vendor collection versions converg is
-tested with. `collections-newest.yml` installs the newest releases.
+tested with. `collections-newest.yml` installs the newest releases. The
+`.collections` tree makes this checkout importable as `converg.verify`, which the
+commands in [Extend converg](docs/contributors/extending.md) need. The tests create
+the `converg/verify` link themselves if it is missing.
 
 ## Checks
 
@@ -201,17 +205,19 @@ page](docs/user/supported-modules.md) after such a change:
 ## What a change must include
 
 - A test that fails without the change and passes with it.
-- A changelog fragment in `changelogs/fragments/`, unless the change is not
-  visible to users. See the
+- A new changelog fragment in `changelogs/fragments/`, ending in `.yml` or
+  `.yaml`, unless the change is not visible to users. See the
   [fragment format](https://docs.ansible.com/projects/antsibull-changelog/changelogs/).
   Describe what changed for the user. The `changelog fragment` CI job fails a pull
-  request that changes `plugins/`, `roles/` or `meta/` without a fragment. When
-  users cannot see the change, a maintainer adds the `skip-changelog` label and runs
-  the job again.
+  request that changes `plugins/`, `roles/` or `meta/` without adding a fragment;
+  editing an existing fragment does not count. When users cannot see the change, a
+  maintainer adds the `skip-changelog` label and runs the job again.
 - An SPDX line, `# SPDX-License-Identifier: GPL-3.0-or-later`, near the top of each
   new Python, shell or workflow file under `plugins/`, `scripts/` and
-  `.github/workflows/`. A unit test checks these trees. Tests, fixtures and
-  documentation are covered by the repository's [LICENSE](LICENSE) and need no line.
+  `.github/workflows/`. A unit test checks these trees. Every other file, including
+  the role, metadata and Molecule YAML that ship in the collection, is covered by
+  the repository's [LICENSE](LICENSE) and the `license` field in `galaxy.yml`, and
+  needs no line.
 - A reason, after `#`, for every line added to a `tests/sanity/ignore-*.txt`
   file. Keep the ignore files for all supported ansible-core versions the same
   unless a version needs its own entry.
@@ -256,8 +262,14 @@ certify that:
 - you understand that the contribution and your sign-off are public and are
   kept as part of the project's history.
 
-The `DCO sign-off` CI job on each pull request lists every commit whose sign-off is
-missing or does not match its author. To fix the last commit, run
-`git commit --amend -s --no-edit`. To sign off every commit on your branch, run
-`git rebase --signoff main`. Then force-push the branch. Commits by Dependabot
-are exempt, because a bot cannot make the certification.
+The `DCO sign-off` CI job on each pull request lists every commit whose sign-off
+is missing or does not match its author. It checks only the pull request's own
+commits, and it leaves out merge commits, as common DCO checks do: a conflict fix
+made inside a merge commit is not certified, so prefer rebasing on main to merging
+main into your branch.
+
+To fix the last commit, run `git commit --amend -s --no-edit`. To sign off every
+commit on your branch, update your main branch, run `git rebase --signoff main`,
+and force-push the branch. If you work from a fork, run `git fetch upstream` first
+and use `git rebase --signoff upstream/main`. Commits by Dependabot are exempt,
+because a bot cannot make the certification.

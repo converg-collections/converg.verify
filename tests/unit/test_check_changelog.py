@@ -14,6 +14,7 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "check_changelog.py"
 _SPEC = importlib.util.spec_from_file_location("check_changelog", SCRIPT)
 check_changelog = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = check_changelog
 _SPEC.loader.exec_module(check_changelog)
 
 FRAGMENT = ("A", "changelogs/fragments/123-acl.yml")
@@ -24,7 +25,9 @@ FRAGMENT = ("A", "changelogs/fragments/123-acl.yml")
     ([("M", "roles/run/tasks/main.yml")], [], False),
     ([("M", "meta/runtime.yml")], [], False),
     ([("M", "plugins/plugin_utils/engine.py"), FRAGMENT], [], True),
-    ([("M", "plugins/plugin_utils/engine.py"), ("M", "changelogs/fragments/0.1.0-vrf.yml")], [], True),
+    ([("M", "plugins/plugin_utils/engine.py"), ("M", "changelogs/fragments/0.1.0-vrf.yml")], [], False),
+    ([("M", "plugins/plugin_utils/engine.py"), ("A", "changelogs/fragments/123-acl.yaml")], [], True),
+    ([("M", "plugins/plugin_utils/engine.py"), ("A", "changelogs/fragments/notes.txt")], [], False),
     ([("M", "plugins/plugin_utils/engine.py"), ("D", "changelogs/fragments/old.yml")], [], False),
     ([("M", "plugins/plugin_utils/engine.py")], ["skip-changelog"], True),
     ([("M", "docs/glossary.md"), ("A", "tests/unit/test_x.py")], [], True),

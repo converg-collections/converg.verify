@@ -118,6 +118,18 @@ def test_the_script_rejects_a_wrong_argument_count(repo):
     assert _run(repo, "HEAD").returncode == 2
 
 
+def test_a_committer_sign_off_does_not_certify_another_author(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    environment = {**os.environ, "GIT_AUTHOR_NAME": "Bo Other", "GIT_AUTHOR_EMAIL": "bo@example.org",
+                   "GIT_COMMITTER_NAME": NAME, "GIT_COMMITTER_EMAIL": EMAIL,
+                   "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    subprocess.run(["git", "commit", "-q", "--allow-empty", "-s", "-m", "fix: applied by Ada"],
+                   cwd=repo, env=environment, check=True, timeout=30)
+    result = _run(repo, base, "HEAD")
+    assert result.returncode == 1
+    assert "expected 'Signed-off-by: Bo Other <bo@example.org>'" in result.stdout
+
+
 def test_the_merge_commit_parents_leave_out_commits_from_main(repo):
     # CI passes HEAD^1 and HEAD^2 of the pull request merge commit. A branch that merged
     # main still checks only its own commits, not an unsigned commit that main carries.

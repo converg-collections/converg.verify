@@ -5,8 +5,9 @@
 The Developer Certificate of Origin (DCO, see the DCO file) asks each
 contributor to add a `Signed-off-by: Name <email>` line to every commit.
 `git commit -s` adds that line from the committer's git settings. This script
-lists the commits in BASE..HEAD, leaves out merge commits, and fails when a
-commit has no sign-off line whose name and email match the commit author.
+lists the commits in BASE..HEAD and fails when a commit has no sign-off line
+whose name and email match the commit author. Merge commits are left out, as
+common DCO checks do, so a conflict fix made in a merge commit is not certified.
 
 Usage: check_dco.py BASE HEAD
 
@@ -92,8 +93,9 @@ def main(argv: list[str]) -> int:
         print(
             f"\n{len(failures)} of {len(checked)} commits are not signed off by their author.\n"
             "Every commit needs a 'Signed-off-by: Name <email>' line that matches its author.\n"
-            "`git commit -s` adds it. To sign off the commits already on your branch, run\n"
-            "`git rebase --signoff <base branch>` and force-push the branch.\n"
+            "`git commit -s` adds it. To sign off the commits already on your branch, update\n"
+            "your main branch, run `git rebase --signoff main`, and force-push the branch.\n"
+            "From a fork, run `git fetch upstream`, then `git rebase --signoff upstream/main`.\n"
             "See CONTRIBUTING.md and https://developercertificate.org/."
         )
         return 1

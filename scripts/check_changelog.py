@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Require a changelog fragment when a pull request changes shipped behavior.
 
-A change under plugins/, roles/ or meta/ can change what users see, so it needs a
-fragment in changelogs/fragments/ that describes the change for them. A change that
+A change under plugins/, roles/ or meta/ can change what users see, so it needs a new
+fragment in changelogs/fragments/ that describes the change for them. Editing an
+existing fragment does not count, because that fragment already describes an earlier
+change. A change that
 users cannot see, such as a comment or a test-only helper, can skip the rule with
 the pull request label named in SKIP_LABEL.
 
@@ -19,6 +21,8 @@ import sys
 
 SHIPPED = ("plugins/", "roles/", "meta/")
 FRAGMENTS = "changelogs/fragments/"
+# antsibull-changelog reads fragments with either YAML suffix.
+FRAGMENT_SUFFIXES = (".yml", ".yaml")
 SKIP_LABEL = "skip-changelog"
 
 
@@ -39,12 +43,12 @@ def problem(changes: list[tuple[str, str]], labels: list[str]) -> str | None:
     if not shipped:
         return None
     fragments = [path for status, path in changes
-                 if status in ("A", "M") and path.startswith(FRAGMENTS) and path.endswith(".yml")]
+                 if status == "A" and path.startswith(FRAGMENTS) and path.endswith(FRAGMENT_SUFFIXES)]
     if fragments:
         return None
     listed = ", ".join(shipped[:5]) + (f" and {len(shipped) - 5} more" if len(shipped) > 5 else "")
     return (f"this change touches shipped files ({listed}) but adds no changelog fragment in "
-            f"{FRAGMENTS}. Add one that says what changed for users, or ask a maintainer for "
+            f"{FRAGMENTS}. Add a new one that says what changed for users, or ask a maintainer for "
             f"the '{SKIP_LABEL}' label if users cannot see the change.")
 
 
