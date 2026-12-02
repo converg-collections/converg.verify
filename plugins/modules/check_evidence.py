@@ -92,19 +92,15 @@ notes:
 """
 
 EXAMPLES = r"""
-# Molecule verify: check the newest witnessed converge run and require PASS.
-- name: Check the converge run's evidence and require PASS
-  hosts: localhost
-  connection: local
-  gather_facts: false
+# Molecule verify: check the newest witnessed converge run and require PASS. Run it
+# in a play on localhost, as extensions/molecule/shared/verify.yml does.
+- name: Check the newest completed converg run against the job log
   vars:
     scenario_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
-  tasks:
-    - name: Check the newest completed converg run against the job log
-      converg.verify.check_evidence:
-        capture_dir: "{{ scenario_dir }}/.converg"
-        artifact_dir: "{{ scenario_dir }}/converg-artifacts"
-        line: "{{ lookup('ansible.builtin.file', scenario_dir ~ '/ansible-job.log') }}"
+  converg.verify.check_evidence:
+    capture_dir: "{{ scenario_dir }}/.converg"
+    artifact_dir: "{{ scenario_dir }}/converg-artifacts"
+    line: "{{ lookup('ansible.builtin.file', scenario_dir ~ '/ansible-job.log') }}"
 
 # Audit one run against the line stored with its job output, whatever its verdict:
 #   ansible localhost -m converg.verify.check_evidence -a

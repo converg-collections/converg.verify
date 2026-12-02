@@ -38,8 +38,6 @@ build_ignore:
   - .github
   - .gitignore
   - .gitleaks.toml
-  - .ansible-lint
-  - .ansible-lint-ignore
   - .pre-commit-config.yaml
   # Only docs/docsite ships. It holds the user guide for the collection docsite.
   - docs/*.md

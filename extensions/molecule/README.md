@@ -215,7 +215,7 @@ addresses, so its routed claim also reports `EVIDENCE_UNAVAILABLE`.
 The IOS-XE line below comes from the live runs on 2026-11-17. Both collection
 versions produced the same result. The EOS line uses captured device output
 with the synthetic inputs described in `tests/unit/fixtures/CAPTURE-NOTES.md`;
-it still needs live confirmation from capture S1.
+it still needs confirmation from a live EOS run of this example.
 
 IOS-XE:
 

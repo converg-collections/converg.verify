@@ -61,8 +61,20 @@ A pack reads and normalizes; it never decides a verdict.
 
 **Preservation.** The check that a change did not break something it did not name.
 After the change, converg reads the other sessions or subjects in the same scope and
-reports each one as preserved, re-established, refuted or unknown. A refuted finding
-fails the run.
+reports each one with one outcome:
+
+- preserved: healthy across the whole change window, shown by a certified witness;
+- re-established: not healthy at some point inside the window, and healthy at the
+  final read;
+- healthy at the final read: healthy when read, without a witness for the whole
+  window, so health across the window is not claimed;
+- healthy at both ends: healthy at the baseline and at the final read, with
+  continuity between them not claimed (needs the baseline role);
+- kept: configuration equal at the baseline and at the final read (needs the
+  baseline role);
+- unknown: the evidence could not decide;
+- refuted: the evidence shows the subject is not healthy, or is gone. A refuted
+  finding fails the run.
 
 **Scope.** The part of the network a verdict speaks about. A PASS proves only its
 stated scope, and the summary line prints the scope next to the verdict.

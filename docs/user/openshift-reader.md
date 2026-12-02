@@ -4,7 +4,9 @@ converg reads an OpenShift cluster through the Kubernetes API with its own
 read-only credentials. This page shows how to create them and declare them on the
 inventory host.
 
-Install `requirements-openshift.txt` in the controller's Python environment. Apply
+Install `requirements-openshift.txt` in the controller's Python environment. In an
+execution environment, list that file in the Python dependencies of your
+`execution-environment.yml`; the collection does not install it by default. Apply
 [`files/openshift-reader.yml`](../../files/openshift-reader.yml), which ships with the
 collection, with an administrator's kubeconfig, then build a
 kubeconfig for `system:serviceaccount:openshift-frr-k8s:converg-reader` using a
