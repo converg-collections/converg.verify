@@ -25,51 +25,40 @@ the other end agreed, and a change that is locally correct can still withdraw a 
 autonomous systems away. This paper takes that seriously throughout: what is read is a set of
 local views at named vantages, and every claim about the network is a join across them.
 
-**What is already solved, and by whom.** This matters more than the gap, because it is easy
-to overstate the gap.
+**Related work.** Much of this ground is covered elsewhere, and it is easy to overstate what
+is new. The works below are CITED from their published descriptions; none was reproduced
+for this paper.
 
-- Post-change verification against live operational state is **not open ground**. EvidenceNet
-  (arXiv 2609.10181, September 2026) collects post-change evidence from live routing networks
-  with refusal on missing or stale evidence. Microsoft's RCDC (SIGCOMM 2019) has derived
-  intent and checked it against live device state in Azure since 2013. Anteater (SIGCOMM 2011)
-  read live forwarding tables.
-- **Intent derived from something other than a human declaration is not new.** RCDC derives it
-  from datacenter architecture. SAIN (RFC 9417) derives a monitoring scope from the
-  configuration pushed to devices. The claim "every assurance product needs a separately
-  maintained desired-state model" is false and must not be made.
-- **Three-valued verdicts with an explicit unknown are old and common.** XCCDF has carried
-  `unknown` and `notchecked` since 2005. Argo CD ships `SyncStatusCodeUnknown` and ranks it
-  worst. Terraform's JSON check format defines pass, fail, error and unknown.
-- **Preservation over a change scope is formalized and named.** Rela (SIGCOMM 2024) calls it
-  relational network verification. A VMware patent uses "blast radius check" as a claim term.
+- Post-change verification against live operational state has prior work. Microsoft's RCDC
+  (SIGCOMM 2019) derives intent and checks it against live device state, and Anteater
+  (SIGCOMM 2011) reads live forwarding tables.
+- Intent can come from something other than a human declaration. RCDC derives it from
+  datacenter architecture, and SAIN (RFC 9417) derives a monitoring scope from the
+  configuration pushed to devices. So this paper does not claim that every assurance
+  system needs a separately maintained desired-state model.
+- Three-valued verdicts with an explicit unknown are common. XCCDF defines `unknown` and
+  `notchecked` results, and Terraform's JSON check format defines pass, fail, error and
+  unknown.
+- Preservation over a change scope has been formalized: Rela (SIGCOMM 2024) calls it
+  relational network verification.
 
-**What is not solved.** Across roughly 35 products, 60 papers, two patent families and every
-live IETF work item, no tool compiles verification claims from the execution transcript of a
-general-purpose automation tool. That single property is the contribution. It means the
-specification costs the operator nothing and its size scales with the size of the change
-rather than the size of the network.
+**What converg adds.** converg compiles its verification claims from the execution
+transcript of the automation tool that made the change. The specification then costs the
+operator nothing, and its size follows the size of the change rather than the size of the
+network. This paper does not claim that no other tool does this; it claims only what the
+following sections prove about the approach.
 
 **Bounded.** The transcript gives device-local obligations for free. It does
 not give system obligations, because it does not record which prefixes needed to survive or
 which paths were redundant (section 10). The free-specification claim holds for claim 1 of
 the three in section 10 and not for claims 2 and 3.
 
-**The stronger argument is not novelty.** It is that the incumbent tools return success they
-did not earn:
-
-- `napalm validate` counts a getter the driver does not implement as compliant, by design and
-  by documentation.
-- Ansible's own `network.bgp` health-check filter initialises status to `successful`, so a
-  parse failure that yields zero neighbours reads as a healthy device.
-- Suzieq prints "Assert passed" on an empty dataframe, which is what an unpolled device
-  produces (CITED, from reading its code; not reproduced).
-- Nautobot Golden Config compares two files on disk and checks only that the backup exists,
-  so a failed backup leaves yesterday's file grading as compliant.
-- Ansible's documentation concedes that a check-mode module which "report[s] nothing and
-  do[es] nothing" renders as a green, unchanged task.
-
-Each is a green light nobody earned. That class of defect, not the verdict lattice, is what
-this work fixes.
+**The failure class this work targets.** A verification step can report success it did not
+earn. The common forms are a check that is not implemented and counts as passed, a parse
+failure or an empty result that reads as healthy, a comparison against a stale copy of the
+state, and a skipped task that renders as unchanged. Each is a green light nobody earned.
+That class of defect, not the verdict lattice, is what converg is built to refuse: every
+reader can return unknown, and an unread or unparsed value never counts as proven.
 
 **One framing worth holding.** NETCONF confirmed commit (RFC 6241 section 8.4) and gNMI
 Commit Confirmed both define a window, ten minutes by default, after which an unconfirmed
@@ -133,8 +122,8 @@ They are rules with a rationale, and labelling them correctly matters because a 
 catches policy smuggled in as theorem will discard the rest.
 
 3. **Reader totality.** A reader that cannot return unknown asserts `[E]` smaller than it is.
-   Rationale: this is a known failure class, evidenced by `napalm validate` and Ansible's BGP
-   health filter above.
+   Rationale: this is the failure class section 1 describes, in which a missing or empty
+   read is reported as healthy.
 4. **Certification requires negative fixtures.** A reader certified only against healthy
    output may map every state to healthy and certify clean. Rationale: the failure is silent.
 5. **No tolerance by count or percentage.** Policy may decide whether UNKNOWN blocks a gate,
