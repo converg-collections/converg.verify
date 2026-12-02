@@ -3,7 +3,13 @@ import json
 import traceback
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import artifact, deciding
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    artifact,
+    bindings,
+    deciding,
+    packs,
+    planning,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     acl_fields,
     eos_lag,
@@ -13,15 +19,58 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     ospf_fields,
     vrf_fields,
 )
-from test_molecule_live_replay import current_inputs
+from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+    Acquisition,
+    Observation,
+)
+from read_fixtures import timing
+from test_seal_logic import HOSTVARS
 from test_structured_expected import clean_spool  # noqa: F401
+from test_vrf_categories import captures, global_args, task
 
 CANARY = 'unpublishedvaluecanary'
 
 
+ROUNDS = 3
+
+
+def current_ios_vrf_run():
+    """A sealed plan the current code builds for one ios_vrf_global task, and its final reads.
+
+    The task goes through the adapter's real extract, the plan carries its proof section, and
+    each planned read parses the committed VRF capture for its command.
+    """
+    record = task('ios', 'vrf_global', global_args('ios', 'CV_A'))
+    plan = planning.build_plan([record], HOSTVARS,
+                               sampling_policy=planning.SamplingPolicy(initial_delay=0, required_samples=ROUNDS))
+    assert not plan.problems and plan.proof is not None, plan.problems
+    plan.run_id, plan.observation_started_at = 'value-free', 12
+    raw = captures('ios')
+    pack = packs.for_platform(HOSTVARS[record['host']]['ansible_network_os'])
+    observations = []
+    for number, planned in enumerate(plan.reads):
+        declared = bindings.read_for(planned.platform, planned.read_id, planned.cell)
+        rounds = tuple(Acquisition(n, declared.parse(raw[planned.command]),
+                                   timing(20 + 10 * n + number / 100, 20.001 + 10 * n + number / 100))
+                       for n in range(ROUNDS))
+        observations.append(Observation(planned.read, record['host'], pack.name, pack.version, rounds))
+    sealed = json.loads(json.dumps({**plan.to_dict(), 'digest': plan.digest()}))
+    fragment = {'device': record['host'], 'plan_digest': plan.digest(),
+                'observations': json.loads(json.dumps([item.to_dict() for item in observations]))}
+    return {'plan': sealed, 'fragments': [fragment]}
+
+
+def test_the_current_ios_vrf_run_decides_cleanly():
+    # Without the canary the same run passes, so the failure below comes from the value.
+    stored = current_ios_vrf_run()
+    result = deciding.reconcile(stored['plan'], stored['fragments'])
+    assert result.status == 'PASS', result.summary
+
+
 def test_invalid_fact_value_never_reaches_replay_messages(caplog, capsys):
-    stored = current_inputs('ios')
+    stored = current_ios_vrf_run()
     table = {item['read'] for item in stored['plan']['reads'] if item['read_id'] == 'vrf.table'}
+    assert table
     for fragment in stored['fragments']:
         for observation in fragment['observations']:
             if observation['read'] in table:

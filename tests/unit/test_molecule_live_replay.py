@@ -9,11 +9,17 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
     categories,
     deciding,
+    proof,
     verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
 FIXTURES = Path(__file__).parent / 'fixtures/molecule-2026-10-21'
+# The IOS run used cisco.ios.ios_vrf_global and cisco.ios.ios_l3_interfaces, whose plan now
+# needs a proof section.
+STALE_IOS = 'the stored IOS live recording predates the proof contract; it must be recorded again on a device'
+PREDATES = ('sealed plan integrity failed: the plan predates the converg.proof.v2 proof contract; '
+            'capture the run again with this converg version')
 README = Path(__file__).resolve().parents[2] / 'extensions/molecule/README.md'
 
 
@@ -78,28 +84,32 @@ def current_inputs(platform):
 def test_stored_plans_without_parent_checks_are_rejected(platform):
     stored = json.loads((FIXTURES / f'swapped_replay_{platform}.json').read_text())
     decision = deciding.reconcile(stored['plan'], stored['fragments'])
-    assert decision.status == 'FAIL' and decision.codes == ['INTEGRITY_FAILED', 'EVIDENCE_UNAVAILABLE']
-    # The claim whose rows predate the parent checks fails the row check, and the obligation
-    # comparison names the same claim as changed from the one its intent derives. No other
-    # finding counts as proven, since the obligations differ from their intents.
-    assert all((item.status, item.code) == ('failed', 'INTEGRITY_FAILED') for item in decision.findings)
-    [altered] = [item for item in decision.findings
-                 if item.detail == 'sealed obligation rows differ from the admitted derivation']
-    changed = (f'the sealed obligations differ from their intents: obligation {altered.obligation_id} '
-               'is changed from the one the sealed intents derive')
-    assert ('INTEGRITY_FAILED', changed) in decision.problems
+    if platform == 'ios':
+        # The IOS plan has verified ios_vrf_global rows and no proof section: refused first.
+        assert decision.codes == ['INTEGRITY_FAILED', 'NO_VERIFIABLE_INTENT']
+        assert decision.summary.startswith('INTEGRITY_FAILED: ' + PREDATES)
+    else:
+        assert decision.status == 'FAIL' and decision.codes == ['INTEGRITY_FAILED', 'EVIDENCE_UNAVAILABLE']
+        # The claim whose rows predate the parent checks fails the row check, and the obligation
+        # comparison names the same claim as changed from the one its intent derives. No other
+        # finding counts as proven, since the obligations differ from their intents.
+        assert all((item.status, item.code) == ('failed', 'INTEGRITY_FAILED') for item in decision.findings)
+        [altered] = [item for item in decision.findings
+                     if item.detail == 'sealed obligation rows differ from the admitted derivation']
+        changed = (f'the sealed obligations differ from their intents: obligation {altered.obligation_id} '
+                   'is changed from the one the sealed intents derive')
+        assert ('INTEGRITY_FAILED', changed) in decision.problems
     body, _ = deciding.build_body_and_counts(stored['plan'], stored['fragments'])
     with pytest.raises(artifact.ArtifactError, match='altered obligation rows'):
         artifact.recomputed_result(decision, body)
     if platform == 'ios':
-        # Repair only the missing parent reads/rows and their plan digest.
-        # The same observations must then replay with no integrity defect.
+        # Repairing only the missing parent reads/rows and their plan digest keeps the same
+        # observations, but cannot give the plan the proof section it never had.
         repaired = current_inputs(platform)
         assert repaired['fragments'][0]['observations'] == stored['fragments'][0]['observations']
-        valid = deciding.reconcile(repaired['plan'], repaired['fragments'])
-        assert valid.status == 'FAIL' and valid.codes == ['EVIDENCE_UNAVAILABLE']
-        valid_body, _ = deciding.build_body_and_counts(repaired['plan'], repaired['fragments'])
-        assert artifact.recomputed_result(valid, valid_body)['failure_codes'] == ['EVIDENCE_UNAVAILABLE']
+        refused = deciding.reconcile(repaired['plan'], repaired['fragments'])
+        assert refused.codes == ['INTEGRITY_FAILED', 'NO_VERIFIABLE_INTENT']
+        assert refused.summary.startswith('INTEGRITY_FAILED: ' + PREDATES)
 
 
 def replay(platform, tmp_path):
@@ -134,26 +144,36 @@ def replay(platform, tmp_path):
     return decision
 
 
-@pytest.mark.parametrize('platform', ['eos', 'ios'])
+@pytest.mark.parametrize('platform', ['eos', pytest.param('ios', marks=pytest.mark.xfail(strict=True, reason=STALE_IOS))])
 def test_readme_quotes_the_swapped_order_replay(platform, tmp_path):
     line = 'converg FAIL: ' + replay(platform, tmp_path).summary
     print(line)
     assert line in README.read_text(), line
 
 
+def replay_cause(platform, tmp_path):
+    decision = replay(platform, tmp_path)
+    (failure,) = [finding for finding in decision.findings if finding.status == 'failed']
+    cause = f'{failure.code}: {failure.detail}'
+    assert decision.summary.startswith(cause + '; ')
+    return cause
+
+
+def test_the_eos_swapped_order_replay_states_its_failure_first(tmp_path):
+    assert replay_cause('eos', tmp_path)
+
+
+@pytest.mark.xfail(strict=True, reason=STALE_IOS)
 def test_swapped_order_replays_keep_the_same_explanation(tmp_path):
-    causes = []
-    for platform in ('eos', 'ios'):
-        decision = replay(platform, tmp_path)
-        (failure,) = [finding for finding in decision.findings if finding.status == 'failed']
-        cause = f'{failure.code}: {failure.detail}'
-        assert decision.summary.startswith(cause + '; ')
-        causes.append(cause)
+    causes = [replay_cause(platform, tmp_path) for platform in ('eos', 'ios')]
     # Extra decoded fields can add context, but the judged V1 failure stays unchanged.
     assert causes[0] == causes[1]
 
 
 NOVEMBER_FIXTURES = Path(__file__).parent / 'fixtures/molecule-2026-11-17'
+# These IOS runs were recorded without a proof section, and both their VRF and their L3
+# actions now need one.
+STALE_NOVEMBER = 'the November IOS live recordings predate the proof contract; they must be recorded again on a device'
 NOVEMBER_RUNS = (
     'floor-clean-converge', 'floor-clean-idempotence',
     'newest-clean-converge', 'newest-clean-idempotence',
@@ -162,6 +182,7 @@ NOVEMBER_RUNS = (
 )
 
 
+@pytest.mark.xfail(strict=True, reason=STALE_NOVEMBER)
 @pytest.mark.parametrize('name', NOVEMBER_RUNS)
 def test_november_ios_live_recordings_replay_without_changes(name, tmp_path):
     stored = json.loads((NOVEMBER_FIXTURES / f'{name}.json').read_text())
@@ -180,3 +201,17 @@ def test_november_ios_live_recordings_replay_without_changes(name, tmp_path):
         assert evidence['result'][key] == stored['expected'][key]
     if 'swapped' in name:
         assert 'converg FAIL: ' + projected['summary'] in README.read_text()
+
+
+@pytest.mark.parametrize('name', NOVEMBER_RUNS)
+def test_november_ios_live_recordings_are_refused_until_recorded_again(name):
+    stored = json.loads((NOVEMBER_FIXTURES / f'{name}.json').read_text())
+    plan, fragments = stored['plan'], stored['fragments']
+    assert 'proof' not in plan
+    assert {row['action'] for row in plan['coverage'] if row['disposition'] == 'verified'
+            and proof.is_migrated(row['action'])} == {'cisco.ios.ios_vrf_global', 'cisco.ios.ios_l3_interfaces'}
+    decision = deciding.reconcile(plan, fragments, run_id=plan['run_id'])
+    assert decision.status == 'FAIL' and decision.codes == ['INTEGRITY_FAILED', 'NO_VERIFIABLE_INTENT']
+    assert decision.summary.startswith('INTEGRITY_FAILED: ' + PREDATES)
+    # The recording itself is kept as it was.
+    assert stored['expected']['status'] == ('PASS' if 'clean' in name else 'FAIL')

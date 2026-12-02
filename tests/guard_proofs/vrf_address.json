@@ -51,8 +51,8 @@
   [
     "vrf-address-running-config-stored",
     "plugins/plugin_utils/bindings/vrf_fields.py",
-    "            output['entries'].append({'category': 'vrf_interface', 'key': name, 'cell': {}, 'values': values})\n        return output",
-    "            output['entries'].append({'category': 'vrf_interface', 'key': name, 'cell': {}, 'values': values})\n        output['raw'] = args.get('running_config')\n        return output",
+    "                               'leaves': self._l3_proof_leaves(output, leaves, positions, bound, forms, rules)}\n        return output",
+    "                               'leaves': self._l3_proof_leaves(output, leaves, positions, bound, forms, rules)}\n        output['raw'] = args.get('running_config')\n        return output",
     "tests/unit/test_vrf_address_capture.py::test_running_config_never_reaches_any_stored_surface"
   ],
   [

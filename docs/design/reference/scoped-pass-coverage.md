@@ -23,7 +23,7 @@ execution, including loop items and delegated executions.
 | `verified` | Admitted into intent derivation and the sealed verification scope. This is a coverage label, not an observation result. |
 | `irrelevant` | Read-only, structural, internal, skipped, or outside the declared network-host scope. |
 | `unclaimed` | No claim was derived for this task or leaf. The reason names unavailable support. |
-| `blocking` | The task failed, was unreachable, previewed configuration in check mode, or used an action whose platform conflicts with the host map. |
+| `blocking` | The task failed, was unreachable, previewed configuration in check mode, or used an action whose platform conflicts with the host map. Every row that would say `verified` says `blocking` instead when the plan has an `INTEGRITY_FAILED`, `INTENT_CONFLICT` or `NO_VERIFIABLE_INTENT` problem. |
 
 The closed availability reasons are `no_adapter_for_action`,
 `no_admission_for_leaf`, `unsupported_state`, `no_pack_for_platform`,
@@ -34,7 +34,8 @@ The closed availability reasons are `no_adapter_for_action`,
 `no_subject_in_scope`, `no_platform_default`, `vaulted_value`,
 `remote_as_from_peer_group`, `peer_group_entry`, `remote_as_not_named`,
 `remote_as_reset_by_replace`, `not_activated_in_family`, `activation_not_named`,
-`superseded_by_later_task`, `superseded_by_later_entry`, `graceful_shutdown`,
+`superseded_by_later_task`, `superseded_in_same_task`, `superseded_by_later_entry`,
+`graceful_shutdown`,
 `written_leaf_and_alias_checks_skipped_non_mapping`, and
 `written_leaf_and_alias_checks_skipped_template`. Classification supplies task reasons; coverage copies them. Observation errors and state mismatches are not
 availability reasons.
@@ -289,6 +290,17 @@ converg claims only the final value, so the earlier entry's leaf is not
 `verified`. converg does not reject such a task. What each vendor module sends
 for duplicate entries is not measured.
 
+For `cisco.ios.ios_vrf_global` and `cisco.ios.ios_l3_interfaces`, `superseded_by_later_task`
+names a leaf whose value a later task of the run wrote over with another value, reset, or
+retired. The later task can be any action that writes the same VRF or interface on the
+same device, for example a legacy `cisco.ios.ios_vrf` task. The plan's proof section names
+that task, and also its entry when it is a task of one of these two actions.
+
+`superseded_in_same_task` names a leaf of one of these two actions whose value a later
+entry of the same task wrote over with another value or reset. Two entries for one VRF in one task
+are an example: the later entry holds the final value. The reason does not make the run
+fail.
+
 `graceful_shutdown` names the leaves of an IOS BGP neighbor entry whose
 `shutdown` names `graceful`, unless `shutdown.set` is false. The module then sends
 `neighbor X shutdown graceful N`, also when `set` is left out, and the session can
@@ -445,6 +457,194 @@ The result retains the reason in `scope.unclaimed`, and the summary says
 `no_adapter_for_action`. Missing reads discovered after classification remain
 integrity failures.
 
+
+## The verified-leaf rule
+
+For `cisco.ios.ios_vrf_global`, a `verified` leaf needs a proof link. Classification gives a
+candidate label first. After composition, defaults, derivation, retirement checks and read
+resolution, converg checks each candidate. The leaf stays `verified` only when every value
+it wrote is still in the final intent and an actual obligation row proves that value for the
+same device, cell, VRF, field and comparison, inside the same guard the row uses. A value a
+later write replaced makes the leaf `superseded_by_later_task` or `superseded_in_same_task`.
+Two tasks that write the same value both stay `verified`. A leaf with no declared origin, no
+recipe, or no row that proves it is an `INTEGRITY_FAILED` problem. Other actions keep the
+labels described above.
+
+The `state` leaf of a `cisco.ios.ios_vrf_global` task stays `verified` only when every value
+the task wrote under its state, written or implied by the state, is still in the final
+intent and proved by a row, and there is at least one. Implied values are the `vrf
+definition` form, and under `replaced` the cleared `rd` and description and the exact set
+of route targets. When a later write replaced any of them, for example a later `merged`
+task that adds a route target to a `replaced` set, the `state` leaf takes the same reason as
+that value. A platform default is the implied value of the `replaced` write whose reset
+reaches the attribute. It is recorded at that reset, even when a later write sets the
+attribute again, and a later write, reset, retirement or recreation ends it with that
+cause. Attributes that `replaced` resets with no platform default keep their own
+`no_platform_default` entries. A verified `state` leaf covers only these admitted effects.
+It does not prove every device behavior under `replaced`, and it says nothing about written
+fields whose read is not certified: those leaves stay unclaimed with `uncertified_read`.
+
+The task entry stays `verified` while one of its leaves does; otherwise it is
+`no_subject_in_scope`.
+
+`cisco.ios.ios_l3_interfaces` follows the same rule. Each address leaf, and each
+selector written beside it (`secondary`, `eui`, `link_local`), stands for the one slot the
+selectors chose: the primary IPv4 address, a secondary IPv4 address, an IPv6 address, the
+link-local address or an EUI prefix. converg binds each written path to its own value
+before it sorts and merges the addresses, so reordered or repeated entries never move a
+value to another leaf. Equal addresses at different paths share one value, and each path
+stays accounted for. A leaf is `verified` only when the address row of the same interface
+proves its slot: equality for a primary or link-local address, a row that holds the member
+for a secondary, IPv6 or EUI address, and an exact row for the whole set a `replaced` task
+writes. A membership or routed row of the same interface never proves an address.
+
+The `name` leaf of an L3 entry stands for every value its entry wrote or implied. Under
+`replaced` that includes the empty slots the entry clears, which are proved by rows that
+expect no address there. It stays `verified` only when each of those values is still in
+the final intent and proved; otherwise it takes the reason of the first one that a later
+write replaced. A `merged` entry that names no address makes no claim, so its `name` leaf
+is `no_subject_in_scope`, whatever another entry or interface claims. A `merged` task whose
+entries name no address at all has its `state` leaf `no_subject_in_scope` too.
+
+A selector without an address, and `link_local` written beside `eui: true` (the EUI
+prefix takes priority, so `link_local` selects nothing), are `no_admission_for_leaf`. An
+address form converg does not read keeps its reason: DHCP forms are
+`no_admission_for_leaf`; CGA and segment routing addresses are `no_reader_for_leaf`. The
+capture keeps the form code for these, and no address. A later VRF membership write does
+not clear the address requirement in the composed intent, even where the device removes
+the address when the interface joins the VRF; the address row then fails on the device.
+
+The plan holds a `proof` section with version `converg.proof.v2` when such a task reached
+composition. A section of another version is refused. The capture metadata of the task
+keeps its own version, `converg.proof.v1`. It keeps the normalized expressions of each category the task wrote, each
+value's fate and cause, each leaf's requirement or declared no-claim rule, and each leaf's
+resolution with the rows it uses, bound by a hash of the row. It holds no raw argument. The
+section is part of the plan digest. Reading a plan replays the composition from that
+ledger with the same engine, recomputes every resolution, and refuses the plan when a fate,
+a resolution or a published row differs. The check derives what it can from the ledger and
+the obligations instead of reading it from the section:
+
+- Each leaf's role comes from the adapter's declaration for its path. Only the `state` path
+  takes the state rule.
+- Each candidate label comes from the leaf's requirement or declared no-claim rule. Every
+  leaf is checked against every no-claim rule, whatever its stored label. A vault value is
+  the one exclusion recorded as a fact on a no-claim leaf.
+- The task, each leaf, each expression and each coverage row must name the same sequence,
+  action and effective device. Every coverage row of such a task must publish exactly one
+  resolution or default gap, so a changed, missing or repeated row is refused.
+- The default gaps come from the replayed composition. Each one needs its
+  `no_platform_default` row.
+- A row that reads its value from another record never proves a value.
+- The final intents of each category the ledger holds come from the replayed composition.
+  The stored intents of that category must be exactly the same: every subject and cell,
+  whichever action wrote it, with each value and the order of each sequence. An extra,
+  missing or changed intent is refused.
+- The obligations of those categories are derived again from the replayed intents, and
+  resolution uses the derived ones. A stored obligation must match its derived record in
+  full: identity, kind, subject, expected values and every row with its guards, polarity,
+  temporal mode, ceiling and evidence. An extra, missing or changed obligation is refused.
+- The planner adds a sample count and the sealed reads to each obligation after
+  derivation. For these categories the same sealing step runs again on the derived
+  obligations, and the stored sample counts, reads and read platforms must match it. The
+  stored reads are a list, and every entry, of any category, is a read record whose
+  identity matches its request; a malformed entry is refused, never left out. No two
+  stored reads share an identity. The device list names each device once, and it holds
+  every device of these reads.
+- Each stored result is compared with its derivation as canonical JSON, so `true`, `1`
+  and `1.0` are different values.
+
+- A value with written origins names no implicit rule, and its origins are listed once
+  each, in order.
+- Each expression of this action has an entry path that follows the grammar its adapter
+  declares (`config.vrfs[N]`, or `config[N]` for `cisco.ios.ios_l3_interfaces`), no two expressions of one task share an entry, and its
+  platform is the one its adapter declares. These checks refuse impossible records. They
+  cannot tell which original entry an expression came from.
+
+Categories with no expression of this action in the plan keep the earlier contract: their
+intents and obligations are not derived again when the plan is read.
+
+The section keeps a source part. It names the sealed capture (its record count and stream
+digest) and, for each task that wrote one of these categories, the sha256 of the task's
+line in the capture and the part of the record that compilation reads: the action, the
+effective and inventory hosts, the result flags and the extracted fields. Extracted fields
+hold normalized values, never raw arguments or vault values. Reading the plan compiles
+these records again with the same code and refuses a plan whose expressions, values,
+origins or leaf requirements do not follow from them. Without the run spool, that is all
+the plan can show: the ledger is consistent with the records it keeps. It cannot show
+that the kept records are the sealed ones.
+
+With the spool, decide and enforce read the sealed task stream itself. Each kept record
+must be the sealed record at its sequence, and the source must name the sealed capture.
+Which tasks the source must keep comes from the sealed records alone, never from the
+plan: every task of `cisco.ios.ios_vrf_global` or `cisco.ios.ios_l3_interfaces` that
+classification admits, and every
+admitted task that writes a category such a task writes. The capture records the action
+but not the inventory, so a task is classified as if its host declared the action's own
+platform. A task the planner left out only because of the inventory, for example a host
+missing from the network host map, therefore fails the run. A missing, extra or changed
+source record is an `INTEGRITY_FAILED` problem, and so is a plan without a proof section
+whose capture holds such a task.
+
+The evidence file carries the proof section, and the planned envelope it resolves: the
+planned coverage and problems, the device order, the packs, the sampling policy and the
+planned reads. Decide adds both only when the sealed plan passes its own check. Reading
+the evidence back runs the plan check on that view: composition is replayed, the kept
+source is compiled again, the intents and obligations are derived and compared, every
+leaf is resolved and the planned reads are sealed again. The device order must be the
+dependency order of the sealed reads, the packs must be the platforms of the devices that
+have reads, and the sampling policy must be one observation accepts. The evidence reads
+must start with the planned reads. The rest must be exactly the concrete reads that the
+planned templates and the kept observations give, so a plan without a template has none.
+A repeated read identity is refused before any lookup. A passing decision publishes the
+planned coverage. Evidence whose decision says `verified` for this action, but that has
+no proof section, is refused and asks to capture the run again.
+
+Every path that shows labels from a stored plan or evidence file goes through one
+reader, which checks the whole document first and then gives a reading: the proof
+contract (`legacy` for a document without a proof section), whether the reading is
+`anchored` to the sealed capture, the coverage the reader may show, and a plain notice.
+The stored bytes never change; the reading is apart from them. The reader shows only
+coverage it has checked. The coverage a decision publishes must follow the evidence
+publication rule: a passing decision publishes the planned coverage, and a decision that
+did not pass publishes the planned coverage or none. Rows are compared whole and in
+order, so a row moved to another device or path, a changed label and a repeated row are
+all refused.
+
+Decide and enforce read with a capture receipt. Only `deciding.load_sealed` issues one,
+and only when the source check above found no problem and the plan passed its own check
+for this run. The receipt keeps the checked run, the seal, the plan's digest and a copy of
+the checked plan. A reader accepts a receipt only if converg issued it, so a receipt made
+or copied by hand vouches for nothing. A receipt vouches for one document. A stored plan
+must have the run and digest the receipt names. Evidence must be the view of that plan,
+written for its run. For a plan with a proof section, the view is the proof and its
+source, the intents, the obligations and the planned envelope, coverage included. For a
+plan without one, the view is the intents and obligations, and the planned coverage comes
+from the checked plan. The decision publishes the planned coverage, or no coverage if it
+did not pass. Any other document is refused, even with the same intents and obligations.
+The reading is then anchored and shows every label as stored, for every action, including
+legacy documents. Enforce's replayed result is then exactly the stored verdict.
+
+Without the sealed capture, a document cannot show where it came from, so its action
+names cannot be trusted. This holds for every category, not only the migrated ones. The
+offline reading is never anchored:
+
+- A document without a proof section shows no `verified` row: each one reads as
+  `blocking`. The notice says that the document has no proof section and was read
+  without its capture, so converg cannot vouch for any verified label in it.
+- A document with a proof section is checked in full first. A section with missing
+  parts, an unknown version, or any part that does not follow from its ledger is refused,
+  never read. The rows the section resolves keep their labels. Any other `verified` row,
+  for example of a BGP task beside a migrated VRF task, reads as `blocking`. The notice
+  says that the section was checked only against the task records it keeps.
+
+The replayed result (`artifact.recomputed_result`) of an offline reading carries this
+reading as `reading`. Writing evidence keeps the decision's bytes as given and returns
+the reading beside them.
+
+A plan with an `INTEGRITY_FAILED`, `INTENT_CONFLICT` or `NO_VERIFIABLE_INTENT` problem that
+still says `verified` for any task, of any action, is refused, whatever its age. A captured
+record of this action without proof metadata of the same version is refused: the plan gets
+an `INTEGRITY_FAILED` problem that asks to recapture the run.
 
 ## Optional adapter diagnostics
 

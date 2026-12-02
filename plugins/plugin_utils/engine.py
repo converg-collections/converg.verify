@@ -124,7 +124,12 @@ def _context_value(value):
     return value
 
 
-def compose(category, assertion_sets, bindings_by_platform, *, retirement_audit=None):
+def compose(category, assertion_sets, bindings_by_platform, *, retirement_audit=None, trace=None):
+    """Compose expressions in run order by the declared merge rules.
+
+    An optional trace collector is told, at each point below, which rule acted on which
+    value. It never changes the composed result.
+    """
     assertion_sets = tuple(assertion_sets)
     rewrites = {}
     for index, item in enumerate(assertion_sets):
@@ -155,6 +160,8 @@ def compose(category, assertion_sets, bindings_by_platform, *, retirement_audit=
                     tuple(sorted(reached)), tuple(sorted(named)), tuple(sorted(retired)),
                 ))
             for subject in retired:
+                if trace is not None:
+                    trace.ended(category.name, index, subject, "retired")
                 del composed[subject]
                 for key in [key for key in source_by_attribute if key[0] == subject]:
                     del source_by_attribute[key]
@@ -184,6 +191,8 @@ def compose(category, assertion_sets, bindings_by_platform, *, retirement_audit=
         # A deleted subject holds nothing earlier; a later write recreates it from nothing.
         recreating = (previous is not None and _absent_subject(category, previous)
                       and any(a.polarity is Polarity.ASSERTED for a in item.assertions))
+        if trace is not None and previous is not None and (deleting or recreating):
+            trace.ended(category.name, index, item.subject, "retired" if deleting else "superseded")
         if deleting or recreating:
             for key in [key for key in source_by_attribute if key[0] == item.subject]:
                 del source_by_attribute[key]
@@ -200,20 +209,32 @@ def compose(category, assertion_sets, bindings_by_platform, *, retirement_audit=
                 if not category.attribute(carried.attribute).domain(carried.value):
                     raise ValueError("unadmitted assertion polarity or value")
                 values[carried.attribute] = carried
+            if trace is not None:
+                for assertion in item.assertions:
+                    if values.get(assertion.attribute) is assertion:
+                        trace.wrote(category.name, index, item.subject, assertion.attribute,
+                                    category.attribute(assertion.attribute).kind, "assign", assertion, assertion)
         else:
             values = {a.attribute: a for a in previous.assertions} if previous and not recreating else {}
         named = {a.attribute for a in item.assertions}
         for assertion in () if deleting else item.assertions:
             spec = category.attribute(assertion.attribute)
             old = values.get(assertion.attribute)
+            expressed = assertion
             if spec.kind is Kind.SEQUENCE and assertion.polarity is Polarity.ABSENT:
+                operation = "assign"
                 if old is not None and old.polarity is Polarity.ASSERTED:
+                    operation = "remove"
                     assertion = replace(old, value=tuple(value for value in old.value
                                         if not any(values_equal(value, removed) for removed in assertion.value)))
                 elif old is not None and old.polarity is Polarity.ABSENT:
+                    operation = "absent_union"
                     assertion = replace(assertion, value=tuple(old.value) + tuple(
                         value for value in assertion.value if not any(values_equal(value, kept) for kept in old.value)))
                 values[assertion.attribute] = assertion
+                if trace is not None:
+                    trace.wrote(category.name, index, item.subject, assertion.attribute, spec.kind, operation,
+                                expressed, assertion)
                 continue
             if old is not None and old.polarity is Polarity.ABSENT:
                 old = None
@@ -224,13 +245,20 @@ def compose(category, assertion_sets, bindings_by_platform, *, retirement_audit=
                     f"in sequences {first} and {item.sources[0]}: {old.value} and {assertion.value}"
                 )
             # merged composes onto the earlier value; replaced assigns the expressed one.
+            operation = "assign"
             if old is not None and spec.kind == Kind.SET and not replacing:
+                operation = "union"
                 assertion = replace(assertion, value=frozenset(old.value) | frozenset(assertion.value))
             if old is not None and spec.kind == Kind.MAP and not replacing:
+                operation = "slot_merge"
                 assertion = replace(assertion, value={**old.value, **assertion.value})
             if old is not None and spec.kind == Kind.SEQUENCE and not replacing:
+                operation = "append"
                 assertion = replace(assertion, value=tuple(old.value) + tuple(assertion.value))
             values[assertion.attribute] = assertion
+            if trace is not None:
+                trace.wrote(category.name, index, item.subject, assertion.attribute, spec.kind, operation,
+                            expressed, assertion)
             source_by_attribute.setdefault((item.subject, assertion.attribute),
                                            item.sources[0] if item.sources else 0)
         if replacing:
@@ -239,6 +267,12 @@ def compose(category, assertion_sets, bindings_by_platform, *, retirement_audit=
             for name in _reset(set(values) - named, item.resets):
                 del values[name]
                 source_by_attribute.pop((item.subject, name), None)
+            if trace is not None and not deleting:
+                # The trace ends every value this writer's reset reaches, these included,
+                # and records the platform default of each, here at the reset, even when a
+                # later write replaces it. A deleting write has already ended them all.
+                trace.replaced(category.name, index, item.subject,
+                               *_default_effects(category, bindings_by_platform.get(item.platform), item, named))
         earlier = None if previous is None or recreating else previous.state
         if deleting:
             state = "deleted"
@@ -313,6 +347,25 @@ def _retirement_problem(subject, reason):
     return f"retired subject on device {subject.device} in cell ({cell}) {reason}"
 
 
+def _default_effects(category, binding, item, named):
+    """The attributes one replacing expression resets, and the platform default of each.
+
+    Every category attribute the reset set reaches counts, whether or not an earlier
+    expression wrote it. A default needs a rule for the platform and an admission, as
+    in fill_defaults. Only the trace reads this; composed values never do.
+    """
+    reached = tuple(sorted(name for name in _reset((spec.name for spec in category.attributes), item.resets)
+                           if name not in named and name != category.deletion_history))
+    admitted = {a.attribute for a in binding.admissions} if binding is not None else set()
+    effects = {}
+    for spec in category.attributes:
+        if spec.name in reached and spec.name in admitted:
+            for rule in spec.defaults:
+                if rule.platform == item.platform:
+                    effects[spec.name] = rule.value
+    return reached, effects
+
+
 def _reset(names, resets):
     return set(names) if resets is None else set(names) & resets
 
@@ -322,7 +375,7 @@ def _absent_subject(category, item):
                for a in item.assertions)
 
 
-def fill_defaults(category, binding, item):
+def fill_defaults(category, binding, item, *, trace=None):
     if _absent_subject(category, item):
         return item
     if STATE_SEMANTICS[item.state].unnamed_attributes is not Polarity.DEFAULT:
@@ -339,6 +392,8 @@ def fill_defaults(category, binding, item):
                 if not rule.justification or not spec.domain(rule.value):
                     raise ValueError("invalid platform default")
                 assertions.append(Assertion(spec.name, rule.value, Polarity.DEFAULT))
+                if trace is not None:
+                    trace.default(category.name, item.subject, spec.name, rule.value)
     return replace(item, assertions=tuple(assertions))
 
 

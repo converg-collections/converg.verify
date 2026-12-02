@@ -99,6 +99,8 @@ class WrittenArtifact:
     path: Path
     digest: str
     vendors: tuple[str, ...] = ()
+    # What a reader of these bytes may show; the bytes themselves are the decision's.
+    reading: dict | None = None
 
 
 def _mapping(
@@ -447,8 +449,11 @@ def _validate_observation(value: Any, index: int, reads: Mapping[tuple[str, str]
 
 
 def _validate_body(body: Any) -> tuple[str, ...]:
-    document = _mapping(body, "body", _BODY_FIELDS | ({"baseline"} if isinstance(body, Mapping) and "baseline" in body else set()))
+    optional = {"baseline", "proof", "envelope"} & set(body) if isinstance(body, Mapping) else set()
+    document = _mapping(body, "body", _BODY_FIELDS | optional)
     _integer(document["required_samples"], "body.required_samples", minimum=1)
+    if "proof" in document or "envelope" in document:
+        _validate_proof_schema(document.get("proof"), document.get("envelope"))
     for index, item in enumerate(_list(document["intent"], "body.intent")):
         _validate_intent(item, index)
     reads = {_validate_read(item, index): bindings.read_for(
@@ -490,6 +495,370 @@ def _validate_body(body: Any) -> tuple[str, ...]:
         except (ValueError, TypeError, KeyError) as error:
             raise ArtifactError(str(error)) from error
     return tuple(sorted(vendors))
+
+
+_HEX16 = re.compile(r"[0-9a-f]{16}")
+_HEX32 = re.compile(r"[0-9a-f]{32}")
+_EXPRESSION_ID = re.compile(r"e[1-9][0-9]{0,8}\.(?:0|[1-9][0-9]{0,8})")
+_PROOF_FIELDS = frozenset({"version", "recipes", "tasks", "expressions", "contributions", "leaves", "fates", "gaps",
+                           "build_problems", "resolutions", "problems", "source"})
+_ENVELOPE_FIELDS = frozenset({"coverage", "problems", "devices", "packs", "sampling_policy", "reads"})
+_LABEL_FIELDS = frozenset({"disposition", "reason"})
+_PROOF_TASK_FIELDS = frozenset({"sequence", "action", "device", "label", "checks_skipped"})
+_EXPRESSION_FIELDS = frozenset({"id", "sequence", "action", "ordinal", "entry", "index", "category", "subject",
+                                "platform", "assertions", "sources", "state", "types"})
+_CONTRIBUTION_FIELDS = frozenset({"id", "expression", "attribute", "component", "value", "polarity", "generation",
+                                  "origins", "rule"})
+_LEAF_FIELDS = frozenset({"id", "sequence", "action", "device", "path", "entry", "label"})
+_FATE_FIELDS = frozenset({"contribution", "outcome", "cause", "key"})
+_RESOLUTION_FIELDS = frozenset({"sequence", "path", "disposition", "reason", "cause", "support", "gaps", "detail"})
+_CAUSE_FIELDS = frozenset({"sequence", "action", "expression", "entry", "key", "outcome"})
+_SUPPORT_FIELDS = frozenset({"contribution", "recipe", "obligation", "field", "row"})
+_SOURCE_RECORD_FIELDS = frozenset({"sequence", "sha256", "task"})
+
+
+def _text_or_none(value: Any, label: str) -> None:
+    if value is not None:
+        _safe_text(value, label)
+
+
+def _plain_value(value: Any, label: str, depth: int = 0) -> None:
+    """A JSON-native value: scalars, lists and string-keyed objects, nested at most eight deep."""
+    if depth > 8:
+        raise ArtifactError(f"{label} nests too deeply")
+    if isinstance(value, Mapping):
+        for key, child in value.items():
+            if not isinstance(key, str):
+                raise ArtifactError(f"{label} has a key that is not text")
+            _plain_value(child, label, depth + 1)
+    elif isinstance(value, list):
+        for child in value:
+            _plain_value(child, label, depth + 1)
+    elif value is not None and type(value) not in (str, bool, int, float):
+        raise ArtifactError(f"{label} is not a JSON value")
+    elif isinstance(value, float) and not math.isfinite(value):
+        raise ArtifactError(f"{label} must be finite")
+
+
+def _label(value: Any, label: str) -> None:
+    item = _mapping(value, label, _LABEL_FIELDS)
+    if item["disposition"] not in (None, "verified", "unclaimed", "blocking"):
+        raise ArtifactError(f"{label}.disposition is not a coverage disposition")
+    _text_or_none(item["reason"], f"{label}.reason")
+
+
+def _validate_proof_schema(section: Any, envelope: Any) -> None:
+    """The strict shape of the proof section and the planned envelope an artifact carries.
+
+    Only shape and types are checked here; `_validate_proof` checks what they mean.
+    """
+    if section is None or envelope is None:
+        raise ArtifactError("body.proof and body.envelope must appear together")
+    proof = _mapping(section, "body.proof", _PROOF_FIELDS)
+    _safe_text(proof["version"], "body.proof.version")
+    for name, version in _mapping(proof["recipes"], "body.proof.recipes", frozenset(proof["recipes"])).items():
+        _safe_text(name, "body.proof.recipes key")
+        _safe_text(version, "body.proof.recipes value")
+    for index, item in enumerate(_list(proof["tasks"], "body.proof.tasks")):
+        label = f"body.proof.tasks[{index}]"
+        task = _mapping(item, label, _PROOF_TASK_FIELDS)
+        _integer(task["sequence"], f"{label}.sequence", minimum=1)
+        _safe_text(task["action"], f"{label}.action")
+        _safe_text(task["device"], f"{label}.device")
+        _label(task["label"], f"{label}.label")
+        _text_or_none(task["checks_skipped"], f"{label}.checks_skipped")
+    for index, item in enumerate(_list(proof["expressions"], "body.proof.expressions")):
+        label = f"body.proof.expressions[{index}]"
+        expression = _mapping(item, label, _EXPRESSION_FIELDS | (set(item) & {"resets", "block"})
+                              if isinstance(item, Mapping) else _EXPRESSION_FIELDS)
+        _safe_text(expression["id"], f"{label}.id", pattern=_EXPRESSION_ID)
+        for name in ("sequence", "ordinal", "index"):
+            _integer(expression[name], f"{label}.{name}", minimum=1 if name == "sequence" else 0)
+        _safe_text(expression["action"], f"{label}.action")
+        if expression["entry"] is not None:
+            _safe_message(expression["entry"], f"{label}.entry")
+        _safe_text(expression["state"], f"{label}.state")
+        # An expression is an adapter's output before composition, so the composed-intent
+        # rules (for example that only replaced resets) do not apply; its meaning is replayed.
+        if expression["category"] not in categories.REGISTRY:
+            raise ArtifactError(f"{label}.category is not a registered category")
+        subject = _mapping(expression["subject"], f"{label}.subject", frozenset({"device", "cell", "key"}))
+        _safe_text(subject["device"], f"{label}.subject.device")
+        _plain_value(subject["cell"], f"{label}.subject.cell")
+        _plain_value(subject["key"], f"{label}.subject.key")
+        _safe_text(expression["platform"], f"{label}.platform")
+        for assertion in _list(expression["assertions"], f"{label}.assertions"):
+            item = _mapping(assertion, f"{label}.assertion", frozenset({"attribute", "value", "polarity"}))
+            _safe_text(item["attribute"], f"{label}.assertion.attribute")
+            _plain_value(item["value"], f"{label}.assertion.value")
+            if item["polarity"] not in ("asserted", "absent", "default"):
+                raise ArtifactError(f"{label}.assertion.polarity is not a polarity")
+        for source in _list(expression["sources"], f"{label}.sources"):
+            _integer(source, f"{label}.source", minimum=1)
+        for name in ("resets", "block"):
+            if name in expression and expression[name] is not None:
+                for value in _list(expression[name], f"{label}.{name}"):
+                    _safe_text(value, f"{label}.{name}")
+        types = _mapping(expression["types"], f"{label}.types", frozenset(expression["types"]))
+        if set(types) != {item["attribute"] for item in expression["assertions"]} or not set(types.values()) <= {
+                "plain", "frozenset", "tuple", "dict"}:
+            raise ArtifactError(f"{label}.types does not name each assertion's container")
+    for index, item in enumerate(_list(proof["contributions"], "body.proof.contributions")):
+        label = f"body.proof.contributions[{index}]"
+        contribution = _mapping(item, label, _CONTRIBUTION_FIELDS)
+        _safe_text(contribution["id"], f"{label}.id", pattern=_HEX16)
+        _safe_text(contribution["expression"], f"{label}.expression", pattern=_EXPRESSION_ID)
+        _safe_text(contribution["attribute"], f"{label}.attribute")
+        _plain_value(contribution["component"], f"{label}.component")
+        _plain_value(contribution["value"], f"{label}.value")
+        if contribution["polarity"] not in ("asserted", "absent", "default"):
+            raise ArtifactError(f"{label}.polarity is not a polarity")
+        _integer(contribution["generation"], f"{label}.generation")
+        for origin in _list(contribution["origins"], f"{label}.origins"):
+            _safe_message(origin, f"{label}.origin")
+        _text_or_none(contribution["rule"], f"{label}.rule")
+    for index, item in enumerate(_list(proof["leaves"], "body.proof.leaves")):
+        label = f"body.proof.leaves[{index}]"
+        extra = (set(item) & {"requirement", "no_claim"}) if isinstance(item, Mapping) else set()
+        if len(extra) != 1:
+            raise ArtifactError(f"{label} must have a requirement or a no-claim")
+        leaf = _mapping(item, label, _LEAF_FIELDS | extra)
+        _safe_message(leaf["id"], f"{label}.id")
+        _integer(leaf["sequence"], f"{label}.sequence", minimum=1)
+        _safe_text(leaf["action"], f"{label}.action")
+        _safe_text(leaf["device"], f"{label}.device")
+        _safe_message(leaf["path"], f"{label}.path")
+        if leaf["entry"] is not None:
+            _safe_message(leaf["entry"], f"{label}.entry")
+        _label(leaf["label"], f"{label}.label")
+        if "requirement" in leaf:
+            requirement = _mapping(leaf["requirement"], f"{label}.requirement", frozenset({"role", "demands"}))
+            _safe_text(requirement["role"], f"{label}.role")
+            for demand in _list(requirement["demands"], f"{label}.demands"):
+                _safe_text(demand, f"{label}.demand", pattern=_HEX16)
+        else:
+            declared = _mapping(leaf["no_claim"], f"{label}.no_claim", frozenset({"reason", "rule", "vaulted"}))
+            _text_or_none(declared["reason"], f"{label}.no_claim.reason")
+            _text_or_none(declared["rule"], f"{label}.no_claim.rule")
+            if type(declared["vaulted"]) is not bool:
+                raise ArtifactError(f"{label}.no_claim.vaulted must be a boolean")
+    for index, item in enumerate(_list(proof["fates"], "body.proof.fates")):
+        label = f"body.proof.fates[{index}]"
+        fate = _mapping(item, label, _FATE_FIELDS)
+        _safe_text(fate["contribution"], f"{label}.contribution", pattern=_HEX16)
+        if fate["outcome"] not in ("live", "coalesced", "superseded", "reset", "retired"):
+            raise ArtifactError(f"{label}.outcome is not a fate")
+        if fate["cause"] is not None:
+            _safe_text(fate["cause"], f"{label}.cause", pattern=_EXPRESSION_ID)
+        if fate["key"] is not None:
+            # A live key is the canonical JSON text of the value's component.
+            try:
+                component = json.loads(fate["key"]) if isinstance(fate["key"], str) else None
+            except ValueError:
+                component = None
+            _plain_value(component, f"{label}.key")
+            if not isinstance(fate["key"], str) or json.dumps(component, sort_keys=True,
+                                                               separators=(",", ":")) != fate["key"]:
+                raise ArtifactError(f"{label}.key is not the canonical text of a component")
+    for index, item in enumerate(_list(proof["gaps"], "body.proof.gaps")):
+        gap = _mapping(item, f"body.proof.gaps[{index}]", frozenset({"sequence", "attribute"}))
+        _integer(gap["sequence"], f"body.proof.gaps[{index}].sequence", minimum=1)
+        _safe_text(gap["attribute"], f"body.proof.gaps[{index}].attribute")
+    for name in ("build_problems", "problems"):
+        for problem in _list(proof[name], f"body.proof.{name}"):
+            _safe_message(problem, f"body.proof.{name}")
+    for index, item in enumerate(_list(proof["resolutions"], "body.proof.resolutions")):
+        label = f"body.proof.resolutions[{index}]"
+        resolution = _mapping(item, label, _RESOLUTION_FIELDS)
+        _integer(resolution["sequence"], f"{label}.sequence", minimum=1)
+        if resolution["path"] is not None:
+            _safe_message(resolution["path"], f"{label}.path")
+        if resolution["disposition"] not in (None, "verified", "unclaimed", "blocking", "integrity"):
+            raise ArtifactError(f"{label}.disposition is not a resolution")
+        _text_or_none(resolution["reason"], f"{label}.reason")
+        if resolution["cause"] is not None:
+            cause = _mapping(resolution["cause"], f"{label}.cause", _CAUSE_FIELDS)
+            _integer(cause["sequence"], f"{label}.cause.sequence", minimum=1)
+            _safe_text(cause["expression"], f"{label}.cause.expression", pattern=_EXPRESSION_ID)
+        for support in _list(resolution["support"], f"{label}.support"):
+            bundle = _mapping(support, f"{label}.support", _SUPPORT_FIELDS)
+            _safe_text(bundle["contribution"], f"{label}.support.contribution", pattern=_HEX16)
+            _safe_text(bundle["recipe"], f"{label}.support.recipe")
+            _safe_text(bundle["obligation"], f"{label}.support.obligation", pattern=_OBLIGATION_ID)
+            _safe_text(bundle["field"], f"{label}.support.field")
+            _safe_text(bundle["row"], f"{label}.support.row", pattern=_HEX32)
+        for gap in _list(resolution["gaps"], f"{label}.gaps"):
+            _safe_text(gap, f"{label}.gap")
+        _safe_message(resolution["detail"], f"{label}.detail", allow_empty=True)
+    source = _mapping(proof["source"], "body.proof.source", frozenset({"capture", "records"}))
+    capture = _mapping(source["capture"], "body.proof.source.capture", frozenset({"record_count", "tasks_sha256"}))
+    _integer(capture["record_count"], "body.proof.source.capture.record_count")
+    _safe_text(capture["tasks_sha256"], "body.proof.source.capture.tasks_sha256", pattern=_SHA256)
+    from ansible_collections.converg.verify.plugins.plugin_utils.proof import SOURCE_TASK_FIELDS
+
+    for index, item in enumerate(_list(source["records"], "body.proof.source.records")):
+        label = f"body.proof.source.records[{index}]"
+        kept = _mapping(item, label, _SOURCE_RECORD_FIELDS)
+        _integer(kept["sequence"], f"{label}.sequence", minimum=1)
+        _safe_text(kept["sha256"], f"{label}.sha256", pattern=_SHA256)
+        task = _mapping(kept["task"], f"{label}.task", frozenset(SOURCE_TASK_FIELDS))
+        _safe_text(task["action"], f"{label}.task.action")
+        _safe_text(task["host"], f"{label}.task.host")
+        if task["inventory_host"]:
+            _safe_text(task["inventory_host"], f"{label}.task.inventory_host")
+        for flag in ("args_available", "check_mode", "failed", "skipped", "unreachable"):
+            if type(task[flag]) is not bool:
+                raise ArtifactError(f"{label}.task.{flag} must be a boolean")
+        _mapping(task["fields"], f"{label}.task.fields", frozenset(task["fields"]))
+        _plain_value(task["fields"], f"{label}.task.fields")
+    plan = _mapping(envelope, "body.envelope", _ENVELOPE_FIELDS)
+    for name in ("coverage", "problems", "devices", "reads"):
+        _list(plan[name], f"body.envelope.{name}")
+    for problem in plan["problems"]:
+        item = _mapping(problem, "body.envelope.problems", frozenset({"code", "detail"}))
+        _safe_text(item["code"], "body.envelope.problems.code")
+        _safe_message(item["detail"], "body.envelope.problems.detail")
+    for device in plan["devices"]:
+        _safe_text(device, "body.envelope.devices")
+    packs_map = _mapping(plan["packs"], "body.envelope.packs", frozenset(plan["packs"]))
+    for device, platform in packs_map.items():
+        _safe_text(device, "body.envelope.packs device")
+        if platform not in packs.names():
+            raise ArtifactError("body.envelope.packs names an unsupported platform")
+    for name, value in _mapping(plan["sampling_policy"], "body.envelope.sampling_policy",
+                                frozenset(plan["sampling_policy"])).items():
+        _safe_text(name, "body.envelope.sampling_policy key")
+        _plain_value(value, "body.envelope.sampling_policy value")
+    for index, item in enumerate(plan["reads"]):
+        _validate_read(item, index)
+
+
+def _predates_contract() -> str:
+    from ansible_collections.converg.verify.plugins.plugin_utils.proof import PROOF_VERSION
+
+    return (f"artifact integrity failed: the evidence predates the {PROOF_VERSION} proof contract; "
+            "capture the run again with this converg version")
+
+
+def validate_concrete_reads(plan: Mapping[str, Any], reads: list, observations: list) -> None:
+    """The evidence reads are the planned reads, then exactly the concrete derived reads.
+
+    Repeated identities are refused before any lookup. The concrete reads are resolved
+    again from the planned templates and the retained observations by the same code
+    reconcile uses, and must equal the stored ones, each template's membership included.
+    Without a template there is no concrete read.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils import deciding, proof
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
+
+    planned = plan["reads"]
+    for label, items in (("body.reads", reads), ("the planned reads", planned)):
+        identities = [(item.get("device"), item.get("read")) if isinstance(item, Mapping) else None for item in items]
+        if None in identities or len(set(identities)) != len(identities):
+            raise ArtifactError(f"{label} repeat a read identity")
+    if not proof.same(reads[:len(planned)], planned):
+        raise ArtifactError("body.reads does not start with the planned reads")
+    try:
+        instances = [ReadInstance.from_dict(item) for item in planned]
+    except (TypeError, ValueError, KeyError, AttributeError) as error:
+        raise ArtifactError("the planned reads are not sealed reads") from error
+
+    def observations_for(device):
+        found = [item for item in observations if isinstance(item, Mapping) and item.get("device") == device]
+        return found or None
+
+    _resolved, concrete = deciding.derive_concrete(plan, instances, observations_for)
+    derived = [item.to_dict() for device in sorted(concrete) for item in concrete[device]]
+
+    def by_identity(items):
+        return sorted(items, key=lambda item: (str(item.get("device")), str(item.get("read"))))
+
+    if not proof.same(by_identity(reads[len(planned):]), by_identity(derived)):
+        raise ArtifactError("the concrete derived reads differ from the planned templates and their observations")
+
+
+def _validate_proof(decision: Any, body: Mapping[str, Any], capture: Any = None, run_id: str | None = None) -> dict:
+    """Run the plan check on the plan view the evidence carries, as reading a plan does.
+
+    Composition is replayed from the ledger, the retained source is compiled again, the
+    intents and obligations are derived and compared, every leaf is resolved, coverage
+    publication is checked, the planned reads are sealed again and the device order,
+    packs and policy are checked. The concrete derived reads after the planned ones must
+    be exactly what the planned templates and the retained observations give. Returns
+    what a reader may show of the decision's coverage (`planning.reading`), which checks
+    that the decision publishes the planned coverage first.
+    """
+    from ansible_collections.converg.verify.plugins.plugin_utils import deciding, proof
+
+    coverage = getattr(decision, "coverage", None) or []
+    status = getattr(decision, "status", None)
+    if "proof" not in body:
+        # The same rule as for a stored plan: a migrated verified row needs its proof.
+        if any(isinstance(row, Mapping) and row.get("disposition") == "verified" and proof.is_migrated(row.get("action"))
+               for row in coverage):
+            raise ArtifactError(_predates_contract())
+        return _reading({"coverage": coverage, "intents": body["intent"], "obligations": body["obligations"]},
+                        status, coverage, capture, run_id)
+    envelope = body["envelope"]
+    view = {"proof": body["proof"], "intents": body["intent"], "obligations": body["obligations"],
+            **{name: envelope[name] for name in deciding.ENVELOPE}}
+    validate_concrete_reads(view, body["reads"], body["observations"])
+    # The reader applies the publication rule: a passing decision publishes the planned
+    # coverage with no planned problem, any other decision the planned coverage or none.
+    shown = _reading(view, status, coverage, capture, run_id)
+    # The obligation check reads the body's sample count and the plan check the planned
+    # policy's, so the two must be one count.
+    if not proof.same(body["required_samples"], envelope["sampling_policy"].get("required_samples")):
+        raise ArtifactError("body.required_samples differs from the planned sampling policy")
+    return shown
+
+
+def _reading(view: Mapping[str, Any], status: Any, coverage: list, capture: Any, run_id: str | None) -> dict:
+    """The one reader of plans and evidence (`planning.reading`), with artifact errors."""
+    from ansible_collections.converg.verify.plugins.plugin_utils import planning
+
+    try:
+        return planning.reading(view, status=status, coverage=coverage, capture=capture, run_id=run_id)
+    except planning.PlanIntegrityError as error:
+        raise ArtifactError(f"{error}: {error.__cause__}" if error.__cause__ else str(error)) from error
+
+
+@_artifact_boundary
+def read(decision: Any, body: Mapping[str, Any], *, capture: Any = None,
+         run_id: str | None = None) -> tuple[tuple[str, ...], dict]:
+    """Check a decision and its evidence body in full; return the vendors and the reading.
+
+    Every path that reads evidence back goes through here. `capture` is the receipt
+    `deciding.load_sealed` issues to decide and enforce: the evidence must then be the view
+    of the plan it was issued for, and `run_id` when given must be that plan's run. Without
+    it the reading is offline and shows only the labels the document itself can support.
+    A decision must report it when the body's obligations differ from the ones its intents
+    derive.
+    """
+    _decision, vendors, shown = _checked(decision, body, capture, run_id, recompute=False)
+    return vendors, shown
+
+
+def _checked(decision: Any, body: Mapping[str, Any], capture: Any, run_id: str | None, *,
+             recompute: bool) -> tuple[Any, tuple[str, ...], dict]:
+    """Check a decision and its evidence body in full; return the decision, vendors and reading.
+
+    When the body's obligations differ from the ones its intents derive, writing refuses a
+    decision that does not report it, and recomputing turns the decision into a FAIL with
+    INTEGRITY_FAILED that claims no obligation proven. The proof and baseline checks then
+    read that decision.
+    """
+    _validate_decision(decision)
+    vendors = _validate_body(body)
+    difference = _sealed_difference(body)
+    if difference is not None:
+        if recompute:
+            decision = _integrity_failure(decision, difference)
+        elif "INTEGRITY_FAILED" not in decision.codes:
+            raise ArtifactError(f"the decision does not report that {difference}")
+    shown = _validate_proof(decision, body, capture, run_id)
+    _validate_baseline_replay(decision, body)
+    return decision, vendors, shown
 
 
 def _sealed_difference(body: Mapping[str, Any]) -> str | None:
@@ -711,15 +1080,17 @@ def write(
     decision: Any,
     body: dict[str, Any],
     runtime: dict[str, Any],
+    *,
+    capture: Any = None,
 ) -> WrittenArtifact:
-    """Validate and exclusively write one normalized evidence file."""
+    """Validate and exclusively write one normalized evidence file.
+
+    The file holds the decision as given. The returned reading says what a reader may
+    show of it, with the capture receipt when decide passes one, which must have been
+    issued for this run (see `read`).
+    """
     _safe_text(run_id, "run_id", pattern=_RUN_ID)
-    _validate_decision(decision)
-    vendors = _validate_body(body)
-    difference = _sealed_difference(body)
-    if difference is not None and "INTEGRITY_FAILED" not in decision.codes:
-        raise ArtifactError(f"the decision does not report that {difference}")
-    _validate_baseline_replay(decision, body)
+    vendors, shown = read(decision, body, capture=capture, run_id=run_id)
     _validate_runtime(runtime)
     intended = _payload(run_id, decision, body, runtime)
     try:
@@ -764,6 +1135,7 @@ def write(
         path=path,
         digest=hashlib.sha256(written).hexdigest(),
         vendors=vendors,
+        reading=shown,
     )
 
 
@@ -795,19 +1167,19 @@ def _public_fields(decision: Any, vendors: tuple[str, ...]) -> dict[str, Any]:
 
 
 @_artifact_boundary
-def recomputed_result(decision: Any, body: dict[str, Any]) -> dict[str, Any]:
+def recomputed_result(decision: Any, body: dict[str, Any], *, capture: Any = None) -> dict[str, Any]:
     """Validate replay inputs and project the same public fields without writing evidence.
 
-    When the body's obligations differ from the ones its intents derive, the projection is a
-    FAIL with INTEGRITY_FAILED, whatever the decision says.
+    With the sealed capture (enforce), the projection is the stored verdict's. Without it,
+    the result also carries the offline `reading`, which says which labels converg can
+    vouch for (see `planning.reading`). When the body's obligations differ from the ones its
+    intents derive, the projection is a FAIL with INTEGRITY_FAILED, whatever the decision says.
     """
-    _validate_decision(decision)
-    vendors = _validate_body(body)
-    difference = _sealed_difference(body)
-    if difference is not None:
-        decision = _integrity_failure(decision, difference)
-    _validate_baseline_replay(decision, body)
-    return _public_fields(decision, vendors)
+    decision, vendors, shown = _checked(decision, body, capture, None, recompute=True)
+    public = _public_fields(decision, vendors)
+    if capture is None:
+        public["reading"] = shown
+    return public
 
 
 @_artifact_boundary

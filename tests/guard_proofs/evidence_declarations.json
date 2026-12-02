@@ -93,15 +93,15 @@
   [
     "expected-json-scalars",
     "plugins/plugin_utils/artifact.py",
-    "if value is not None and type(value) not in (str, bool, int, float):",
-    "if False:",
+    "def _validate_expected_scalar(value: Any, label: str) -> None:\n    if value is not None and type(value) not in (str, bool, int, float):\n",
+    "def _validate_expected_scalar(value: Any, label: str) -> None:\n    if False:\n",
     "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
   ],
   [
     "expected-finite-number",
     "plugins/plugin_utils/artifact.py",
-    "if isinstance(value, float) and not math.isfinite(value):",
-    "if False:",
+    "        _safe_message(value, label, allow_empty=True)\n    if isinstance(value, float) and not math.isfinite(value):\n",
+    "        _safe_message(value, label, allow_empty=True)\n    if False:\n",
     "tests/unit/test_evidence_declarations.py::test_expected_is_safe_json_scalars"
   ],
   [

@@ -167,6 +167,8 @@ def test_artifact_writes_the_integrity_failure_and_a_later_recompute_reproduces_
     recomputed = artifact.recomputed_result(decision, evidence)
     assert stored["result"] == {key: recomputed[key] for key in ("status", "summary", "scope", "failure_codes")}
     published = artifact.public_result("run-1", decision, written, {**counts, "tasks": 1})
+    # This replay reads offline, without the sealed capture, so it alone carries the reading.
+    assert "reading" not in published and recomputed.pop("reading")["anchored"] is False
     assert {key: published[key] for key in recomputed} == recomputed
 
 

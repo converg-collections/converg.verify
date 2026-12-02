@@ -81,6 +81,15 @@ def _check_witnesses(registry):
 REGISTRY = _build_registry(_MODULES)
 
 
+def _build_proof_actions(registry) -> frozenset[str]:
+    """The actions whose coverage uses the verified-leaf rule, as each adapter declares it."""
+    return frozenset(action for binding in registry.values() for action, adapter in binding.adapters.items()
+                     if getattr(adapter, "proof", False) is True)
+
+
+PROOF_ACTIONS = _build_proof_actions(REGISTRY)
+
+
 def _build_read_registry(registry):
     reads = {}
     owners = {}

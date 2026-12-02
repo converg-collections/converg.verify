@@ -189,7 +189,7 @@ def test_row_reason_disjoint_from_availability():
         'written_leaf_and_alias_checks_skipped_template', 'vaulted_value',
         'remote_as_from_peer_group', 'peer_group_entry', 'remote_as_not_named', 'remote_as_reset_by_replace',
         'not_activated_in_family', 'activation_not_named', 'superseded_by_later_task',
-        'superseded_by_later_entry',
+        'superseded_in_same_task', 'superseded_by_later_entry',
         'graceful_shutdown'}
     assert preservation.AVAILABILITY_REASONS == {
         'no_certified_age_witness', 'uncertified_clock_basis', 'unread_cell', 'missing_read_timing',

@@ -464,15 +464,15 @@
   [
     "replaced-default-rows",
     "plugins/plugin_utils/engine.py",
-    "            for name in _reset(set(values) - named, item.resets):\n                del values[name]",
-    "            for name in ():\n                del values[name]",
+    "            for name in _reset(set(values) - named, item.resets):\n                del values[name]\n",
+    "            for name in ():\n                del values[name]\n",
     "tests/unit/test_replaced_state.py::test_replaced_unnamed_attribute_becomes_a_default_row_from_the_platform_fill"
   ],
   [
     "no-platform-default-named",
     "plugins/plugin_utils/planning.py",
-    "plan.coverage.extend(_default_gap_coverage(plan.intents, applied))",
-    "plan.coverage.extend([])",
+    "        plan.coverage.extend(gaps)\n",
+    "        plan.coverage.extend([])\n",
     "tests/unit/test_replaced_state.py::test_attribute_with_no_platform_default_is_named_coverage_under_replaced"
   ],
   [

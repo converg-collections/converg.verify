@@ -31,13 +31,13 @@ class ActionModule(ActionBase):
 
         try:
             run = spool.require_run()
-            plan, fragments, problems = deciding.load_evidence(run)
+            plan, fragments, problems, capture = deciding.load_sealed(run)
             try:
                 spool.verify_stream(run)
                 task_count = len(spool.read_tasks(run))
             except spool.SpoolError as error:
                 problems.insert(0, ("INTEGRITY_FAILED", getattr(error, "detail", str(error))))
-                task_count = 0
+                task_count, capture = 0, None
         except spool.SpoolError as error:
             raise AnsibleError(str(error)) from error
 
@@ -59,6 +59,7 @@ class ActionModule(ActionBase):
                     "ansible_core": ansible.release.__version__,
                     "collection": "converg.verify 0.1.0",
                 },
+                capture=capture,
             )
             public = artifact.public_result(run.token, decision, written, counts)
             stored = spool.write_document(run, "verdict", public)

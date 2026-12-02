@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, NamedTuple
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
     baseline as baseline_record,
@@ -36,13 +36,34 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import valid_read_timing
 
 
+class Evidence(NamedTuple):
+    """The anchored inputs of a run, and the sealed capture when the plan's source matched it."""
+
+    plan: dict
+    fragments: list[dict]
+    problems: list[tuple[str, str]]
+    capture: planning.SealedCapture | None
+
+
 def load_evidence(run: spool.Run) -> tuple[dict, list[dict], list[tuple[str, str]]]:
-    """Read anchored inputs once for both decide and enforce."""
+    """The plan, fragments and problems of `load_sealed`, for a caller that shows no label."""
+    plan, fragments, problems, _capture = load_sealed(run)
+    return plan, fragments, problems
+
+
+def load_sealed(run: spool.Run) -> Evidence:
+    """Read anchored inputs once for both decide and enforce.
+
+    The capture receipt is issued only here: when the plan's source was checked against
+    the sealed task stream and matched it, and the plan passed its own check for this run.
+    Readers use it to keep the stored labels of that plan and its evidence.
+    """
     problems = []
+    capture = None
     try:
         current = spool.require_ledger(run)
     except spool.EvidenceIntegrityError as error:
-        return {}, [], [("INTEGRITY_FAILED", error.detail)]
+        return Evidence({}, [], [("INTEGRITY_FAILED", error.detail)], None)
     if current.censored:
         problems.append(_integrity("a converg result was censored by no_log"))
     for name in spool.unanchored_evidence(run):
@@ -57,8 +78,19 @@ def load_evidence(run: spool.Run) -> tuple[dict, list[dict], list[tuple[str, str
             problems.append(("INTEGRITY_FAILED", error.detail))
     plan = documents.get("plan")
     if not isinstance(plan, dict):
-        return {}, [], problems or [_integrity("plan is not a document")]
-    return plan, [documents[name] for name in names[3:] if name in documents], problems
+        return Evidence({}, [], problems or [_integrity("plan is not a document")], None)
+    if isinstance(documents.get("seal"), dict):
+        # The sealed task stream, not the plan, says which tasks the proof must hold.
+        try:
+            records = spool.read_tasks(run)
+        except spool.SpoolError as error:
+            problems.append(("INTEGRITY_FAILED", str(error)))
+        else:
+            # The receipt is issued only when the source matched and the plan passes its
+            # own check for this run.
+            mismatched, capture = planning._issue_capture(run.token, plan, documents["seal"], records)
+            problems.extend(("INTEGRITY_FAILED", detail) for detail in mismatched)
+    return Evidence(plan, [documents[name] for name in names[3:] if name in documents], problems, capture)
 
 
 MISMATCH = "derived read parameters differ from the facts they were derived from"
@@ -88,6 +120,11 @@ def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict
         "observations": observations,
         "required_samples": _required_samples(plan),
     }
+    if plan.get("proof") is not None and _checked(plan):
+        # The proof section and the planned envelope it resolves. The planned reads stay
+        # apart from the concrete derived reads appended above.
+        body["proof"] = plan["proof"]
+        body["envelope"] = {name: plan.get(name) for name in ENVELOPE}
     if baseline:
         body["baseline"] = baseline_record.accepted(plan, baseline)
     counts = {
@@ -95,6 +132,20 @@ def build_body_and_counts(plan: dict, fragments: list[dict]) -> tuple[dict, dict
         "observations": len(observations),
     }
     return body, counts
+
+
+# The parts of a sealed plan the artifact keeps beside its proof section.
+ENVELOPE = ("coverage", "problems", "devices", "packs", "sampling_policy", "reads")
+
+
+def _checked(plan: dict) -> bool:
+    """Whether the stored plan passes its own check. A plan that fails gets no proof part:
+    its decision is already FAIL with empty coverage, so the evidence claims nothing."""
+    try:
+        planning.verify_plan(plan)
+    except planning.PlanIntegrityError:
+        return False
+    return True
 
 
 def _required_samples(plan: Mapping[str, Any]) -> int:
@@ -194,6 +245,28 @@ def _recompute_derived(plan, reads, fragments, digest):
     Returns each template's resolution and the concrete reads per device. The stored concrete
     reads are never trusted: they must equal this recomputation.
     """
+    by_device = {}
+    for fragment in split_fragments(fragments)[0]:
+        if (isinstance(fragment, Mapping) and fragment.get("plan_digest") == digest
+                and isinstance(fragment.get("device"), str)):
+            by_device.setdefault(fragment["device"], fragment)
+
+    def observations_for(device):
+        fragment = by_device.get(device)
+        if fragment is None:
+            return None
+        return fragment.get("observations") if isinstance(fragment.get("observations"), list) else []
+
+    return derive_concrete(plan, reads, observations_for)
+
+
+def derive_concrete(plan, reads, observations_for):
+    """Resolve every derived template from its source observations, in sealed device order.
+
+    `observations_for(device)` gives the stored observation records of one device, or None
+    when the device returned none. Reconcile reads them from the fragments; the artifact
+    check reads them from the evidence body.
+    """
     templates = [read for read in reads if read.derivation is not None]
     if not templates:
         return {}, {}
@@ -201,19 +274,14 @@ def _recompute_derived(plan, reads, fragments, digest):
         obligations = [Obligation(**dict(item)) for item in plan.get("obligations", [])]
     except (TypeError, ValueError, AttributeError):
         obligations = []
-    by_device = {}
-    for fragment in split_fragments(fragments)[0]:
-        if (isinstance(fragment, Mapping) and fragment.get("plan_digest") == digest
-                and isinstance(fragment.get("device"), str)):
-            by_device.setdefault(fragment["device"], fragment)
     resolved, extra = {}, {}
 
     def sources(device):
-        fragment = by_device.get(device)
-        if fragment is None:
+        records = observations_for(device)
+        if records is None:
             return None
         found = []
-        for record in fragment.get("observations") if isinstance(fragment.get("observations"), list) else []:
+        for record in records:
             try:
                 observation = Observation(**dict(record))
             except (TypeError, ValueError, AttributeError):

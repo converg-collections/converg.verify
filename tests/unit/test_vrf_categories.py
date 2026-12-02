@@ -15,6 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     deciding,
     observing,
     planning,
+    proof,
     spool,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
@@ -89,6 +90,10 @@ def run_actions(monkeypatch, tmp_path, record, raw, *, preservation=False):
     assert not plan.problems, plan.problems
     assert plan.obligations, plan.coverage
     run = spool.open_run(base_dir=tmp_path / 'spool')
+    if proof.is_migrated(record['action']):
+        # Decide checks the proof against the sealed task stream, so the spool holds the
+        # task the plan was built from, as a real capture does.
+        spool.append_task(run, record)
     spool.seal_run(run)
     plan.run_id, plan.observation_started_at = run.token, monotonic()
     sealed = {**plan.to_dict(), 'digest': plan.digest()}

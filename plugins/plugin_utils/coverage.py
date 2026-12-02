@@ -34,6 +34,9 @@ AVAILABILITY_REASONS = frozenset({
     # later task writes it again), or a later task wrote or reset the same leaf. The final state is
     # claimed from the later task. It replaces only a verified label.
     "superseded_by_later_task",
+    # A value that another entry of the same task wrote over, reset or retired. The task's
+    # later entry holds the final value; the earlier entry's leaf claims nothing.
+    "superseded_in_same_task",
     # A BGP value a later entry of the same task replaced: two entries name one neighbor, and the
     # later one writes or resets the same leaf. The final state is claimed from the later entry.
     "superseded_by_later_entry",

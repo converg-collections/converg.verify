@@ -1,0 +1,1031 @@
+[
+ [
+  "leaf-rule-trace-records-an-ended-value",
+  "plugins/plugin_utils/proof.py",
+  "        self._fates.setdefault(cid, (outcome, cause))",
+  "        pass",
+  "tests/unit/test_proof_core.py::test_scalar_overwrite_supersedes_and_equal_write_coalesces"
+ ],
+ [
+  "leaf-rule-engine-reports-a-reset",
+  "plugins/plugin_utils/proof.py",
+  "        for attribute in reached:\n            self.reset(category, index, subject, attribute)",
+  "        for attribute in reached:\n            pass",
+  "tests/unit/test_proof_core.py::test_reset_then_rewrite_never_revives_the_reset_value"
+ ],
+ [
+  "leaf-rule-engine-reports-a-retirement",
+  "plugins/plugin_utils/engine.py",
+  "                    trace.ended(category.name, index, subject, \"retired\")",
+  "                    pass",
+  "tests/unit/test_proof_core.py::test_retire_then_recreate_with_the_same_value_keeps_the_old_origin_dead"
+ ],
+ [
+  "leaf-rule-union-ends-the-exact-set",
+  "plugins/plugin_utils/proof.py",
+  "            if added:\n                end_exact()",
+  "            if False:\n                end_exact()",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_later_merge_that_adds_a_target_ends_the_replaced_exact_set"
+ ],
+ [
+  "leaf-rule-same-task-reason",
+  "plugins/plugin_utils/proof.py",
+  "            reason = SAME_TASK if cause[\"sequence\"] == leaf[\"sequence\"] else LATER_TASK",
+  "            reason = LATER_TASK",
+  "tests/unit/test_vrf_leaf_rule.py::test_same_task_duplicate_entries_never_name_a_later_task"
+ ],
+ [
+  "leaf-rule-dead-contribution-is-unclaimed",
+  "plugins/plugin_utils/proof.py",
+  "        if fate[\"outcome\"] in DEAD:",
+  "        if False:",
+  "tests/unit/test_vrf_leaf_rule.py::test_an_overwritten_rd_is_superseded_and_the_later_rd_is_verified"
+ ],
+ [
+  "leaf-rule-row-guard-is-required",
+  "plugins/plugin_utils/proof.py",
+  "            or tuple(expected.alternatives[0]) != pair or expected.alternatives[1][0] is not None):\n        return None",
+  "            or tuple(expected.alternatives[0]) != pair or expected.alternatives[1][0] is not None):\n        return expected",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_row_that_does_not_prove_the_contribution_is_an_integrity_failure[guard]"
+ ],
+ [
+  "leaf-rule-row-subject-is-matched",
+  "plugins/plugin_utils/proof.py",
+  "            or obligation.cell != subject.cell or row.subject != subject",
+  "            or obligation.cell != subject.cell",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_row_that_does_not_prove_the_contribution_is_an_integrity_failure[device]"
+ ],
+ [
+  "leaf-rule-row-value-is-matched",
+  "plugins/plugin_utils/proof.py",
+  "        return isinstance(inner, c.Equals) and _text(inner.value) == _text(value)",
+  "        return isinstance(inner, c.Equals)",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_row_that_does_not_prove_the_contribution_is_an_integrity_failure[value]"
+ ],
+ [
+  "leaf-rule-contains-never-proves-exact",
+  "plugins/plugin_utils/proof.py",
+  "    return (isinstance(inner, c.OrderedEquals) and comparison == \"exact\"",
+  "    return (isinstance(inner, (c.OrderedEquals, c.OrderedSubsequence))",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_contains_row_proves_a_member_and_never_an_exact_set"
+ ],
+ [
+  "leaf-rule-verify-replays-composition",
+  "plugins/plugin_utils/proof.py",
+  "    _compare_replay(trace, section)",
+  "    pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_forged_coalesced_fate_is_refused_by_replay"
+ ],
+ [
+  "leaf-rule-no-claim-predicate",
+  "plugins/plugin_utils/proof.py",
+  "        if not _no_claim_holds(leaf[\"action\"], declared[\"rule\"], leaf[\"path\"], context):",
+  "        if False:",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_no_claim_rule_is_checked_by_its_predicate"
+ ],
+ [
+  "leaf-rule-declared-feed",
+  "plugins/plugin_utils/proof.py",
+  "            if feed is None or record[\"attribute\"] not in ({feed} if isinstance(feed, str) else feed):",
+  "            if feed is None:",
+  "tests/unit/test_vrf_leaf_rule.py::test_hand_edited_plans_are_refused"
+ ],
+ [
+  "leaf-rule-state-needs-every-effect",
+  "plugins/plugin_utils/proof.py",
+  "        if demands != own:",
+  "        if not set(demands) <= set(own):",
+  "tests/unit/test_vrf_leaf_rule.py::test_hand_edited_plans_are_refused"
+ ],
+ [
+  "leaf-rule-replay-run-order",
+  "plugins/plugin_utils/proof.py",
+  "            if record[\"index\"] != position or type(record[\"sequence\"]) is not int or type(record[\"ordinal\"]) is not int:",
+  "            if type(record[\"sequence\"]) is not int or type(record[\"ordinal\"]) is not int:",
+  "tests/unit/test_vrf_leaf_rule.py::test_hand_edited_plans_are_refused"
+ ],
+ [
+  "leaf-rule-complete-leaf-accounting",
+  "plugins/plugin_utils/proof.py",
+  "            problems.append(f\"leaf {path} of task {task.sequence} has no declared origin\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_incomplete_capture_metadata_is_an_integrity_failure[unclaimed_leaf]"
+ ],
+ [
+  "leaf-rule-contribution-needs-an-origin",
+  "plugins/plugin_utils/proof.py",
+  "            problems.append(f\"contribution {cid} of task {expression['sequence']} has no origin\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_incomplete_capture_metadata_is_an_integrity_failure[implicit]"
+ ],
+ [
+  "leaf-rule-apply-publishes-unclaimed",
+  "plugins/plugin_utils/proof.py",
+  "        elif result[\"disposition\"] == \"unclaimed\":\n            row.update(disposition=\"unclaimed\", reason=result[\"reason\"])",
+  "        elif result[\"disposition\"] == \"unclaimed\":\n            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_an_overwritten_rd_is_superseded_and_the_later_rd_is_verified"
+ ],
+ [
+  "leaf-rule-void-plan-has-no-verified-row",
+  "plugins/plugin_utils/planning.py",
+  "    if proof.is_void(plan.problems):\n        proof.void(plan.coverage)",
+  "    if False:\n        proof.void(plan.coverage)",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_plan_voided_by_an_intent_conflict_publishes_no_verified_row"
+ ],
+ [
+  "leaf-rule-record-needs-metadata",
+  "plugins/plugin_utils/planning.py",
+  "        if result.klass == classify.SUPPORTED_CONFIG and proof.metadata_problem(task) is not None:",
+  "        if False:",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_record_without_current_proof_metadata_asks_for_recapture[None]"
+ ],
+ [
+  "leaf-rule-route-target-binds-its-own-value",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "                for position, value in enumerate(raw or ()):",
+  "                for position, value in enumerate(sorted(set(raw or ()))):",
+  "tests/unit/test_vrf_leaf_rule.py::test_capture_metadata_accounts_for_every_written_leaf_without_raw_values"
+ ],
+ [
+  "leaf-rule-uncertified-rule-scope",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "            return field in gated and 'vrf.' + field not in self._certified_forms()",
+  "            return field is not None and 'vrf.' + field not in self._certified_forms()",
+  "tests/unit/test_vrf_leaf_rule.py::test_uncertified_rule_never_covers_a_table_leaf"
+ ],
+ [
+  "leaf-rule-implicit-origin-predicate",
+  "plugins/plugin_utils/proof.py",
+  "        return replaced and component is None and record[\"value\"] is None",
+  "        return component is None",
+  "tests/unit/test_vrf_leaf_rule.py::test_an_implicit_origin_is_checked_by_its_rule"
+ ],
+ [
+  "leaf-rule-adapter-declares-migration",
+  "plugins/plugin_utils/bindings/__init__.py",
+  "                     if getattr(adapter, \"proof\", False) is True)",
+  "                     if False)",
+  "tests/unit/test_vrf_leaf_rule.py::test_the_adapter_declares_which_actions_use_the_rule"
+ ],
+ [
+  "leaf-rule-row-reads-its-own-record",
+  "plugins/plugin_utils/proof.py",
+  "    if row.evidence is not None:\n        # The row reads",
+  "    if False:\n        # The row reads",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_row_that_reads_another_vrf_never_proves_a_contribution"
+ ],
+ [
+  "leaf-rule-publication-matches-every-row",
+  "plugins/plugin_utils/proof.py",
+  "    if found != wanted:\n        raise ProofError(\"the coverage of a migrated task",
+  "    if False:\n        raise ProofError(\"the coverage of a migrated task",
+  "tests/unit/test_vrf_leaf_rule.py::test_task_leaf_expression_and_coverage_must_name_the_same_task[coverage_device]"
+ ],
+ [
+  "leaf-rule-leaf-names-its-task",
+  "plugins/plugin_utils/proof.py",
+  "        return integrity(\"the leaf does not name its task's identity, action and device\")",
+  "        pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
+ ],
+ [
+  "leaf-rule-demand-same-action-device",
+  "plugins/plugin_utils/proof.py",
+  "            return integrity(\"the requirement names a contribution of another action or device\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
+ ],
+ [
+  "leaf-rule-expression-canonical-id",
+  "plugins/plugin_utils/proof.py",
+  "            found.append(f\"expression {identity} does not carry its canonical identity\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
+ ],
+ [
+  "leaf-rule-expression-belongs-to-task",
+  "plugins/plugin_utils/proof.py",
+  "                found.append(f\"expression {identity} does not belong to its task's action and device\")",
+  "                pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
+ ],
+ [
+  "leaf-rule-migrated-expression-entry",
+  "plugins/plugin_utils/proof.py",
+  "                found.append(f\"expression {identity} of task {sequence} has no valid entry\")",
+  "                pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
+ ],
+ [
+  "leaf-rule-other-expression-claims-nothing",
+  "plugins/plugin_utils/proof.py",
+  "            found.append(f\"expression {identity} of another action claims a migrated task or an entry\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
+ ],
+ [
+  "leaf-rule-implicit-gate-by-action",
+  "plugins/plugin_utils/proof.py",
+  "        if is_migrated(expression[\"action\"]) and not record[\"origins\"] and not _implicit_holds(record, expression):",
+  "        if expression[\"entry\"] is not None and not record[\"origins\"] and not _implicit_holds(record, expression):",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
+ ],
+ [
+  "leaf-rule-task-identity-unique",
+  "plugins/plugin_utils/proof.py",
+  " or len(tasks) != len(section[\"tasks\"])):",
+  "):",
+  "tests/unit/test_vrf_leaf_rule.py::test_task_leaf_expression_and_coverage_must_name_the_same_task[task_twice]"
+ ],
+ [
+  "leaf-rule-task-declares-migrated-action",
+  "plugins/plugin_utils/proof.py",
+  "            found.append(f\"task {sequence} does not name a migrated action and its device\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
+ ],
+ [
+  "leaf-rule-skipped-checks-row",
+  "plugins/plugin_utils/proof.py",
+  "        if path is None and skipped is not None and task[\"label\"][\"disposition\"] != \"unclaimed\":",
+  "        if False:",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_task_whose_written_leaf_checks_were_skipped_keeps_that_row"
+ ],
+ [
+  "leaf-rule-role-from-declaration",
+  "plugins/plugin_utils/proof.py",
+  "            return integrity(\"the adapter does not declare this role for the leaf's path\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_leaf_takes_its_role_only_from_the_adapter[declared_feed]"
+ ],
+ [
+  "leaf-rule-undeclared-path-has-no-role",
+  "plugins/plugin_utils/proof.py",
+  "    feed = _feeds(action).get(_relative(path, entry))\n    if feed is None:\n        return None",
+  "    feed = _feeds(action).get(_relative(path, entry))\n    if feed is None:\n        return \"state\"",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_leaf_takes_its_role_only_from_the_adapter[no_feed]"
+ ],
+ [
+  "leaf-rule-leaf-label-is-derived",
+  "plugins/plugin_utils/proof.py",
+  "        return integrity(\"the candidate label is not the one the leaf's declaration gives\")",
+  "        pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_an_unclaimed_label_on_an_admitted_leaf_is_refused[config.vrfs[0].rd]"
+ ],
+ [
+  "leaf-rule-task-label-is-derived",
+  "plugins/plugin_utils/proof.py",
+  "        if label != _task_label(task, section[\"leaves\"]):",
+  "        if False:",
+  "tests/unit/test_vrf_leaf_rule.py::test_an_unclaimed_label_on_an_admitted_leaf_is_refused[None]"
+ ],
+ [
+  "leaf-rule-vault-reason-needs-the-fact",
+  "plugins/plugin_utils/proof.py",
+  "    return {\"disposition\": \"unclaimed\", \"reason\": VAULTED if declared[\"vaulted\"] else declared[\"reason\"]}",
+  "    return {\"disposition\": \"unclaimed\", \"reason\": declared[\"reason\"]}",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_checks_each_leaf_declaration"
+ ],
+ [
+  "leaf-rule-requirement-outside-every-no-claim-rule",
+  "plugins/plugin_utils/proof.py",
+  "        return integrity(\"a declared no-claim rule covers this leaf, so it cannot carry a requirement\")",
+  "        pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_checks_each_leaf_declaration"
+ ],
+ [
+  "leaf-rule-no-claim-shape",
+  "plugins/plugin_utils/proof.py",
+  "            return integrity(\"the declared no-claim is malformed\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_resolve_checks_each_leaf_declaration"
+ ],
+ [
+  "leaf-rule-gaps-derived-from-replay",
+  "plugins/plugin_utils/proof.py",
+  "    if not same(_derived_gaps(section, composed), section[\"gaps\"]):",
+  "    if False:",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_replaced_task_cannot_hide_its_default_gaps[rows_and_gaps]"
+ ],
+ [
+  "leaf-rule-gap-rows-published",
+  "plugins/plugin_utils/proof.py",
+  "    for gap in section[\"gaps\"]:\n        task = tasks[gap[\"sequence\"]]",
+  "    for gap in []:\n        task = tasks[gap[\"sequence\"]]",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_replaced_task_cannot_hide_its_default_gaps[rows]"
+ ],
+ [
+  "leaf-rule-void-rule-covers-every-row",
+  "plugins/plugin_utils/proof.py",
+  "    if voided and any(row.get(\"disposition\") == \"verified\" for row in rows):",
+  "    if False:",
+  "tests/unit/test_vrf_leaf_rule.py::test_a_sealed_voided_plan_publishes_no_verified_row_of_any_action[mixed]"
+ ],
+ [
+  "leaf-rule-expression-source-is-its-task",
+  "plugins/plugin_utils/proof.py",
+  "            found.append(f\"expression {identity} does not name its own task as its source\")",
+  "            pass",
+  "tests/unit/test_vrf_leaf_rule.py::test_an_expression_names_only_its_own_task_as_its_source"
+ ],
+ [
+  "leaf-rule-intents-match-replay",
+  "plugins/plugin_utils/proof.py",
+  "    _compare_intents(plan, composed, traced)",
+  "    pass",
+  "tests/unit/test_vrf_plan_derivation.py::test_the_stored_intents_must_be_the_replayed_composition[rd]"
+ ],
+ [
+  "leaf-rule-obligations-derived",
+  "plugins/plugin_utils/proof.py",
+  "    if derivation.differences(stored, derived):",
+  "    if False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_an_obligation_that_drops_an_implied_effect_is_refused"
+ ],
+ [
+  "leaf-rule-annotations-checked",
+  "plugins/plugin_utils/planning.py",
+  "            _check_annotations(plan, *checked)",
+  "            pass",
+  "tests/unit/test_vrf_plan_derivation.py::test_planner_annotations_of_a_traced_obligation_follow_the_planning_rules[read_command]"
+ ],
+ [
+  "leaf-rule-annotations-sealed-reads",
+  "plugins/plugin_utils/planning.py",
+  "            or any(not proof.same(sealed.get(read), instance.to_dict()) for read, instance in reads.items())",
+  "            or False",
+  "tests/unit/test_vrf_plan_derivation.py::test_planner_annotations_of_a_traced_obligation_follow_the_planning_rules[read_command]"
+ ],
+ [
+  "leaf-rule-annotations-read-platform",
+  "plugins/plugin_utils/planning.py",
+  "            or any(packs.get(instance.device) != hosts[instance.device] for instance in reads.values())",
+  "            or False",
+  "tests/unit/test_vrf_plan_derivation.py::test_planner_annotations_of_a_traced_obligation_follow_the_planning_rules[pack_platform]"
+ ],
+ [
+  "leaf-rule-annotations-unsealed-needs-problem",
+  "plugins/plugin_utils/planning.py",
+  "            or (scratch.problems and not any(item.get(\"code\") == \"INTEGRITY_FAILED\"",
+  "            or (False and not any(item.get(\"code\") == \"INTEGRITY_FAILED\"",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_traced_obligation_without_its_reads_keeps_its_integrity_problem"
+ ],
+ [
+  "leaf-rule-origins-canonical",
+  "plugins/plugin_utils/proof.py",
+  "                or origins != sorted(set(origins))):",
+  "                or False):",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_contribution_records_its_origins_in_canonical_form[unsorted_origins]"
+ ],
+ [
+  "leaf-rule-written-origins-name-no-rule",
+  "plugins/plugin_utils/proof.py",
+  "        if origins and record.get(\"rule\") is not None:",
+  "        if False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_contribution_records_its_origins_in_canonical_form[rule_beside_origins]"
+ ],
+ [
+  "leaf-rule-entry-grammar",
+  "plugins/plugin_utils/proof.py",
+  "            elif not re.fullmatch(getattr(adapter, \"proof_entry_pattern\", None) or r\"(?!)\", entry):",
+  "            elif False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_migrated_expression_follows_the_entry_grammar_and_platform_of_its_action"
+ ],
+ [
+  "leaf-rule-entry-once-per-task",
+  "plugins/plugin_utils/proof.py",
+  "            elif (sequence, entry) in entries:",
+  "            elif False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_migrated_expression_follows_the_entry_grammar_and_platform_of_its_action"
+ ],
+ [
+  "leaf-rule-expression-platform",
+  "plugins/plugin_utils/proof.py",
+  "            if expression.get(\"platform\") != getattr(adapter, \"platform\", None):",
+  "            if False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_migrated_expression_follows_the_entry_grammar_and_platform_of_its_action"
+ ],
+ [
+  "leaf-rule-adapter-entry-grammar",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "            self.proof_entry_pattern = r'config\\.vrfs\\[(?:0|[1-9][0-9]*)\\]'",
+  "            self.proof_entry_pattern = r'.+'",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_migrated_expression_follows_the_entry_grammar_and_platform_of_its_action"
+ ],
+ [
+  "leaf-rule-same-is-type-sensitive",
+  "plugins/plugin_utils/proof.py",
+  "    return _text(left) == _text(right)",
+  "    return canonical(left) == canonical(right)",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_stored_intent_of_another_json_type_is_refused[present_number]"
+ ],
+ [
+  "leaf-rule-intents-typed",
+  "plugins/plugin_utils/proof.py",
+  "    if not same(stored, [item.to_dict() for item in composed]):",
+  "    if canonical(stored) != canonical([item.to_dict() for item in composed]):",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_stored_intent_of_another_json_type_is_refused[present_number]"
+ ],
+ [
+  "leaf-rule-obligations-typed",
+  "plugins/plugin_utils/obligations.py",
+  "            same = _comparable(item) == expected[identity]",
+  "            same = json.loads(_comparable(item)) == json.loads(expected[identity])",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_row_guard_that_accepts_a_number_for_a_boolean_is_refused[kept]"
+ ],
+ [
+  "leaf-rule-contributions-typed",
+  "plugins/plugin_utils/proof.py",
+  "        if not same(mine, theirs):",
+  "        if mine != theirs:",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_stored_ledger_result_of_another_json_type_is_refused[contribution_generation]"
+ ],
+ [
+  "leaf-rule-resolutions-typed",
+  "plugins/plugin_utils/proof.py",
+  "    if not same(resolutions, section[\"resolutions\"]) or",
+  "    if resolutions != section[\"resolutions\"] or",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_stored_ledger_result_of_another_json_type_is_refused[resolution_sequence]"
+ ],
+ [
+  "leaf-rule-gaps-typed",
+  "plugins/plugin_utils/proof.py",
+  "    if not same(_derived_gaps(section, composed), section[\"gaps\"]):",
+  "    if _derived_gaps(section, composed) != section[\"gaps\"]:",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_stored_ledger_result_of_another_json_type_is_refused[gap_sequence]"
+ ],
+ [
+  "leaf-rule-annotations-typed-obligations",
+  "plugins/plugin_utils/obligations.py",
+  "    return json.dumps({key: value for key, value in item.items() if key != \"reads\"}, sort_keys=True)",
+  "    return {key: value for key, value in item.items() if key != \"reads\"}",
+  "tests/unit/test_vrf_plan_derivation.py::test_planner_annotations_are_compared_with_their_json_type[sample_count]"
+ ],
+ [
+  "leaf-rule-annotations-obligation-reads",
+  "plugins/plugin_utils/planning.py",
+  "    if (not proof.same(stored, [item.to_dict() for item in scratch.obligations])",
+  "    if (False",
+  "tests/unit/test_vrf_plan_derivation.py::test_planner_annotations_of_a_traced_obligation_follow_the_planning_rules[other_read]"
+ ],
+ [
+  "leaf-rule-annotations-obligation-order",
+  "plugins/plugin_utils/planning.py",
+  "    if (not proof.same(stored, [item.to_dict() for item in scratch.obligations])",
+  "    if (not proof.same(sorted(stored, key=lambda item: str(item.get(\"obligation_id\"))), sorted([item.to_dict() for item in scratch.obligations], key=lambda item: item[\"obligation_id\"]))",
+  "tests/unit/test_vrf_plan_derivation.py::test_traced_obligations_keep_the_order_the_planner_gives"
+ ],
+ [
+  "leaf-rule-annotations-typed-reads",
+  "plugins/plugin_utils/planning.py",
+  "            ReadInstance.from_dict(item)",
+  "            ReadInstance.from_dict({**item, \"parameters\": {key: str(value) for key, value in item[\"parameters\"].items()}})",
+  "tests/unit/test_vrf_plan_derivation.py::test_planner_annotations_are_compared_with_their_json_type[read_parameter]"
+ ],
+ [
+  "leaf-rule-read-identity-once",
+  "plugins/plugin_utils/planning.py",
+  "    if len(set(identities)) != len(identities):",
+  "    if False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_a_stored_read_identity_occurs_once[changed_command]"
+ ],
+ [
+  "leaf-rule-device-list-unique",
+  "plugins/plugin_utils/planning.py",
+  "            or len(set(devices)) != len(devices)):",
+  "            or False):",
+  "tests/unit/test_vrf_plan_derivation.py::test_every_device_of_a_traced_read_is_listed_once[duplicate]"
+ ],
+ [
+  "leaf-rule-device-list-names",
+  "plugins/plugin_utils/planning.py",
+  "any(not isinstance(device, str) or not device for device in devices)",
+  "any(device is None for device in devices)",
+  "tests/unit/test_vrf_plan_derivation.py::test_every_device_of_a_traced_read_is_listed_once[blank_name]"
+ ],
+ [
+  "leaf-rule-device-list-shape",
+  "plugins/plugin_utils/planning.py",
+  "    if (not isinstance(devices, list) or any(",
+  "    if (False or any(",
+  "tests/unit/test_vrf_plan_derivation.py::test_every_device_of_a_traced_read_is_listed_once[not_a_list]"
+ ],
+ [
+  "leaf-rule-traced-device-listed",
+  "plugins/plugin_utils/planning.py",
+  "    if any(instance.device not in devices for instance in reads.values()):",
+  "    if False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_every_device_of_a_traced_read_is_listed_once[removed]"
+ ],
+ [
+  "leaf-rule-legacy-final-obligation-derived",
+  "plugins/plugin_utils/proof.py",
+  "    if derivation.differences(stored, derived):",
+  "    if False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_the_final_obligation_of_a_legacy_writer_cannot_be_the_earlier_one"
+ ],
+ [
+  "leaf-rule-legacy-vrf-obligation-kept",
+  "plugins/plugin_utils/proof.py",
+  "    if derivation.differences(stored, derived):",
+  "    if False:",
+  "tests/unit/test_vrf_plan_derivation.py::test_the_obligation_of_a_legacy_vrf_beside_a_migrated_one_cannot_be_deleted"
+ ],
+ [
+  "leaf-rule-engine-reports-replaced-defaults",
+  "plugins/plugin_utils/engine.py",
+  "            if trace is not None and not deleting:\n                # The trace ends every value",
+  "            if False:\n                # The trace ends every value",
+  "tests/unit/test_proof_core.py::test_a_reset_default_superseded_by_a_later_explicit_value_is_recorded"
+ ],
+ [
+  "leaf-rule-reset-reaches-never-seen-attributes",
+  "plugins/plugin_utils/engine.py",
+  "    reached = tuple(sorted(name for name in _reset((spec.name for spec in category.attributes), item.resets)",
+  "    reached = tuple(sorted(name for name in _reset(named, item.resets)",
+  "tests/unit/test_proof_core.py::test_a_first_replaced_write_records_a_default_it_never_saw"
+ ],
+ [
+  "leaf-rule-later-reset-ends-default-owner",
+  "plugins/plugin_utils/proof.py",
+  "        for attribute in reached:\n            self.reset(category, index, subject, attribute)",
+  "        for attribute in reached:\n            pass",
+  "tests/unit/test_proof_core.py::test_a_later_reset_ends_the_earlier_default_owner"
+ ],
+ [
+  "leaf-rule-default-owned-by-its-reset",
+  "plugins/plugin_utils/proof.py",
+  "            cid = digest([identity, attribute, \"default\"])\n            self.contributions[cid] = {\n                \"id\": cid, \"expression\": identity,",
+  "            cid = digest([identity, attribute, \"default\"])\n            self.contributions[cid] = {\n                \"id\": cid, \"expression\": list(self.expressions)[-1],",
+  "tests/unit/test_proof_core.py::test_a_surviving_default_belongs_to_the_writer_whose_reset_reached_it"
+ ],
+ [
+  "leaf-rule-fill-adds-no-default",
+  "plugins/plugin_utils/proof.py",
+  "            self.problems.append(f\"a default for {category} has no replaced expression that reset it\")",
+  "            pass",
+  "tests/unit/test_proof_core.py::test_final_filling_adds_no_second_contribution_for_a_recorded_default"
+ ],
+ [
+  "leaf-rule-source-recompiled",
+  "plugins/plugin_utils/proof.py",
+  "    # the captured records the section keeps.\n    check_source(section)",
+  "    # the captured records the section keeps.\n    pass",
+  "tests/unit/test_vrf_source_anchor.py::test_a_ledger_that_does_not_compile_from_its_kept_records_is_refused"
+ ],
+ [
+  "leaf-rule-source-leaf-requirements",
+  "plugins/plugin_utils/proof.py",
+  "            or not same(unlabeled(rebuilt[\"leaves\"]), unlabeled(section[\"leaves\"]))\n",
+  "",
+  "tests/unit/test_vrf_source_anchor.py::test_a_leaf_requirement_must_follow_from_the_kept_capture_metadata[role]"
+ ],
+ [
+  "leaf-rule-source-names-the-writers",
+  "plugins/plugin_utils/proof.py",
+  "    if not all(_count(item) for item in writers) or sequences != sorted(writers):",
+  "    if not all(_count(item) for item in writers):",
+  "tests/unit/test_vrf_source_anchor.py::test_the_kept_records_are_exactly_the_ledger_writers[reordered]"
+ ],
+ [
+  "leaf-rule-sealed-writer-required",
+  "plugins/plugin_utils/planning.py",
+  "        fail(f\"task {sequence} writes a traced category and is missing from the source\")",
+  "        pass",
+  "tests/unit/test_vrf_source_anchor.py::test_an_omitted_legacy_writer_is_found_in_the_sealed_capture[ios-02]"
+ ],
+ [
+  "leaf-rule-sealed-writer-capture-platform",
+  "plugins/plugin_utils/planning.py",
+  "        hosts = {name: adapter.platform for name in (task.host, task.inventory_host) if name}",
+  "        hosts = dict(plan.get(\"packs\") or {}) if isinstance(plan, dict) else {}",
+  "tests/unit/test_vrf_source_anchor.py::test_an_omitted_legacy_writer_is_found_in_the_sealed_capture[ios-02]"
+ ],
+ [
+  "leaf-rule-sealed-writer-unplaced-host",
+  "plugins/plugin_utils/planning.py",
+  "        hosts = {name: adapter.platform for name in (task.host, task.inventory_host) if name}",
+  "        hosts = dict(plan.get(\"packs\") or {}) if isinstance(plan, dict) else {}",
+  "tests/unit/test_vrf_source_anchor.py::test_a_migrated_task_on_a_host_the_capture_cannot_place_fails_closed"
+ ],
+ [
+  "leaf-rule-sealed-migrated-needs-proof",
+  "plugins/plugin_utils/planning.py",
+  "        if required:\n            fail(f\"the capture holds task {min(required)} of a traced category, but the plan has no proof section\")\n",
+  "        if required:\n            pass\n",
+  "tests/unit/test_vrf_source_anchor.py::test_a_removed_migrated_task_is_found_in_the_sealed_capture[beside_bgp]"
+ ],
+ [
+  "leaf-rule-sealed-record-bytes",
+  "plugins/plugin_utils/planning.py",
+  "        if (item.get(\"sha256\") != hashlib.sha256(proof.record_line(original)).hexdigest()\n                or not proof.same(item.get(\"task\"), proof.projection(original))):",
+  "        if False:",
+  "tests/unit/test_vrf_source_anchor.py::test_a_kept_record_must_be_the_sealed_record"
+ ],
+ [
+  "leaf-rule-decide-checks-source",
+  "plugins/plugin_utils/planning.py",
+  "    problems = verify_source(plan, seal, records)\n",
+  "    problems = []\n",
+  "tests/unit/test_vrf_source_anchor.py::test_decide_reads_the_sealed_stream_and_fails_a_writer_it_cannot_place"
+ ],
+ [
+  "leaf-rule-offline-legacy-not-verified",
+  "plugins/plugin_utils/planning.py",
+  "            row.update(disposition=\"blocking\", reason=None)\n    return {\"contract\": contract, \"anchored\": False",
+  "            pass\n    return {\"contract\": contract, \"anchored\": False",
+  "tests/unit/test_vrf_source_anchor.py::test_an_offline_document_without_a_proof_section_yields_no_verified_label"
+ ],
+ [
+  "leaf-rule-sealed-source-names-the-seal",
+  "plugins/plugin_utils/planning.py",
+  "    if not stored:\n        if required:",
+  "    if not stored or not required:\n        if required:",
+  "tests/unit/test_vrf_source_anchor.py::test_a_proof_section_must_name_records_the_sealed_capture_holds[none]"
+ ],
+ [
+  "leaf-rule-evidence-carries-proof",
+  "plugins/plugin_utils/deciding.py",
+  "        body[\"proof\"] = plan[\"proof\"]\n",
+  "        pass\n",
+  "tests/unit/test_vrf_artifact_proof.py::test_the_evidence_body_carries_the_proof_and_the_planned_envelope"
+ ],
+ [
+  "leaf-rule-evidence-proof-only-when-checked",
+  "plugins/plugin_utils/deciding.py",
+  "    if plan.get(\"proof\") is not None and _checked(plan):",
+  "    if plan.get(\"proof\") is not None:",
+  "tests/unit/test_vrf_artifact_proof.py::test_a_plan_that_fails_its_own_check_gives_no_proof_part"
+ ],
+ [
+  "leaf-rule-evidence-proof-schema",
+  "plugins/plugin_utils/artifact.py",
+  "        _validate_proof_schema(document.get(\"proof\"), document.get(\"envelope\"))",
+  "        pass",
+  "tests/unit/test_vrf_artifact_proof.py::test_the_proof_part_has_a_strict_shape[extra_field]"
+ ],
+ [
+  "leaf-rule-evidence-fate-key-canonical",
+  "plugins/plugin_utils/artifact.py",
+  "                raise ArtifactError(f\"{label}.key is not the canonical text of a component\")",
+  "                pass",
+  "tests/unit/test_vrf_artifact_proof.py::test_the_proof_part_has_a_strict_shape[fate_key]"
+ ],
+ [
+  "leaf-rule-readback-runs-the-plan-check",
+  "plugins/plugin_utils/artifact.py",
+  "    decision, vendors, shown = _checked(decision, body, capture, None, recompute=True)\n    public = _public_fields(decision, vendors)",
+  "    _validate_decision(decision)\n    vendors, shown = _validate_body(body), None\n    public = _public_fields(decision, vendors)",
+  "tests/unit/test_vrf_artifact_proof.py::test_reading_the_evidence_back_derives_like_the_plan_check[fate]"
+ ],
+ [
+  "leaf-rule-write-runs-the-plan-check",
+  "plugins/plugin_utils/artifact.py",
+  "    vendors, shown = read(decision, body, capture=capture, run_id=run_id)\n    _validate_runtime(runtime)",
+  "    _validate_decision(decision)\n    vendors, shown = _validate_body(body), None\n    _validate_runtime(runtime)",
+  "tests/unit/test_vrf_artifact_proof.py::test_writing_evidence_runs_the_same_check"
+ ],
+ [
+  "leaf-rule-evidence-check-sealed",
+  "plugins/plugin_utils/artifact.py",
+  "    shown = _reading(view, status, coverage, capture, run_id)\n",
+  "    shown = {}\n",
+  "tests/unit/test_vrf_artifact_proof.py::test_reading_the_evidence_back_derives_like_the_plan_check[source]"
+ ],
+ [
+  "leaf-rule-evidence-publishes-planned-coverage",
+  "plugins/plugin_utils/planning.py",
+  "        if not proof.same(coverage, expected) or planned.get(\"problems\"):",
+  "        if False:",
+  "tests/unit/test_vrf_artifact_proof.py::test_the_decision_must_publish_the_planned_coverage"
+ ],
+ [
+  "leaf-rule-evidence-predates-contract",
+  "plugins/plugin_utils/artifact.py",
+  "            raise ArtifactError(_predates_contract())",
+  "            pass",
+  "tests/unit/test_vrf_artifact_proof.py::test_evidence_without_a_proof_part_is_refused_for_a_migrated_verified_row"
+ ],
+ [
+  "leaf-rule-concrete-reads-derived",
+  "plugins/plugin_utils/artifact.py",
+  "    if not proof.same(by_identity(reads[len(planned):]), by_identity(derived)):",
+  "    if False:",
+  "tests/unit/test_vrf_artifact_proof.py::test_a_concrete_read_must_be_derived_from_the_planned_templates[parameter]"
+ ],
+ [
+  "leaf-rule-concrete-reads-no-template",
+  "plugins/plugin_utils/artifact.py",
+  "    if not proof.same(by_identity(reads[len(planned):]), by_identity(derived)):",
+  "    if False:",
+  "tests/unit/test_vrf_artifact_proof.py::test_a_plan_without_templates_has_no_concrete_reads[appended_ordinary]"
+ ],
+ [
+  "leaf-rule-concrete-reads-identity-once",
+  "plugins/plugin_utils/artifact.py",
+  "        if None in identities or len(set(identities)) != len(identities):",
+  "        if None in identities:",
+  "tests/unit/test_vrf_artifact_proof.py::test_a_repeated_read_identity_is_refused_before_any_lookup"
+ ],
+ [
+  "leaf-rule-envelope-device-order",
+  "plugins/plugin_utils/planning.py",
+  "            raise ValueError(\"the stored devices are not the dependency order of the sealed reads\")",
+  "            pass",
+  "tests/unit/test_vrf_plan_derivation.py::test_the_device_order_packs_and_policy_follow_the_planning_rules[order]"
+ ],
+ [
+  "leaf-rule-envelope-packs",
+  "plugins/plugin_utils/planning.py",
+  "        raise ValueError(\"the stored packs are not the platforms of the sealed read devices\")",
+  "        pass",
+  "tests/unit/test_vrf_plan_derivation.py::test_the_device_order_packs_and_policy_follow_the_planning_rules[extra_pack]"
+ ],
+ [
+  "leaf-rule-envelope-policy",
+  "plugins/plugin_utils/proof.py",
+  "        required_samples = policy_from_plan(plan).required_samples",
+  "        required_samples = plan[\"sampling_policy\"][\"required_samples\"]",
+  "tests/unit/test_vrf_plan_derivation.py::test_the_device_order_packs_and_policy_follow_the_planning_rules[timeout]"
+ ],
+ [
+  "leaf-rule-offline-reading-in-replay",
+  "plugins/plugin_utils/artifact.py",
+  "    if capture is None:\n        public[\"reading\"] = shown\n",
+  "",
+  "tests/unit/test_offline_reading.py::test_a_relabeled_artifact_read_offline_shows_no_verified_row"
+ ],
+ [
+  "leaf-rule-offline-reader-checks-the-view",
+  "plugins/plugin_utils/planning.py",
+  "    check_sealed(view)\n    published = view.get(",
+  "    published = view.get(",
+  "tests/unit/test_vrf_artifact_proof.py::test_reading_the_evidence_back_derives_like_the_plan_check[source]"
+ ],
+ [
+  "leaf-rule-plan-reader-checks-first",
+  "plugins/plugin_utils/planning.py",
+  "    verify_plan(plan)\n    if capture is not None:\n        receipt = _issued(capture)",
+  "    if capture is not None:\n        receipt = _issued(capture)",
+  "tests/unit/test_offline_reading.py::test_an_incomplete_or_unknown_proof_section_is_refused_offline[unknown_version]"
+ ],
+ [
+  "leaf-rule-offline-proof-shows-only-resolved-rows",
+  "plugins/plugin_utils/planning.py",
+  "    resolved = set() if section is None else {task[\"sequence\"] for task in section[\"tasks\"]}",
+  "    resolved = set() if section is None else {row[\"sequence\"] for row in rows}",
+  "tests/unit/test_offline_reading.py::test_a_row_the_proof_section_does_not_resolve_is_not_shown_verified_offline"
+ ],
+ [
+  "leaf-rule-receipt-must-be-issued",
+  "plugins/plugin_utils/planning.py",
+  "    entry = _ISSUED.get(capture) if type(capture) is SealedCapture else None\n    if entry is None or entry[0]() is not capture:\n",
+  "    entry = next(iter(_ISSUED.values()), None) if type(capture) is SealedCapture else None\n    if entry is None:\n",
+  "tests/unit/test_capture_receipt.py::test_a_receipt_made_by_hand_vouches_for_nothing[copy]"
+ ],
+ [
+  "leaf-rule-receipt-is-the-issued-object",
+  "plugins/plugin_utils/planning.py",
+  "    entry = _ISSUED.get(capture) if type(capture) is SealedCapture else None\n    if entry is None or entry[0]() is not capture:\n",
+  "    entry = _ISSUED.get(capture) if isinstance(capture, SealedCapture) else None\n    if entry is None:\n",
+  "tests/unit/test_capture_receipt.py::test_a_receipt_made_by_hand_vouches_for_nothing[alias]"
+ ],
+ [
+  "leaf-rule-receipt-issued-only-for-a-checked-plan",
+  "plugins/plugin_utils/planning.py",
+  "        verify_plan(plan, run_id=run_id)\n    except PlanIntegrityError:\n        return problems, None\n",
+  "        pass\n    except PlanIntegrityError:\n        return problems, None\n",
+  "tests/unit/test_capture_receipt.py::test_a_receipt_is_issued_only_for_a_plan_that_passes_its_own_check_for_the_run"
+ ],
+ [
+  "leaf-rule-receipt-names-the-plan",
+  "plugins/plugin_utils/planning.py",
+  "        if plan[\"run_id\"] != receipt.run_id or plan[\"digest\"] != receipt.digest:",
+  "        if False:",
+  "tests/unit/test_capture_receipt.py::test_a_legacy_plan_that_differs_only_in_one_part_is_refused[run]"
+ ],
+ [
+  "leaf-rule-receipt-names-the-plan-digest",
+  "plugins/plugin_utils/planning.py",
+  "        if plan[\"run_id\"] != receipt.run_id or plan[\"digest\"] != receipt.digest:",
+  "        if plan[\"run_id\"] != receipt.run_id:",
+  "tests/unit/test_capture_receipt.py::test_a_proof_plan_that_differs_only_in_one_part_is_refused[source]"
+ ],
+ [
+  "leaf-rule-receipt-names-the-evidence-view",
+  "plugins/plugin_utils/planning.py",
+  "        if not proof.same(view, expected):\n",
+  "        if False:\n",
+  "tests/unit/test_capture_receipt.py::test_evidence_that_differs_only_in_its_source_is_refused"
+ ],
+ [
+  "leaf-rule-receipt-legacy-planned-coverage",
+  "plugins/plugin_utils/planning.py",
+  "    return {\"coverage\": plan[\"coverage\"], **planned}\n",
+  "    return view\n",
+  "tests/unit/test_capture_receipt.py::test_legacy_evidence_that_differs_only_in_its_coverage_is_refused"
+ ],
+ [
+  "leaf-rule-receipt-names-the-evidence-run",
+  "plugins/plugin_utils/planning.py",
+  "    if run_id is not None and run_id != receipt.run_id:\n",
+  "    if False:\n",
+  "tests/unit/test_capture_receipt.py::test_evidence_written_for_another_run_is_refused[legacy]"
+ ],
+ [
+  "leaf-rule-receipt-publication-rule",
+  "plugins/plugin_utils/planning.py",
+  "    planned = view if capture is None else _authorized(_issued(capture), view, run_id)\n",
+  "    planned = view\n    if capture is not None:\n        _authorized(_issued(capture), view, run_id)\n",
+  "tests/unit/test_capture_receipt.py::test_a_failed_decision_may_publish_no_coverage_but_never_other_labels[legacy]"
+ ],
+ [
+  "leaf-rule-reader-checks-the-published-coverage",
+  "plugins/plugin_utils/planning.py",
+  "    _check_published(planned, published, status)\n",
+  "",
+  "tests/unit/test_offline_reading.py::test_the_reader_publishes_only_the_planned_coverage[device]"
+ ],
+ [
+  "leaf-rule-reader-published-coverage-is-planned",
+  "plugins/plugin_utils/planning.py",
+  "    elif (status is None or coverage) and not proof.same(coverage, expected):",
+  "    elif False:",
+  "tests/unit/test_offline_reading.py::test_the_reader_publishes_only_the_planned_coverage[duplicate]"
+ ],
+ [
+  "leaf-rule-reader-passing-coverage-is-planned",
+  "plugins/plugin_utils/planning.py",
+  "        if not proof.same(coverage, expected) or planned.get(\"problems\"):",
+  "        if planned.get(\"problems\"):",
+  "tests/unit/test_offline_reading.py::test_the_reader_publishes_only_the_planned_coverage[unclaimed_to_verified]"
+ ],
+ [
+  "leaf-rule-write-names-its-run",
+  "plugins/plugin_utils/artifact.py",
+  "    vendors, shown = read(decision, body, capture=capture, run_id=run_id)\n",
+  "    vendors, shown = read(decision, body, capture=capture)\n",
+  "tests/unit/test_capture_receipt.py::test_evidence_written_for_another_run_is_refused[proof]"
+ ],
+ [
+  "leaf-rule-load-sealed-issues-the-receipt",
+  "plugins/plugin_utils/deciding.py",
+  "            mismatched, capture = planning._issue_capture(run.token, plan, documents[\"seal\"], records)\n",
+  "            mismatched, capture = planning._issue_capture(run.token, plan, documents[\"seal\"], records)\n            capture = planning.SealedCapture()\n",
+  "tests/unit/test_capture_receipt.py::test_the_checked_plan_and_its_evidence_still_read_with_the_receipt[proof]"
+ ],
+ [
+  "leaf-rule-capture-only-when-source-matched",
+  "plugins/plugin_utils/planning.py",
+  "    if problems:\n        return problems, None\n    try:\n        verify_plan(plan, run_id=run_id)",
+  "    try:\n        verify_plan(plan, run_id=run_id)",
+  "tests/unit/test_offline_reading.py::test_only_a_source_that_matches_the_sealed_stream_gives_the_capture"
+ ],
+ [
+  "leaf-rule-enforce-reads-with-the-capture",
+  "plugins/action/enforce.py",
+  "                recomputed = artifact.recomputed_result(decision, body, capture=capture)\n",
+  "                recomputed = artifact.recomputed_result(decision, body)\n",
+  "tests/unit/test_offline_reading.py::test_a_legacy_artifact_read_offline_shows_no_verified_row_and_keeps_its_labels_with_the_capture"
+ ],
+ [
+  "leaf-rule-plan-reads-are-a-list",
+  "plugins/plugin_utils/planning.py",
+  "    if not isinstance(records, list):\n        raise TypeError(\"a stored read is not a read record: the reads are not a list\")\n",
+  "",
+  "tests/unit/test_vrf_plan_derivation.py::test_the_stored_reads_are_a_list[null]"
+ ],
+ [
+  "leaf-rule-plan-reads-are-records",
+  "plugins/plugin_utils/planning.py",
+  "            if not isinstance(item, dict):\n                raise TypeError(\"a read is not an object\")\n            ReadInstance.from_dict(item)\n",
+  "            pass\n",
+  "tests/unit/test_vrf_plan_derivation.py::test_every_stored_read_is_a_read_record[identity]"
+ ],
+ [
+  "leaf-rule-plan-read-entries-not-dropped",
+  "plugins/plugin_utils/planning.py",
+  "            if not isinstance(item, dict):\n                raise TypeError(\"a read is not an object\")\n",
+  "            if not isinstance(item, dict):\n                continue\n",
+  "tests/unit/test_vrf_plan_derivation.py::test_every_stored_read_is_a_read_record[None]"
+ ],
+ [
+  "leaf-rule-l3-declared-feed-set",
+  "plugins/plugin_utils/proof.py",
+  "            if feed is None or record[\"attribute\"] not in ({feed} if isinstance(feed, str) else feed):",
+  "            if feed is None:",
+  "tests/unit/test_l3_leaf_rule.py::test_resolve_checks_each_l3_leaf_declaration"
+ ],
+ [
+  "leaf-rule-entry-role-from-declaration",
+  "plugins/plugin_utils/proof.py",
+  "        return \"entry\"",
+  "        return \"value\"",
+  "tests/unit/test_l3_leaf_rule.py::test_a_name_only_entry_never_borrows_the_proof_of_another_entry[name_first]"
+ ],
+ [
+  "leaf-rule-entry-needs-every-effect",
+  "plugins/plugin_utils/proof.py",
+  "            return integrity(\"the entry requirement is not every value of its entry\")",
+  "            pass",
+  "tests/unit/test_l3_leaf_rule.py::test_resolve_checks_each_l3_leaf_declaration"
+ ],
+ [
+  "leaf-rule-member-form-from-kind",
+  "plugins/plugin_utils/proof.py",
+  "            wanted = \"member\" if _is_set(expression[\"category\"], record[\"attribute\"]) else \"scalar\"",
+  "            wanted = \"member\" if relative.endswith(\"[]\") else \"scalar\"",
+  "tests/unit/test_l3_leaf_rule.py::test_resolve_checks_each_l3_leaf_declaration"
+ ],
+ [
+  "leaf-rule-exact-default-set",
+  "plugins/plugin_utils/proof.py",
+  "    if _component_form(component) != \"exact\" and not (component is None and recipe.polarity == \"default\"):",
+  "    if _component_form(component) != \"exact\":",
+  "tests/unit/test_l3_leaf_rule.py::test_a_replaced_name_only_entry_is_judged_on_the_defaults_it_sets"
+ ],
+ [
+  "leaf-rule-recipe-version-by-category",
+  "plugins/plugin_utils/proof.py",
+  "            found[name] = versions[name] if versions is not None else loaded.PROOF_RECIPE_VERSION",
+  "            found[name] = loaded.PROOF_RECIPE_VERSION",
+  "tests/unit/test_l3_leaf_rule.py::test_the_mixed_vrf_and_l3_plan_traces_both_categories"
+ ],
+ [
+  "leaf-rule-adapter-leaf-checks",
+  "plugins/plugin_utils/proof.py",
+  "            problems += [f\"task {task.sequence}: {problem}\" for problem in check(metadata[\"leaves\"])]",
+  "            problems += []",
+  "tests/unit/test_l3_leaf_rule.py::test_a_capture_record_that_binds_a_selector_to_another_item_is_refused"
+ ],
+ [
+  "leaf-rule-l3-item-binds-one-slot",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "                if len(found) > 1]",
+  "                if False]",
+  "tests/unit/test_l3_leaf_rule.py::test_a_capture_record_that_binds_a_selector_to_another_item_is_refused"
+ ],
+ [
+  "leaf-rule-l3-task-without-effect-predicate",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "            return path == 'state' and bool(context.entries) and not any(context.entries.values())",
+  "            return path == 'state'",
+  "tests/unit/test_l3_leaf_rule.py::test_a_name_only_entry_never_borrows_the_proof_of_another_entry[name_first]"
+ ],
+ [
+  "leaf-rule-l3-entry-without-effect-predicate",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "            return named is not None and context.entries.get(named[1]) == []",
+  "            return named is not None",
+  "tests/unit/test_l3_leaf_rule.py::test_a_name_only_entry_never_borrows_the_proof_of_another_entry[name_first]"
+ ],
+ [
+  "leaf-rule-l3-selector-without-address-predicate",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "            return key in L3_SELECTORS[family] and f'{prefix}.address' not in context.leaves",
+  "            return key in L3_SELECTORS[family]",
+  "tests/unit/test_l3_leaf_rule.py::test_each_written_selector_binds_to_the_slot_it_selects[secondary]"
+ ],
+ [
+  "leaf-rule-l3-selector-ignored-predicate",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "            return (family, key) == ('ipv6', 'link_local') and bool(demands) and all(",
+  "            return (family, key) == ('ipv6', 'link_local') and True or all(",
+  "tests/unit/test_l3_leaf_rule.py::test_each_written_selector_binds_to_the_slot_it_selects[link_local]"
+ ],
+ [
+  "leaf-rule-l3-address-form-predicate",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "            return ((context.declared or {}).get('form') in L3_FORM_RULES[rule]",
+  "            return (True",
+  "tests/unit/test_l3_leaf_rule.py::test_an_edited_kept_capture_record_is_refused_offline[form]"
+ ],
+ [
+  "leaf-rule-l3-ignored-selector-claims-nothing",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "                        if key == 'link_local' and item.get('eui') is True:",
+  "                        if False:",
+  "tests/unit/test_l3_leaf_rule.py::test_each_written_selector_binds_to_the_slot_it_selects[eui_over_link_local]"
+ ],
+ [
+  "leaf-rule-l3-entry-without-effect-claims-nothing",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "            if not values and output['state'] == 'merged' and root + '.name' in leaves:",
+  "            if False:",
+  "tests/unit/test_l3_leaf_rule.py::test_a_name_only_interface_beside_another_interface_claims_nothing"
+ ],
+ [
+  "leaf-rule-l3-task-without-effect-claims-nothing",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "        if (output['state'] == 'merged' and 'state' in leaves and output['entries']",
+  "        if (False and 'state' in leaves and output['entries']",
+  "tests/unit/test_l3_leaf_rule.py::test_a_task_of_name_only_entries_claims_nothing_and_voids_nothing[True]"
+ ],
+ [
+  "leaf-rule-release-gate-reads-the-registry",
+  "tests/unit/test_verified_leaf_release.py",
+  "    return {action for binding in bindings.REGISTRY.values() for action in binding.adapters}\n",
+  "    return set(LEGACY_ACTIONS) | bindings.PROOF_ACTIONS\n",
+  "tests/unit/test_verified_leaf_release.py::test_the_release_gate_reads_the_registry"
+ ]
+]

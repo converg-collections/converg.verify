@@ -225,7 +225,7 @@ def test_enforce_leaves_task_count_value_uncompared(tmp_path, monkeypatch):
 def test_enforce_refuses_projection_validation_errors(tmp_path, monkeypatch, error):
     decided_run(tmp_path, monkeypatch)
 
-    def invalid(decision, body):
+    def invalid(decision, body, *, capture):
         raise error("invalid projection")
 
     monkeypatch.setattr(artifact, "recomputed_result", invalid)
@@ -246,7 +246,7 @@ def test_decide_and_enforce_share_loader(tmp_path, monkeypatch, consumer):
         assert current == run
         raise spool.SpoolError("shared evidence is unavailable")
 
-    monkeypatch.setattr(deciding, "load_evidence", unavailable)
+    monkeypatch.setattr(deciding, "load_sealed", unavailable)
     module = decide_action if consumer == "decide" else enforce_action
     message = "^shared evidence is unavailable$"
     with pytest.raises(AnsibleError, match=message):

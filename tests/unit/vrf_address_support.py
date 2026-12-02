@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     deciding,
     observing,
     planning,
+    proof,
     spool,
 )
 from support.ledger import anchor_run
@@ -41,6 +42,11 @@ def run_addresses(monkeypatch, tmp_path, records, raw, *, deadline=120.0, requir
     spool.close_run()
     spool.clear_capture_failure()
     run = spool.open_run(base_dir=tmp_path / 'spool')
+    if any(proof.is_migrated(record['action']) for record in ordered):
+        # Decide checks the proof against the sealed task stream, so the spool holds the
+        # tasks the plan was built from, as a real capture does.
+        for record in ordered:
+            spool.append_task(run, record)
     spool.seal_run(run)
     clock = SimpleNamespace(value=monotonic())
     plan.run_id, plan.observation_started_at = run.token, clock.value

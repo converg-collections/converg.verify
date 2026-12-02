@@ -89,7 +89,7 @@ class ActionModule(ActionBase):
             raise AnsibleError("the stored converg verdict contradicts itself")
 
         try:
-            sealed_plan, fragments, problems = deciding.load_evidence(run)
+            sealed_plan, fragments, problems, capture = deciding.load_sealed(run)
             if problems:
                 raise AnsibleError(f"INTEGRITY_FAILED: {problems[0][1]}.")
         except spool.SpoolError as error:
@@ -125,7 +125,7 @@ class ActionModule(ActionBase):
 
             try:
                 body, counts = deciding.build_body_and_counts(sealed_plan, fragments)
-                recomputed = artifact.recomputed_result(decision, body)
+                recomputed = artifact.recomputed_result(decision, body, capture=capture)
                 recomputed["counts"] = counts
                 recomputed = json.loads(json.dumps(recomputed))
             # The artifact raises only ArtifactError, also for a value nested too deep to walk.

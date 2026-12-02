@@ -93,8 +93,8 @@
   [
     "compose-absent-items-accumulate",
     "plugins/plugin_utils/engine.py",
-    "                elif old is not None and old.polarity is Polarity.ABSENT:\n                    assertion = replace(",
-    "                elif False:\n                    assertion = replace(",
+    "                elif old is not None and old.polarity is Polarity.ABSENT:\n                    operation = \"absent_union\"\n",
+    "                elif False:\n                    operation = \"absent_union\"\n",
     "tests/unit/test_deletion_core.py::test_composition_recreates_accumulates_and_keeps_semantics"
   ],
   [

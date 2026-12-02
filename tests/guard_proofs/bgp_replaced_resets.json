@@ -78,9 +78,9 @@
   ],
   [
     "replaced-resets-gap-owner",
-    "plugins/plugin_utils/planning.py",
-    "            task = ([task for task in replaced if resets(task, name)] or replaced or sources)[-1]",
-    "            task = (replaced or sources)[-1]",
+    "plugins/plugin_utils/proof.py",
+    "            owners = [number for number in replaced if resets(writers[number][0], name)] or replaced or sources",
+    "            owners = replaced or sources",
     "tests/unit/test_bgp_activation.py::test_a_gap_belongs_to_the_replaced_task_that_reset_it"
   ]
 ]

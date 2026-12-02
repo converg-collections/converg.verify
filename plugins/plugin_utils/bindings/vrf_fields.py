@@ -654,6 +654,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.adapting import (
     coverage_paths,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import vrf as category
+from ansible_collections.converg.verify.plugins.plugin_utils.proof import CAPTURE_PROOF_VERSION
 
 IOS, EOS = 'cisco.ios.ios', 'arista.eos.eos'
 AF_CELLS, CATEGORIES = category.AF_CELLS, category.CATEGORIES
@@ -770,6 +771,21 @@ class VrfAdapter:
         self.claimed_fields = self._claimed_fields()
         if self.module == 'vrf_interfaces':
             self.resets = frozenset({'vrf'})
+        # Coverage of this action uses the verified-leaf rule: the capture declares, for each
+        # written leaf, the value it feeds or why it claims nothing.
+        self.proof = self.module == 'vrf_global' and platform == IOS
+        if self.proof:
+            self.proof_feeds = {'name': 'present', 'rd': 'rd', 'description': 'description_digest',
+                                'vpn.id': 'vpn_id', **CONFIG_VRF_PATHS,
+                                'route_target.exports[]': 'configured_rt_export',
+                                'route_target.imports[]': 'configured_rt_import'}
+            # The role of each leaf comes from these declarations, never from a stored plan:
+            # only the literal `state` path takes the state rule, and the leaf that feeds
+            # presence names the subject.
+            self.proof_state_paths = frozenset({'state'})
+            self.proof_identity_feeds = frozenset({'present'})
+            # The grammar of the original entry path capture records for each expression.
+            self.proof_entry_pattern = r'config\.vrfs\[(?:0|[1-9][0-9]*)\]'
 
     def _claimed_fields(self):
         if self.module == 'vrf_interfaces':
@@ -816,6 +832,8 @@ class VrfAdapter:
             return output
         from ansible_collections.converg.verify.plugins.plugin_utils.bindings import vrf_fields
         used_leaves = set()
+        # Proof origins: each output entry's source entry path, and each written path's value.
+        proof_entries, bound = [], {}
         for entry_index, entry in enumerate(config):
             if not isinstance(entry, Mapping):
                 output['invalid'].append('vrfs' if self.legacy else 'config')
@@ -848,6 +866,8 @@ class VrfAdapter:
                     self._families(output, entry, name, vrf_fields, entry_index)
                     continue
                 values = {'present': True}
+                prefix = f'config.vrfs[{entry_index}]'
+                here = {f'{prefix}.name': ('present', None)}
                 if self.module == 'vrf_global' and self.platform == IOS:
                     values['cli_format'] = 'new'
                 for field in ('rd', 'description'):
@@ -855,12 +875,19 @@ class VrfAdapter:
                         values[field] = vrf_fields.route_distinguisher(entry[field]) if field == 'rd' else description_digest(entry[field])
                         if not isinstance(values[field], str):
                             raise ValueError('invalid text')
+                        here[f'{prefix}.{field}'] = (field, None)
                 if self.platform == IOS and isinstance(entry.get('vpn'), Mapping) and entry['vpn'].get('id') is not None:
                     values['vpn_id'] = entry['vpn']['id']
+                    here[f'{prefix}.vpn.id'] = ('vpn_id', None)
                 if self.module == 'vrf_global':
-                    self._global_config(output, entry, entry_index, values)
+                    self._global_config(output, entry, entry_index, values, here)
                 if not (self.legacy and name == 'default'):
                     output['entries'].append({'category': 'vrf', 'key': name, 'cell': {}, 'values': values})
+                    if self.proof:
+                        position = len(output['entries']) - 1
+                        proof_entries.append({'entry': prefix, 'category': 'vrf', 'key': name, 'cell': {},
+                                              'implicit': self._implicit(output['state'], values)})
+                        bound.update({path: (position, *link) for path, link in here.items()})
                 if self.legacy:
                     collection = 'vrfs' if self.platform == IOS else 'aggregate'
                     prefix = f'{collection}[{entry_index}].' if args.get(collection) is not None else ''
@@ -893,7 +920,66 @@ class VrfAdapter:
                 normalized = re.sub(r'\[\d+\]', '[]', path)
                 if normalized in self.claimed_fields and not path.endswith('state') and path not in used_leaves:
                     output['gaps'].setdefault(path, 'no_admission_for_leaf')
+        if self.proof:
+            output['proof'] = {'version': CAPTURE_PROOF_VERSION, 'entries': proof_entries,
+                               'leaves': self._proof_leaves(output, leaves, bound)}
         return output
+
+    @staticmethod
+    def _implicit(state, values):
+        """Values of an entry that no written leaf carries, each with the rule that adds it."""
+        found = [{'attribute': 'cli_format', 'component': None, 'rule': 'vrf_definition_form'}]
+        if state == 'replaced':
+            found += [{'attribute': name, 'component': None, 'rule': 'replaced_resets_unnamed'}
+                      for name in ('rd', 'description_digest') if name in values and values[name] is None]
+            found += [{'attribute': name, 'component': {'exact': True}, 'rule': 'replaced_assigns_set'}
+                      for name in category.CONFIG_SETS if name in values]
+        return found
+
+    def _proof_leaves(self, output, leaves, bound):
+        """One record per written leaf: the value it feeds, or the rule under which it claims nothing.
+
+        A leaf with neither is left out, and the planner refuses the task for it.
+        """
+        records = []
+        for path in leaves:
+            if path in self.proof_state_paths:
+                records.append({'path': path, 'role': 'state'})
+                continue
+            reason = output['gaps'].get(path)
+            if reason is None and re.sub(r'\[\d+\]', '[]', path) not in self.claimed_fields:
+                reason = 'no_admission_for_leaf'
+            if reason is not None:
+                rule = {'no_admission_for_leaf': 'unadmitted_leaf', 'uncertified_read': 'uncertified_form'}.get(reason)
+                if rule is not None:
+                    records.append({'path': path, 'no_claim': reason, 'rule': rule})
+                continue
+            link = bound.get(path)
+            if link is None or link[1] not in output['entries'][link[0]]['values']:
+                continue
+            position, attribute, component = link
+            records.append({'path': path, 'entry': position,
+                            'role': 'identity' if attribute in self.proof_identity_feeds else 'value',
+                            'attribute': attribute, 'component': component})
+        return records
+
+    def proof_no_claim_holds(self, rule, path, context=None):
+        """Check a declared no-claim rule by its predicate for this written path.
+
+        A VRF rule depends on the path alone, so the leaf's context is not read.
+        """
+        generic = re.sub(r'\[\d+\]', '[]', path)
+        if rule == 'unadmitted_leaf':
+            return generic not in self.claimed_fields
+        if rule == 'uncertified_form':
+            match = re.fullmatch(r'config\.vrfs\[\d+\]\.(.+)', path)
+            relative = re.sub(r'\[\d+\]', '[]', match[1]) if match else None
+            field = self.proof_feeds.get(relative) if self.proof else None
+            # Only the leaves _config_value admits pass the certified-form gate; rd and
+            # vpn.id are admitted through the table read, so this rule never covers them.
+            gated = {'description_digest', 'configured_rt_export', 'configured_rt_import', *CONFIG_VRF_PATHS.values()}
+            return field in gated and 'vrf.' + field not in self._certified_forms()
+        return False
 
     def _families(self, output, entry, name, vrf_fields, entry_index):
         if not entry.get('address_families'):
@@ -948,9 +1034,11 @@ class VrfAdapter:
                 if any(path == prefix + '.' + leaf or path.startswith(prefix + '.' + leaf + '[') for leaf in paths):
                     output['gaps'][path] = 'uncertified_read'
 
-    def _global_config(self, output, entry, index, values):
+    def _global_config(self, output, entry, index, values, here=None):
+        here = {} if here is None else here
         prefix = f'config.vrfs[{index}]' if self.platform == IOS else f'config[{index}]'
         if entry.get('description') is not None:
+            here[f'{prefix}.description'] = ('description_digest', None)
             self._config_value(output, prefix, 'description_digest', description_digest(entry['description']), values, ['description'])
         elif output['state'] == 'replaced':
             self._config_value(output, prefix, 'description_digest', None, values, [])
@@ -961,11 +1049,16 @@ class VrfAdapter:
         for path, field in CONFIG_VRF_PATHS.items():
             value = nested_value(entry, path)
             if value is not None:
+                here[f'{prefix}.{path}'] = (field, None)
                 self._config_value(output, prefix, field, value, values, [path])
         targets = entry.get('route_target') or {}
         for direction, key in (('export', 'exports'), ('import', 'imports')):
             raw = targets.get(key)
             if raw is not None or output['state'] == 'replaced':
+                # Each written path binds to its own value, before the set is sorted and de-duplicated.
+                for position, value in enumerate(raw or ()):
+                    here[f'{prefix}.route_target.{key}[{position}]'] = (
+                        'configured_rt_' + direction, {'member': route_target(value)})
                 found = sorted({route_target(value) for value in raw or ()})
                 self._config_value(output, prefix, 'configured_rt_' + direction, found, values, ['route_target.' + key])
 
@@ -1122,6 +1215,15 @@ def l3_eui_prefix(raw):
     return str(ip_interface(l3_ipv6_address(raw)).network)
 
 
+# The selectors each address family writes beside an address, and the address forms each
+# L3 no-claim rule covers. An item converg reads binds its address and every written
+# selector to the one slot `_address` chooses.
+L3_SELECTORS = {'ipv4': ('secondary',), 'ipv6': ('eui', 'link_local')}
+L3_FORM_RULES = {'unadmitted_address_form': frozenset({'dhcp'}),
+                 'unread_address_form': frozenset({'cga', 'segment_routing'})}
+_L3_ITEM = re.compile(r'(config\[\d+\]\.(ipv4|ipv6)\[\d+\])\.(address|secondary|eui|link_local)')
+
+
 class L3Adapter(VrfAdapter):
     """Claim canonical address slots from the L3 resource modules.
 
@@ -1134,6 +1236,20 @@ class L3Adapter(VrfAdapter):
     def __init__(self, platform, category):
         super().__init__(platform, 'l3_interfaces', category)
         self.resets = frozenset(category_address_names(platform))
+        # Coverage of the IOS action uses the verified-leaf rule. Which slot an address path
+        # feeds depends on its written selectors, so each path declares the slots it may
+        # feed and the capture binds it to the one `_address` chose.
+        self.proof = platform == IOS
+        if self.proof:
+            ipv4 = frozenset({'ipv4', 'ipv4_secondary'})
+            ipv6 = frozenset({'ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes'})
+            self.proof_feeds = {'ipv4[].address': ipv4, 'ipv4[].secondary': ipv4, 'ipv6[].address': ipv6,
+                                'ipv6[].eui': ipv6, 'ipv6[].link_local': frozenset({'ipv6_addresses', 'ipv6_link_local'})}
+            self.proof_state_paths = frozenset({'state'})
+            self.proof_identity_feeds = frozenset()
+            # The name of an entry stands for every value its entry wrote or implied.
+            self.proof_entry_paths = frozenset({'name'})
+            self.proof_entry_pattern = r'config\[(?:0|[1-9][0-9]*)\]'
 
     def _claimed_fields(self):
         fields = ('state', 'config[].name', 'config[].ipv4[].address', 'config[].ipv4[].secondary')
@@ -1151,6 +1267,11 @@ class L3Adapter(VrfAdapter):
         if not isinstance(config, (list, tuple)):
             output['invalid'].append('config')
             return output
+        # Proof origins: each output entry's written entry, the slot of each written address
+        # and selector path, the form of each item converg does not read, and the rule of
+        # each declared no-claim. Nothing is recovered from the sorted values later.
+        entry_records, positions, bound, forms, rules = [], {}, {}, {}, {}
+        supported = output['state'] in self.states
         for index, entry in enumerate(config):
             root = f'config[{index}]'
             if not isinstance(entry, Mapping):
@@ -1162,6 +1283,7 @@ class L3Adapter(VrfAdapter):
                 output['invalid'].append(root + '.name')
                 continue
             values = {}
+            position = len(output['entries'])
             for family in ('ipv4', 'ipv6'):
                 listed = entry.get(family) or []
                 if not isinstance(listed, (list, tuple)):
@@ -1176,12 +1298,16 @@ class L3Adapter(VrfAdapter):
                         for selector in ('secondary', 'eui', 'link_local'):
                             if path + '.' + selector in leaves:
                                 output['gaps'][path + '.' + selector] = 'no_admission_for_leaf'
+                                rules[path + '.' + selector] = 'selector_without_address'
                         continue
                     gap = self._address_gap(family, item)
                     if gap:
                         for leaf in leaves:
                             if leaf.startswith(path + '.'):
-                                output['gaps'][leaf] = gap if leaf.endswith(('.address', '.secondary', '.eui', '.link_local')) else 'no_reader_for_leaf'
+                                selected = leaf.endswith(('.address', '.secondary', '.eui', '.link_local'))
+                                output['gaps'][leaf] = gap if selected else 'no_reader_for_leaf'
+                                if selected and self.proof:
+                                    forms[leaf] = self._address_form(family, item)
                         continue
                     try:
                         attribute, value = self._address(family, item)
@@ -1193,8 +1319,119 @@ class L3Adapter(VrfAdapter):
                             values[attribute] = value
                     except (FieldFormError, TypeError):
                         output['invalid'].append(path + '.address')
+                        continue
+                    # The address and each written selector feed the slot chosen here.
+                    component = {'member': value} if attribute in category.ADDRESS_SETS else None
+                    for key in ('address', *L3_SELECTORS[family]):
+                        leaf = f'{path}.{key}'
+                        if leaf not in leaves:
+                            continue
+                        if key == 'link_local' and item.get('eui') is True:
+                            # EUI takes priority, so this selector chose nothing. A task in a
+                            # state converg does not admit keeps its state reason here.
+                            if supported:
+                                output['gaps'][leaf] = 'no_admission_for_leaf'
+                                rules[leaf] = 'selector_ignored'
+                            continue
+                        bound[leaf] = (position, attribute, component)
             output['entries'].append({'category': 'vrf_interface', 'key': name, 'cell': {}, 'values': values})
+            positions[index] = position
+            entry_records.append({'entry': root, 'category': 'vrf_interface', 'key': name, 'cell': {},
+                                  'implicit': [{'attribute': attribute, 'component': {'exact': True},
+                                                'rule': 'replaced_assigns_set'}
+                                               for attribute in category.ADDRESS_SETS
+                                               if attribute in values and output['state'] == 'replaced']})
+            if not values and output['state'] == 'merged' and root + '.name' in leaves:
+                # A merged entry with no address makes no claim of its own.
+                output['gaps'][root + '.name'] = 'no_subject_in_scope'
+                rules[root + '.name'] = 'entry_without_effect'
+        if (output['state'] == 'merged' and 'state' in leaves and output['entries']
+                and not any(item['values'] for item in output['entries'])):
+            output['gaps']['state'] = 'no_subject_in_scope'
+            rules['state'] = 'task_without_effect'
+        if self.proof:
+            output['proof'] = {'version': CAPTURE_PROOF_VERSION, 'entries': entry_records,
+                               'leaves': self._l3_proof_leaves(output, leaves, positions, bound, forms, rules)}
         return output
+
+    def _l3_proof_leaves(self, output, leaves, positions, bound, forms, rules):
+        """One record per written leaf: the slot or entry it feeds, or the rule under which it claims nothing.
+
+        A leaf with neither is left out, and the planner refuses the task for it.
+        """
+        records = []
+        for path in leaves:
+            reason = output['gaps'].get(path)
+            if path in self.proof_state_paths and reason is None:
+                records.append({'path': path, 'role': 'state'})
+                continue
+            generic = re.sub(r'\[\d+\]', '[]', path)
+            if reason is None and generic not in self.claimed_fields:
+                reason = 'no_reader_for_leaf'
+            if reason is not None:
+                rule = rules.get(path)
+                if rule is None and generic not in self.claimed_fields and reason == 'no_reader_for_leaf':
+                    rule = 'unread_leaf'
+                if rule is None and path in forms:
+                    rule = next((name for name, found in L3_FORM_RULES.items() if forms[path] in found), None)
+                if rule is not None:
+                    record = {'path': path, 'no_claim': reason, 'rule': rule}
+                    if path in forms:
+                        record['form'] = forms[path]
+                    records.append(record)
+                continue
+            named = re.fullmatch(r'config\[(\d+)\]\.name', path)
+            if named is not None and int(named[1]) in positions:
+                records.append({'path': path, 'entry': positions[int(named[1])], 'role': 'entry'})
+                continue
+            if path in bound:
+                position, attribute, component = bound[path]
+                records.append({'path': path, 'entry': position, 'role': 'value', 'attribute': attribute,
+                                'component': component})
+        return records
+
+    def proof_leaf_problems(self, leaves):
+        """An address and its written selectors must bind to one slot of their own entry."""
+        slots = {}
+        for leaf in leaves:
+            if not isinstance(leaf, Mapping) or 'attribute' not in leaf or not isinstance(leaf.get('path'), str):
+                continue
+            item = _L3_ITEM.fullmatch(leaf['path'])
+            if item is not None:
+                slots.setdefault(item[1], set()).add(repr((leaf.get('entry'), leaf.get('attribute'),
+                                                           sorted((leaf.get('component') or {}).items()))))
+        return [f'the leaves of item {item} bind to more than one value' for item, found in sorted(slots.items())
+                if len(found) > 1]
+
+    def proof_no_claim_holds(self, rule, path, context=None):
+        """Check a declared no-claim rule by its predicate for this written path and its context."""
+        generic = re.sub(r'\[\d+\]', '[]', path)
+        if rule == 'unread_leaf':
+            return generic not in self.claimed_fields
+        if not self.proof or context is None:
+            return False
+        if rule == 'task_without_effect':
+            return path == 'state' and bool(context.entries) and not any(context.entries.values())
+        if rule == 'entry_without_effect':
+            named = re.fullmatch(r'(config\[\d+\])\.name', path)
+            return named is not None and context.entries.get(named[1]) == []
+        item = _L3_ITEM.fullmatch(path)
+        if item is None:
+            return False
+        prefix, family, key = item.groups()
+        if rule == 'selector_without_address':
+            return key in L3_SELECTORS[family] and f'{prefix}.address' not in context.leaves
+        if rule == 'selector_ignored':
+            chosen = (context.leaves.get(f'{prefix}.eui') or {}).get('requirement') or {}
+            demands = chosen.get('demands') or []
+            return (family, key) == ('ipv6', 'link_local') and bool(demands) and all(
+                (context.contributions.get(cid) or {}).get('attribute') == 'ipv6_eui_prefixes' for cid in demands)
+        if rule in L3_FORM_RULES:
+            # The capture names the form; no leaf of the item may carry a requirement.
+            return ((context.declared or {}).get('form') in L3_FORM_RULES[rule]
+                    and not any('requirement' in leaf for name, leaf in context.leaves.items()
+                                if name.startswith(prefix + '.')))
+        return False
 
     def _address_gap(self, family, item):
         if family == 'ipv4':
@@ -1206,6 +1443,13 @@ class L3Adapter(VrfAdapter):
         elif self.platform == EOS or item.get('cga') is True or any((item.get('segment_routing') or {}).values()):
             return 'no_reader_for_leaf'
         return None
+
+    @staticmethod
+    def _address_form(family, item):
+        """The code of an IOS address form converg does not read, as the capture keeps it."""
+        if family == 'ipv4':
+            return 'dhcp'
+        return 'cga' if item.get('cga') is True else 'segment_routing'
 
     @staticmethod
     def _address(family, item):
@@ -1225,7 +1469,8 @@ class L3Adapter(VrfAdapter):
         """Return fields unchanged because extract stores only canonical address values.
 
         Rebuilt arguments can contain unmasked text. An invalid value is dropped and
-        only its option path enters invalid. Shape and leaf_paths hold paths only;
+        only its option path enters invalid. Shape and leaf_paths hold paths only, and
+        the proof metadata holds paths, canonical addresses and form codes;
         running_config is never copied. Storing any raw value breaks this rule and
         requires withholding it here.
         """

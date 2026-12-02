@@ -128,8 +128,8 @@
   [
     "retirement-compile-audit-dropped",
     "plugins/plugin_utils/intent.py",
-    "engine.compose(category, items, by_platform, retirement_audit=retirement_audit)",
-    "engine.compose(category, items, by_platform)",
+    "engine.compose(category, items, by_platform, retirement_audit=retirement_audit,\n",
+    "engine.compose(category, items, by_platform,\n",
     "tests/unit/test_retirement_audit.py::test_retirement_inside_a_covered_block_seals"
   ],
   [

@@ -368,6 +368,19 @@ def test_artifact_revalidates_mutated_coverage(tmp_path):
                         "required_samples": 3}, {})
 
 
+def test_public_result_revalidates_coverage_changed_after_writing(tmp_path):
+    # Writing also checks the coverage as the planned coverage the evidence carries. The
+    # public projection reads only the decision, so its own check must refuse the change.
+    from ansible_collections.converg.verify.plugins.plugin_utils import artifact
+    decision = decide_observations([], [], [], coverage=[unclaimed_record()])
+    written = artifact.write(tmp_path, "coverage", decision,
+                             {"intent": [], "obligations": [], "observations": [], "reads": [],
+                              "required_samples": 3}, {})
+    decision.coverage.append(unclaimed_record(disposition="irrelevant", reason=None, value="SECRET"))
+    with pytest.raises(artifact.ArtifactError, match="value-free"):
+        artifact.public_result("coverage", decision, written, {"tasks": 1, "obligations": 0, "observations": 0})
+
+
 def test_scope_reader_revalidates_availability_reasons():
     decision = decide_observations([], [], [], coverage=[unclaimed_record()])
     decision.scope["unclaimed"][0]["reason"] = "refuted"

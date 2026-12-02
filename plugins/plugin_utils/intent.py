@@ -15,11 +15,15 @@ class IntentCompilationError(Exception):
     """A task outside the classified supported subset reached compilation."""
 
 
-def compile_intent(supported_tasks, *, retirement_audit=None):
-    """Compose module expressions by category and full subject key."""
+def compile_intent(supported_tasks, *, retirement_audit=None, trace=None):
+    """Compose module expressions by category and full subject key.
+
+    An optional proof trace registers every expression of every action, with the entry
+    path a migrated action's capture recorded, and records what composition did to it.
+    """
     from dataclasses import replace
 
-    from ansible_collections.converg.verify.plugins.plugin_utils import engine
+    from ansible_collections.converg.verify.plugins.plugin_utils import engine, proof
     from ansible_collections.converg.verify.plugins.plugin_utils.categories import get
 
     expressions = {}
@@ -43,17 +47,30 @@ def compile_intent(supported_tasks, *, retirement_audit=None):
             task.host, fields, bindings.get(adapter.category.name, adapter.platform))
         if not produced:
             raise IntentCompilationError(f"task sequence {task.sequence} produced no verifiable intent")
-        for item in produced:
-            expressions.setdefault(item.category, []).append(replace(item, sources=(task.sequence,)))
+        if trace is not None and proof.is_migrated(task.action):
+            declared = (fields.get("proof") or {}).get("entries", ())
+            if len(declared) != len(produced):
+                trace.problems.append(f"task {task.sequence} produced {len(produced)} expressions "
+                                      f"for {len(declared)} proof entries")
+        for ordinal, item in enumerate(produced):
+            item = replace(item, sources=(task.sequence,))
+            if trace is not None:
+                entry = (proof.entry_for(fields, task.sequence, ordinal, item, trace.problems)
+                         if proof.is_migrated(task.action) else None)
+                trace.expression(get(item.category), len(expressions.get(item.category, ())),
+                                 sequence=task.sequence, action=task.action, ordinal=ordinal,
+                                 entry=entry, item=item)
+            expressions.setdefault(item.category, []).append(item)
     result = []
     for name, items in sorted(expressions.items()):
         category = get(name)
         by_platform = {b.platform: b for b in bindings.for_category(name)}
         try:
-            composed = engine.compose(category, items, by_platform, retirement_audit=retirement_audit)
+            composed = engine.compose(category, items, by_platform, retirement_audit=retirement_audit,
+                                      trace=trace)
             if category.conflicts is not None:
                 category.conflicts(composed)
-            result.extend(engine.fill_defaults(category, by_platform[item.platform], item)
+            result.extend(engine.fill_defaults(category, by_platform[item.platform], item, trace=trace)
                           for item in composed)
         except engine.CompositionConflict as error:
             raise IntentConflict(str(error)) from error

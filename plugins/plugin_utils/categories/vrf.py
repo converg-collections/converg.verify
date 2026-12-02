@@ -13,6 +13,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import interfaces, 
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     vrf_config as config_schema,
 )
+from ansible_collections.converg.verify.plugins.plugin_utils.proof import Recipe
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
 
@@ -823,3 +824,32 @@ def validate_config(value):
             raise ValueError('VRF configuration family is outside the admitted cells')
         for record in families.values():
             _config_records({key: record}, AF_CONFIG, 'family')
+
+
+# Proof recipes: how an actual vrf row proves one contribution. Each matches the full
+# subject, the row field, polarity asserted, a point read, and the being_deleted guard
+# rows_for puts around every comparison. An obligation ID alone is never proof.
+PROOF_RECIPE_VERSION = 'vrf.v1'
+# The interface address recipes have their own version, so a vrf plan keeps its bytes.
+PROOF_RECIPE_VERSIONS = {'vrf': PROOF_RECIPE_VERSION, 'vrf_interface': 'vrf_interface.v1'}
+PROOF_RECIPES = (
+    *(Recipe(f'vrf.present.{name}', 'vrf', {'vrf.present'}, name, 'equals', 'being_deleted', value_none=False)
+      for name in ('present', 'rd', 'description', 'vpn_id', 'cli_format')),
+    Recipe('vrf.rd_unset.rd', 'vrf', {'vrf.rd_unset'}, 'rd', 'equals', 'being_deleted', value_none=True),
+    *(Recipe(f'vrf.configured.{name}', 'vrf', {'vrf.configured'}, name, 'equals', 'being_deleted')
+      for name in sorted(VRF_CONFIG_NAMES - set(CONFIG_SETS))),
+    *(Recipe(f'vrf.configured.{name}.{form}', 'vrf', {'vrf.configured'}, name, form, 'being_deleted')
+      for name in CONFIG_SETS for form in ('member', 'exact')),
+    # Interface addresses: the address row of the same interface, never a membership row.
+    # A scalar is proved by equality, a set member by a contains or exact row that holds it,
+    # an exact set only by an exact row. A replaced write's platform default is proved by
+    # equality to None for a scalar and by an exact row of the whole empty set for a set.
+    *(Recipe(f'vrf_interface.address.{name}', 'vrf_interface', {ADDRESS}, name, 'equals', value_none=False)
+      for name in ('ipv4', 'ipv6_link_local')),
+    *(Recipe(f'vrf_interface.address.{name}.{form}', 'vrf_interface', {ADDRESS}, name, form)
+      for name in ADDRESS_SETS for form in ('member', 'exact')),
+    *(Recipe(f'vrf_interface.address.{name}.default', 'vrf_interface', {ADDRESS}, name, 'equals', polarity='default',
+             value_none=True) for name in ('ipv4', 'ipv6_link_local')),
+    *(Recipe(f'vrf_interface.address.{name}.default', 'vrf_interface', {ADDRESS}, name, 'exact', polarity='default')
+      for name in ADDRESS_SETS),
+)

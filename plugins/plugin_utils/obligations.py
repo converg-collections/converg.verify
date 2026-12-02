@@ -108,6 +108,18 @@ def sealed_differences(stored, intents, required_samples) -> list[str]:
         rebuilt = []
     except (TypeError, ValueError, KeyError, AttributeError):
         return ["the sealed intents cannot be read back to derive their obligations"]
+    return differences(stored, rebuilt)
+
+
+def differences(stored, rebuilt) -> list[str]:
+    """Name each way the stored obligations differ from the rebuilt ones that `sealed` gives.
+
+    This is the one rule for what a sealed obligation is: every field except ``reads``, as
+    canonical JSON text. The plan check of a traced category uses it on the obligations of
+    its replayed intents, and `sealed_differences` on those of the stored intents.
+    """
+    if not isinstance(stored, list):
+        return ["the sealed plan has no obligations list to compare"]
     expected = {item.obligation_id: _comparable(item.to_dict()) for item in rebuilt}
     differences = []
     seen = set()

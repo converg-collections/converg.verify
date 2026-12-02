@@ -2,7 +2,13 @@
 import json
 
 import pytest
-from ansible_collections.converg.verify.plugins.plugin_utils import artifact, baseline, deciding
+from ansible_collections.converg.verify.plugins.plugin_utils import (
+    artifact,
+    baseline,
+    deciding,
+    planning,
+    proof,
+)
 from test_persistent_replay_integration import _replay, run_playbook
 
 
@@ -30,6 +36,21 @@ def test_baseline_role_anchors_and_replays(replay, vendor):
     result = deciding.reconcile(plan, fragments, baseline=[document])
     body, counts = deciding.build_body_and_counts(plan, [*fragments, document])
     recomputed = artifact.recomputed_result(result, body)
+    # This replay reads offline, without the sealed capture, so it carries the reading.
+    # The published verdict came from decide, which read with the capture, so it has none.
+    assert 'reading' not in public
+    reading = recomputed.pop('reading')
+    if plan.get('proof') is None:
+        expected = {'contract': 'legacy', 'notice': planning.LEGACY_OFFLINE,
+                    'coverage': [{**row, 'disposition': 'blocking', 'reason': None}
+                                 if row['disposition'] == 'verified' else row for row in result.coverage]}
+    else:
+        resolved = {task['sequence'] for task in plan['proof']['tasks']}
+        expected = {'contract': proof.PROOF_VERSION, 'notice': planning.PROOF_OFFLINE,
+                    'coverage': [{**row, 'disposition': 'blocking', 'reason': None}
+                                 if row['disposition'] == 'verified' and row['sequence'] not in resolved else row
+                                 for row in result.coverage]}
+    assert reading == {**expected, 'anchored': False}
     assert all(public[key] == value for key, value in recomputed.items())
     assert all(public['counts'][key] == value for key, value in counts.items())
     assert f'deletions covered on {run.host} (baseline)' in public['summary']
