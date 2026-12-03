@@ -51,7 +51,32 @@ def plan_for(callback, action, args):  # noqa: F811
 
 
 def without_coverage(plan):
-    return {key: value for key, value in plan.to_dict().items() if key != 'coverage'}
+    # The proof section lists every leaf, so proof_adds_only checks it on its own.
+    return {key: value for key, value in plan.to_dict().items() if key not in ('coverage', 'proof')}
+
+
+def proof_adds_only(base, plan, new_paths, reason):
+    """The proof keeps each base leaf and resolution and adds one unclaimed leaf per new path."""
+    if base.proof is None:
+        assert plan.proof is None
+        return
+    before, after = base.proof, plan.proof
+    # The source hashes the captured task records, which now hold the new leaf.
+    changed = ('leaves', 'resolutions', 'source')
+    assert ({key: value for key, value in after.items() if key not in changed}
+            == {key: value for key, value in before.items() if key not in changed})
+    label = {'disposition': 'unclaimed', 'reason': reason}
+    for part, key in (('leaves', lambda item: item['id']), ('resolutions', lambda item: (item['sequence'], item['path']))):
+        old = {key(item): item for item in before[part]}
+        new = {key(item): item for item in after[part]}
+        assert len(new) == len(after[part]) == len(before[part]) + len(new_paths), part
+        assert all(new.get(name) == item for name, item in old.items()), part
+        added = [item for name, item in new.items() if name not in old]
+        assert sorted(item['path'] for item in added) == new_paths, part
+        if part == 'leaves':
+            assert all(item['label'] == label and 'requirement' not in item for item in added), added
+        else:
+            assert all({name: item[name] for name in label} == label for item in added), added
 
 
 @pytest.mark.parametrize('case', CASES)
@@ -74,6 +99,7 @@ def test_new_leaf_is_named_and_other_intent_is_unchanged(callback, case):  # noq
     new_paths = sorted(set(record['fields']['leaf_paths']) - set(base_record['fields']['leaf_paths']))
     assert new_paths and sorted(item['path'] for item in added) == new_paths
     assert all(item['disposition'] == 'unclaimed' and item['reason'] == reason for item in added), added
+    proof_adds_only(base, plan, new_paths, reason)
 
 
 def test_integer_local_as_keeps_the_same_named_coverage_on_both_versions(callback):  # noqa: F811
@@ -84,6 +110,7 @@ def test_integer_local_as_keeps_the_same_named_coverage_on_both_versions(callbac
     named = {item['path']: item['reason'] for item in plan.coverage if item not in base.coverage}
     assert named == {'config.neighbors[0].local_as.number': 'no_admission_for_leaf',
                      'config.neighbors[0].local_as.set': 'no_admission_for_leaf'}
+    proof_adds_only(base, plan, sorted(named), 'no_admission_for_leaf')
 
 
 def test_peer_group_declaration_is_named_and_the_plain_neighbor_keeps_its_claims(callback):  # noqa: F811
@@ -105,3 +132,4 @@ def test_peer_group_declaration_is_named_and_the_plain_neighbor_keeps_its_claims
     assert sorted(item['path'] for item in added) == [
         'config.neighbors[1].neighbor_address', 'config.neighbors[1].peer_group_declaration']
     assert all(item['disposition'] == 'unclaimed' and item['reason'] == 'peer_group_entry' for item in added), added
+    proof_adds_only(base, plan, sorted(item['path'] for item in added), 'peer_group_entry')

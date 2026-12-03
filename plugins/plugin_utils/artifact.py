@@ -640,7 +640,7 @@ def _validate_proof_schema(section: Any, envelope: Any) -> None:
             declared = _mapping(leaf["no_claim"], f"{label}.no_claim", frozenset({"reason", "rule", "vaulted"}))
             _text_or_none(declared["reason"], f"{label}.no_claim.reason")
             _text_or_none(declared["rule"], f"{label}.no_claim.rule")
-            if type(declared["vaulted"]) is not bool:
+            if type(declared["vaulted"]) is not bool:  # pylint: disable=unidiomatic-typecheck
                 raise ArtifactError(f"{label}.no_claim.vaulted must be a boolean")
     for index, item in enumerate(_list(proof["fates"], "body.proof.fates")):
         label = f"body.proof.fates[{index}]"
@@ -657,8 +657,8 @@ def _validate_proof_schema(section: Any, envelope: Any) -> None:
             except ValueError:
                 component = None
             _plain_value(component, f"{label}.key")
-            if not isinstance(fate["key"], str) or json.dumps(component, sort_keys=True,
-                                                               separators=(",", ":")) != fate["key"]:
+            if not isinstance(fate["key"], str) or json.dumps(
+                    component, sort_keys=True, separators=(",", ":")) != fate["key"]:
                 raise ArtifactError(f"{label}.key is not the canonical text of a component")
     for index, item in enumerate(_list(proof["gaps"], "body.proof.gaps")):
         gap = _mapping(item, f"body.proof.gaps[{index}]", frozenset({"sequence", "attribute"}))
@@ -707,7 +707,7 @@ def _validate_proof_schema(section: Any, envelope: Any) -> None:
         if task["inventory_host"]:
             _safe_text(task["inventory_host"], f"{label}.task.inventory_host")
         for flag in ("args_available", "check_mode", "failed", "skipped", "unreachable"):
-            if type(task[flag]) is not bool:
+            if type(task[flag]) is not bool:  # pylint: disable=unidiomatic-typecheck
                 raise ArtifactError(f"{label}.task.{flag} must be a boolean")
         _mapping(task["fields"], f"{label}.task.fields", frozenset(task["fields"]))
         _plain_value(task["fields"], f"{label}.task.fields")
@@ -820,7 +820,7 @@ def _reading(view: Mapping[str, Any], status: Any, coverage: list, capture: Any,
     try:
         return planning.reading(view, status=status, coverage=coverage, capture=capture, run_id=run_id)
     except planning.PlanIntegrityError as error:
-        raise ArtifactError(f"{error}: {error.__cause__}" if error.__cause__ else str(error)) from error
+        raise ArtifactError(f"{error}: {error.__cause__}" if error.__cause__ is not None else str(error)) from error
 
 
 @_artifact_boundary

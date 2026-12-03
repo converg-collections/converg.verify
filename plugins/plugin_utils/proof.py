@@ -502,7 +502,9 @@ def replay(section: Mapping) -> tuple[CompositionTrace, list[c.AssertionSet]]:
         # index that disagrees with it is refused; nothing is ordered by its ID string.
         ordered = sorted(records, key=lambda item: (item["sequence"], item["ordinal"]))
         for position, record in enumerate(ordered):
-            if record["index"] != position or type(record["sequence"]) is not int or type(record["ordinal"]) is not int:
+            if (record["index"] != position
+                    or type(record["sequence"]) is not int  # pylint: disable=unidiomatic-typecheck
+                    or type(record["ordinal"]) is not int):  # pylint: disable=unidiomatic-typecheck
                 raise ProofError("the expression ledger is not in run order")
             item = _rebuild(record)
             if canonical(item.to_dict()) != {key: record[key] for key in canonical(item.to_dict())}:
@@ -931,7 +933,7 @@ def _identity_problems(tasks, expressions) -> list[str]:
     found = []
     entries = set()
     for sequence, task in sorted(tasks.items(), key=lambda item: str(item[0])):
-        if (type(sequence) is not int or not is_migrated(task.get("action"))
+        if (type(sequence) is not int or not is_migrated(task.get("action"))  # pylint: disable=unidiomatic-typecheck
                 or not isinstance(task.get("device"), str) or not task["device"]
                 or task.get("checks_skipped", "") not in (None, *SKIPPED_CHECKS)):
             found.append(f"task {sequence} does not name a migrated action and its device")
@@ -1006,7 +1008,7 @@ def _fate_problems(fates, contributions, expressions) -> list[str]:
         outcomes = {outcome for _cid, outcome in members}
         if len(values) != 1 or (len(members) > 1) != (outcomes == {COALESCED}) or (
                 len(members) == 1 and outcomes != {LIVE}):
-            found.append(f"contributions {', '.join(cid for cid, _ in members)} have an inconsistent fate")
+            found.append(f"contributions {', '.join(cid for cid, _outcome in members)} have an inconsistent fate")
     return found
 
 
@@ -1103,7 +1105,7 @@ def _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, s
         # A rule is checked by its predicate on this path.
         declared = leaf["no_claim"]
         if (not isinstance(declared, Mapping) or set(declared) != {"reason", "rule", "vaulted"}
-                or type(declared["vaulted"]) is not bool):
+                or type(declared["vaulted"]) is not bool):  # pylint: disable=unidiomatic-typecheck
             return integrity("the declared no-claim is malformed")
         if NO_CLAIM_RULES.get(declared.get("rule")) != declared.get("reason"):
             return integrity("the declared no-claim rule does not give that reason")
@@ -1284,8 +1286,7 @@ def check_plan(plan: Mapping) -> None:
     """
     section = plan.get("proof")
     rows = plan.get("coverage") or []
-    stored = {(code, detail) for code, detail in
-              ((item.get("code"), item.get("detail")) for item in plan.get("problems") or [])}
+    stored = {(item.get("code"), item.get("detail")) for item in plan.get("problems") or []}
     voided = any(code in VOIDING_PROBLEMS for code, _detail in stored)
     if voided and any(row.get("disposition") == "verified" for row in rows):
         # The void rule holds for every action, migrated or not, with or without a proof section.
@@ -1328,7 +1329,7 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def _count(value) -> bool:
-    return type(value) is int and value >= 0
+    return type(value) is int and value >= 0  # pylint: disable=unidiomatic-typecheck
 
 
 def check_source(section: Mapping) -> None:
@@ -1500,4 +1501,3 @@ def _compare_replay(trace: CompositionTrace, section: Mapping) -> None:
         raise ProofError("a stored fate differs from the replayed composition")
     if not set(trace.problems) <= set(section["build_problems"]):
         raise ProofError("the replayed composition finds a problem the plan does not hold")
-

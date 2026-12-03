@@ -182,7 +182,8 @@ NOVEMBER_RUNS = (
 )
 
 
-@pytest.mark.xfail(strict=True, reason=STALE_NOVEMBER)
+# A refused recording has no preservation report, so the replay stops at that key.
+@pytest.mark.xfail(strict=True, raises=KeyError, reason=STALE_NOVEMBER)
 @pytest.mark.parametrize('name', NOVEMBER_RUNS)
 def test_november_ios_live_recordings_replay_without_changes(name, tmp_path):
     stored = json.loads((NOVEMBER_FIXTURES / f'{name}.json').read_text())

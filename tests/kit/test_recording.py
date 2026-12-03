@@ -454,3 +454,13 @@ def test_a_replay_the_recorder_built_must_also_be_recorded():
     snapshot.compact_case("cases/probe.json", {**case, "replay": [replay]})
     # A capture-only run builds no replay, so it needs no recorded one.
     snapshot.compact_case("cases/probe.json", {"nodeid": "probe", "recordings": [{"tasks": []}]})
+
+
+def test_the_capture_digest_in_a_proof_source_is_runtime_metadata():
+    # The digest covers the whole captured task stream, so it changes on every run.
+    digest = "0" * 64
+    source = {"capture": {"record_count": 3, "tasks_sha256": digest}}
+    assert recording.canonical({"proof": {"source": source}}) == {
+        "proof": {"source": {"capture": {"record_count": 3, "tasks_sha256": "<runtime>"}}}
+    }
+    assert recording.canonical({"tasks_sha256": None}) == {"tasks_sha256": None}

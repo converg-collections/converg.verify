@@ -502,15 +502,28 @@ The `name` leaf of an L3 entry stands for every value its entry wrote or implied
 `replaced` that includes the empty slots the entry clears, which are proved by rows that
 expect no address there. It stays `verified` only when each of those values is still in
 the final intent and proved; otherwise it takes the reason of the first one that a later
-write replaced. A `merged` entry that names no address makes no claim, so its `name` leaf
-is `no_subject_in_scope`, whatever another entry or interface claims. A `merged` task whose
-entries name no address at all has its `state` leaf `no_subject_in_scope` too.
+write replaced.
+
+A `merged` entry with no address converg composes claims nothing. That is a name-only
+entry, or an entry whose items are all forms converg does not read or admit: on IOS a
+DHCP, CGA or segment routing address, on EOS a DHCP, virtual or IPv6 address, or an item
+with a selector and no address. No obligation stands behind such an entry, so its `name`
+leaf is `no_subject_in_scope`, whatever another entry or interface claims. When no entry
+of a `merged` task has an address converg composes, the task's `state` leaf is
+`no_subject_in_scope` too. The rule applies to both `cisco.ios.ios_l3_interfaces` and
+`arista.eos.eos_l3_interfaces`. A `replaced` entry is not covered by it, because it still
+clears the address slots. A task converg refuses for an invalid value keeps its refusal
+reason, `no_admission_for_leaf`, on every leaf, a valid entry beside the invalid one
+included.
 
 A selector without an address, and `link_local` written beside `eui: true` (the EUI
 prefix takes priority, so `link_local` selects nothing), are `no_admission_for_leaf`. An
-address form converg does not read keeps its reason: DHCP forms are
-`no_admission_for_leaf`; CGA and segment routing addresses are `no_reader_for_leaf`. The
-capture keeps the form code for these, and no address. A later VRF membership write does
+address form converg does not read keeps its reason. `address: dhcp`, and an address
+written beside DHCP options, are `no_admission_for_leaf`. The DHCP option leaves
+themselves (`dhcp.enable` and `dhcp_client` for IPv4, `dhcp.enable` for IPv6) are
+`no_reader_for_leaf`, with or without an address. CGA and segment routing addresses are
+`no_reader_for_leaf`. The capture keeps the form code for the address forms, and no
+address. A later VRF membership write does
 not clear the address requirement in the composed intent, even where the device removes
 the address when the interface joins the VRF; the address row then fails on the device.
 

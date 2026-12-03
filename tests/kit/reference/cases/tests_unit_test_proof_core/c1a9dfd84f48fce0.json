@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_proof_core.py::test_declared_withholding_gives_its_reason_and_a_missing_recipe_is_an_integrity_failure","sha256":{"/composition_steps":"792bd6380809a68ef8437d0ae1499143","/context":"3599a6f5148e0cd225aabf98a3c0c36b","/named_assertions":"9349aea5d4a8cbc0a48404294871b336"}}

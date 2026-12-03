@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_proof_core.py::test_reset_then_rewrite_never_revives_the_reset_value","sha256":{"/composition_steps":"2e9398adf77893f9c5c105f1bce1746a","/context":"9c4e89f585dcf1d7eeef30f8da3aec56","/named_assertions":"e98f1957e951813b142ea37140c65bce"}}

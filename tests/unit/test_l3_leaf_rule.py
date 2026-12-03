@@ -166,10 +166,56 @@ def test_skipped_items_keep_the_written_index_of_later_items():
         ADDRESS, "ipv6_addresses", c.OrderedSubsequence(("2001:db8::2/64",)))
 
 
+@pytest.mark.parametrize("family,item,reasons", [
+    ("ipv4", {"address": "dhcp"}, {"address": ("no_admission_for_leaf", "unadmitted_address_form")}),
+    ("ipv4", {"address": "10.0.0.1/24", "dhcp": {"enable": True}},
+     {"address": ("no_admission_for_leaf", "unadmitted_address_form"), "dhcp.enable": ("no_reader_for_leaf", "unread_leaf")}),
+    ("ipv4", {"dhcp": {"enable": True}}, {"dhcp.enable": ("no_reader_for_leaf", "unread_leaf")}),
+    ("ipv4", {"dhcp_client": "GigabitEthernet1"}, {"dhcp_client": ("no_reader_for_leaf", "unread_leaf")}),
+    ("ipv6", {"dhcp": {"enable": True}}, {"dhcp.enable": ("no_reader_for_leaf", "unread_leaf")}),
+])
+def test_each_dhcp_form_keeps_its_own_reason(family, item, reasons):
+    plan = build(l3(1, interface(**{family: [item]})))
+    assert not plan.problems
+    path = f"config[0].{family}[0]."
+    assert {key[1][len(path):]: label for key, label in labels(plan).items() if (key[1] or "").startswith(path)} == {
+        key: ("unclaimed", reason) for key, (reason, _) in reasons.items()}
+    rules = {leaf["path"][len(path):]: leaf["no_claim"]["rule"] for leaf in plan.proof["leaves"]
+             if leaf["path"].startswith(path) and "no_claim" in leaf}
+    assert rules == {key: rule for key, (_, rule) in reasons.items()}
+
+
 def test_an_invalid_entry_refuses_the_whole_task():
     plan = build(l3(1, interface(ipv4=[v4("10.0.0.300/24")]), interface("Loopback2", ipv4=[v4("10.0.0.1/24")])))
     assert not [row for row in plan.coverage if row["disposition"] == "verified"]
     assert not plan.obligations and plan.proof is None
+
+
+@pytest.mark.parametrize("family,item", [("ipv4", v4("10.0.0.300/24")), ("ipv6", {"address": "2001:db8::g/64"})])
+def test_a_refused_address_keeps_the_reason_of_its_refused_task(family, item):
+    plan = build(l3(1, interface(**{family: [item]})))
+    refusal = ("unclaimed", "no_admission_for_leaf")
+    assert labels(plan) == {(1, None): refusal, (1, "state"): refusal, (1, "config[0].name"): refusal,
+                            (1, f"config[0].{family}[0].address"): refusal}
+    assert not plan.obligations and plan.proof is None
+
+
+@pytest.mark.parametrize("beside", ["alone", "refused_entry"])
+def test_a_valid_name_only_entry_claims_no_subject_only_in_a_task_converg_accepts(beside):
+    entries = [interface()] + ([interface("Loopback2", ipv4=[v4("10.0.0.300/24")])] if beside == "refused_entry" else [])
+    plan = build(l3(1, *entries))
+    if beside == "alone":
+        assert not plan.problems
+        assert labels(plan)[(1, "config[0].name")] == ("unclaimed", "no_subject_in_scope")
+        assert labels(plan)[(1, "state")] == ("unclaimed", "no_subject_in_scope")
+        leaf = next(item for item in plan.proof["leaves"] if item["path"] == "config[0].name")
+        assert leaf["no_claim"]["rule"] == "entry_without_effect"
+    else:
+        # A refused task labels every leaf with its refusal reason, the valid entry included.
+        refusal = ("unclaimed", "no_admission_for_leaf")
+        assert labels(plan) == {(1, None): refusal, (1, "state"): refusal, (1, "config[0].name"): refusal,
+                                (1, "config[1].name"): refusal, (1, "config[1].ipv4[0].address"): refusal}
+        assert plan.proof is None
 
 
 def test_equal_canonical_members_at_different_indices_share_one_contribution():

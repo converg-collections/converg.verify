@@ -1269,8 +1269,9 @@ class L3Adapter(VrfAdapter):
             return output
         # Proof origins: each output entry's written entry, the slot of each written address
         # and selector path, the form of each item converg does not read, and the rule of
-        # each declared no-claim. Nothing is recovered from the sorted values later.
-        entry_records, positions, bound, forms, rules = [], {}, {}, {}, {}
+        # each declared no-claim, and the entries with no address. Nothing is recovered from
+        # the sorted values later.
+        entry_records, positions, bound, forms, rules, empty = [], {}, {}, {}, {}, []
         supported = output['state'] in self.states
         for index, entry in enumerate(config):
             root = f'config[{index}]'
@@ -1341,14 +1342,18 @@ class L3Adapter(VrfAdapter):
                                                 'rule': 'replaced_assigns_set'}
                                                for attribute in category.ADDRESS_SETS
                                                if attribute in values and output['state'] == 'replaced']})
-            if not values and output['state'] == 'merged' and root + '.name' in leaves:
-                # A merged entry with no address makes no claim of its own.
-                output['gaps'][root + '.name'] = 'no_subject_in_scope'
-                rules[root + '.name'] = 'entry_without_effect'
-        if (output['state'] == 'merged' and 'state' in leaves and output['entries']
-                and not any(item['values'] for item in output['entries'])):
-            output['gaps']['state'] = 'no_subject_in_scope'
-            rules['state'] = 'task_without_effect'
+            if not values:
+                empty.append(root)
+        # A merged entry with no address makes no claim of its own, nor does a merged task
+        # whose entries have none. A refused task keeps its refusal reason on every leaf.
+        if output['state'] == 'merged' and not output['invalid']:
+            for root in empty:
+                if root + '.name' in leaves:
+                    output['gaps'][root + '.name'] = 'no_subject_in_scope'
+                    rules[root + '.name'] = 'entry_without_effect'
+            if 'state' in leaves and output['entries'] and not any(item['values'] for item in output['entries']):
+                output['gaps']['state'] = 'no_subject_in_scope'
+                rules['state'] = 'task_without_effect'
         if self.proof:
             output['proof'] = {'version': CAPTURE_PROOF_VERSION, 'entries': entry_records,
                                'leaves': self._l3_proof_leaves(output, leaves, positions, bound, forms, rules)}

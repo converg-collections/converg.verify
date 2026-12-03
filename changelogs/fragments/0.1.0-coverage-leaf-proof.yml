@@ -1,0 +1,9 @@
+---
+minor_changes:
+  - A coverage leaf reads ``verified`` only when an obligation proves it. A leaf that no
+    obligation proves is never reported as verified.
+  - In a plan that holds ``INTEGRITY_FAILED``, ``INTENT_CONFLICT`` or ``NO_VERIFIABLE_INTENT``,
+    a coverage leaf that would read ``verified`` reads ``blocking`` instead.
+  - IOS L3 interface leaves are verified by the address slot the task wrote.
+  - Plans carry a ``proof`` section. It lists every coverage leaf and how converg resolved
+    it.

@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_l3_leaf_rule.py::test_a_refused_address_keeps_the_reason_of_its_refused_task[ipv4-item0]","sha256":{"/classification":"8a117f2178d614e9f3a4080674c1ccbb","/context":"d877e217351cc7c169f1aa148036edcb","/coverage":"dde26450826161c18527218d409530f8","/plans":"2aaf63314aaae0504d4538800fb0af8a"}}

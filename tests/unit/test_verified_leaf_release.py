@@ -32,8 +32,9 @@ def admitted_actions():
     return {action for binding in bindings.REGISTRY.values() for action in binding.adapters}
 
 
-@pytest.mark.xfail(strict=True, reason=(f"{len(LEGACY_ACTIONS)} admitted actions still take the legacy coverage "
-                                        f"path: {', '.join(LEGACY_ACTIONS)}"))
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason=(f"{len(LEGACY_ACTIONS)} admitted actions still take the legacy coverage "
+                           f"path: {', '.join(LEGACY_ACTIONS)}"))
 def test_every_admitted_action_uses_the_verified_leaf_rule():
     admitted = admitted_actions()
     assert admitted and admitted <= bindings.PROOF_ACTIONS

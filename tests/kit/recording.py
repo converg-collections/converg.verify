@@ -47,6 +47,7 @@ VOLATILE = frozenset(
         "digest",
         "plan_digest",
         "sha256",
+        "tasks_sha256",  # Hashes the captured task stream, which holds run IDs and times.
         "opened_at",
         "sealed_at",
         "duration",

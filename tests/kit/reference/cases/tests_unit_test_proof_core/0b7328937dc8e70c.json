@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_proof_core.py::test_retire_then_recreate_with_the_same_value_keeps_the_old_origin_dead","sha256":{"/composition_steps":"b00dfad01222882b116f648e97bf25c8","/context":"c37d3d0f993ba35aacb9ba575bb31fe7","/named_assertions":"5b95ded4ac27988b62747b43135e94f7"}}

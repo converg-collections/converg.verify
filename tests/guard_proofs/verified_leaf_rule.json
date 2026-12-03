@@ -100,8 +100,8 @@
  [
   "leaf-rule-replay-run-order",
   "plugins/plugin_utils/proof.py",
-  "            if record[\"index\"] != position or type(record[\"sequence\"]) is not int or type(record[\"ordinal\"]) is not int:",
-  "            if type(record[\"sequence\"]) is not int or type(record[\"ordinal\"]) is not int:",
+  "            if (record[\"index\"] != position",
+  "            if (False",
   "tests/unit/test_vrf_leaf_rule.py::test_hand_edited_plans_are_refused"
  ],
  [
@@ -1010,16 +1010,23 @@
  [
   "leaf-rule-l3-entry-without-effect-claims-nothing",
   "plugins/plugin_utils/bindings/vrf_fields.py",
-  "            if not values and output['state'] == 'merged' and root + '.name' in leaves:",
-  "            if False:",
+  "                if root + '.name' in leaves:",
+  "                if False:",
   "tests/unit/test_l3_leaf_rule.py::test_a_name_only_interface_beside_another_interface_claims_nothing"
  ],
  [
   "leaf-rule-l3-task-without-effect-claims-nothing",
   "plugins/plugin_utils/bindings/vrf_fields.py",
-  "        if (output['state'] == 'merged' and 'state' in leaves and output['entries']",
-  "        if (False and 'state' in leaves and output['entries']",
+  "            if 'state' in leaves and output['entries'] and not any(",
+  "            if False and output['entries'] and not any(",
   "tests/unit/test_l3_leaf_rule.py::test_a_task_of_name_only_entries_claims_nothing_and_voids_nothing[True]"
+ ],
+ [
+  "leaf-rule-l3-refused-task-keeps-the-task-reason",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "        if output['state'] == 'merged' and not output['invalid']:",
+  "        if output['state'] == 'merged':",
+  "tests/unit/test_l3_leaf_rule.py::test_a_valid_name_only_entry_claims_no_subject_only_in_a_task_converg_accepts[refused_entry]"
  ],
  [
   "leaf-rule-release-gate-reads-the-registry",
