@@ -489,6 +489,22 @@ print(json.dumps([fixture(), time.monotonic(), os.environ['PREVIOUS_FIXTURE']]))
 
     assert run() == [[0, 7], -1, "yes"]
     assert run() == [[7, 14], -1, "yes"]
+    socket_source = """import json, socket
+import kit_fixture_clock
+def product(seconds):
+    socket.setdefaulttimeout(seconds)
+    return socket.getdefaulttimeout()
+product.__code__ = product.__code__.replace(co_filename=PRODUCT_PATH)
+def other(seconds):
+    socket.setdefaulttimeout(seconds)
+    return socket.getdefaulttimeout()
+print(json.dumps([product(1.4210854715202004e-14), product(45.0), product(None), other(0.001)]))
+""".replace("PRODUCT_PATH", repr(str(snapshot.ROOT / "plugins/action/observe.py")))
+    # A read that starts one float step before the fixture deadline still gets a real wait.
+    waits = json.loads(
+        subprocess.check_output([sys.executable, "-c", socket_source], env=environment, text=True)
+    )
+    assert waits == [30.0, 45.0, None, 0.001]
     environment = runtime.environment(
         {**os.environ, "PYTHONPATH": str(original)},
         command=["ansible-playbook"],

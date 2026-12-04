@@ -3,6 +3,12 @@
 The clock class is copied verbatim from the existing observation test fixture.
 Only Converg and the committed replay transport see it. Ansible, sockets and
 subprocess timeouts continue to use the real clock.
+
+Reads do not advance the fixture clock, so the fixture time left before a
+deadline says nothing about how long a real socket may wait. A socket wait that
+Converg sets from that time gets at least the default read limit of real time.
+Otherwise a read that starts a float rounding step before the deadline gets a
+1 ms real wait, and the result depends on machine load.
 """
 
 import ast
@@ -13,10 +19,14 @@ from pathlib import Path
 CLOCK_DRIVER = """
 import fcntl
 import os
+import socket
 import sys
 import time
 
 _real_now, _real_sleep = time.monotonic, time.sleep
+_real_socket_timeout = socket.setdefaulttimeout
+# The sampling policy's default read limit, in real seconds.
+READ_WAIT = 30.0
 
 def _fixture_call():
     filename = sys._getframe(2).f_code.co_filename
@@ -51,7 +61,13 @@ def sleep(seconds):
     else:
         _real_sleep(seconds)
 
+def setdefaulttimeout(seconds):
+    if seconds is not None and _fixture_call():
+        seconds = max(seconds, READ_WAIT)
+    _real_socket_timeout(seconds)
+
 time.monotonic, time.sleep = now, sleep
+socket.setdefaulttimeout = setdefaulttimeout
 """
 
 SITE_CUSTOMIZE = """import os

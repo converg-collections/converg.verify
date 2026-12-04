@@ -8,7 +8,9 @@ wrong templated value fails, and prove that inline vault values never leave the
 controller. The harness is the replay harness of the persistent replay tests.
 
 A wrong value fails only when the sampling deadline expires, so those runs take
-about two minutes each and are marked slow; every full gate runs them.
+about two minutes each and are marked slow; every full gate runs them. They are in
+test_templated_wrong_peer_integration.py and test_templated_loop_items_integration.py,
+which use the helpers here, so --dist loadfile runs them beside this file.
 """
 
 from __future__ import annotations
@@ -123,45 +125,6 @@ def test_templated_change_passes_on_this_core(route):
     assert "checks_skip_reason" not in record["fields"]
     assert record["fields"] == config_record(literal)["fields"]
     assert_rpc_replay(run)
-
-
-@pytest.mark.slow
-def test_templated_wrong_peer_fails(route):
-    run = run_templated(route, peer=WRONG_PEER, scenario="templated_wrong")
-    assert run.process.returncode == 2, run.output
-    result, evidence = verdict(run)
-    assert result["status"] == "FAIL"
-    assert "STATE_MISMATCH" in result["failure_codes"]
-    assert config_record(run)["fields"]["neighbors"][0]["neighbor_address"] == WRONG_PEER
-    assert WRONG_PEER in json.dumps(evidence["findings"])
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("vendor,harness", [
-    ("ios", "replay"), ("ios", "replay_direct"), ("eos", "replay"),
-], ids=["ios-subprocess", "ios-worker", "eos-subprocess"])
-def test_loop_items_are_verified_each(request, vendor, harness):
-    fixture = request.getfixturevalue(harness)
-    settings = PLATFORMS[vendor]
-    args = {"config": {"as_number": settings["local_as"], settings["neighbors"]: [{
-        "neighbor_address": "{{ item.peer }}", "remote_as": "{{ item.remote_as }}"}]},
-        "state": "merged"}
-    peers = [{"peer": settings["peer"], "remote_as": settings["remote_as"]},
-             {"peer": WRONG_PEER, "remote_as": settings["remote_as"]}]
-    # Without index_var or extended, ansible-core reports no loop index to the callback.
-    transform = with_vars(change(vendor, args, loop="{{ bgp_peers }}",
-                                 loop_control={"index_var": "bgp_index"}),
-                          play={"bgp_peers": peers}, vendor=vendor)
-    run = run_playbook(fixture, vendor=vendor, scenario="loop", transform=transform, timeout=400)
-    assert run.process.returncode == 2, run.output
-    result, evidence = verdict(run)
-    assert result["status"] == "FAIL"
-    assert "STATE_MISMATCH" in result["failure_codes"]
-    assert WRONG_PEER in json.dumps(evidence["findings"])
-    items = [task for task in run.tasks if task["action"] == settings["module"]]
-    assert [task["loop_index"] for task in items] == [0, 1]
-    assert [task["fields"]["neighbors"][0]["neighbor_address"] for task in items] == [
-        settings["peer"], WRONG_PEER]
 
 
 def test_set_fact_and_omit_values_pass(route):

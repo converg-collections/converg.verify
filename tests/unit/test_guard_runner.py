@@ -8,6 +8,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 RUNNER = Path(__file__).resolve().parents[1] / "guard_proofs" / "run.py"
 
 
@@ -33,7 +35,8 @@ def _stop_leftover(pid_file):
         os.kill(int(pid_file.read_text()), signal.SIGKILL)
 
 
-def test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues(tmp_path, monkeypatch, capsys, request):
+@pytest.mark.parametrize("mode", [[], ["--cold"]], ids=["warm", "cold"])
+def test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues(tmp_path, monkeypatch, capsys, request, mode):
     runner = _load_runner()
     request.addfinalizer(lambda: _stop_leftover(tmp_path / "sleeper.pid"))
     # Far above a trivial pytest run on a loaded host, far below the sleeper.
@@ -68,7 +71,7 @@ def test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues(tmp_path, mo
     ]))
 
     started = time.monotonic()
-    code = runner.main([str(spec)])
+    code = runner.main([*mode, str(spec)])
     elapsed = time.monotonic() - started
     out = capsys.readouterr().out
 

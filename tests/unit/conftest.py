@@ -8,19 +8,43 @@ changes a plan. Unset, it does nothing.
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
 ENABLE = "CONVERG_CHECK_VERIFIED_ROWS"
 OUTPUT = "CONVERG_CHECK_VERIFIED_ROWS_OUT"
+SHARED_PLAN_MODULE = "test_deciding"
 
 
-def _build_shared_plan():
-    """Build the shared plan before any test patches a category.
+def _needs_shared_plan(session):
+    """Whether a collected test can reach the shared plan.
 
-    Every test then sees the plan seal stores for the product's own derivation. A failure to
-    build it is kept and fails each test that needs it, so pytest itself never stops here.
+    A module that imports test_deciding at the top has loaded it by now. A test that imports it
+    inside a function names it in its module's source.
     """
+    if SHARED_PLAN_MODULE in sys.modules:
+        return True
+    for path in {item.path for item in session.items}:
+        try:
+            with open(path, encoding="utf-8") as source:
+                if SHARED_PLAN_MODULE in source.read():
+                    return True
+        except OSError:
+            return True
+    return False
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_finish(session):
+    """Build the shared plan after collection and before any test runs or patches a category.
+
+    Every test then sees the plan seal stores for the product's own derivation. A process whose
+    tests never reach the plan skips building it. A failure to build it is kept and fails each
+    test that needs it, so pytest itself never stops here.
+    """
+    if not _needs_shared_plan(session):
+        return
     try:
         import test_deciding
     except Exception:  # noqa: BLE001
@@ -31,7 +55,6 @@ def _build_shared_plan():
 
 
 def pytest_configure(config):
-    _build_shared_plan()
     if os.environ.get(ENABLE) == "1" and not os.environ.get(OUTPUT):
         raise pytest.UsageError(f"{ENABLE}=1 needs {OUTPUT} to name the JSON lines file")
     if os.environ.get(ENABLE) == "1":

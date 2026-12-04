@@ -178,8 +178,9 @@ def test_worker_rejects_targets_outside_its_copy(tmp_path, kind):
     assert not list(tmp_path.rglob("*.guard-proof-restore"))
 
 
+@pytest.mark.parametrize("mode", [[], ["--cold"]], ids=["warm", "cold"])
 @pytest.mark.parametrize("phase", ["baseline", "mutation"])
-def test_ctrl_c_stops_worker_tests_and_removes_copies(source, tmp_path, phase):
+def test_ctrl_c_stops_worker_tests_and_removes_copies(source, tmp_path, phase, mode):
     markers = tmp_path / "started"
     markers.mkdir()
     _write(source, "tests/test_sleeps.py", f"""import json
@@ -215,7 +216,7 @@ def test_sleeps_1():
         [f"sleeper-{number}", "source.txt", "original", "mutated", f"tests/test_sleeps{'_other' if number else ''}.py::test_sleeps_{number}"]
         for number in range(2)
     ]))
-    process = subprocess.Popen([str(source / ".venv-dev/bin/python"), str(RUNNER), "--workers", "2", str(spec)],
+    process = subprocess.Popen([str(source / ".venv-dev/bin/python"), str(RUNNER), *mode, "--workers", "2", str(spec)],
                                cwd=source, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     records = []
     try:

@@ -54,7 +54,7 @@ def test_compound_mutation_restores_every_file(monkeypatch, tmp_path, outcome):
 
     monkeypatch.setattr(runner['subprocess'], 'Popen', Process)
     monkeypatch.setattr(runner['os'], 'killpg', lambda pid, sig: killed.append((pid, sig)))
-    assert runner['main'](['spec.json']) == (0 if outcome == 'caught' else 1)
+    assert runner['main'](['--cold', 'spec.json']) == (0 if outcome == 'caught' else 1)
     results = json.loads((output / 'results.json').read_text())
     assert results[0]['caught'] == (outcome == 'caught')
     if outcome == 'timeout':

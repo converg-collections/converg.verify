@@ -56,7 +56,8 @@ _SHARED: dict = {}
 def build_shared_plan():
     """Build and seal the shared plan once, and keep the error if that fails.
 
-    conftest.py calls this before any test runs, so no test patch changes the plan. Building it
+    conftest.py calls this after collection and before any test runs, so no test patch changes
+    the plan. Building it
     at import would turn a bug in seal into a pytest error. Kept, the error fails each test that
     asks for the plan.
     """

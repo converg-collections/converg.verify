@@ -14,6 +14,11 @@ validate with the installed vendor's own argument spec. The direct execution
 tests run them through netcommon's network action in the worker, as the vendor
 action plugins do. No cliconf plugin is used. The production sampling policy and
 its delays remain in effect.
+
+The direct execution and module no_log tests are in
+test_persistent_replay_worker_integration.py, and the fifty-device fleet test is in
+test_persistent_replay_fleet_integration.py. Both use the harness here; the separate
+files let --dist loadfile run them on other workers.
 """
 
 from __future__ import annotations
@@ -842,25 +847,6 @@ def run_fleet(replay, *, vendor, count, read_delay=0.0, fixtures=None, timeout=9
 
 
 @pytest.mark.slow
-def test_serial_fleet_is_not_timed_out_by_queue_time(replay):
-    """Fifty devices read one after another all pass, although most are read after S + 120."""
-    fleet = run_fleet(replay, vendor="ios", count=50, read_delay=3)
-    assert fleet.process.returncode == 0, fleet.output
-    policy = fleet.plan["sampling_policy"]
-    assert policy["overall_horizon"] == 50 * 150
-    assert len(fleet.fragments) == 50
-    assert fleet.verdict["status"] == "PASS", fleet.verdict
-    assert "CONVERGENCE_TIMEOUT" not in fleet.verdict["failure_codes"]
-    assert all(entry["error"] is None for entry in fleet.timing.values())
-    # The discriminator: under the sealed-start deadline these devices would have
-    # expired before their first read. Fail loudly if the run was too fast to show it.
-    late = [device for device, entry in fleet.timing.items()
-            if entry["first_read"] >= policy["deadline"]]
-    assert late, fleet.timing
-    assert max(entry["last_read_end"] for entry in fleet.timing.values()) > policy["deadline"]
-
-
-@pytest.mark.slow
 def test_late_device_that_never_settles_times_out_on_its_own_budget(replay):
     fleet = run_fleet(replay, vendor="eos", count=3, fixtures={"eos-03": "eos_bgp_summary_idle.json"})
     assert fleet.process.returncode == 0, fleet.output
@@ -882,52 +868,3 @@ def test_late_device_that_never_settles_times_out_on_its_own_budget(replay):
             assert finding["code"] == "CONVERGENCE_TIMEOUT"
         else:
             assert finding["status"] == "met" and finding["code"] is None, finding
-
-
-def _module_runs(run):
-    return [json.loads(line) for line in (run.root / "module.jsonl").read_text().splitlines()]
-
-
-@pytest.mark.parametrize("vendor", ["ios", "eos"])
-def test_clean_change_passes_when_the_module_runs_in_the_worker(replay_direct, vendor):
-    # netcommon runs the module in the worker. From ansible-core 2.21 that returns
-    # no invocation, so converg rebuilds the arguments from the task.
-    run = run_playbook(replay_direct, vendor=vendor)
-    assert run.process.returncode == 0, run.output
-    assert _module_runs(run) == [{"direct_execution": True}]
-    result, _evidence = read_result(run)
-    assert result["status"] == "PASS"
-    assert result["failure_codes"] == []
-    config = next(task for task in run.tasks if task["action"] == run.settings["module"])
-    assert config["args_available"] is True
-    assert config["arg_keys"] == ["config", "running_config", "state"]
-    assert config["fields"]["as_number"] == str(run.settings["local_as"])
-    assert config["fields"]["state"] == "merged"
-    assert config["fields"]["neighbors"] == [{
-        "neighbor_address": run.settings["peer"], "remote_as": str(run.settings["remote_as"])}]
-    assert_rpc_replay(run)
-
-
-SECRET = "Pa55-must-not-be-recorded"
-
-
-@pytest.mark.parametrize("vendor,direct", [
-    ("ios", True), ("eos", True), ("ios", False), ("eos", False),
-])
-def test_a_module_no_log_option_never_reaches_converg_output(tmp_path, vendor, direct):
-    environment = _replay(tmp_path, direct_execution=direct)
-    replay = next(environment)
-    try:
-        extra = ({"password_options": {"pass_key": SECRET}} if vendor == "ios"
-                 else {"encryption_password": {"type": 7, "password": SECRET}})
-        run = run_playbook(replay, vendor=vendor, neighbor_extra=extra)
-        assert run.process.returncode == 0, run.output
-        assert _module_runs(run) == [{"direct_execution": direct}]
-        result, _evidence = read_result(run)
-        assert result["status"] == "PASS"
-        config = next(task for task in run.tasks if task["action"] == run.settings["module"])
-        assert config["args_available"] is True
-        for path in (*run.run.iterdir(), *(run.root / "evidence").iterdir(), run.root / "published.json"):
-            assert SECRET not in path.read_text(encoding="utf-8"), path
-    finally:
-        environment.close()

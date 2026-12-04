@@ -124,5 +124,33 @@
     "    command += [\"-p\", \"tests.guard_proofs.baseline_plugin\", \"--guard-baseline-report\", str(report), *nodes]\n",
     "    command += nodes\n",
     "tests/unit/test_guard_baseline_groups.py::test_plugin_round_trips_exact_parametrized_ids"
+  ],
+  [
+    "runner-warm-stops-whole-group",
+    "tests/guard_proofs/run.py",
+    "            os.killpg(pid, signal.SIGKILL)\n",
+    "            os.kill(pid, signal.SIGKILL)\n",
+    "tests/unit/test_guard_runner.py::test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues"
+  ],
+  [
+    "runner-warm-child-own-group",
+    "tests/guard_proofs/run.py",
+    "        os.setsid()\n",
+    "        pass\n",
+    "tests/unit/test_guard_runner.py::test_a_test_past_the_limit_is_a_timeout_and_the_sweep_continues"
+  ],
+  [
+    "runner-warm-refuses-project-modules",
+    "tests/guard_proofs/run.py",
+    "        if foreign or threads != 1:\n",
+    "        if False:\n",
+    "tests/unit/test_guard_warm.py::test_a_warm_parent_that_imported_project_code_runs_nothing"
+  ],
+  [
+    "runner-warm-cancel-stops-child",
+    "tests/guard_proofs/run.py",
+    "        except BaseException:\n            self._stop_child(pid)\n            raise\n",
+    "        except BaseException:\n            raise\n",
+    "tests/unit/test_guard_parallel.py::test_ctrl_c_stops_worker_tests_and_removes_copies"
   ]
 ]

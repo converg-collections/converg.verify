@@ -108,7 +108,11 @@ def test_external_edit_is_refused(replay, case):  # noqa: F811
         if case == 'value':
             original = [json.loads(path.read_bytes()) for path in sorted(run.run.glob('observations_*.before'))]
             assert original
-            assert deciding.reconcile(plan, original, run_id=run.run.name).status == 'FAIL'
+            verdict = deciding.reconcile(plan, original, run_id=run.run.name)
+            assert verdict.status == 'FAIL'
+            # The idle session never settles, so only its deadline may fail the original. A
+            # failed read is a broken observation, not the outcome this edit hides.
+            assert verdict.codes == ['CONVERGENCE_TIMEOUT'], verdict.findings
         if case == 'plan':
             # The policy and every claim that takes it now ask for one sample instead of more.
             before = json.loads((run.run / 'plan.before').read_bytes())
