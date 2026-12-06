@@ -47,6 +47,78 @@ if _SEARCH_PATH not in sys.path:
 
 import pytest
 
+# Files that take 20 seconds or more in a full run, slowest first, from the summed
+# test times of a full run with four workers. Under --dist loadfile each file runs
+# on one worker, and a file handed out late keeps one worker busy after the others
+# stop. Handing these out first lets the workers finish together.
+SLOW_FILES = (
+    "tests/integration/test_persistent_replay_integration.py",
+    "tests/integration/test_evidence_integrity_integration.py",
+    "tests/integration/test_molecule_example.py",
+    "tests/integration/test_cluster_replay_integration.py",
+    "tests/integration/test_vrf_role.py",
+    "tests/integration/test_templated_arguments_integration.py",
+    "tests/integration/test_persistent_replay_fleet_integration.py",
+    "tests/integration/test_persistent_replay_worker_integration.py",
+    "tests/integration/test_evidence_witness_integration.py",
+    "tests/unit/test_guard_runner.py",
+    "tests/unit/test_vendor_fingerprint.py",
+    "tests/integration/test_templated_loop_items_integration.py",
+    "tests/integration/test_baseline_replay.py",
+    "tests/unit/test_guard_parallel.py",
+    "tests/integration/test_capture_integration.py",
+    "tests/unit/test_select_gates.py",
+    "tests/integration/test_templated_wrong_peer_integration.py",
+    "tests/unit/test_guard_warm.py",
+)
+
+
+def _distributes_by_file(config):
+    workerinput = getattr(config, "workerinput", None)
+    if workerinput is not None:
+        # An xdist worker always sees dist "no"; the controller tells it the mode.
+        return workerinput.get("slow_files_first", False)
+    return getattr(config.option, "dist", "no") == "loadfile"
+
+
+def slow_files_first(nodeids):
+    """Order test ids so the files in SLOW_FILES come first, in that order.
+
+    The other files follow in the order xdist itself would use: most tests first,
+    then collection order. Tests inside a file keep their order. Returns the
+    positions of the ids in the new order.
+    """
+    files = [nodeid.split("::", 1)[0] for nodeid in nodeids]
+    counts, first = {}, {}
+    for index, name in enumerate(files):
+        counts[name] = counts.get(name, 0) + 1
+        first.setdefault(name, index)
+    rank = {name: position for position, name in enumerate(SLOW_FILES)}
+
+    def key(index):
+        name = files[index]
+        return (rank.get(name, len(SLOW_FILES)), -counts[name], first[name], index)
+
+    return sorted(range(len(nodeids)), key=key)
+
+
+def pytest_configure(config):
+    if _distributes_by_file(config):
+        # xdist would sort files by test count; keep the order set below instead.
+        config.option.loadscopereorder = False
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node):
+    node.workerinput["slow_files_first"] = _distributes_by_file(node.config)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    if _distributes_by_file(config):
+        order = slow_files_first([item.nodeid for item in items])
+        items[:] = [items[index] for index in order]
+
 
 @pytest.fixture
 def synthetic_negative_witness(monkeypatch):

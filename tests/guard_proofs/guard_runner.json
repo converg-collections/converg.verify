@@ -152,5 +152,26 @@
     "        except BaseException:\n            self._stop_child(pid)\n            raise\n",
     "        except BaseException:\n            raise\n",
     "tests/unit/test_guard_parallel.py::test_ctrl_c_stops_worker_tests_and_removes_copies"
+  ],
+  [
+    "runner-baseline-child-must-pass",
+    "tests/guard_proofs/run.py",
+    "        and all(records[child].get(phase) == \"passed\" for phase in (\"setup\", \"call\", \"teardown\"))\n",
+    "",
+    "tests/unit/test_guard_baseline_groups.py::test_parametrized_node_without_full_child_evidence_is_rerun_alone"
+  ],
+  [
+    "runner-baseline-children-required",
+    "tests/guard_proofs/run.py",
+    "    return bool(children) and all(\n",
+    "    return all(\n",
+    "tests/unit/test_guard_baseline_groups.py::test_parametrized_node_without_full_child_evidence_is_rerun_alone"
+  ],
+  [
+    "runner-baseline-children-need-group-exit",
+    "tests/guard_proofs/run.py",
+    "        if test not in records and code in (0, 1) and _children_passed(test, collected, records):\n",
+    "        if test not in records and _children_passed(test, collected, records):\n",
+    "tests/unit/test_guard_baseline_groups.py::test_parametrized_node_without_full_child_evidence_is_rerun_alone"
   ]
 ]

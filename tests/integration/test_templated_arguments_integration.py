@@ -7,15 +7,18 @@ execution routes (module as a subprocess, module in the worker), prove that a
 wrong templated value fails, and prove that inline vault values never leave the
 controller. The harness is the replay harness of the persistent replay tests.
 
-A wrong value fails only when the sampling deadline expires, so those runs take
-about two minutes each and are marked slow; every full gate runs them. They are in
+A wrong value fails only when the sampling deadline expires. Those runs are in
 test_templated_wrong_peer_integration.py and test_templated_loop_items_integration.py,
-which use the helpers here, so --dist loadfile runs them beside this file.
+which use the helpers here, so --dist loadfile runs them beside this file. They run on
+the kit's fixture clock, so the 120 second deadline passes in fixture time while
+Ansible, the replay sockets and every process stay real. The late device test in
+test_persistent_replay_integration.py keeps the deadline on the real clock.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -86,6 +89,57 @@ def verdict(run):
     assert published == json.loads((run.run / "verdict.json").read_text())
     evidence = json.loads(next((run.root / "evidence").glob("*.json")).read_bytes())
     return published, evidence
+
+
+@pytest.fixture
+def fixture_clock(request, tmp_path, monkeypatch):
+    """Run this test's ansible-playbook calls on the kit's fixture clock.
+
+    Converg's sleeps and deadlines in the playbook and its connection daemon use
+    one fixture clock file, and its reads do not advance that clock. Yields the
+    clock directory. The kit recorder already runs every playbook on this clock,
+    so under the recorder this yields None and changes nothing.
+    """
+    if request.config.pluginmanager.hasplugin("tests.kit.recording"):
+        yield None
+        return
+    from tests.kit.runtime import environment, prepare
+
+    directory = tmp_path / "fixture-clock"
+    prepare(REPO, directory)
+    original = subprocess.run
+
+    def run(*args, **kwargs):
+        kwargs["env"] = environment(
+            kwargs.get("env"), command=args[0] if args else kwargs.get("args"),
+            cwd=kwargs.get("cwd"), nodeid=request.node.nodeid, directory=directory)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    yield directory
+
+
+def failed_by_deadline(run, clock, finding_codes):
+    """Assert the wrong value failed through the deadline path, as on the real clock.
+
+    Every read ran until its deadline expired, and the verdict and each finding carry
+    the codes a real-clock run gives. On the fixture clock, fixture time must have
+    passed the deadline while the playbook ran.
+    """
+    result, evidence = verdict(run)
+    assert result["status"] == "FAIL"
+    assert result["failure_codes"] == ["STATE_MISMATCH", "CONVERGENCE_TIMEOUT"]
+    assert [item["code"] for item in evidence["findings"]] == finding_codes
+    assert {item["error"] for item in evidence["observations"]} == {"observation deadline expired"}
+    if clock is not None:
+        plan = json.loads((run.run / "plan.json").read_text())
+        # Only the clock files the kit names by a SHA-256 key; Python may also write
+        # __pycache__ here for the clock driver.
+        times = [float(path.read_text()) for path in clock.iterdir()
+                 if re.fullmatch(r"[0-9a-f]{64}", path.name) and path.is_file()]
+        assert len(times) == 1, times
+        assert times[0] - plan["observation_started_at"] >= plan["sampling_policy"]["deadline"]
+    return result, evidence
 
 
 def templated_args(vendor="ios"):

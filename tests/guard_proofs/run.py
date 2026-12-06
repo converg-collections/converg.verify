@@ -7,9 +7,12 @@ means a mutation was not caught, an anchor was missing, or a test did not run.
 Before any mutation, run every distinct selected test node without the mutation.
 Group selected nodes by test file, using one pytest process per file. Use the
 source tree with one worker, or spread file groups over the worker copies.
-A baseline-only plugin records exact node ids and setup, call and teardown
-outcomes. All three phases must pass and the group must exit zero or one.
-Rerun each unreported node alone and use only that rerun to decide it. Log every
+A baseline-only plugin records the collected node ids, and exact node ids with
+setup, call and teardown outcomes. All three phases must pass and the group must
+exit zero or one. A node that names a parametrized test without its parameters has
+no record of its own; it passes when the group exited zero or one, collected one or
+more of its children, and every child reported all three phases passed. Rerun every
+other unreported node alone and use only that rerun to decide it. Log every
 rerun and its cause. Group timeouts scale by node count, capped at 3600 seconds. A failing baseline prevents every guard naming that node
 from mutating files and reports BASELINE FAILED NOT CAUGHT. Write baseline.log
 and baseline.json beside results.json, including failing nodes, group and rerun counts, and baseline wall time.
@@ -435,6 +438,19 @@ def _baseline_groups(nodes):
     return list(groups.values())
 
 
+def _children_passed(test, collected, records):
+    """Decide a node that names a parametrized test from its collected children.
+
+    No children, a child with no record, or a child without a passing setup, call
+    and teardown returns False, so the node is rerun alone.
+    """
+    children = [nodeid for nodeid in collected if nodeid.startswith(test + "[") and nodeid.endswith("]")]
+    return bool(children) and all(
+        child in records
+        and all(records[child].get(phase) == "passed" for phase in ("setup", "call", "teardown"))
+        for child in children)
+
+
 def _baseline_group(job, output, *, root=None, cancelled=None, timeout=None):
     index, nodes = job
     report = output / f"baseline-group-{index}.jsonl"
@@ -448,18 +464,25 @@ def _baseline_group(job, output, *, root=None, cancelled=None, timeout=None):
     except WarmParentError as error:
         return list(nodes), 0, f"GROUP {index} {nodes!r} NOT RUN: {error}\n"
     records = {}
+    collected = []
     if report.exists():
         for line in report.read_text(encoding="utf-8").splitlines():
             try:
                 record = json.loads(line)
-                records[record["nodeid"]] = record["outcomes"]
+                if "collected" in record:
+                    collected = [str(nodeid) for nodeid in record["collected"]]
+                else:
+                    records[record["nodeid"]] = record["outcomes"]
             except (ValueError, KeyError, TypeError):
                 continue  # A truncated record is missing evidence, never a pass.
     log = [f"GROUP {index} {nodes!r} (exit {code})\n{stdout}{stderr}\n"]
     failed = []
     reruns = 0
     for test in nodes:
-        if test not in records:
+        if test not in records and code in (0, 1) and _children_passed(test, collected, records):
+            passed = True
+            log.append(f"{test}: every collected child passed\n")
+        elif test not in records:
             cause = "timeout" if code is None else f"missing record (group exit {code})"
             log.append(f"RERUN {test}: {cause}\n")
             reruns += 1

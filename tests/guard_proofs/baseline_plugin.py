@@ -1,4 +1,4 @@
-"""Write exact node ids and phase outcomes for the guard baseline only."""
+"""Write the collected node ids, then exact node ids and phase outcomes, for the guard baseline only."""
 import json
 
 
@@ -14,6 +14,11 @@ class BaselineRecords:
     def __init__(self, filename):
         self.filename = filename
         self.outcomes = {}
+
+    def pytest_collection_finish(self, session):
+        with open(self.filename, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"collected": [item.nodeid for item in session.items]},
+                                    ensure_ascii=False) + "\n")
 
     def pytest_runtest_logreport(self, report):
         phases = self.outcomes.setdefault(report.nodeid, {})

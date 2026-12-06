@@ -16,7 +16,7 @@ action plugins do. No cliconf plugin is used. The production sampling policy and
 its delays remain in effect.
 
 The direct execution and module no_log tests are in
-test_persistent_replay_worker_integration.py, and the fifty-device fleet test is in
+test_persistent_replay_worker_integration.py, and the serial fleet test is in
 test_persistent_replay_fleet_integration.py. Both use the harness here; the separate
 files let --dist loadfile run them on other workers.
 """
@@ -848,6 +848,8 @@ def run_fleet(replay, *, vendor, count, read_delay=0.0, fixtures=None, timeout=9
 
 @pytest.mark.slow
 def test_late_device_that_never_settles_times_out_on_its_own_budget(replay):
+    # This run keeps the real clock, so one deadline failure is proven end to end in
+    # real time. The other deadline failures run on the kit's fixture clock.
     fleet = run_fleet(replay, vendor="eos", count=3, fixtures={"eos-03": "eos_bgp_summary_idle.json"})
     assert fleet.process.returncode == 0, fleet.output
     policy = fleet.plan["sampling_policy"]
