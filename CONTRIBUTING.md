@@ -110,7 +110,9 @@ in the optional OpenShift Python dependencies, lints the roles and the Molecule
 example with ansible-lint, lints the plugin and role documentation, and runs the
 Galaxy importer check. On a pull request it also checks commit sign-offs and the
 changelog fragment. A final job named `checks` passes only when every other job
-passed. These checks do not certify live device behavior.
+passed. A separate required check named `text policy` runs on every pull request
+and every push to main; see [Text policy](#text-policy). These checks do not
+certify live device behavior.
 [`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the fast ones before each
 commit if you install pre-commit.
 
@@ -238,6 +240,18 @@ Use a conventional commit type such as `feat:`, `fix:`, `docs:`, `ci:` or
 
 By contributing you agree that your contribution is licensed under
 GPL-3.0-or-later, the license of this project.
+
+## Text policy
+
+A required check named `text policy` keeps a private list of terms out of the
+files and the commit messages of every pull request and every push to main. The
+list covers names of tools used privately, internal codenames, local paths and the
+em dash character. The list is not in the repository, and the check never prints
+the text it matched. It prints the file and line, or the commit and message line,
+with the kind of term found. If a file path matches a private term, the check
+uses a numbered label for that path. It identifies an unused exception by its
+position in the policy, counting from one. Rewrite each flagged line. A maintainer
+can explain a flag in the pull request.
 
 ## Sign off every commit (DCO)
 

@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Keep the terms of the private text policy out of every file and commit message.
+#
+# The policy lives in the TEXT_POLICY Actions secret, so the list of terms is never
+# in the repository. A pull_request event from a fork gets no secrets, so this
+# workflow runs on pull_request_target instead. That event runs this file and the
+# scanner as they are on the base branch, with the secret, for every pull request.
+#
+# pull_request_target is safe here because the job never executes the pull request.
+# It checks out the base branch, fetches the pull request head as git objects only,
+# and runs the base branch's scripts/check_text.py, which reads the pull request's
+# files through `git cat-file` and its commit messages through `git log` as data.
+# Nothing from the pull request is checked out, installed, built, imported or run.
+# The checkout keeps no credentials, the token reaches only the one fetch command,
+# the secret reaches only the scan step, and the scanner never prints the matched
+# text or the pattern. Event values reach the shell only through environment
+# variables.
+#
+# The job is named `text policy` so branch protection can require it. It is not
+# part of the `checks` job in ci.yml.
+name: Text policy
+
+"on":
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  text-policy:
+    name: text policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # On pull_request_target this is the base branch, never the pull request.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fetch the pull request head as data
+        if: github.event_name == 'pull_request_target'
+        env:
+          TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=$header" fetch --no-tags \
+            --no-recurse-submodules origin "+refs/pull/${NUMBER}/head:refs/remotes/pull/head"
+          git cat-file -e "${HEAD_SHA}^{commit}" || {
+            echo "::error::The pull request head ${HEAD_SHA} is no longer available. The run for the newer head checks it."
+            exit 1
+          }
+      - name: Check files and commit messages
+        env:
+          TEXT_POLICY: ${{ secrets.TEXT_POLICY }}
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          if [ -z "$TEXT_POLICY" ]; then
+            echo "::error::The text policy is not configured. A maintainer must set the TEXT_POLICY Actions secret."
+            exit 1
+          fi
+          if [ "$EVENT" = pull_request_target ]; then
+            tree="$HEAD_SHA"
+            messages="${BASE_SHA}..${HEAD_SHA}"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            # main was just created: check the message of the pushed commit only.
+            tree="$GITHUB_SHA"
+            messages="${GITHUB_SHA}^!"
+          else
+            git cat-file -e "${BEFORE}^{commit}" || {
+              echo "::error::The previous main commit ${BEFORE} is not in the clone, so the pushed commit messages cannot be listed. Check them by hand."
+              exit 1
+            }
+            tree="$GITHUB_SHA"
+            messages="${BEFORE}..${AFTER}"
+          fi
+          python3 -I scripts/check_text.py --tree "$tree" --messages "$messages"
