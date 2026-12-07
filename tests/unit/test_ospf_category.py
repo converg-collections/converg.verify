@@ -48,10 +48,14 @@ def publish(tmp_path, name, result, plan, observed):
     replayed = deciding.reconcile(sealed, [{'device': plan.devices[0], 'plan_digest': plan.digest(),
                                           'observations': stored['observations']}])
     replay = artifact.recomputed_result(replayed, body)
-    # Read without the sealed capture, this legacy document shows no verified row.
     reading = replay.pop('reading')
-    assert (reading['contract'], reading['anchored'], reading['notice']) == ('legacy', False, planning.LEGACY_OFFLINE)
-    assert not any(row['disposition'] == 'verified' for row in reading['coverage'])
+    if sealed.get('proof') is not None:
+        assert (reading['contract'], reading['anchored'], reading['notice']) == (
+            sealed['proof']['version'], False, planning.PROOF_OFFLINE)
+        assert reading['coverage'] == sealed['coverage']
+    else:
+        assert (reading['contract'], reading['anchored'], reading['notice']) == ('legacy', False, planning.LEGACY_OFFLINE)
+        assert not any(row['disposition'] == 'verified' for row in reading['coverage'])
     assert replay == {key: public[key] for key in replay}
     (output / f'{name}-plan.json').write_text(json.dumps(sealed, indent=2))
     (output / f'{name}-result.json').write_text(json.dumps({

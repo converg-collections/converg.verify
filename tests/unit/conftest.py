@@ -51,7 +51,12 @@ def pytest_collection_finish(session):
         # A product module that fails at import raises again in each test module that imports
         # test_deciding, so those tests error. A test that imports neither still runs.
         return
-    test_deciding.build_shared_plan()
+    from ansible_collections.converg.verify.plugins.plugin_utils import planning
+    from support.ledger import retain_inputs
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(planning, "build_plan", retain_inputs(planning.build_plan, test_deciding.SHARED_INPUTS))
+        test_deciding.build_shared_plan()
 
 
 def pytest_configure(config):
@@ -71,3 +76,15 @@ def _verified_rows_check(request, monkeypatch):
         monkeypatch.setattr(planning, "build_plan",
                             verified_rows.checking(planning.build_plan, request.node.nodeid, os.environ[OUTPUT]))
     yield
+
+
+@pytest.fixture(autouse=True)
+def _retain_decision_inputs(monkeypatch):
+    if SHARED_PLAN_MODULE in sys.modules:
+        from ansible_collections.converg.verify.plugins.plugin_utils import planning
+        from support.ledger import retain_inputs
+
+        module = sys.modules[SHARED_PLAN_MODULE]
+        captures = dict(module.SHARED_INPUTS)
+        monkeypatch.setattr(module, "decision_inputs", captures)
+        monkeypatch.setattr(planning, "build_plan", retain_inputs(planning.build_plan, captures))

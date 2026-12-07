@@ -10,6 +10,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     artifact,
     classify,
     coverage,
+    deciding,
     planning,
     spool,
 )
@@ -31,12 +32,12 @@ def reset_spool():
 
 def publish(tmp_path, plan, observations):
     decision = decide_observations(plan.obligations, observations, plan.problems, coverage=plan.coverage)
-    written = artifact.write(tmp_path, "named", decision, {
-        "reads": [r.to_dict() for r in plan.reads], "intent": [i.to_dict() for i in plan.intents],
-        "obligations": [o.to_dict() for o in plan.obligations],
-        "observations": [o.to_dict() for o in observations],
-        "required_samples": plan.sampling_policy.required_samples,
-    }, {})
+    if not plan.run_id:
+        plan.run_id = "named"
+    sealed = {**plan.to_dict(), "digest": plan.digest()}
+    body, _ = deciding.build_body_and_counts(sealed, [
+        {"observations": [item.to_dict() for item in observations]}])
+    written = artifact.write(tmp_path, "named", decision, body, {})
     public = artifact.public_result("named", decision, written,
                                     {"tasks": 2, "obligations": len(plan.obligations),
                                      "observations": len(observations)})

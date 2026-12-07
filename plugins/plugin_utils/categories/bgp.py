@@ -1043,7 +1043,199 @@ GLOBAL_RESETS = frozenset({"local_as", "remote_as", "enabled"})
 PROCESS_RESETS = frozenset({"router_id", "log_neighbor_changes", "default_ipv4_unicast"})
 
 
-class BgpGlobalAdapter:
+PROOF_RECIPE_VERSION = 'bgp.v1'
+
+
+class _BgpProof:
+    """Record the original module entry for every BGP expression."""
+
+    proof = True
+    proof_state_paths = ('state',)
+    proof_entry_pattern = r'(?:process\[\d+\]|config\.(?:vrfs\[\d+\]\.|address_family\[\d+\]\.)?neighbors?\[\d+\])'
+
+    def _capture_proof(self, fields):
+        from ansible_collections.converg.verify.plugins.plugin_utils import proof
+
+        entries = []
+        if self.supports(fields):
+            for location, cell, key, _ in self.proof_entries(fields):
+                entries.append({'entry': location, 'category': 'bgp', 'key': key, 'cell': cell.to_dict(),
+                                'implicit': self._implicit_entries(fields, location, key)})
+        recorded = []
+        reasons = self.unclaimed_reasons(fields).leaf_reasons
+        for path in fields.get('leaf_paths', ()):
+            reason = self._capture_gap(path, reasons)
+            if reason:
+                recorded.append({'path': path, 'no_claim': reason, 'rule': self._gap_rules[reason]})
+            else:
+                recorded.append({'path': path, 'role': 'state' if path == 'state' else 'sources'})
+        fields['proof'] = {'version': proof.CAPTURE_PROOF_VERSION, 'entries': entries, 'leaves': recorded}
+        return fields
+
+    def proof_entry_problems(self, fields):
+        slots = [(point, key, cell.to_dict()) for point, cell, key, _ in self.proof_entries(fields)]
+        entries = fields['proof']['entries']
+        if not all(isinstance(item, dict) for item in entries):
+            return ['the captured BGP entry is malformed']
+        actual = [(item.get('entry'), item.get('key'), item.get('cell')) for item in entries]
+        if actual != slots:
+            return ['the captured BGP entry does not name its written subject']
+        return []
+
+    def proof_withdrawn_rows(self, task, intents):
+        return self._composition_limits(task, intents)
+
+    def proof_support(self, contribution, expression, obligations, composed):
+        """Find every device row needed by the written setting."""
+        subject = SubjectKey.from_dict(expression['subject'])
+        name, value = contribution['attribute'], contribution['value']
+        process = SubjectKey(subject.device, subject.cell, '')
+        own = [o for o in obligations if o.category == 'bgp' and o.device == subject.device]
+        def matching(target, kinds, accepts):
+            for item in own:
+                if item.subject != target or item.kind not in kinds:
+                    continue
+                wanted = tuple(row for row in rows_for(item) if isinstance(row, c.Row) and accepts(row))
+                if wanted and all(row in item.rows for row in wanted):
+                    return [('bgp.' + name + '.' + row.field, item, row) for row in wanted]
+            return []
+
+        positive = (NEIGHBOR_CONFIGURED, NEIGHBOR_ACTIVATED, NEIGHBOR_NOT_ACTIVATED,
+                    SESSION_ESTABLISHED, SESSION_ADMIN_DOWN)
+        intent = composed.get(subject)
+        if intent is None:
+            return [], None
+        if name != 'local_as' and subject.key:
+            reason = unclaimed_reason(intent)
+            if reason:
+                return [], reason
+        if name in ('enabled', GRACEFUL_MARK, CLEARED_MARK):
+            reason = _shutdown_unclaimed(intent)
+            if reason:
+                return [], reason
+
+        def process_claimed(cell):
+            return any(item.device == subject.device and item.cell == cell and
+                       unclaimed_reason(item) is None and
+                       (item.peer or _replaced_by_global(item)) for item in composed.values())
+
+        if (name == 'local_as' or name == 'present' and not subject.key) and not process_claimed(subject.cell):
+            return [], 'no_subject_in_scope'
+        if name == 'local_as':
+            return matching(process, (PROCESS_PRESENT,), lambda r: r.field == 'local_as' and r.expected == c.Equals(value)), None
+        if name == 'present' and not subject.key:
+            return matching(process, (PROCESS_PRESENT,), lambda r: r.field == 'local_as'), None
+        if name == 'present' and value is True:
+            return matching(subject, positive, lambda r: r.field in ('remote_as', 'activated', 'state')), None
+        if name == 'remote_as':
+            return matching(subject, positive, lambda r: r.field == 'remote_as' and r.expected == c.Equals(value)), None
+        if name == 'activated':
+            kind = NEIGHBOR_ACTIVATED if value else NEIGHBOR_NOT_ACTIVATED
+            return matching(subject, (kind,), lambda r: r.field == 'activated' and r.expected == c.Equals(value)), None
+        if name == 'vrfs':
+            if contribution['component'] == {'exact': True}:
+                # A family in another VRF widens the permitted set in the configuration read.
+                configured = set(intent.get('vrfs') or ())
+                configured.update(item.cell.to_dict()['vrf'] for item in composed.values()
+                                  if item.device == subject.device)
+                if configured != set(value):
+                    return [], 'no_reader_for_leaf'
+                return matching(process, (VRF_UNNAMED_ABSENT,), lambda r: r.field == 'configured_vrfs' and
+                                set(value) == set(r.expected.items)), None
+            target = SubjectKey(subject.device, c.Cell.from_dict({**subject.cell.to_dict(), 'vrf': value}), '')
+            if not process_claimed(target.cell):
+                return [], 'no_subject_in_scope'
+            return matching(target, (PROCESS_PRESENT,), lambda r: r.field == 'local_as'), None
+        if name == GROUP_MEMBER:
+            return [], GROUP_MEMBER
+        if name in ('enabled', GRACEFUL_MARK, CLEARED_MARK):
+            if value == GRACEFUL_STATE or name == GRACEFUL_MARK and value is True:
+                return [], GRACEFUL
+            enabled = value if name == 'enabled' else name == CLEARED_MARK
+            kind = SESSION_ESTABLISHED if enabled else SESSION_ADMIN_DOWN
+            detailed = self.platform == IOS_PLATFORM and enabled and (name == CLEARED_MARK or
+                       name == 'enabled' and contribution['polarity'] == 'asserted')
+            fields = {'state', 'graceful_timer', 'detail_state'} if detailed else {'state'}
+            rows = matching(subject, (kind,), lambda r: r.field in fields)
+            if detailed:
+                guards = matching(subject, (NEIGHBOR_NO_SHUTDOWN_LINE,), lambda r: r.field in
+                                  ('shutdown_line', 'graceful_timer', 'detail_state'))
+                if {r.field for _, _, r in rows} != fields or len(guards) != 3:
+                    return [], None
+                rows.extend(guards)
+            return rows, None
+        return [], None
+
+    _gap_rules = MappingProxyType({'no_admission_for_leaf': 'bgp_unadmitted_option', GROUP_ENTRY: 'bgp_group_entry',
+                                   GROUP_MEMBER: 'bgp_group_member'})
+
+    def _capture_gap(self, path, reasons):
+        reason = reasons.get(path)
+        if reason:
+            return reason
+        if re.sub(r'\[\d+\]', '[]', path) not in self.claimed_fields:
+            return 'no_admission_for_leaf'
+        return None
+
+    def proof_no_claim_holds(self, rule, path, context=None):
+        return bool(context and context.fields is not None and rule in self._gap_rules.values()
+                    and self._gap_rules.get(self._capture_gap(path, self.unclaimed_reasons(context.fields).leaf_reasons)) == rule)
+
+    def proof_source_role(self, path):
+        return 'sources' if path != 'state' and re.sub(r'\[\d+\]', '[]', path) in self.claimed_fields else None
+
+    @staticmethod
+    def _implicit_entries(fields, location, key):
+        if not key:
+            items = [('present', None), ('vrfs', {'member': 'default'})]
+            if fields.get('state') == 'replaced':
+                items.append(('vrfs', {'exact': True}))
+        else:
+            items = [(name, None) for name in ('present', GROUP_MEMBER, GRACEFUL_MARK, CLEARED_MARK, 'enabled')]
+        return [{'attribute': name, 'component': component, 'rule': 'bgp_derived_input'}
+                for name, component in items]
+
+    def proof_implicit_from_fields(self, rule, record, expression, fields):
+        if rule != 'bgp_derived_input' or expression['category'] != 'bgp' or not isinstance(fields, dict):
+            return False
+        subject = SubjectKey.from_dict(expression['subject'])
+        for location, cell, key, neighbor in self.proof_entries(fields):
+            if (location, cell, key) == (expression['entry'], subject.cell, subject.key):
+                break
+        else:
+            return False
+        name, value, component = record['attribute'], record['value'], record['component']
+        if name == 'vrfs':
+            if key or cell != CELL or getattr(self, 'vrf_list_key', None) is None:
+                return False
+            if component == {'member': 'default'}:
+                return value == 'default'
+            return (component == {'exact': True} and fields.get('state') == 'replaced'
+                    and value == sorted({'default', *fields.get('vrfs', ())}))
+        if component is not None or not isinstance(self, BgpGlobalAdapter):
+            return False
+        if name == 'present':
+            return value is True
+        if not key:
+            return False
+        if name == GROUP_MEMBER:
+            return value is True and neighbor.get(GROUP_MEMBER) is True
+        if name == 'enabled':
+            return value == GRACEFUL_STATE and neighbor.get(GRACEFUL_MARK) is True
+        if name == GRACEFUL_MARK and value is True:
+            return neighbor.get(GRACEFUL_MARK) is True
+        shutdown = neighbor.get('shutdown')
+        if not self.shutdown_is_dict or not isinstance(shutdown, dict):
+            return False
+        if name == CLEARED_MARK:
+            return value is True and shutdown.get('set') is False
+        if name == GRACEFUL_MARK and value is False:
+            return all(isinstance(entry.get('shutdown'), dict) and entry['shutdown'].get('set') is True
+                       for entry in fields['neighbors'])
+        return False
+
+
+class BgpGlobalAdapter(_BgpProof):
     """Adapter for one vendor's BGP global resource module.
 
     Under replaced the module rewrites the router bgp block: it removes every neighbor the
@@ -1161,7 +1353,7 @@ class BgpGlobalAdapter:
 
         ignored = _argspec_alias_paths(self.argspec_module, self.argspec_class)
         shape, leaf_paths = coverage_paths(args, ignored, written)
-        return {
+        return self._capture_proof({
             "as_number": config.get("as_number"),
             "state": args.get("state"),
             "neighbors": neighbors,
@@ -1169,7 +1361,7 @@ class BgpGlobalAdapter:
             "leaf_paths": leaf_paths,
             **({"invalid_vrfs": invalid_vrfs} if invalid_vrfs else {}),
             **({"vrfs": sorted(vrfs), "vrf_entries": vrf_entries} if self.vrf_list_key in config else {}),
-        }
+        })
 
     def supports(self, fields: dict[str, Any]) -> bool:
         shape = fields.get("shape")
@@ -1295,6 +1487,9 @@ class BgpGlobalAdapter:
         return _entry_reasons(fields, entries)
 
     def withdrawn_rows(self, task, intents):
+        return self._composition_limits(task, intents)
+
+    def _composition_limits(self, task, intents):
         """The rows of this task whose neighbor the composed run claims nothing about.
 
         Each row is (sequence, path, reason). When no entry of a task without a process cell
@@ -1410,6 +1605,18 @@ class BgpGlobalAdapter:
             cells.extend(self.neighbor_cell({"vrf": name}) for name in sorted(set(names) - {"default"}))
         return cells
 
+    def _asserted_cells(self, fields):
+        """The cells this task's process carriers address, as to_assertions builds them."""
+        replaced = fields.get("state") == "replaced"
+        cells = [CELL] if replaced or (self.vrf_list_key is not None and fields.get("vrfs")) else []
+        if replaced and self.vrf_list_key is not None:
+            cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in fields.get("vrfs", ()) if vrf != "default")
+        if not replaced and self.vrf_list_key is not None:
+            cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in sorted({
+                neighbor.get("vrf", "default") for neighbor in fields["neighbors"] if self._claimable(neighbor)
+            } - {"default"}))
+        return cells
+
     def _vrf_rows(self, task, fields, derived):
         """Each VRF entry's name leaf when no obligation of the run is in that VRF's cell.
 
@@ -1435,6 +1642,52 @@ class BgpGlobalAdapter:
     def neighbor_cell(neighbor):
         return c.Cell.from_dict({**CELL.to_dict(), "vrf": neighbor.get("vrf", "default")})
 
+    def proof_entry_problems(self, fields):
+        problems = super().proof_entry_problems(fields)
+        positions = {}
+        for neighbor in fields['neighbors']:
+            path = neighbor.get('path')
+            if 'vrf' not in neighbor:
+                if path is not None:
+                    problems.append('a global neighbor has a nested source path')
+                continue
+            if not isinstance(path, str):
+                problems.append('a VRF neighbor lacks its source path')
+                continue
+            parent = path.rsplit('.', 1)[0]
+            ordinal = positions.get(parent, 0)
+            if path != f'{parent}.{self.neighbor_key}[{ordinal}]':
+                problems.append('a VRF neighbor has another source position')
+            positions[parent] = ordinal + 1
+        return problems
+
+    def proof_entries(self, fields):
+        for index, cell in enumerate(self._asserted_cells(fields)):
+            yield f'process[{index}]', cell, '', {}
+        for index, neighbor in enumerate(fields['neighbors']):
+            if not _group_entry(neighbor, 'neighbor_address'):
+                location = neighbor.get('path', f'config.{self.neighbor_key}[{index}]')
+                yield location, self.neighbor_cell(neighbor), neighbor['neighbor_address'], neighbor
+
+    def proof_source_links(self, path, fields):
+        links = []
+        for location, cell, key, neighbor in self.proof_entries(fields):
+            attr = None
+            if path == 'config.as_number' and fields.get('as_number') is not None and not neighbor.get(GROUP_MEMBER):
+                attr = 'local_as'
+            elif key and path.startswith(location + '.'):
+                attr = {'neighbor_address': 'present', 'remote_as': 'remote_as',
+                        'shutdown.set' if self.shutdown_is_dict else 'shutdown': 'enabled'}.get(path[len(location) + 1:])
+            elif path.endswith('.vrf') and not key:
+                name = next((entry['vrf'] for entry in fields.get('vrf_entries', ()) if entry['path'] + '.vrf' == path), None)
+                if name == cell.to_dict()['vrf']:
+                    attr = 'present'
+                if name and cell == CELL:
+                    links.append((location, 'vrfs', {'member': name}))
+            if attr is not None:
+                links.append((location, attr, None))
+        return links
+
     def subject_keys(self, device, fields):
         """Name transcript subjects even when a different leaf makes the task unsupported."""
         return tuple(SubjectKey(device, self.neighbor_cell(neighbor), neighbor["neighbor_address"])
@@ -1458,14 +1711,7 @@ class BgpGlobalAdapter:
         plain_shutdown_sent = all(
             isinstance(other, dict) and isinstance(other.get("shutdown"), dict) and other["shutdown"].get("set") is True
             for other in fields["neighbors"])
-        cells = [CELL] if replaced or (self.vrf_list_key is not None and fields.get("vrfs")) else []
-        if replaced and self.vrf_list_key is not None:
-            cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in fields.get("vrfs", ()) if vrf != "default")
-        if not replaced and self.vrf_list_key is not None:
-            cells.extend(self.neighbor_cell({"vrf": vrf}) for vrf in sorted({
-                neighbor.get("vrf", "default") for neighbor in fields["neighbors"] if self._claimable(neighbor)
-            } - {"default"}))
-        for cell in cells:
+        for cell in self._asserted_cells(fields):
             values = {"present": True, **({"local_as": local_as} if local_as is not None else {})}
             if self.vrf_list_key is not None and cell == CELL:
                 values["vrfs"] = frozenset({"default", *fields.get("vrfs", ())})
@@ -1529,7 +1775,7 @@ class BgpGlobalAdapter:
         return self.to_assertions(device, fields, binding)
 
 
-class BgpAddressFamilyAdapter:
+class BgpAddressFamilyAdapter(_BgpProof):
     """Adapter for one vendor's BGP address family resource module.
 
     A neighbor entry names a peer in one family cell. The adapter claims the peer's
@@ -1603,8 +1849,8 @@ class BgpAddressFamilyAdapter:
         # Only the leaves the task wrote are coverage; alias spellings are named once.
         shape, leaf_paths = coverage_paths(
             args, _argspec_alias_paths(self.argspec_module, self.argspec_class), written)
-        return {"as_number": config.get("as_number"), "state": args.get("state"),
-                "families": families, "shape": shape, "leaf_paths": leaf_paths}
+        return self._capture_proof({"as_number": config.get("as_number"), "state": args.get("state"),
+                                    "families": families, "shape": shape, "leaf_paths": leaf_paths})
 
     def family_cell(self, family):
         return c.Cell.from_dict({"vrf": family.get("vrf") or "default", "afi": family["afi"],
@@ -1667,6 +1913,33 @@ class BgpAddressFamilyAdapter:
                 if isinstance(neighbor, dict) and is_canonical_ip(neighbor.get(self.identity_key)):
                     yield SubjectKey(device, self.family_cell(family), neighbor[self.identity_key]), neighbor
 
+    def proof_entry_problems(self, fields):
+        problems = super().proof_entry_problems(fields)
+        for index, family in enumerate(fields['families']):
+            location = f'config.address_family[{index}]'
+            if family.get('path') != location:
+                problems.append('an address family has another source position')
+            for number, neighbor in enumerate(family['neighbors']):
+                if neighbor.get('path') != f'{location}.{self.neighbor_key}[{number}]':
+                    problems.append('an address family neighbor has another source position')
+        return problems
+
+    def proof_entries(self, fields):
+        for subject, neighbor in self._named('', fields):
+            if 'activate' in neighbor:
+                yield neighbor['path'], subject.cell, subject.key, neighbor
+
+    def proof_source_links(self, path, fields):
+        links = []
+        for location, _cell, _key, _neighbor in self.proof_entries(fields):
+            family = location.rsplit('.', 1)[0]
+            if path == 'config.as_number':
+                links.append((location, 'local_as', None))
+            elif path in (location + '.' + self.identity_key, location + '.activate',
+                          family + '.afi', family + '.safi', family + '.vrf'):
+                links.append((location, 'activated', None))
+        return links
+
     def subject_keys(self, device, fields):
         """Name transcript subjects even when a different leaf makes the task unsupported."""
         return tuple(subject for subject, _neighbor in self._named(device, fields))
@@ -1682,7 +1955,13 @@ class BgpAddressFamilyAdapter:
             for neighbor in family["neighbors"]
             if _group_entry(neighbor, self.identity_key) and isinstance(neighbor.get("path"), str)})
 
+    def proof_withdrawn_rows(self, task, intents):
+        return self._withdrawn_rows(task, intents, own_activation=True)
+
     def withdrawn_rows(self, task, intents):
+        return self._withdrawn_rows(task, intents, own_activation=False)
+
+    def _withdrawn_rows(self, task, intents, own_activation):
         """The rows of each entry that keeps no claim, as the composed run and its obligations show.
 
         An entry whose neighbor the run claims nothing about takes that reason, whether or not it
@@ -1711,6 +1990,8 @@ class BgpAddressFamilyAdapter:
                     kept = True
                     overwritten.append((task.sequence, f"{neighbor['path']}.activate",
                                         self._superseded(task.host, fields, neighbor, subject)))
+                elif own_activation and "activate" not in neighbor:
+                    entries[neighbor["path"]] = NO_ACTIVATION
                 elif "activate" in neighbor or any(item.subject == subject for item in derived):
                     kept = True
                 else:

@@ -1,0 +1,17 @@
+GigabitEthernet3 is up, line protocol is up 
+  Link Local Address FE80::E00:64FF:FE14:3802, Interface ID 9 (ios-if-index)
+  Area 0, Process ID 1, Instance ID 0, Router ID 10.100.255.1
+  Network Type BROADCAST, Cost: 1
+  Transmit Delay is 1 sec, State WAITING, Priority 1
+  No designated router on this network
+  No backup designated router on this network
+  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5
+    No Hellos (Passive interface) 
+    Wait time before Designated router selection 00:00:26
+  Graceful restart helper support enabled
+  Index 1/1/1, flood queue length 0
+  Next 0x0(0)/0x0(0)/0x0(0)
+  Last flood scan length is 1, maximum is 1
+  Last flood scan time is 0 msec, maximum is 0 msec
+  Neighbor Count is 0, Adjacent neighbor count is 0 
+  Suppress hello for 0 neighbor(s)

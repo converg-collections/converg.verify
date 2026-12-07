@@ -15,6 +15,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import eos
 from ansible_collections.converg.verify.plugins.plugin_utils.facts import ReadValues
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
+from derived_gate import probe_task
 from test_bgp_vrf import EOS, cell, task
 from test_observing import Clock
 from test_seal_logic import HOSTVARS
@@ -237,7 +238,7 @@ def test_vrf_interface_parameter_comes_from_its_sealed_attribute(monkeypatch):
     monkeypatch.setattr(planning.intent_module, 'compile_intent', lambda tasks, **kwargs: [other, expression])
     item = Obligation('0000000000000001', 'eos-01', 'probe.routed', 'Ethernet1', category='probe', cell=c.Cell())
     monkeypatch.setattr(planning.obligations_module, 'derive', lambda intents: [item])
-    plan = planning.build_plan([task()], HOSTVARS)
+    plan = planning.build_plan([probe_task(monkeypatch, "eos-01", EOS)], HOSTVARS)
     assert not plan.problems
     assert len(plan.reads) == 1
     assert plan.reads[0].parameters == {'vrf': 'BLUE'}

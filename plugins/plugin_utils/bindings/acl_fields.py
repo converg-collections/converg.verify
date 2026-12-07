@@ -1712,11 +1712,34 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories.acl impo
 )
 
 
+def _written_ace_value(ace, base, path):
+    """A false flag inside an ACE is unset in both vendor grammars."""
+    value = ace
+    for key, index in re.findall(r"([A-Za-z_][A-Za-z0-9_]*)|\[(\d+)\]", path[len(base) + 1:]):
+        if key:
+            if not isinstance(value, Mapping):
+                return False
+            if key == "line" and "line" not in value and "ace" in value:
+                key = "ace"
+            if key not in value:
+                return False
+            value = value[key]
+        else:
+            if not isinstance(value, (list, tuple)) or int(index) >= len(value):
+                return False
+            value = value[int(index)]
+    return _set(value)
+
+
 class AclsAdapter:
     """Claim canonical structured entries and report text-only entries as gaps."""
 
     states = frozenset({"merged", "replaced"})
     category = CATEGORY
+
+    proof = True
+    proof_entry_pattern = r'config\[\d+\]\.acls\[\d+\]'
+    proof_state_paths = frozenset({'state'})
 
     def __init__(self, vendor):
         self.vendor = vendor
@@ -1766,7 +1789,7 @@ class AclsAdapter:
                     aces = source.get("aces") or []
                     if not isinstance(aces, list):
                         raise AdapterFieldError(path + ".aces")
-                    withheld = []
+                    withheld, positions = [], {}
                     for k, ace in enumerate(aces):
                         at = f"{path}.aces[{k}]"
                         if self.vendor == "eos" and isinstance(ace, Mapping) and ace.get("ace") is not None:
@@ -1786,7 +1809,11 @@ class AclsAdapter:
                                 raise
                             withheld.append(at)
                             continue
+                        positions[at] = len(item["entries"])
                         item["entries"].append(f.json_value(entry))
+                        for leaf in leaf_paths:
+                            if leaf.startswith(at + ".") and not _written_ace_value(ace, at, leaf):
+                                result["unclaimed"][leaf] = "no_admission_for_leaf"
                     if withheld:
                         # Exact equality cannot discard an unparsed member of the intended list.
                         if result["state"] == "replaced":
@@ -1796,12 +1823,87 @@ class AclsAdapter:
                                 result["unclaimed"][leaf] = "unparsed_line_argument"
                     if (not aces or withheld and not item.get("entries")) and result["state"] != "replaced":
                         item.pop("entries")
+                    item["location"] = path
+                    item["positions"] = positions if "entries" in item else {}
                     result["lists"].append(item)
                 except (AdapterFieldError, ValueError, TypeError) as error:
                     result["invalid"].append(error.field if isinstance(error, AdapterFieldError) else path)
                     if isinstance(error, _EosOpaqueError):
                         result.setdefault("refusals", {})[error.field] = error.reason
+        locations = {item["location"].split(".acls[")[0] for item in result["lists"]}
+        for path in leaf_paths:
+            if not result["invalid"] and path.endswith(".afi") and path[:-4] not in locations:
+                result["unclaimed"][path] = "no_subject_in_scope"
+        result["proof"] = self._proof(result)
         return result
+
+    def _proof(self, fields):
+        from ansible_collections.converg.verify.plugins.plugin_utils.proof import (
+            CAPTURE_PROOF_VERSION,
+        )
+        entries = []
+        for item in fields["lists"]:
+            implicit = ([{"attribute": "entries", "component": {"exact": True}, "rule": "acl_replaced_sequence"}]
+                        if fields["state"] == "replaced" and "entries" in item else [])
+            entries.append({"entry": item["location"], "category": "acl", "key": item["name"],
+                            "cell": {"afi": item["afi"]}, "implicit": implicit})
+        leaves = []
+        for path in fields["leaf_paths"]:
+            gap = fields["unclaimed"].get(path)
+            if path == "state":
+                leaves.append({"path": path, "role": "state"})
+            elif gap or not self._claims_path(path):
+                reason = gap or "no_admission_for_leaf"
+                rule = {"unparsed_line_argument": "acl_unparsed_line", "no_subject_in_scope": "entry_without_effect",
+                        "no_admission_for_leaf": "acl_unused_field"}[reason]
+                leaves.append({"path": path, "no_claim": reason, "rule": rule})
+            else:
+                leaves.append({"path": path, "role": self.proof_source_role(path)})
+        return {"version": CAPTURE_PROOF_VERSION, "entries": entries, "leaves": leaves}
+
+    def proof_implicit_holds(self, rule, record, expression):
+        return (rule == "acl_replaced_sequence" and expression["category"] == "acl" and expression["state"] == "replaced"
+                and record["attribute"] == "entries" and record["component"] == {"exact": True})
+
+    def proof_no_claim_holds(self, rule, path, context=None):
+        if context is None or context.fields is None:
+            return False
+        reason = context.fields["unclaimed"].get(path)
+        if rule == "acl_unused_field":
+            return reason == "no_admission_for_leaf" or (
+                reason is None and not self._claims_path(path))
+        return ((rule == "acl_unparsed_line" and reason == "unparsed_line_argument")
+                or (rule == "entry_without_effect" and reason == "no_subject_in_scope"))
+
+    def _claims_path(self, path):
+        from ansible_collections.converg.verify.plugins.plugin_utils.classify import _opaque_claims
+
+        generic = re.sub(r"\[\d+\]", "[]", path)
+        if generic in self.claimed_fields:
+            return True
+        containers = [field for field in self.claimed_fields if generic.startswith((field + ".", field + "["))]
+        return bool(containers and _opaque_claims(self, containers))
+
+    def revoked_proof_rule(self, path):
+        # A vendor can close a formerly opaque dictionary between capture and planning.
+        return "acl_unused_field" if not self._claims_path(path) else None
+
+    def proof_source_role(self, path):
+        return "sources" if path != "state" and self._claims_path(path) else None
+
+    def proof_source_links(self, path, fields):
+        links = []
+        for item in fields["lists"]:
+            base = item["location"]
+            if path == base.split(".acls[")[0] + ".afi" or path == base + ".name":
+                links.extend((base, field, None) for field in ("present", "type"))
+            elif path in {base + ".acl_type", base + ".standard"}:
+                links.append((base, "type", None))
+            else:
+                picked = re.match(r"(config\[\d+\]\.acls\[\d+\]\.aces\[\d+\])\.", path)
+                if picked and picked[1] in item["positions"]:
+                    links.append((base, "entries", {"position": item["positions"][picked[1]]}))
+        return links
 
     def invalid_fields(self, fields):
         refusals = fields.get("refusals", {})

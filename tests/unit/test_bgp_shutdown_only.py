@@ -432,13 +432,10 @@ def test_the_seal_action_seals_a_shutdown_only_task(tmp_path, monkeypatch):
     from test_seal_logic import HOSTVARS, bgp_task
 
     task = bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")
-    neighbor = task["fields"]["neighbors"][0]
-    neighbor.pop("remote_as")
-    neighbor["shutdown"] = {"set": True}
-    task["fields"]["shape"] = ["config.as_number", "config.neighbors[].neighbor_address",
-                               "config.neighbors[].shutdown.set", "state"]
-    task["fields"]["leaf_paths"] = ["config.as_number", "config.neighbors[0].neighbor_address",
-                                    "config.neighbors[0].shutdown.set", "state"]
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+    task["fields"] = adapters.for_action(task["action"]).extract({
+        "state": "merged", "config": {"as_number": "65001", "neighbors": [
+            {"neighbor_address": "10.100.0.2", "shutdown": {"set": True}}]}})
     run = spool.open_run(base_dir=tmp_path / "spool")
     try:
         spool.append_task(run, task)

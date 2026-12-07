@@ -281,6 +281,9 @@ def values_equal(actual, expected):
     if type(actual) is not type(expected):
         return False
     if isinstance(actual, Mapping):
+        if type(actual) is dict and all(type(key) is str for key in actual) and all(type(key) is str for key in expected):
+            return actual.keys() == expected.keys() and all(values_equal(value, expected[key])
+                                                            for key, value in actual.items())
         return len(actual) == len(expected) and all(
             any(values_equal(key, other) and values_equal(value, expected[other]) for other in expected)
             for key, value in actual.items())
@@ -593,6 +596,20 @@ class Equals(_Expectation):
 
 
 @dataclass(frozen=True)
+class AtLeast(_Expectation):
+    """An integer observation must reach the stated lower bound."""
+
+    value: int
+
+    def __post_init__(self):
+        if type(self.value) is not int:
+            raise ValueError("an integer lower bound is required")
+
+    def to_dict(self):
+        return {"kind": "at_least", "value": self.value}
+
+
+@dataclass(frozen=True)
 class OneOf(_Expectation):
     values: frozenset
 
@@ -753,7 +770,7 @@ class Derived(_Expectation):
                 "inputs": [item.to_dict() for item in self.inputs]}
 
 
-Expectation = Equals | OneOf | SubsetOf | OrderedEquals | OrderedSubsequence | Conditional | Derived
+Expectation = Equals | AtLeast | OneOf | SubsetOf | OrderedEquals | OrderedSubsequence | Conditional | Derived
 PLAIN_EXPECTATIONS = (Equals, OneOf, SubsetOf, OrderedEquals, OrderedSubsequence, Conditional)
 
 
@@ -806,6 +823,8 @@ def expectation_from_dict(value):
         return Derived(value["function"], tuple(Ref.from_dict(item) for item in value["inputs"]))
     if kind == "equals" and set(value) == {"kind", "value"}:
         return Equals(_decode_value(value["value"]))
+    if kind == "at_least" and set(value) == {"kind", "value"}:
+        return AtLeast(value["value"])
     if kind == "one_of" and set(value) == {"kind", "values"}:
         return OneOf(frozenset(_decode_value(v) for v in value["values"]))
     if kind == "subset_of" and set(value) == {"kind", "items"}:

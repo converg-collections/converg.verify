@@ -24,8 +24,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Observation,
     _plain,
 )
+from derived_gate import probe_task
 from read_fixtures import timing
-from test_seal_logic import HOSTVARS, bgp_task
+from test_seal_logic import HOSTVARS
 
 FIXTURES = Path(__file__).parent / 'fixtures'
 CELL = c.Cell.from_dict({'vrf': 'default', 'protocol': 'ospfv2', 'process': '1'})
@@ -56,11 +57,7 @@ def plan_for(monkeypatch, platform, interfaces, *, interval=5, required=3, prese
                         cell=CELL, category='ospf') for n, name in enumerate(interfaces, 1)]
     items = [replace(item, rows=rows(item)) for item in items]
     monkeypatch.setattr(obligations, 'derive', lambda intents: items)
-    task = bgp_task(1, device, '10.100.0.2', '65002', '65001')
-    if platform == EOS:
-        from test_intent import EOS_ACTION, config_task
-        task = config_task(1, device, [{'neighbor_address': '10.100.0.1', 'remote_as': '65001'}],
-                           action=EOS_ACTION, as_number='65002').to_dict()
+    task = probe_task(monkeypatch, device, platform)
     policy = planning.SamplingPolicy(initial_delay=0, interval=interval, required_samples=required)
     plan = planning.build_plan([task], HOSTVARS, sampling_policy=policy, preservation_enabled=preservation)
     plan.run_id, plan.observation_started_at = 'ospf-set-gate', 0

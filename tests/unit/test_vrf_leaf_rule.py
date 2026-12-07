@@ -32,11 +32,21 @@ GUARD = (c.FieldIn("being_deleted", frozenset({True})), c.OneOf(frozenset()))
 
 def test_the_adapter_declares_which_actions_use_the_rule():
     # The registry is collected from the adapters, so core code names no action.
-    assert bindings.PROOF_ACTIONS >= frozenset({GLOBAL, LEGACY, "arista.eos.eos_vrf",
-                                               "cisco.ios.ios_vrf_address_family", "cisco.ios.ios_vrf_interfaces", "cisco.ios.ios_l3_interfaces",
-                                               "arista.eos.eos_l3_interfaces", "arista.eos.eos_vrf_global"})
+    assert bindings.PROOF_ACTIONS == frozenset({"arista.eos.eos_bgp_address_family", "arista.eos.eos_bgp_global",
+                                                "cisco.ios.ios_bgp_global", GLOBAL, LEGACY, "arista.eos.eos_vrf", "arista.eos.eos_vrf_global",
+                                                "cisco.ios.ios_vrf_address_family", "cisco.ios.ios_vrf_interfaces",
+                                                "arista.eos.eos_l3_interfaces", "cisco.ios.ios_l3_interfaces",
+                                                "community.okd.k8s", "redhat.openshift.k8s", "kubernetes.core.k8s",
+                                                "kubernetes.core.k8s_json_patch", "cisco.ios.ios_acls", "arista.eos.eos_acls",
+                                                "cisco.ios.ios_lacp", "arista.eos.eos_lacp",
+                                                "arista.eos.eos_lacp_interfaces", "cisco.ios.ios_lacp_interfaces",
+                                                "arista.eos.eos_lag_interfaces", "cisco.ios.ios_lag_interfaces",
+                                                "arista.eos.eos_acl_interfaces", "cisco.ios.ios_acl_interfaces",
+                                                "cisco.ios.ios_ospfv2", "arista.eos.eos_ospfv2",
+                                                "cisco.ios.ios_ospfv3", "arista.eos.eos_ospfv3",
+                                                "cisco.ios.ios_ospf_interfaces", "arista.eos.eos_ospf_interfaces"})
     assert proof.is_migrated(GLOBAL)
-    for action in ("cisco.ios.ios_bgp_global", None):
+    for action in ("example.collection.unadmitted", None):
         assert not proof.is_migrated(action)
 
 

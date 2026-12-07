@@ -198,9 +198,10 @@ def test_public_result_matches_bcba925_construction(tmp_path, case, unclaimed):
     else:
         decision, plan, frag = integrated(
             "Idle" if case == "fail" else "Established", 5, enabled=case != "disabled",
+            extra_records=[{"sequence": 2, "host": "unclaimed-01", "action": "cisco.ios.ios_config"}] if unclaimed else [],
         )
         body, _ = deciding.build_body_and_counts(plan, [frag])
-    if unclaimed:
+    if unclaimed and case == "no_preservation":
         decision = replace(decision, coverage=[unclaimed_record(device="unclaimed-01")])
     written = artifact.write(tmp_path, "run-1", decision, body, {})
     count = {"tasks": 2, "obligations": len(body["obligations"]),

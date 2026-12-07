@@ -12,6 +12,7 @@ from uuid import UUID
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import cluster_projection as p
+from ansible_collections.converg.verify.plugins.plugin_utils.proof import Recipe, same
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation, _plain
 
 CELL = c.Cell.from_dict({"vrf": "default", "afi": "ipv4", "safi": "unicast"})
@@ -139,6 +140,7 @@ ATTRIBUTES = (
     c.Attribute("present", c.Kind.PRESENCE, lambda v: type(v) is bool, "boolean"),
     c.Attribute("uid", c.Kind.SCALAR, uid_domain, "object UID"),
     c.Attribute("generation", c.Kind.SCALAR, lambda v: type(v) is int and v >= 0, "generation"),
+    c.Attribute("minimum_generation", c.Kind.SCALAR, lambda v: type(v) is int and v >= 0, "minimum object generation"),
     c.Attribute("record_kind", c.Kind.SCALAR, lambda v: v in {"routeadvertisements", "frrconfiguration"}, "resource kind"),
     c.Attribute("advertisements", c.Kind.SET, lambda v: isinstance(v, (tuple, list, frozenset)), "advertisement types"),
     c.Attribute("network_selectors", c.Kind.SEQUENCE, _sequence, "network selectors"),
@@ -547,6 +549,10 @@ def rows_for(item):
             detail="the observed configuration differs from the task",
         )
     ]
+    if "generation" in item.expected:
+        rows.append(c.Row(item.subject, "generation", c.AtLeast(item.expected["generation"]), c.Polarity.ASSERTED,
+                          "point", "point", "object generation returned by the task",
+                          detail="the observed object predates the task response"))
     if item.kind == CONFIGURED:
         rows.append(
             c.Row(
@@ -671,6 +677,8 @@ def omega(intents):
         if kind == REALIZED:
             configuration["advertisements"] = sorted(configuration["advertisements"])
         expected = {"configuration": configuration_entries(configuration), "uid": intent.get("uid").split("-")}
+        if intent.get("minimum_generation") is not None:
+            expected["generation"] = intent.get("minimum_generation")
         identity = hashlib.sha256(repr((intent.subject, kind)).encode()).hexdigest()[:16]
         item = Obligation(identity, intent.device, kind, intent.peer, expected, cell=intent.cell, category="advertisement")
         yield replace(item, rows=rows_for(item))
@@ -943,4 +951,58 @@ CATEGORY = c.Category(
     select_scope=select_scope,
     deletion_context=DELETION_CONTEXT,
     deletion_history=EARLIER_CONTEXT,
+)
+
+def _component_matches(record, value):
+    component = record["component"]
+    if component is None or component == {"exact": True}:
+        return same(value, record["value"])
+    if "member" in component:
+        return isinstance(value, list) and record["value"] in value and same(component["member"], record["value"])
+    if "slot" in component:
+        return isinstance(value, dict) and component["slot"] in value and same(value[component["slot"]], record["value"])
+    position = component.get("position")
+    return (isinstance(value, list) and type(position) is int and 0 <= position < len(value)
+            and same(value[position], record["value"]))
+
+
+def _cluster_support(record, subject, item, row):
+    # Rebuild the category's check from sealed scope and identity. This also verifies
+    # the exact selectors, quantifier and absence handling of a withdrawal set row.
+    if row not in rows_for(item):
+        return False
+    field = record["attribute"]
+    if field == "record_kind":
+        return record["value"] == ("frrconfiguration" if item.kind == CONFIGURED else "routeadvertisements")
+    if field == "present":
+        return record["value"] is True
+    if field in ("uid", "minimum_generation"):
+        return row.expected.value == record["value"]
+    entries = item.expected["selection" if item.kind == WITHDRAWN else "configuration"]
+    values = configuration_value(entries)
+    return field in values and _component_matches(record, values[field])
+
+
+def required_proof_fields(record, item):
+    if item.kind == WITHDRAWN and record["attribute"] in SELECTOR_NAMES:
+        return ("generated", "realized")
+    return None
+
+
+PROOF_RECIPE_VERSION = "advertisement.v1"
+PROOF_RECIPES = (
+    Recipe("advertisement.generation", "advertisement", {REALIZED, CONFIGURED}, "minimum_generation", "typed",
+           row_field="generation", row_check=_cluster_support),
+    *(Recipe("advertisement." + field, "advertisement", {REALIZED, CONFIGURED}, field,
+             "typed", row_field="uid", row_check=_cluster_support) for field in ("present", "record_kind", "uid")),
+    *(Recipe("advertisement.configuration." + field, "advertisement", {REALIZED, CONFIGURED}, field,
+             "typed", row_field="configuration", row_check=_cluster_support) for field in (*SELECTOR_NAMES, "routers")),
+    Recipe("advertisement.withdrawn.present", "advertisement", {WITHDRAWN}, "present", "typed", polarity="absent",
+           row_polarity=c.Polarity.ABSENT, row_check=_cluster_support),
+    Recipe("advertisement.withdrawn.kind", "advertisement", {WITHDRAWN}, "record_kind", "typed", row_field="present",
+           row_polarity=c.Polarity.ABSENT, row_check=_cluster_support),
+    Recipe("advertisement.withdrawn.uid", "advertisement", {WITHDRAWN}, "uid", "typed", row_check=_cluster_support),
+    *(Recipe("advertisement.withdrawn." + check + "." + field, "advertisement", {WITHDRAWN}, field, "typed",
+             row_field=check, temporal="stable", ceiling="points", row_check=_cluster_support)
+      for field in SELECTOR_NAMES for check in ("generated", "realized")),
 )

@@ -161,17 +161,22 @@ def target_conflict(fields, variables):
         server = next(item['cluster']['server'] for item in configuration['clusters'] if item['name'] == selected['cluster'])
         return server
 
+    def address(server):
+        url = urlsplit(server)
+        ports = {"http": 80, "https": 443}
+        if url.scheme not in ports or not url.hostname or url.query or url.fragment:
+            raise ValueError("invalid cluster endpoint")
+        return url.scheme, url.hostname, url.port or ports[url.scheme], url.path.rstrip("/")
+
     target = fields.get('target') or {}
-    if not target or (not target.get('host') and not target.get('kubeconfig')):
+    if not target:
         return False
+    config = target.get('kubeconfig')
+    if not target.get('host') and (not config or config == 'VALUE_SPECIFIED_IN_NO_LOG_PARAMETER'):
+        return True
     try:
         reader_server = endpoint(variables['converg_kubeconfig'], variables['converg_context'])
-        task_server = target.get('host')
-        if not task_server and target.get('kubeconfig') != 'VALUE_SPECIFIED_IN_NO_LOG_PARAMETER':
-            task_server = endpoint(target['kubeconfig'], target.get('context'))
-        if not task_server:
-            return False
-        left, right = urlsplit(reader_server), urlsplit(task_server)
-        return (left.scheme, left.hostname, left.port or 443) != (right.scheme, right.hostname, right.port or 443)
+        task_server = target.get('host') or endpoint(config, target.get('context'))
+        return address(reader_server) != address(task_server)
     except Exception:  # noqa: BLE001
         raise ValueError('cluster_target_unresolved: cannot compare the declared cluster endpoints') from None

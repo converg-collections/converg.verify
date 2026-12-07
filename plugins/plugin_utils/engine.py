@@ -12,6 +12,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.contract import (
     STATE_SEMANTICS,
     Assertion,
     AssertionSet,
+    AtLeast,
     Cell,
     Conditional,
     Derived,
@@ -741,6 +742,8 @@ def evaluate_expectation(expected, actual, fact=None):
                 return replace(outcome, detail=detail)
             return outcome
         return _condition_unmet(expected, fact)
+    if isinstance(expected, AtLeast):
+        return _comparison(type(actual) is int and actual >= expected.value)
     if isinstance(expected, Equals):
         return _comparison(values_equal(actual, expected.value))
     if isinstance(expected, OneOf):
@@ -829,6 +832,8 @@ def _subsequence(expected, actual, fact):
 
 
 def _expectation_text(expected):
+    if isinstance(expected, AtLeast):
+        return f"at least {expected.value}"
     if isinstance(expected, Equals):
         return f"equals {expected.value!r}"
     if isinstance(expected, OneOf):

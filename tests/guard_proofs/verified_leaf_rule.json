@@ -51,8 +51,8 @@
  [
   "leaf-rule-row-subject-is-matched",
   "plugins/plugin_utils/proof.py",
-  "            or obligation.cell != subject.cell or row.subject != subject",
-  "            or obligation.cell != subject.cell",
+  "elif not isinstance(row, c.Row) or row.subject != subject:",
+  "elif not isinstance(row, c.Row):",
   "tests/unit/test_vrf_leaf_rule.py::test_a_row_that_does_not_prove_the_contribution_is_an_integrity_failure[device]"
  ],
  [
@@ -226,8 +226,8 @@
  [
   "leaf-rule-implicit-gate-by-action",
   "plugins/plugin_utils/proof.py",
-  "        if is_migrated(expression[\"action\"]) and not record[\"origins\"] and not _implicit_holds(record, expression):",
-  "        if expression[\"entry\"] is not None and not record[\"origins\"] and not _implicit_holds(record, expression):",
+  "        if is_migrated(expression[\"action\"]) and not record[\"origins\"] and not _implicit_holds(record, expression, context(expression).fields):",
+  "        if expression[\"entry\"] is not None and not record[\"origins\"] and not _implicit_holds(record, expression, context(expression).fields):",
   "tests/unit/test_vrf_leaf_rule.py::test_resolve_names_each_broken_identity"
  ],
  [
@@ -1038,7 +1038,7 @@
  [
   "leaf-rule-checks-every-inherited-vrf",
   "plugins/plugin_utils/proof.py",
-  "        if demands != _source_demands(links, context.contributions, contributions, expressions, role):",
+  "        if demands != _source_demands(links, context.locations, role):",
   "        if False:",
   "tests/unit/test_vrf_batch2_leaf_rule.py::test_removing_one_inherited_rd_from_the_requirement_is_refused"
  ],

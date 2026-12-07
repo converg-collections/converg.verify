@@ -531,8 +531,30 @@ def test_tasks_skipped_by_when_carry_no_unclaimed_coverage():
             {"sequence": task["sequence"], "device": task["host"], "action": task["action"], "path": None,
              "disposition": "irrelevant", "reason": None}]
     assert [item for item in plan.coverage if item["disposition"] == "unclaimed"] == []
-    assert {item["disposition"] for item in plan.coverage} == {"irrelevant", "verified"}
-    assert plan.obligations
+    assert {item["disposition"] for item in plan.coverage} == {"irrelevant", "blocking"}
+    assert plan.problems and all(code == "INTEGRITY_FAILED" and "Recapture" in detail for code, detail in plan.problems)
+    assert plan.obligations == []
+
+
+def test_current_vendor_tasks_verify_on_their_router_and_remain_irrelevant_when_skipped(callback):
+    from test_bgp_peer_groups import _result, global_args
+
+    for action, vendor in ((IOS, "ios"), (EOS, "eos")):
+        args = global_args(vendor, {"neighbor_address": "10.0.0.2", "remote_as": "65003"})
+        for host in ("ios-01", "eos-01"):
+            result = _result(action, args, host)
+            if host == vendor + "-01":
+                callback.v2_runner_on_ok(result)
+            else:
+                callback.v2_runner_on_skipped(result)
+    current = records()
+    plan = planning.build_plan(current, BGP_PAIR, preservation_enabled=False)
+    assert plan.problems == []
+    for task in current:
+        dispositions = {row["disposition"] for row in plan.coverage if row["sequence"] == task["sequence"]}
+        assert dispositions == ({"irrelevant"} if task["skipped"] else {"verified"})
+    assert {claim.device for claim in plan.obligations} == {"ios-01", "eos-01"}
+
 
 
 @pytest.mark.parametrize("raw", [

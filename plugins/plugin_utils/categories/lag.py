@@ -11,6 +11,7 @@ from dataclasses import replace
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils import interfaces, packs
+from ansible_collections.converg.verify.plugins.plugin_utils.proof import Recipe
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
 CELL = c.Cell()
@@ -483,4 +484,20 @@ CATEGORY = c.Category(
         lambda cell, count=None: "bundle members healthy at read",
         population=(c.FieldIn("kind", {"member"}),),
     ),
+)
+
+
+PROOF_RECIPE_VERSION = "lag.v1"
+PROOF_RECIPES = (
+    Recipe("lag.member.present", "lag", {"lag.member.present"}, "bundle", "equals"),
+    Recipe("lag.member.mode", "lag", {"lag.member.mode"}, "mode", "equals"),
+    Recipe("lag.bundle.member", "lag", {"lag.bundle.members"}, "members", "member", exact_kind=True),
+    Recipe("lag.bundle.members", "lag", {"lag.bundle.members"}, "members", "exact", exact_kind=True),
+    Recipe("lag.bundle.max_bundle", "lag", {"lag.bundle.max_bundle"}, "max_bundle", "equals",
+           row_field="lacp_max_bundle"),
+    Recipe("lag.lacp.fast_switchover", "lag", {"lag.lacp.fast_switchover"}, "fast_switchover", "equals",
+           row_field="lacp_fast_switchover"),
+    Recipe("lag.lacp.port_priority", "lag", {"lag.lacp.port_priority"}, "actor_port_priority", "equals"),
+    Recipe("lag.lacp.rate", "lag", {"lag.lacp.rate"}, "rate", "equals"),
+    Recipe("lag.lacp.system_priority", "lag", {"lag.lacp.system_priority"}, "system_priority", "equals"),
 )

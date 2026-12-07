@@ -3,10 +3,11 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from ansible_collections.converg.verify.plugins.plugin_utils import engine
+from ansible_collections.converg.verify.plugins.plugin_utils import engine, proof
 from ansible_collections.converg.verify.plugins.plugin_utils.adapting import UnclaimedReasons
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import advertisement as a
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import cluster_projection as p
@@ -46,6 +47,18 @@ def objects(value):
     if value.get("kind") == "List":
         return objects(value.get("items"))
     return [value] if "kind" in value else []
+
+
+def located_definitions(value, path="resource_definition"):
+    """Keep the written list positions when flattening Kubernetes manifests."""
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from located_definitions(item, f"{path}[{index}]")
+    elif isinstance(value, Mapping):
+        if value.get("kind") == "List":
+            yield from located_definitions(value.get("items"), path + ".items")
+        elif "kind" in value:
+            yield path, value
 
 
 def inline_objects(definitions, returned, args):
@@ -149,6 +162,66 @@ def gaps(obj, prefix):
     return found
 
 
+# Dynamic label names and secret references stay inside the typed object projection.
+# Coverage paths use only these known schema fields and numeric positions.
+SPEC_FIELDS = {"advertisements": "advertisements", "networkSelectors": "network_selectors",
+               "frrConfigurationSelector": "frr_configuration_selector", "nodeSelector": "node_selector",
+               "bgp": "routers"}
+DEFINITION_PATHS = (
+    "apiVersion", "kind", "metadata.name", "metadata.namespace", "metadata.uid",
+    "spec.advertisements", "spec.advertisements[]", "spec.networkSelectors", "spec.networkSelectors[].networkSelectionType",
+    *(f"spec.{field}.{slot}" for field in ("frrConfigurationSelector", "nodeSelector")
+      for slot in ("matchLabels", "matchExpressions")),
+    "spec.frrConfigurationSelector", "spec.nodeSelector", "spec.bgp.routers", "spec.bgp.routers[]",
+)
+
+
+def definition_links(obj, definition, state):
+    """Bind each written object option to the stored component its projection keeps."""
+    root = obj["location"]
+    paths = {}
+    for field in ("apiVersion", "kind"):
+        if field in definition:
+            paths[root + "." + field] = ("record_kind", None)
+    meta = definition.get("metadata") or {}
+    for field in ("name", "namespace"):
+        if meta.get(field) is not None and (field == "name" or obj["record_kind"] == "frrconfiguration"):
+            paths[root + ".metadata." + field] = ("record_kind", None)
+    if meta.get("uid") == obj["uid"] and obj["uid"] is not None:
+        paths[root + ".metadata.uid"] = ("uid", None)
+    config = obj["configuration"] or {}
+    for source, value in (definition.get("spec") or {}).items():
+        attr = SPEC_FIELDS.get(source)
+        if attr not in config:
+            continue
+        base = root + ".spec." + source
+        if source == "bgp":
+            if "routers" not in value:
+                continue
+            base += ".routers"
+            value = value["routers"]
+        if state != "absent":
+            paths[base] = (attr, {"exact": True})
+        if source in ("nodeSelector", "frrConfigurationSelector"):
+            for slot in ("matchLabels", "matchExpressions"):
+                if slot in (value or {}):
+                    paths[base + "." + slot] = (attr, {"slot": slot})
+        elif source == "advertisements":
+            for index, member in enumerate(value):
+                if member == "PodNetwork":
+                    paths[f"{base}[{index}]"] = (attr, {"member": member})
+        elif source == "networkSelectors":
+            position = 0
+            for index, item in enumerate(value):
+                if item.get("networkSelectionType") == "DefaultNetwork":
+                    paths[f"{base}[{index}].networkSelectionType"] = (attr, {"position": position})
+                    position += 1
+        elif source == "bgp":
+            for index in range(len(value)):
+                paths[f"{base}[{index}]"] = (attr, {"position": index})
+    return paths
+
+
 class Adapter:
     platform = PLATFORM.platform
     category = a.CATEGORY
@@ -157,6 +230,9 @@ class Adapter:
     engine_states = MappingProxyType({"present": "replaced", "patched": "replaced", "absent": "deleted"})
     argspec_module = "ansible_collections.converg.verify.plugins.plugin_utils.bindings.k8s_spec"
     accepts_result = True
+    proof = True
+    proof_entry_pattern = r"objects\[\d+\]"
+    proof_state_paths = frozenset({"state"})
 
     def __init__(self, action, patch=False):
         self.action = action
@@ -174,7 +250,6 @@ class Adapter:
         )
 
     def extract(self, args, result=None, written=None):
-        del written
         # Unknown objects and annotations never enter the captured task body.
         state = "patched" if self.patch else args.get("state", "present")
         state = state if state in {"present", "patched", "absent"} else "unsupported"
@@ -191,21 +266,22 @@ class Adapter:
             value = args.get(key)
             if value is not None:
                 fields["target"][key] = value if isinstance(value, str) else WITHHELD
-        definitions = objects(args.get("resource_definition", args.get("definition")))
+        located = dict(located_definitions(args.get("resource_definition", args.get("definition"))))
+        definitions = list(located.values())
         returned = objects((result or {}).get("result")) or objects((result or {}).get("results"))
         source = returned or definitions
         if state == "absent":
-            self._deleted(fields, definitions, returned, args)
-            return self._leaves(fields, args)
+            self._deleted(fields, located, returned, args)
+            return self._leaves(fields, args, written)
         try:
             if definitions and not self.patch and not args.get("src"):
-                for index, definition in enumerate(definitions):
-                    root = f"resource_definition[{index}]" if len(definitions) > 1 else "resource_definition"
+                for root, definition in located.items():
                     fields["gaps"].extend(gaps(definition, root))
                 source = inline_objects(definitions, returned, args)
                 fields["intent_source"] = "definition"
+            roots = list(located) if fields["intent_source"] == "definition" else []
             for index, obj in enumerate(source):
-                root = f"resource_definition[{index}]" if len(source) > 1 else "resource_definition"
+                root = roots[index] if roots else (f"resource_definition[{index}]" if len(source) > 1 else "resource_definition")
                 kind = KINDS.get((obj.get("apiVersion"), obj.get("kind")))
                 metadata = obj.get("metadata") or {}
                 identity = {
@@ -249,6 +325,7 @@ class Adapter:
                         continue
                 fields["objects"].append(
                     {
+                        "location": root,
                         "identity": identity,
                         "admitted": True,
                         "record_kind": kind,
@@ -261,9 +338,9 @@ class Adapter:
         except Exception:  # noqa: BLE001
             fields["objects"] = []
             fields["invalid"] = ["resource_definition"]
-        return self._leaves(fields, args)
+        return self._leaves(fields, args, written)
 
-    def _deleted(self, fields, definitions, returned, args):
+    def _deleted(self, fields, located, returned, args):
         """Keep what a delete removed: identity, the uid the API returned, and the projected selectors.
 
         kubernetes.core answers a delete with a v1 Status, so the selectors come from the task's
@@ -274,7 +351,8 @@ class Adapter:
         """
         statuses = [obj for obj in returned if (obj.get("apiVersion"), obj.get("kind")) == ("v1", "Status")]
         stored = [obj for obj in returned if (obj.get("apiVersion"), obj.get("kind")) != ("v1", "Status")]
-        source = definitions or stored
+        source = list(located.values()) or stored
+        roots = list(located)
         named = None
         if (not source and statuses and isinstance(args.get("name"), str) and not args.get("delete_all")
                 and not args.get("label_selectors")
@@ -287,7 +365,7 @@ class Adapter:
                 fields["spec_unknown"] = True
                 fields["invalid"].append("resource_definition")
             for index, obj in enumerate(source):
-                root = f"resource_definition[{index}]" if len(source) > 1 else "resource_definition"
+                root = roots[index] if roots else (f"resource_definition[{index}]" if len(source) > 1 else "resource_definition")
                 kind = KINDS.get((obj.get("apiVersion"), obj.get("kind")))
                 metadata = obj.get("metadata") or {}
                 if obj is not named:
@@ -323,6 +401,7 @@ class Adapter:
                     }
                 fields["objects"].append(
                     {
+                        "location": root,
                         "identity": {
                             "apiVersion": obj.get("apiVersion"),
                             "kind": obj.get("kind"),
@@ -339,14 +418,133 @@ class Adapter:
             fields["objects"] = []
             fields["invalid"] = ["resource_definition"]
 
-    def _leaves(self, fields, args):
-        fields["leaf_paths"] = sorted(
-            set(fields["leaf_paths"] + fields["gaps"] + [k for k in self.claimed_fields if args.get(k) is not None])
-        )
-        if args.get("src") or self.patch:
-            fields["gaps"].append("src" if args.get("src") else "patch")
-        fields["leaf_paths"] = sorted(set(fields["leaf_paths"] + fields["gaps"]))
+    def _leaves(self, fields, args, written):
+        located = dict(located_definitions(args.get("resource_definition", args.get("definition"))))
+        has_definition = bool(located) and (written is None or any(
+            path.startswith(("resource_definition", "definition")) for path in written))
+        gaps = set(fields["gaps"])
+        paths = {key for key in self.claimed_fields if args.get(key) is not None
+                 and (written is None or key in written)}
+        options = written if written is not None else {key for key, value in args.items() if value is not None}
+        for option in ("template", "server_side_apply.field_manager"):
+            if any(path == option or path.startswith((option + ".", option + "[")) for path in options):
+                paths.add(option)
+        apply_options = args.get("server_side_apply")
+        if written is None and isinstance(apply_options, Mapping) and apply_options.get("field_manager") is not None:
+            paths.add("server_side_apply.field_manager")
+        if has_definition:
+            for location in located:
+                for prefix in re.finditer(r"\.items(?=\[)", location):
+                    wrapper = location[:prefix.start()]
+                    gaps.add(wrapper + ".kind")
+                    if written is not None and wrapper + ".apiVersion" in written:
+                        gaps.add(wrapper + ".apiVersion")
+            paths.add("resource_definition")
+        else:
+            paths.discard("resource_definition")
+        if "src" in options:
+            gaps.add("src")
+        if self.patch and any(path == "patch" or path.startswith("patch[") for path in options):
+            gaps.add("patch")
+        gaps.update(paths & {"apply", "template", "server_side_apply.field_manager"})
+        entries = []
+        for index, obj in enumerate(fields["objects"]):
+            if not obj.get("admitted"):
+                continue
+            entry = f"objects[{index}]"
+            kind = obj["record_kind"]
+            identity = obj["identity"]
+            key = (identity["namespace"] + "/" if kind == "frrconfiguration" else "") + identity["name"]
+            implicit = [{"attribute": attr, "component": component, "rule": "cluster_stored_value"}
+                        for attr, component in self._parts(fields, obj)]
+            entries.append({"entry": entry, "category": "advertisement", "key": key,
+                            "cell": a.CELL.to_dict(), "implicit": implicit})
+            for option, name in (("kind", "kind"), ("name", "name"), ("api_version", "apiVersion"),
+                                 ("namespace", "namespace")):
+                if option in paths and (args[option] != identity[name] or option == "namespace" and kind != "frrconfiguration"):
+                    gaps.add(option)
+            obj["source_fields"] = {}
+            if has_definition:
+                location = obj["location"]
+                if location in located:
+                    definition = located[location]
+                    obj["source_fields"] = definition_links(obj, definition, fields["state"])
+                    paths.update(obj["source_fields"])
+                    meta = definition.get("metadata") or {}
+                    for key in ("namespace", "uid", "generation", "resourceVersion", "labels"):
+                        leaf = location + ".metadata." + key
+                        if key in meta and leaf not in obj["source_fields"]:
+                            gaps.add(leaf)
+        if fields["target"].get("kubeconfig") == WITHHELD:
+            gaps.add("kubeconfig")
+        if "context" in paths and not fields["target"].get("kubeconfig"):
+            gaps.add("context")
+        if not entries:
+            gaps.update(paths)
+        fields["gaps"] = sorted(gaps)
+        fields["leaf_paths"] = sorted(paths | gaps)
+        fields["proof"] = {"version": proof.CAPTURE_PROOF_VERSION, "entries": entries, "leaves": [
+            ({"path": path, "no_claim": "no_admission_for_leaf", "rule": "cluster_gap"} if path in gaps else
+             {"path": path, "role": "state" if path == "state" else self.proof_source_role(path)})
+            for path in fields["leaf_paths"]]}
         return fields
+
+    @staticmethod
+    def _parts(fields, obj):
+        selectors = obj["configuration"] or {}
+        for attr in ("record_kind", "present", "uid"):
+            if attr != "uid" or obj["uid"] is not None:
+                yield attr, None
+        if "generation" in obj:
+            yield "minimum_generation", None
+        for name, value in selectors.items():
+            spec = a.CATEGORY.attribute(name)
+            assertion = a.c.Assertion(name, value, a.c.Polarity.ASSERTED)
+            for component, _ in proof.components(spec.kind, assertion, fields["state"] != "absent"):
+                yield name, component
+
+    @staticmethod
+    def proof_source_fields(fields):
+        # The local endpoint and credential file are needed only when comparing targets at seal.
+        stored = {key: value for key, value in fields.items() if key != "target"}
+        stored["objects"] = [obj if obj.get("admitted") else {"admitted": False}
+                             for obj in fields.get("objects", ())]
+        return stored
+
+    @staticmethod
+    def projected_path(path):
+        match = re.fullmatch(r"resource_definition(?:\[\d+\]|\.items\[\d+\])*\.(.+)", path)
+        return bool(match and re.sub(r"\[\d+\]", "[]", match[1]) in DEFINITION_PATHS)
+
+    def proof_source_role(self, path):
+        if self.projected_path(path) or path in {"resource_definition", "name", "api_version", "kind", "namespace", "kubeconfig", "host", "context"}:
+            return "sources"
+        return None
+
+    def proof_source_links(self, path, fields):
+        result = []
+        for index, obj in enumerate(fields["objects"]):
+            if not obj.get("admitted"):
+                continue
+            if path in obj["source_fields"]:
+                attr, component = obj["source_fields"][path]
+                result.append((f"objects[{index}]", attr, component))
+            elif path == "resource_definition":
+                result.extend((f"objects[{index}]", attr, component)
+                              for attr, component in obj["source_fields"].values())
+                result.append((f"objects[{index}]", "present", None))
+            elif not path.startswith("resource_definition"):
+                result.extend((f"objects[{index}]", attr, component) for attr, component in self._parts(fields, obj)
+                              if attr in ("present", "record_kind", "uid"))
+        return result
+
+    def proof_implicit_holds(self, rule, record, expression):
+        return (rule == "cluster_stored_value" and expression["category"] == "advertisement"
+                and record["attribute"] in {"present", "record_kind", "uid", "minimum_generation", *a.SELECTOR_NAMES, "routers"})
+
+    def proof_no_claim_holds(self, rule, path, context=None):
+        return bool(rule == "cluster_gap" and context is not None and context.fields is not None
+                    and path in context.fields["gaps"])
 
     def invalid_fields(self, fields):
         return tuple(fields.get("invalid", ())) + tuple(fields.get("alias_conflicts", ()))
@@ -384,14 +582,14 @@ class Adapter:
                 "present": True,
                 "record_kind": obj["record_kind"],
                 "uid": obj["uid"],
-                "generation": obj["generation"],
+                "minimum_generation": obj["generation"],
                 **obj["configuration"],
             }
             values["advertisements"] = frozenset(values["advertisements"]) if "advertisements" in values else frozenset()
             if obj["record_kind"] == "frrconfiguration":
                 del values["advertisements"]
             # A stored object is a complete snapshot; later results replace its earlier snapshot.
-            result.append(engine.assert_named(a.CATEGORY, binding, subject, values, state="replaced"))
+            result.append(engine.assert_named(a.CATEGORY, binding, subject, values, state="replaced", resets=frozenset(values)))
         return result
 
     def withdrawal(self, device, fields, binding):

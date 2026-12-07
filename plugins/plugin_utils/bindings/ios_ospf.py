@@ -721,7 +721,7 @@ _I3_FOREIGN = (
 )
 _I3_LINES = (
     _I_START_LINE, _I3_LINK_LINE, _I3_AREA_LINE, _I3_NETWORK_LINE, _I_STATE_LINE, _I3_DR_LINE,
-    _I3_BDR_LINE, _I_COUNTS_LINE, _I_ADJACENT_LINE, _I_TAIL_LINE, *_I3_FOREIGN,
+    _I3_BDR_LINE, _I_COUNTS_LINE, _I_ADJACENT_LINE, _I_TAIL_LINE, _I_PASSIVE_LINE, _I_HELLO_DUE_LINE, *_I3_FOREIGN,
 )
 _NETWORK_TYPES_V3 = {"BROADCAST": "broadcast"}
 
@@ -774,8 +774,7 @@ def parse_interface_v3(raw: str) -> ParseResult:
     address is the link-local address; OSPFv3 prints no prefix length, so it is
     None. DR and BDR lines name router ids with the elected router's link-local
     address. Only the BROADCAST network type is captured; any other type reads
-    only the block's identity, as on OSPFv2. The passive marker of an OSPFv3
-    interface is not captured (O5e), so passive is None and no line sets it.
+    only the block's identity, as on OSPFv2. O5e supplies the passive-interface marker.
 
     Empty output is the whole-cell part cell_not_readable, as for the neighbor read.
     """
@@ -893,6 +892,11 @@ def _interface_v3(start: re.Match, lines: list[str]) -> tuple[dict, list]:
         return record.values({**identity, **shaped}, where), record.parts
     _tail(lines, _I_TAIL, where)
     _screen(lines, _I3_LINES, where)
+    passive = _one(lines, _I_PASSIVE_LINE, where, record, required=False)
+    hello_due = _one(lines, _I_HELLO_DUE_LINE, where, record, required=False)
+    if passive is not None and hello_due is not None:
+        raise PackError('OSPFv3 interface has both passive and running hello markers')
+    identity["passive"] = f.UNREAD if f.UNREAD in (passive, hello_due) else True if passive is not None else _passive(hello_due)
     link = _one(lines, _I3_LINK_LINE, where, record)
     status = _one(lines, _I_STATE_LINE, where, record)
     counts = _one(lines, _I_COUNTS_LINE, where)
@@ -972,10 +976,15 @@ def parse_process_any(raw: str) -> ParseResult:
     return _parse_process(raw, vrf=None, process=None)
 
 
-def _parse_process(raw, *, vrf, process):
+def parse_process_v3(raw: str) -> ParseResult:
+    """Read the default IPv6 OSPF process from the O5c command."""
+    return _parse_process(raw, vrf="default", process="1", protocol="ospfv3")
+
+
+def _parse_process(raw, *, vrf, process, protocol="ospf"):
     if not isinstance(raw, str):
         raise PackError('OSPF process output must be text')
-    header = re.compile(r'Routing Process "ospf (?P<process>\d+)" with ID (?P<router_id>\S+)')
+    header = re.compile(rf'Routing Process "{protocol} (?P<process>\d+)" with ID (?P<router_id>\S+)')
     blocks, current = [], None
     for line in raw.splitlines():
         text = line.strip()
@@ -1064,7 +1073,8 @@ READS = (
            True, enumerates=True,
            parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
            key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
-    # OSPFv3 process 1 in the default VRF. No OSPFv3 process read is captured (O5c).
+    c.Read(f.PROCESS_READ, OSPFV3_CELL, 'show ipv6 ospf', parse_process_v3,
+           True, enumerates=True, key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
     c.Read(f.INTERFACE_READ, OSPFV3_CELL, 'show ipv6 ospf interface', parse_interface_v3,
            True, enumerates=True, key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
     c.Read(f.NEIGHBOR_READ, OSPFV3_CELL, 'show ipv6 ospf neighbor detail', parse_neighbor_detail_v3,

@@ -274,9 +274,11 @@ def test_planted_secrets_through_observe_decide_publish_and_enforce(monkeypatch,
                 f'      neighbor 192.0.2.77 description {tokens[1]}\n')
     if damage == 'bad_process':
         raw = raw.replace(f'router bgp {local}\n', f'router bgp {tokens[3]}\n')
-    plan = plan_for(global_task(platform, local, [peer(address, remote)]))
+    task = global_task(platform, local, [peer(address, remote)])
+    plan = plan_for(task)
     device = plan.devices[0]
     run = spool.open_run(base_dir=tmp_path / 'spool')
+    spool.append_task(run, task)
     spool.seal_run(run)
     plan.run_id, plan.observation_started_at = run.token, monotonic()
     sealed = {**plan.to_dict(), 'digest': plan.digest()}
@@ -765,6 +767,8 @@ def test_vrf_name_from_a_later_family_intent_is_allowed():
                     captured_af_task(2, [{'afi': 'ipv4', 'vrf': 'NEW', 'neighbor': [
                         {'peer': '10.255.95.1', 'activate': True}]}], as_number='65002'))
     assert vrf_absence(plan).expected['named'] == ('NEW', 'default')
+    state = next(row for row in plan.coverage if (row['sequence'], row['path']) == (1, 'state'))
+    assert (state['disposition'], state['reason']) == ('unclaimed', 'no_reader_for_leaf')
 
 
 def test_vrfs_is_not_admitted_or_claimed_on_ios():

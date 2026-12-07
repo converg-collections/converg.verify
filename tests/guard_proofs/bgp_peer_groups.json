@@ -221,7 +221,7 @@
     "plugins/plugin_utils/planning.py",
     "    _withdrawn_coverage(plan, applied)\n",
     "",
-    "tests/unit/test_bgp_peer_groups.py::test_a_member_on_the_same_address_unlabels_every_task[member-first-merged-merged-eos]"
+    "tests/unit/test_bgp_peer_groups.py::test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task"
   ],
   [
     "planner-withdrawn-hook-name",
@@ -256,13 +256,13 @@
     "plugins/plugin_utils/planning.py",
     "    touched = {sequence for sequence, _path in withdrawn} - {\n        item[\"sequence\"] for item in plan.coverage if item[\"path\"] is not None and item[\"disposition\"] == \"verified\"}\n",
     "    touched = {sequence for sequence, _path in withdrawn}\n",
-    "tests/unit/test_bgp_peer_groups.py::test_a_neighbor_without_a_remote_as_beside_a_plain_one_keeps_the_run[merged-ios]"
+    "tests/unit/test_bgp_peer_groups.py::test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task"
   ],
   [
     "planner-task-row-follows-its-leaves",
     "plugins/plugin_utils/planning.py",
     "        if item[\"path\"] is None and item[\"disposition\"] == \"verified\" and item[\"sequence\"] in touched:",
     "        if False:",
-    "tests/unit/test_bgp_peer_groups.py::test_member_only_task_leaves_every_other_claim_of_the_run[one-device-ios]"
+    "tests/unit/test_bgp_peer_groups.py::test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task"
   ]
 ]

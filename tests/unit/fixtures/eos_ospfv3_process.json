@@ -1,0 +1,78 @@
+{
+    "vrfs": {
+        "default": {
+            "instList": {
+                "0": {
+                    "instanceId": 0,
+                    "lsaLimitInformation": {
+                        "lsaLimit": 0,
+                        "warningLimit": 75,
+                        "exceedAction": "disable",
+                        "disabledTime": 5,
+                        "clearTimeout": 5,
+                        "allowedIncidentCount": 5,
+                        "currentIncidentCount": 0,
+                        "disabled": false
+                    },
+                    "routerId": "10.100.255.2",
+                    "referenceBandwidth": 0,
+                    "asbrInstance": false,
+                    "abrInstance": false,
+                    "spfInformation": {
+                        "spfStartInterval": 0,
+                        "spfHoldInterval": 5000,
+                        "spfCurrHoldInterval": 5000,
+                        "spfMaxWaitInterval": 5000,
+                        "lastSpf": 35,
+                        "nextSpf": 0
+                    },
+                    "lsaInformation": {
+                        "lsaArrivalInterval": 1000,
+                        "lsaStartInterval": 1000,
+                        "lsaHoldInterval": 5000,
+                        "lsaMaxWaitInterval": 5000,
+                        "numLsa": 5
+                    },
+                    "vrf": "default",
+                    "numAreas": 1,
+                    "numNormalAreas": 1,
+                    "numStubAreas": 0,
+                    "numNssaAreas": 0,
+                    "numNeighbors": 1,
+                    "adjacencyExchangeStartThreshold": 20,
+                    "ecmpMaximumNexthops": 128,
+                    "gracefulRestartInfo": {
+                        "gracefulRestart": null,
+                        "gracePeriod": null,
+                        "plannedOnly": null,
+                        "state": "none",
+                        "restartExpirationTime": null,
+                        "lastExitReason": "lastExitNone",
+                        "lastExitTime": null,
+                        "helperMode": true,
+                        "helperLooseLsaCheck": true,
+                        "lastRestartReason": "Unknown",
+                        "restartDuration": null
+                    },
+                    "shutDown": false,
+                    "floodPacing": 0,
+                    "fipsStatus": false,
+                    "numBackboneNeighbors": 1,
+                    "processId": 0,
+                    "secondaryDomainIds": [],
+                    "areaList": {
+                        "0.0.0.0": {
+                            "areaId": "0.0.0.0",
+                            "numIntf": 1,
+                            "areaType": "normalArea",
+                            "nssaTransState": false,
+                            "spfCount": 6,
+                            "areaFiltersConfigured": false,
+                            "rangeList": {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

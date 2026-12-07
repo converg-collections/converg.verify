@@ -1,45 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The verified-leaf guarantee covers an action only once that action uses the rule.
-
-The release gate lists the admitted actions that still take the legacy path. It is an
-expected failure until the last of them moves, and it fails the suite as soon as it
-passes, so the marker must come off then. Each migrated action refuses a verified
-coverage row that no obligation backs.
-"""
+"""Require witnessed coverage for every action admitted by the registry."""
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import bindings, planning
+from test_acl_attachment_leaf_rule import attachment_plan
+from test_acl_leaf_rule import list_plan
+from test_cluster_leaf_rule import ACTIONS, cluster_plan
 from test_eos_l3_leaf_rule import EOS_L3, eos_addresses
 from test_l3_leaf_rule import L3, interface, l3, v4
+from test_lag_leaf_rule import EOS, IOS, bundle_plan, port_plan, priority_plan
+from test_ospf_leaf_rule import ospf_interface_plan, process_plan
 from test_vrf_batch2_leaf_rule import EOS_GLOBAL, eos_global
 from test_vrf_leaf_rule import GLOBAL, build, entry, record, refused, sealed, vrfs
-
-# The admitted actions without the verified-leaf rule. A verified row of one of them is
-# not linked to an obligation, so converg must not claim the guarantee for it.
-LEGACY_ACTIONS = (
-    "arista.eos.eos_acl_interfaces", "arista.eos.eos_acls", "arista.eos.eos_bgp_address_family",
-    "arista.eos.eos_bgp_global", "arista.eos.eos_lacp",
-    "arista.eos.eos_lacp_interfaces", "arista.eos.eos_lag_interfaces", "arista.eos.eos_ospf_interfaces",
-    "arista.eos.eos_ospfv2", "arista.eos.eos_ospfv3",
-    "cisco.ios.ios_acl_interfaces", "cisco.ios.ios_acls", "cisco.ios.ios_bgp_global", "cisco.ios.ios_lacp",
-    "cisco.ios.ios_lacp_interfaces", "cisco.ios.ios_lag_interfaces", "cisco.ios.ios_ospf_interfaces",
-    "cisco.ios.ios_ospfv2", "cisco.ios.ios_ospfv3",
-    "community.okd.k8s", "kubernetes.core.k8s", "kubernetes.core.k8s_json_patch",
-    "redhat.openshift.k8s",
-)
 
 
 def admitted_actions():
     return {action for binding in bindings.REGISTRY.values() for action in binding.adapters}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason=(f"{len(LEGACY_ACTIONS)} admitted actions still take the legacy coverage "
-                           f"path: {', '.join(LEGACY_ACTIONS)}"))
 def test_every_admitted_action_uses_the_verified_leaf_rule():
     admitted = admitted_actions()
-    assert admitted and admitted <= bindings.PROOF_ACTIONS
+    assert admitted and admitted <= bindings.PROOF_ACTIONS, sorted(admitted - bindings.PROOF_ACTIONS)
 
 
 def test_the_release_gate_reads_the_registry(monkeypatch):
@@ -54,10 +37,8 @@ def test_the_release_gate_reads_the_registry(monkeypatch):
     test_every_admitted_action_uses_the_verified_leaf_rule()
 
 
-def test_the_release_gate_names_exactly_the_legacy_actions():
-    # The written list in the gate's reason is the registry's own difference, so it shrinks
-    # with each migration and never names an action that already moved.
-    assert sorted(admitted_actions() - bindings.PROOF_ACTIONS) == list(LEGACY_ACTIONS)
+def test_every_admitted_action_has_a_release_control():
+    assert set(BUILDERS) == admitted_actions()
 
 
 def vrf_global_plan():
@@ -84,6 +65,12 @@ def written_plan(action, args, absent):
 
 BUILDERS = {GLOBAL: vrf_global_plan, L3: l3_interfaces_plan,
             EOS_GLOBAL: eos_global_plan, EOS_L3: eos_l3_plan,
+            **{action: written_plan(action, {"state": "merged", "config": {"as_number": "65001", key: [
+                {"neighbor_address": "10.0.0.2", "remote_as": "65002"}]}}, "config.router_id")
+               for action, key in (("cisco.ios.ios_bgp_global", "neighbors"), ("arista.eos.eos_bgp_global", "neighbor"))},
+            "arista.eos.eos_bgp_address_family": written_plan(
+                "arista.eos.eos_bgp_address_family", {"state": "merged", "config": {"as_number": "65001", "address_family": [
+                    {"afi": "ipv4", "neighbor": [{"peer": "10.0.0.2", "activate": True}]}]}}, "config.router_id"),
             **{action: written_plan(action, {"name": "BLUE", "rd": "1:1"}, "description")
                for action in ("arista.eos.eos_vrf", "cisco.ios.ios_vrf")},
             "cisco.ios.ios_vrf_address_family": written_plan(
@@ -92,7 +79,24 @@ BUILDERS = {GLOBAL: vrf_global_plan, L3: l3_interfaces_plan,
                 "config[0].address_families[0].export.map"),
             "cisco.ios.ios_vrf_interfaces": written_plan(
                 "cisco.ios.ios_vrf_interfaces", {"config": [{"name": "Ethernet1", "vrf_name": "BLUE"}]},
-                "config[1].vrf_name")}
+                "config[1].vrf_name"),
+            **{action: partial(cluster_plan, action) for action in ACTIONS},
+            "arista.eos.eos_acls": partial(list_plan, EOS),
+            "cisco.ios.ios_acls": partial(list_plan, IOS),
+            "cisco.ios.ios_ospfv2": partial(process_plan, IOS, "ospfv2"),
+            "cisco.ios.ios_ospfv3": partial(process_plan, IOS, "ospfv3"),
+            "arista.eos.eos_ospfv2": partial(process_plan, EOS, "ospfv2"),
+            "arista.eos.eos_ospfv3": partial(process_plan, EOS, "ospfv3"),
+            "arista.eos.eos_ospf_interfaces": partial(ospf_interface_plan, EOS),
+            "cisco.ios.ios_ospf_interfaces": partial(ospf_interface_plan, IOS),
+            "cisco.ios.ios_lacp": partial(priority_plan, IOS),
+            "arista.eos.eos_lacp": partial(priority_plan, EOS),
+            "arista.eos.eos_lacp_interfaces": partial(port_plan, EOS),
+            "cisco.ios.ios_lacp_interfaces": partial(port_plan, IOS),
+            "cisco.ios.ios_lag_interfaces": partial(bundle_plan, IOS),
+            "arista.eos.eos_lag_interfaces": partial(bundle_plan, EOS),
+            "cisco.ios.ios_acl_interfaces": partial(attachment_plan, IOS),
+            "arista.eos.eos_acl_interfaces": partial(attachment_plan, EOS)}
 
 
 @pytest.mark.parametrize("action", sorted(bindings.PROOF_ACTIONS))

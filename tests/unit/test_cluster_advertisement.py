@@ -143,10 +143,13 @@ def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None,
         return SimpleNamespace(data=json.dumps(body).encode(), getheader=lambda name: 'Wed, 07 Oct 2026 00:00:00 GMT',
                                release_conn=lambda: None)
 
+    captured = spool.read_tasks(spool.current_run()) if plan.proof and spool.current_run() else []
     spool.close_run()
     spool.clear_capture_failure()
     run = spool.open_run(base_dir=tmp_path / 'spool')
     try:
+        for record in captured:
+            spool.append_task(run, record)
         spool.seal_run(run)
         document = None
         if baseline is not None:

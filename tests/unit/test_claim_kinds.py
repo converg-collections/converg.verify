@@ -23,6 +23,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Observation,
     ReadInstance,
 )
+from derived_gate import probe_task
 from read_fixtures import timing
 from test_contract import declaration, probe_binding, subject
 from test_fact_index import value
@@ -165,7 +166,7 @@ def test_a_kind_seals_every_read_it_names_and_the_index_waits_for_all(joined, mo
 
     install(decode)
     monkeypatch.setattr(obligations, "derive", lambda intents: [item])
-    plan = planning.build_plan([bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")], HOSTVARS)
+    plan = planning.build_plan([probe_task(monkeypatch, "ios-01", IOS)], HOSTVARS)
     assert not plan.problems
     sealed, = plan.obligations
     assert [next(r.read_id for r in plan.reads if r.read == ref) for ref in sealed.reads] == [

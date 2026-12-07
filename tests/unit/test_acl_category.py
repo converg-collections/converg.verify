@@ -102,12 +102,13 @@ def deny(seq=None):
     (EOS, 'CONVERG_ACL_V4', [permit(20)], 'replaced', 'FAIL'),
 ])
 def test_eight_registered_prototypes(tmp_path, monkeypatch, platform, name, aces, state, status):
-    plan = plan_for(task(platform, aces, name=name, state=state))
+    raw_task = task(platform, aces, name=name, state=state)
+    plan = plan_for(raw_task)
     fixture = 'ios_acl_ipv4_pi6.txt' if platform == IOS else 'eos_acl_ipv4_veos_pe1.json'
     # The prototype predates the paired configuration capture. The empty config
     # response tests these entry-only claims without inventing device remark text.
     sealed, fragments = retained(plan, {f.LIST: (FIXTURES / fixture).read_text(), f.CONFIG: ''})
-    run, body = publish(tmp_path, monkeypatch, sealed, fragments, status)
+    run, body = publish(tmp_path, monkeypatch, sealed, fragments, status, records=[raw_task])
     expected = next(item.expected['entries'] for item in plan.obligations if 'entries' in item.expected)
     stored = next(item['expected']['entries'] for item in body['obligations'] if 'entries' in item['expected'])
     assert isinstance(stored, list) and c.values_equal(stored, f.json_value(expected))
@@ -369,9 +370,10 @@ def test_only_line_leaf_errors_are_withheld(ace, leaf):
     assert not plan.intents and not plan.obligations
 
 
-def observe_and_publish_acl(tmp_path, monkeypatch, plan, capture, status):
+def observe_and_publish_acl(tmp_path, monkeypatch, raw_task, plan, capture, status):
     device = plan.reads[0].device
     run = spool.open_run(base_dir=tmp_path / 'spool')
+    spool.append_task(run, raw_task)
     spool.seal_run(run)
     plan.run_id, plan.observation_started_at = run.token, monotonic()
     spool.write_document(run, 'plan', {**plan.to_dict(), 'digest': plan.digest()})
@@ -428,7 +430,7 @@ def test_eos_line_remark_is_a_digest_everywhere(tmp_path, monkeypatch, capsys, t
     entry = next(item for item in plan.obligations if item.kind == acl.ORDERED)
     assert f.json_value(entry.expected['entries']) == expected
     assert f.json_value(entry.rows[0].expected.items) == expected
-    result, surfaces = observe_and_publish_acl(tmp_path, monkeypatch, plan, 'eos_acl_ipv4_veos_pe9.json', status)
+    result, surfaces = observe_and_publish_acl(tmp_path, monkeypatch, raw_task, plan, 'eos_acl_ipv4_veos_pe9.json', status)
     captured = capsys.readouterr()
     surfaces += [raw_task, plan.to_dict(), result.summary, [finding.to_dict() for finding in result.findings],
                  captured.out, captured.err]
@@ -446,8 +448,9 @@ def test_eos_line_entries_through_observe_publish_and_recompute(tmp_path, monkey
     payload = json.loads((FIXTURES / 'eos_acl_ipv4_veos_pe9.json').read_text())
     source = next(item for item in payload['aclList'] if item['name'] == 'CONVERG_ACL_V4')
     aces = [{'sequence': rule['sequenceNumber'], 'line': rule['text']} for rule in source['sequence']]
-    plan = plan_for(task(EOS, aces, state=state))
+    raw_task = task(EOS, aces, state=state)
+    plan = plan_for(raw_task)
     assert any(item.kind == (acl.EXACT if state == 'replaced' else acl.ORDERED) for item in plan.obligations)
-    result, _ = observe_and_publish_acl(tmp_path, monkeypatch, plan, capture, status)
+    result, _ = observe_and_publish_acl(tmp_path, monkeypatch, raw_task, plan, capture, status)
     if status == 'FAIL':
         assert result.codes == ['STATE_MISMATCH']

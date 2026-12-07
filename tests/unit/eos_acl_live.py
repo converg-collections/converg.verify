@@ -72,7 +72,7 @@ def publish_record(tmp_path, monkeypatch, record, captures, status='PASS'):
     document = json.loads(written.path.read_text())
     assert document['coverage'] == plan.coverage
     assert artifact.recomputed_result(decision, body)['status'] == status
-    run = decided_run(tmp_path, monkeypatch, sealed, fragments)
+    run = decided_run(tmp_path, monkeypatch, sealed, fragments, records=[record])
     assert spool.read_document(run, 'verdict')['status'] == status
     assert action(enforce_action, monkeypatch, args={'mode': 'audit'}).run()['converg_status'] == status
     if status == 'PASS':

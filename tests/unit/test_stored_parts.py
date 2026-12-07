@@ -33,11 +33,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Observation,
     canonical_parts,
 )
+from derived_gate import probe_task
 from ospf_set_gate import IOS, install, plan_for, raw
 from test_deciding import action, decided_run, enforce_action
 from test_eos_admin_shutdown import PEER, shutdown_run
 from test_observing import Clock
-from test_seal_logic import HOSTVARS, bgp_task
+from test_seal_logic import HOSTVARS
 from test_vrf_parts import DETAIL, capture
 from test_witness import check, evidence_path
 
@@ -100,7 +101,7 @@ def parser_plan(monkeypatch, case):
                       cell=bgp.CELL, category=name)
     item = replace(item, rows=rows(item))
     monkeypatch.setattr(obligations, 'derive', lambda intents: [item])
-    plan = planning.build_plan([bgp_task(1, 'ios-01', '10.100.0.2', '65002', '65001')], HOSTVARS,
+    plan = planning.build_plan([probe_task(monkeypatch, 'ios-01', IOS)], HOSTVARS,
         sampling_policy=planning.SamplingPolicy(initial_delay=0), preservation_enabled=False)
     plan.run_id, plan.observation_started_at = 'parts-test', 0
     plan.preservation = {'enabled': False, 'started_monotonic': None, 'excluded': {}, 'subjects': []}

@@ -401,7 +401,7 @@
   [
     "excluded-key-schema",
     "plugins/plugin_utils/artifact.py",
-    "                    if not any(category.key_domain(peer) for category, _cell in preservation._scope_domains(report)):\n                        raise ArtifactError(\"preservation.excluded.peer is outside the category key domain\")",
+    "                    if not any(category.key_domain(peer) for category, _cell in domains):\n                        raise ArtifactError(\"preservation.excluded.peer is outside the category key domain\")",
     "                    pass",
     "tests/unit/test_preservation.py::test_artifact_validates_excluded_keys"
   ],

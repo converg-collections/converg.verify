@@ -103,6 +103,7 @@ def test_secret_bundle_inline_credentials_and_definition_alias(callback, kubecon
     resource['status']['conditions'][0]['message'] = SECRET
     secret = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': 'private'}, 'stringData': {'password': SECRET}}
     args = {'state': 'present', 'definition': [resource, secret], 'api_key': TOKEN,
+            'host': 'https://cluster.example:6443',
             'kubeconfig': {'users': [{'user': {'token': TOKEN, 'client-key-data': SECRET}}]}}
     returned = deepcopy(resource)
     returned['metadata']['annotations'] = {}

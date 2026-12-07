@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - IOS and EOS BGP verification now links supported global settings to checks on the matching router, VRF and neighbor. EOS address family settings use checks for the specified family.

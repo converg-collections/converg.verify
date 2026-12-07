@@ -116,15 +116,31 @@ def test_an_entry_without_activate_claims_nothing_and_says_why(callback):  # noq
 
 
 @pytest.mark.parametrize("cover", ["remote-as", "activation"])
-def test_an_entry_without_activate_stays_verified_when_another_claim_names_the_peer(callback, cover):  # noqa: F811
+def test_an_entry_without_activate_cannot_borrow_another_claim_for_the_peer(callback, cover):  # noqa: F811
     other = (global_task("eos", NAMED_2) if cover == "remote-as"
              else ("eos-01", EOS_AF, af_args({"peer": "10.0.0.2", "activate": True})))
     plan = checked(callback, [other, ("eos-01", EOS_AF, af_args(ACT8, WEIGHT2))])
     assert entry_coverage(plan, 2, "config.address_family[0].neighbor[1]")[
-        "config.address_family[0].neighbor[1].peer"] == ("verified", None)
+        "config.address_family[0].neighbor[1].peer"] == ("unclaimed", NO_ACTIVATION)
     kinds = {item.kind for item in plan.obligations if item.peer == "10.0.0.2" and item.cell == bgp.CELL}
     assert kinds == ({bgp.NEIGHBOR_CONFIGURED, bgp.SESSION_ESTABLISHED} if cover == "remote-as"
                      else {bgp.NEIGHBOR_ACTIVATED})
+
+
+@pytest.mark.parametrize("cover", ["remote-as", "activation"])
+def test_an_entry_without_activate_stays_verified_when_another_claim_names_the_peer(callback, cover):  # noqa: F811
+    """Record the earlier hook's result independently of the current leaf label."""
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
+
+    other = (global_task("eos", NAMED_2) if cover == "remote-as"
+             else ("eos-01", EOS_AF, af_args({"peer": "10.0.0.2", "activate": True})))
+    records, plan = built(callback, [other, ("eos-01", EOS_AF, af_args(ACT8, WEIGHT2))])
+    row = "config.address_family[0].neighbor[1].peer"
+    task = CapturedTask.from_dict(planning._normalize(records[1]))
+    withdrawals = adapters.for_action(EOS_AF).withdrawn_rows(task, plan.intents)
+    assert row not in {path for sequence, path, _ in withdrawals if sequence == task.sequence}
+    assert task_rows(plan, 2)[row] == ("unclaimed", NO_ACTIVATION)
 
 
 # R2: a merged EOS task whose VRF entries carry no claim.
@@ -151,7 +167,8 @@ def test_an_empty_vrf_beside_a_claimed_neighbor_is_not_verified(callback):  # no
     same_claims(plan, without)
     rows = task_rows(plan, 1)
     assert rows["config.vrfs[0].vrf"] == ("unclaimed", SCOPE)
-    assert {state for path, state in rows.items() if path != "config.vrfs[0].vrf"} == {("verified", None)}
+    assert rows["state"] == ("unclaimed", SCOPE)
+    assert {value for path, value in rows.items() if path not in {"config.vrfs[0].vrf", "state"}} == {("verified", None)}
 
 
 def test_empty_vrfs_around_a_claimed_vrf_are_not_verified(callback):  # noqa: F811
@@ -171,7 +188,8 @@ def test_an_empty_vrf_that_another_task_claims_stays_verified(callback):  # noqa
 def test_a_merged_vrf_carrier_keeps_its_as_when_a_process_claim_covers_its_cell(callback):  # noqa: F811
     plan = checked(callback, [global_task("eos", NAMED_2), eos_vrfs(VRF_MEMBER)])
     rows = task_rows(plan, 2)
-    assert (rows[None], rows["config.as_number"], rows["state"]) == (("verified", None),) * 3
+    assert rows[None] == rows["config.as_number"] == ("verified", None)
+    assert rows["state"] == ("unclaimed", SCOPE)
     assert rows["config.vrfs[0].vrf"] == ("unclaimed", SCOPE)
 
 
@@ -298,7 +316,7 @@ def test_an_overwritten_activation_is_superseded(callback):  # noqa: F811
     tasks = [("eos-01", EOS_AF, af_args({"peer": "10.0.0.2", "activate": value})) for value in (True, False)]
     plan = checked(callback, tasks)
     assert entry_coverage(plan, 1, "config.address_family[0].neighbor[0]") == {
-        "config.address_family[0].neighbor[0].peer": ("verified", None),
+        "config.address_family[0].neighbor[0].peer": ("unclaimed", SUPERSEDED),
         "config.address_family[0].neighbor[0].activate": ("unclaimed", SUPERSEDED)}
 
 
@@ -742,7 +760,7 @@ def test_two_spellings_of_the_default_vrf_in_one_task_name_the_later_entry(callb
     plan = checked(callback, [("eos-01", EOS_AF, args)])
     assert [item.kind for item in plan.obligations if item.peer == "10.0.0.2"] == [bgp.NEIGHBOR_NOT_ACTIVATED]
     assert entry_coverage(plan, 1, "config.address_family[0].neighbor[0]") == {
-        "config.address_family[0].neighbor[0].peer": ("verified", None),
+        "config.address_family[0].neighbor[0].peer": ("unclaimed", "superseded_in_same_task"),
         "config.address_family[0].neighbor[0].activate": ("unclaimed", LATER_ENTRY)}
     assert set(entry_coverage(plan, 1, "config.address_family[1].neighbor[0]").values()) == {("verified", None)}
 
@@ -791,7 +809,7 @@ def test_an_earlier_activation_of_the_same_family_is_superseded_by_the_later_ent
     without = checked(callback, [("eos-01", EOS_AF, af_args(entries[1]))])
     same_claims(plan, without)
     assert entry_coverage(plan, 1, "config.address_family[0].neighbor[0]") == {
-        "config.address_family[0].neighbor[0].peer": ("verified", None),
+        "config.address_family[0].neighbor[0].peer": ("unclaimed", "superseded_in_same_task"),
         "config.address_family[0].neighbor[0].activate": ("unclaimed", LATER_ENTRY)}
     assert set(entry_coverage(plan, 1, "config.address_family[0].neighbor[1]").values()) == {("verified", None)}
 
@@ -839,7 +857,8 @@ def test_each_empty_vrf_entry_is_judged_by_its_own_name(callback, order):  # noq
     assert rows[f"config.vrfs[{blue}].vrf"] == ("verified", None)
     assert rows[f"config.vrfs[{1 - blue}].vrf"] == ("unclaimed", SCOPE)
     assert task_rows(without_red, 1)["config.vrfs[0].vrf"] == ("verified", None)
-    assert {state for path, state in rows.items() if path is None or not path.startswith("config.vrfs[")} == {
+    assert rows["state"] == ("unclaimed", SCOPE)
+    assert {state for path, state in rows.items() if path is None or path != "state" and not path.startswith("config.vrfs[")} == {
         ("verified", None)}
     assert records[0]["fields"]["vrf_entries"] == [
         {"path": f"config.vrfs[{number}]", "vrf": name} for number, name in enumerate(order)]
@@ -852,8 +871,8 @@ def test_a_vrf_entry_without_a_stored_name_is_never_verified(callback):  # noqa:
     records[0] = {**records[0], "fields": {key: value for key, value in records[0]["fields"].items()
                                            if key != "vrf_entries"}}
     plan = planning.build_plan(records, HOSTVARS)
-    assert plan.problems == []
-    assert task_rows(plan, 1)["config.vrfs[0].vrf"] == ("unclaimed", SCOPE)
+    assert [code for code, _ in plan.problems] == ["INTEGRITY_FAILED"]
+    assert all(row["disposition"] != "verified" for row in plan.coverage)
 
 
 def test_stored_vrf_entries_are_admitted_only_as_extraction_writes_them():

@@ -142,8 +142,11 @@ def test_not_established_gets_sealed_temporal_requirement(monkeypatch):
     assert bgp.SESSION_NOT_ESTABLISHED in bgp.CATEGORY.temporal_kinds
 
 
-def test_reconcile_recomputes_sealed_read_id():
-    plan = shared_plan()
+def test_reconcile_recomputes_sealed_read_id(monkeypatch):
+    from support.ledger import legacy_writer
+    from test_deciding import neighbor_plan
+
+    plan = neighbor_plan(writer=lambda record: legacy_writer(monkeypatch, record))
     old = plan["reads"][0]["read"]
     plan["reads"][0]["read"] = "f" * 16
     for item in plan["obligations"]:
@@ -154,8 +157,11 @@ def test_reconcile_recomputes_sealed_read_id():
     assert "identity" in result.summary
 
 
-def test_reconcile_sealed_read_platform_matches_plan():
-    plan = shared_plan()
+def test_reconcile_sealed_read_platform_matches_plan(monkeypatch):
+    from support.ledger import legacy_writer
+    from test_deciding import neighbor_plan
+
+    plan = neighbor_plan(writer=lambda record: legacy_writer(monkeypatch, record))
     read = bgp_read(platform=eos.PLATFORM.platform)
     plan["reads"] = [read.to_dict()]
     for item in plan["obligations"]:
@@ -199,8 +205,11 @@ def test_read_once_refuses_unauthorized_request_before_sending(monkeypatch, chan
 
 
 @pytest.mark.parametrize("field", ["cell", "platform", "device"])
-def test_malformed_sealed_read_is_integrity_failure(field):
-    plan = shared_plan()
+def test_malformed_sealed_read_is_integrity_failure(field, monkeypatch):
+    from support.ledger import legacy_writer
+    from test_deciding import neighbor_plan
+
+    plan = neighbor_plan(writer=lambda record: legacy_writer(monkeypatch, record))
     plan["reads"][0][field] = None
     seal(plan)
     result = deciding.reconcile(plan, [fragment(digest=plan["digest"])])

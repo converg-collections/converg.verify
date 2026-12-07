@@ -28,9 +28,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs import eos, i
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import interface_blocks as ib
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.base import PackError
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+from derived_gate import probe_task
 from support.ledger import anchor_run
 from test_deciding import action, enforce_action
-from test_seal_logic import HOSTVARS, bgp_task
+from test_seal_logic import HOSTVARS
 
 
 @pytest.fixture(autouse=True)
@@ -72,7 +73,7 @@ def projected_plan(monkeypatch, platform, key, field="admin_down", expected=Fals
     item = Obligation('0000000000000001', device, 'lag.admin', key, cell=c.Cell(), category='lag')
     item = replace(item, rows=rows(item))
     monkeypatch.setattr(obligations, 'derive', lambda intents: [item])
-    plan = planning.build_plan([bgp_task(1, device, '10.100.0.2', '65002', '65001')], HOSTVARS,
+    plan = planning.build_plan([probe_task(monkeypatch, device, platform)], HOSTVARS,
         sampling_policy=planning.SamplingPolicy(initial_delay=0), preservation_enabled=False)
     plan.run_id, plan.observation_started_at = 'projection-test', 0
     assert not plan.problems

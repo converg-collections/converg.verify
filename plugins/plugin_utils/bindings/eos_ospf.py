@@ -262,7 +262,7 @@ def parse_process(raw: str, *, vrf: str = 'default', process: str = '1') -> Pars
     return _process(instance, vrf, process)
 
 
-def _process(instance, vrf, process):
+def _process(instance, vrf, process, *, with_max_lsa=True):
     if not isinstance(instance, dict):
         raise PackError('OSPF process instance is not an object')
     if (instance.get('vrf') != vrf or not ospf.integer(instance.get('instanceId'))
@@ -281,6 +281,8 @@ def _process(instance, vrf, process):
     count = f.counter(instance.get('numAreas'), 'OSPF process', 'area count')
     if len(set(areas)) != count or len(areas) != count:
         raise PackError('OSPF process area count disagrees with its area list')
+    if not with_max_lsa:
+        return f.result({'process': {'router_id': router_id, 'areas': sorted(areas)}}, ())
     maximum = instance.get('maxLsaInformation')
     if not isinstance(maximum, dict):
         raise PackError('OSPF process lacks maximum LSA information')
@@ -353,7 +355,7 @@ _V3_MISSING = ("the device returned no OSPFv3 instance in the default VRF; "
                "EOS prints the same when no OSPFv3 process runs")
 
 
-def _v3_instance(raw, where):
+def _v3_instance(raw, where, *, empty_instance_is_absent=True):
     """Return the default VRF's OSPFv3 instance, or None when the answer holds none.
 
     The answer must hold exactly one VRF section, the default VRF, and exactly
@@ -377,7 +379,7 @@ def _v3_instance(raw, where):
     instances = section.get("instList") if isinstance(section, dict) else None
     if not isinstance(instances, dict):
         raise PackError(f"{where}: the JSON has no OSPFv3 instance map")
-    if not instances:
+    if not instances and empty_instance_is_absent:
         return None
     if set(instances) != {f.EOS_OSPFV3_INSTANCE}:
         raise PackError(f"{where}: the OSPFv3 instance must be instance {f.EOS_OSPFV3_INSTANCE}")
@@ -385,6 +387,13 @@ def _v3_instance(raw, where):
     if not isinstance(instance, dict):
         raise PackError(f"{where}: instance {f.EOS_OSPFV3_INSTANCE} is not an object")
     return instance
+
+
+def parse_process_v3(raw: str) -> ParseResult:
+    """Read the O5c process in the default VRF. O5d returned an empty VRF map."""
+    instance = _v3_instance(raw, 'OSPFv3 process', empty_instance_is_absent=False)
+    return (f.result({}, ()) if instance is None else
+            _process(instance, 'default', f.EOS_OSPFV3_INSTANCE, with_max_lsa=False))
 
 
 def _v3_missing() -> ParseResult:
@@ -401,9 +410,8 @@ def parse_neighbor_v3(raw: str) -> ParseResult:
     record carries no address and no state_changes, and the neighbor's role is
     derived from its own routerId against the designatedRouter and
     backupDesignatedRouter router ids printed in the same entry. The area is the
-    entry's areaId. An empty VRF map is the whole-cell part cell_not_readable; that
-    answer is captured for the interface read only (O5d), and this read treats it
-    the same way.
+    entry's areaId. O5d returned an empty VRF map from the neighbor read when
+    the process was absent. Report cell_not_readable for that cell.
     """
     instance = _v3_instance(raw, _NEIGHBOR_WHERE)
     if instance is None:
@@ -535,7 +543,8 @@ READS = (
            True, enumerates=True,
            parameters=('vrf', 'process'), domains={'vrf': f.vrf_parameter, 'process': f.process_parameter},
            key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
-    # OSPFv3 instance 0 in the default VRF. No OSPFv3 process read is captured (O5c).
+    c.Read(f.PROCESS_READ, OSPFV3_CELL, 'show ipv6 ospf | json', parse_process_v3,
+           True, enumerates=True, key_domain=f.ospf_key, schema=partial(f.schema, f.PROCESS_READ)),
     c.Read(f.INTERFACE_READ, OSPFV3_CELL, 'show ipv6 ospf interface | json', parse_interface_v3,
            True, enumerates=True, key_domain=f.ospf_key, schema=partial(f.schema, f.INTERFACE_READ)),
     c.Read(f.NEIGHBOR_READ, OSPFV3_CELL, 'show ipv6 ospf neighbor | json', parse_neighbor_v3,

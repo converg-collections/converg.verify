@@ -19,7 +19,7 @@ import hashlib
 import importlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -47,6 +47,10 @@ SAME_TASK = "superseded_in_same_task"
 # A declared no-claim rule fixes its reason. An adapter cannot excuse a leaf with prose:
 # each rule holds only where the adapter's predicate for it holds.
 NO_CLAIM_RULES = {
+    "cluster_gap": "no_admission_for_leaf",
+    "bgp_group_entry": "peer_group_entry",
+    "bgp_group_member": "remote_as_from_peer_group",
+    "bgp_unadmitted_option": "no_admission_for_leaf",
     "family_unused_option": "no_admission_for_leaf",
     "family_uncertified_option": "uncertified_read",
     "legacy_interface_mode": "no_reader_for_mode",
@@ -59,6 +63,11 @@ NO_CLAIM_RULES = {
     "selector_without_address": "no_admission_for_leaf",  # a selector written beside no address
     "selector_ignored": "no_admission_for_leaf",  # a selector another written selector overrides
     "unadmitted_address_form": "no_admission_for_leaf",  # an address form converg does not admit
+    "acl_unparsed_line": "unparsed_line_argument",
+    "acl_unused_field": "no_admission_for_leaf",
+    "lag_unread_mode": "no_reader_for_mode",
+    "mode_required": "mode_required",
+    "wrong_interface_type": "wrong_interface_type",
     "unread_address_form": "no_reader_for_leaf",  # an address form converg has no reader for
 }
 
@@ -76,11 +85,17 @@ IMPLICIT_RULES = frozenset({
 ROLES = frozenset({"identity", "value", "entry", "state", "sources", "entry_state"})
 # Classification adds one unclaimed task row when it could not check the written leaves.
 SKIPPED_CHECKS = frozenset({"non_mapping", "template"})
-FORMS = frozenset({"equals", "member", "exact", "comparison"})
+FORMS = frozenset({"equals", "member", "exact", "comparison", "typed"})
 VOIDING_PROBLEMS = frozenset({"INTEGRITY_FAILED", "INTENT_CONFLICT", "NO_VERIFIABLE_INTENT"})
 
 # Per-category recipe tables live with the category that derives the rows.
 _RECIPE_MODULES = {
+    "advertisement": "ansible_collections.converg.verify.plugins.plugin_utils.categories.advertisement",
+    "acl": "ansible_collections.converg.verify.plugins.plugin_utils.categories.acl",
+    "ospf": "ansible_collections.converg.verify.plugins.plugin_utils.categories.ospf",
+    "acl_attachment": "ansible_collections.converg.verify.plugins.plugin_utils.categories.acl_attachment",
+    "lag": "ansible_collections.converg.verify.plugins.plugin_utils.categories.lag",
+    "bgp": "ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp",
     "vrf": "ansible_collections.converg.verify.plugins.plugin_utils.categories.vrf",
     "vrf_af": "ansible_collections.converg.verify.plugins.plugin_utils.categories.vrf",
     "vrf_interface": "ansible_collections.converg.verify.plugins.plugin_utils.categories.vrf",
@@ -173,6 +188,10 @@ class Recipe:
     ceiling: str = "point"
     value_none: bool | None = None
     row_field: str | None = None
+    exact_kind: bool = False
+    exact_flag: str | None = None
+    row_check: Callable | None = None
+    row_polarity: c.Polarity = c.Polarity.ASSERTED
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "kinds", frozenset(self.kinds))
@@ -619,7 +638,13 @@ def record_line(record: Mapping) -> bytes:
 
 def projection(record: Mapping) -> dict:
     """The part of a captured record that compilation of a traced writer reads."""
-    return canonical({name: record.get(name, default) for name, default in SOURCE_TASK_FIELDS.items()})
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+
+    values = {name: record.get(name, default) for name, default in SOURCE_TASK_FIELDS.items()}
+    select = getattr(adapters.for_action(values["action"]), "proof_source_fields", None)
+    if select is not None and isinstance(values["fields"], Mapping):
+        values["fields"] = select(values["fields"])
+    return canonical(values)
 
 
 def _source(records, sequences) -> tuple[dict, list[str]]:
@@ -677,7 +702,11 @@ def build_section(trace: CompositionTrace, tasks, coverage_rows, gaps, records=N
             problems.append(f"task {task.sequence} declares a leaf twice")
         # The adapter's own consistency checks of its declarations, for example that an
         # address and its selectors bind to one slot.
-        check = getattr(adapters.for_action(task.action), "proof_leaf_problems", None)
+        adapter = adapters.for_action(task.action)
+        check_source = getattr(adapter, "proof_entry_problems", None)
+        if check_source is not None:
+            problems.extend(f"task {task.sequence}: {issue}" for issue in check_source(fields))
+        check = getattr(adapter, "proof_leaf_problems", None)
         if check is not None:
             problems += [f"task {task.sequence}: {problem}" for problem in check(metadata["leaves"])]
         row = labels.get((task.sequence, None))
@@ -686,6 +715,8 @@ def build_section(trace: CompositionTrace, tasks, coverage_rows, gaps, records=N
                           "label": _label(row), "checks_skipped": skipped if skipped in SKIPPED_CHECKS else None})
         own = sorted((cid for cid, record in contributions.items()
                       if expressions[record["expression"]]["sequence"] == task.sequence), key=_order(contributions, expressions))
+        locations = _source_locations(own, contributions, expressions)
+        revoked_rule = getattr(adapters.for_action(task.action), "revoked_proof_rule", None)
         for leaf in metadata["leaves"]:
             if not isinstance(leaf, Mapping) or leaf.get("path") not in written:
                 continue
@@ -693,14 +724,17 @@ def build_section(trace: CompositionTrace, tasks, coverage_rows, gaps, records=N
             record = {"id": f"{task.sequence}:{path}", "sequence": task.sequence, "action": task.action,
                       "device": task.host, "path": path, "entry": None,
                       "label": _label(labels.get((task.sequence, path)))}
-            if "no_claim" in leaf:
+            revoked = revoked_rule(path) if revoked_rule and leaf.get("role") == "sources" else None
+            if revoked is not None:
+                record["no_claim"] = {"reason": NO_CLAIM_RULES[revoked], "rule": revoked, "vaulted": path in vaulted}
+            elif "no_claim" in leaf:
                 # Vault handling is the one exclusion classification adds to a no-claim leaf.
                 record["no_claim"] = {"reason": leaf.get("no_claim"), "rule": leaf.get("rule"),
                                       "vaulted": path in vaulted}
             elif leaf.get("role") in ("sources", "entry_state"):
                 adapter = adapters.for_action(task.action)
                 links = adapter.proof_source_links(path, fields)
-                demands = _source_demands(links, own, contributions, expressions, leaf["role"])
+                demands = _source_demands(links, locations, leaf["role"])
                 record["requirement"] = {"role": leaf["role"], "demands": demands}
                 if leaf["role"] == "sources":
                     for cid in demands:
@@ -769,16 +803,23 @@ def build_section(trace: CompositionTrace, tasks, coverage_rows, gaps, records=N
     return json.loads(json.dumps(section, sort_keys=True))
 
 
-def _source_demands(links, own, contributions, expressions, role):
+def _source_locations(own, contributions, expressions):
+    locations = {}
+    for cid in own:
+        record = contributions[cid]
+        entry = expressions[record["expression"]]["entry"]
+        locations.setdefault((entry, record["attribute"], _text(record["component"])), []).append(cid)
+        locations.setdefault((entry, None, _text(None)), []).append(cid)
+    return locations
+
+
+def _source_demands(links, locations, role):
     """Resolve the adapter's source locations against this task's actual contributions."""
     demands = set()
     for entry, attribute, component in links:
         if attribute is None and (role != "entry_state" or component is not None):
             raise ProofError("only an entry state may select all values of its entry")
-        found = [cid for cid in own
-                 if expressions[contributions[cid]["expression"]]["entry"] == entry
-                 and (attribute is None or (contributions[cid]["attribute"] == attribute
-                                           and same(contributions[cid]["component"], component)))]
+        found = locations.get((entry, attribute, _text(component)))
         if not found:
             raise ProofError(f"a source location in {entry} has no matching contribution")
         demands.update(found)
@@ -827,11 +868,18 @@ def matches(recipe: Recipe, contribution: Mapping, subject: c.SubjectKey, catego
     """Say whether this actual row proves this contribution under this recipe."""
     if (recipe.category != category or obligation.category != category or obligation.kind not in recipe.kinds
             or obligation.subject != subject or obligation.device != subject.device
-            or obligation.cell != subject.cell or row.subject != subject
+            or obligation.cell != subject.cell
             or row.field != (recipe.row_field or recipe.attribute) or contribution["attribute"] != recipe.attribute
-            or contribution["polarity"] != recipe.polarity or row.polarity is not c.Polarity.ASSERTED
+            or contribution["polarity"] != recipe.polarity or row.polarity is not recipe.row_polarity
             or row.temporal != recipe.temporal or row.ceiling != recipe.ceiling):
         return False
+    if isinstance(row, c.SetRow):
+        if row.scope.device != subject.device or row.scope.cell != subject.cell or recipe.form != "typed":
+            return False
+    elif not isinstance(row, c.Row) or row.subject != subject:
+        return False
+    if recipe.form == "typed":
+        return recipe.row_check is not None and recipe.row_check(contribution, subject, obligation, row)
     if row.evidence is not None:
         # The row reads its value from another record, so it says nothing about this
         # subject. No recipe declares a source mapping; one that reads a reference must
@@ -848,6 +896,13 @@ def matches(recipe: Recipe, contribution: Mapping, subject: c.SubjectKey, catego
             return isinstance(inner, c.OrderedEquals) and (value in ("exact", "contains") or value == ["exact"])
         return (comparison == "contains" and value == "contains"
                 and isinstance(inner, c.OrderedSubsequence) and not inner.partial)
+    if recipe.exact_flag is not None:
+        flag = obligation.expected.get(recipe.exact_flag)
+        if not isinstance(flag, bool):
+            return False
+        comparison = "exact" if flag else "contains"
+    if recipe.exact_kind and comparison is None:
+        comparison = "exact"
     if recipe.form == "equals":
         if component is not None or (recipe.value_none is not None and (value is None) != recipe.value_none):
             return False
@@ -865,15 +920,32 @@ def matches(recipe: Recipe, contribution: Mapping, subject: c.SubjectKey, catego
             and _text(list(inner.items)) == _text(sorted(value, key=_text)))
 
 
-def find_support(contribution, subject, category, obligations) -> dict | None:
-    for recipe in recipes(category):
-        for obligation in sorted(obligations, key=lambda item: item.obligation_id):
+def _support_rows(contribution, subject, category, obligations):
+    module_name = _RECIPE_MODULES.get(category)
+    module = importlib.import_module(module_name) if module_name else None
+    required_fields = getattr(module, "required_proof_fields", None)
+    rules = recipes(category)
+    for obligation in sorted(obligations, key=lambda item: item.obligation_id):
+        if obligation.category != category or obligation.subject != subject:
+            continue
+        required = required_fields(contribution, obligation) if required_fields else None
+        found = {}
+        for recipe in rules:
             for row in obligation.rows:
-                if isinstance(row, c.Row) and matches(recipe, contribution, subject, category, obligation, row):
-                    return {"contribution": contribution["id"], "recipe": recipe.recipe_id,
-                            "obligation": obligation.obligation_id, "field": row.field,
-                            "row": row_hash(obligation, row)}
-    return None
+                if matches(recipe, contribution, subject, category, obligation, row):
+                    found[row.field] = {"contribution": contribution["id"], "recipe": recipe.recipe_id,
+                                        "obligation": obligation.obligation_id, "field": row.field,
+                                        "row": row_hash(obligation, row)}
+                    if required is None:
+                        return [found[row.field]]
+        if required and all(field in found for field in required):
+            return [found[field] for field in required]
+    return []
+
+
+def find_support(contribution, subject, category, obligations):
+    found = _support_rows(contribution, subject, category, obligations)
+    return found[0] if found else None
 
 
 def _check_structure(section) -> None:
@@ -892,7 +964,33 @@ def _check_structure(section) -> None:
         raise ProofError("proof section names unsupported recipe versions")
 
 
-def resolve(section, obligations) -> tuple[list[dict], list[str]]:
+def _composition_reasons(section, composed):
+    """Recompute category limits that depend on the final composed subjects."""
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
+
+    hooks = {task['sequence']: hook for task in section['tasks']
+             if (hook := getattr(adapters.for_action(task['action']), 'proof_withdrawn_rows', None))}
+    if not hooks:
+        return {}, {}
+    if composed is None:
+        _, composed = replay(section)
+    reasons = {}
+    for item in section.get('source', {}).get('records', ()):
+        seq = item['sequence']
+        if seq in hooks:
+            task = CapturedTask.from_dict({'sequence': seq, **item['task']})
+            for writer, path, reason in hooks[seq](task, composed):
+                if seq != writer or reason not in coverage.AVAILABILITY_REASONS:
+                    raise ProofError('invalid composition withholding reason')
+                reasons[seq, path] = reason
+    contexts = {}
+    for item in composed:
+        contexts.setdefault(item.category, {})[item.subject] = item
+    return reasons, contexts
+
+
+def resolve(section, obligations, *, composed=None) -> tuple[list[dict], list[str]]:
     """Resolve every leaf from the stored section and the final obligations.
 
     Pure: the planner uses it to build the plan, and `verify_plan` uses it again on the
@@ -916,6 +1014,7 @@ def resolve(section, obligations) -> tuple[list[dict], list[str]]:
         raise ProofError("a fate names no contribution, or a contribution has no fate")
     problems += _fate_problems(fates, contributions, expressions)
     problems += _identity_problems(tasks, expressions)
+    context = _contexts(section, contributions, expressions)
     for cid, record in sorted(contributions.items()):
         expression = expressions.get(record.get("expression"))
         if expression is None:
@@ -928,7 +1027,7 @@ def resolve(section, obligations) -> tuple[list[dict], list[str]]:
         if origins and record.get("rule") is not None:
             # A written value never also carries an implicit explanation.
             problems.append(f"contribution {cid} has written origins and an implicit rule")
-        if is_migrated(expression["action"]) and not record["origins"] and not _implicit_holds(record, expression):
+        if is_migrated(expression["action"]) and not record["origins"] and not _implicit_holds(record, expression, context(expression).fields):
             problems.append(f"contribution {cid} of task {expression['sequence']} has no origin")
         for origin in record["origins"]:
             leaf = leaves.get(origin)
@@ -942,9 +1041,12 @@ def resolve(section, obligations) -> tuple[list[dict], list[str]]:
                     problems.append(f"leaf {leaf['path']} of task {leaf['sequence']} demands a value that does not name it")
     resolutions = []
     verified_tasks = set()
-    context = _contexts(section, contributions, expressions)
+    support_cache = {}
+    withdrawn, composed = _composition_reasons(section, composed)
     for leaf in sorted(section["leaves"], key=lambda item: (item["sequence"], item["path"])):
-        result = _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, section, context(leaf))
+        result = _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, section, context(leaf),
+                               withheld=withdrawn.get((leaf["sequence"], leaf["path"])),
+                               composed=composed, support_cache=support_cache)
         if result["disposition"] == "integrity":
             problems.append(f"leaf {leaf['path']} of task {leaf['sequence']} ({leaf['action']}) on "
                             f"{leaf['device']} has no valid proof: {result['detail']}")
@@ -1016,7 +1118,7 @@ def _identity_problems(tasks, expressions) -> list[str]:
     return found
 
 
-def _implicit_holds(record, expression) -> bool:
+def _implicit_holds(record, expression, fields) -> bool:
     """Check an implicit origin by its rule's predicate, not by its name."""
     rule, component = record.get("rule"), record.get("component")
     replaced = expression.get("state") == "replaced"
@@ -1034,7 +1136,11 @@ def _implicit_holds(record, expression) -> bool:
     if rule == "platform_default":
         return record["polarity"] == "default"
     from ansible_collections.converg.verify.plugins.plugin_utils import adapters
-    check = getattr(adapters.for_action(expression["action"]), "proof_implicit_holds", None)
+    adapter = adapters.for_action(expression["action"])
+    from_fields = getattr(adapter, "proof_implicit_from_fields", None)
+    if from_fields is not None:
+        return from_fields(rule, record, expression, fields)
+    check = getattr(adapter, "proof_implicit_holds", None)
     return bool(check and check(rule, record, expression))
 
 
@@ -1092,6 +1198,7 @@ class LeafContext:
     contributions: Mapping[str, Mapping]
     entries: Mapping[str, list]
     fields: Mapping | None = None
+    locations: Mapping | None = None
 
 
 def _capture_context(section):
@@ -1129,14 +1236,17 @@ def _contexts(section, contributions, expressions):
         if expression.get("entry") is not None:
             entries[expression["sequence"]][expression["entry"]].append(cid)
 
+    locations = {seq: _source_locations(records, contributions, expressions) for seq, records in owned.items()}
+
     def context(leaf) -> LeafContext:
         sequence = leaf.get("sequence")
         return LeafContext(declared.get((sequence, leaf.get("path"))), leaves.get(sequence, {}),
-                           owned.get(sequence, {}), entries.get(sequence, {}), fields.get(sequence))
+                           owned.get(sequence, {}), entries.get(sequence, {}), fields.get(sequence), locations.get(sequence, {}))
     return context
 
 
-def _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, section, context=None) -> dict:
+def _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, section, context=None, *,
+                  withheld, composed, support_cache) -> dict:
     base = {"sequence": leaf["sequence"], "path": leaf["path"], "cause": None, "support": [], "gaps": [],
             "detail": ""}
     label = leaf.get("label") or {}
@@ -1181,7 +1291,7 @@ def _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, s
         return {**base, "disposition": label.get("disposition"), "reason": label.get("reason")}
     requirement = leaf["requirement"]
     role, demands = requirement.get("role"), requirement.get("demands")
-    if role not in ROLES or not isinstance(demands, list) or not demands:
+    if role not in ROLES or not isinstance(demands, list) or not (demands or withheld):
         return integrity("the requirement has no contribution")
     if demands != sorted(set(demands)) and role not in ("state", "entry"):
         return integrity("the requirement repeats or misorders a contribution")
@@ -1206,7 +1316,7 @@ def _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, s
         if context is None or context.fields is None or leaf["entry"] is not None:
             return integrity("the source requirement lacks its capture context")
         links = adapters.for_action(leaf["action"]).proof_source_links(leaf["path"], context.fields)
-        if demands != _source_demands(links, context.contributions, contributions, expressions, role):
+        if demands != _source_demands(links, context.locations, role):
             return integrity("the requirement does not match every source location of this input")
     elif role == "entry":
         entry_values = sorted((cid for cid, record in contributions.items()
@@ -1232,6 +1342,10 @@ def _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, s
             if _component_form(record["component"]) != wanted:
                 return integrity("the requirement does not match the part of the value the leaf feeds")
     ordered = sorted(demands, key=_order(contributions, expressions))
+    if withheld:
+        ended = next((fates[cid] for cid in ordered if fates[cid]["outcome"] in DEAD), None)
+        cause = {**_cause(ended, expressions), "outcome": ended["outcome"]} if ended else None
+        return {**base, "disposition": "unclaimed", "reason": withheld, "cause": cause}
     for cid in ordered:
         fate = fates[cid]
         if fate["outcome"] in DEAD:
@@ -1253,10 +1367,37 @@ def _resolve_leaf(leaf, tasks, contributions, expressions, fates, obligations, s
     for cid in ordered:
         record = contributions[cid]
         expression = expressions[record["expression"]]
-        found = find_support(record, _subject(expression["subject"]), expression["category"], obligations)
-        if found is None:
+        from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+        group = getattr(adapters.for_action(expression["action"]), 'proof_support', None)
+        if group is not None:
+            if cid not in support_cache:
+                rows, reason = group(record, expression, obligations, composed.get(expression["category"], {}))
+                support_cache[cid] = ([
+                    {"contribution": cid, "recipe": recipe, "obligation": item.obligation_id,
+                     "field": row.field, "row": row_hash(item, row)} for recipe, item, row in rows
+                ], reason)
+            found, reason = support_cache[cid]
+            if reason:
+                if reason not in coverage.AVAILABILITY_REASONS:
+                    return integrity("a row recipe gave an undeclared withholding reason")
+                return {**base, 'disposition': 'unclaimed', 'reason': reason}
+            if not found:
+                return integrity(f"no declared recipe row proves its {record['attribute']} contribution")
+            support.extend(found)
+            continue
+        record = {**record, "live_component": json.loads(fates[cid]["key"])}
+        if cid not in support_cache:
+            support_cache[cid] = _support_rows(record, _subject(expression["subject"]), expression["category"], obligations)
+        found = support_cache[cid]
+        if not found:
+            module_name = _RECIPE_MODULES.get(expression["category"])
+            module = importlib.import_module(module_name) if module_name else None
+            check = getattr(module, "withheld_contribution", None)
+            reason = check(record, _subject(expression["subject"]), obligations) if check is not None else None
+            if reason in coverage.AVAILABILITY_REASONS:
+                return {**base, "disposition": "unclaimed", "reason": reason}
             return integrity(f"no declared recipe row proves its {record['attribute']} contribution")
-        support.append(found)
+        support.extend(found)
     return {**base, "disposition": "verified", "reason": None, "support": support}
 
 
@@ -1374,7 +1515,7 @@ def check_plan(plan: Mapping) -> None:
     _compare_intents(plan, composed, traced)
     obligations = _derive_obligations(plan, composed, traced)
     # Resolution reads the derived obligations, never the stored ones.
-    resolutions, problems = resolve(section, obligations)
+    resolutions, problems = resolve(section, obligations, composed=composed)
     if not same(resolutions, section["resolutions"]) or not same(problems, section["problems"]):
         raise ProofError("a stored resolution differs from the recomputed one")
     if problems and not voided:

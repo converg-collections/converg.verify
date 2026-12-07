@@ -290,7 +290,7 @@ def test_two_cells_seal_each_read_id(monkeypatch, platform):
         interface = ('GigabitEthernet2' if selected == ospf.CELL else 'GigabitEthernet4') if platform == IOS else (
                      'Ethernet1' if selected == ospf.CELL else 'Ethernet3')
         for kind, peer, expected in ((ospf.KIND, '', {'interface': interface, 'area': '0.0.0.0'}),
-                                     ('ospf.process.router_id', 'process', {'router_id': '10.100.4.1'})):
+                                     ('ospf.process.router_id', 'process', {'router_id': '10.100.4.1' if platform == IOS else '10.100.4.2'})):
             item = Obligation(f'{len(items)+1:016x}', device, kind, peer, expected, cell=selected, category='ospf')
             items.append(replace(item, rows=ospf.rows(item)))
     # Explicit obligations exercise planning for every read without inventing module leaves.

@@ -41,9 +41,11 @@ def test_planted_attachment_secrets(monkeypatch, tmp_path, capsys, outside):
     else:
         parsed = ios_acl_attachment.parse_slots(raw)
     captures[f.SLOTS_READ] = raw
-    plan = plan_for(a3_task())
+    captured_task = a3_task()
+    plan = plan_for(captured_task)
     device = plan.reads[0].device
     run = spool.open_run(base_dir=tmp_path / 'spool')
+    spool.append_task(run, captured_task)
     spool.seal_run(run)
     plan.run_id, plan.observation_started_at = run.token, monotonic()
     sealed = {**plan.to_dict(), 'digest': plan.digest()}

@@ -17,8 +17,8 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     proof,
 )
+from derived_gate import install, tasks
 from test_l3_leaf_rule import L3, interface, l3, member, v4
-from test_seal_logic import bgp_task
 from test_vrf_categories import captures
 from test_vrf_leaf_rule import GLOBAL, entry, redigest, vrfs
 from test_vrf_source_anchor import SOURCE, omitted, on, plan_of, seal_of
@@ -54,12 +54,13 @@ def test_dropped_l3_tasks_beside_a_migrated_vrf_task_are_found_in_the_sealed_cap
     found(records, document, 2)
 
 
-@pytest.mark.parametrize("kept", ["nothing", "bgp"])
-def test_a_document_without_its_last_migrated_action_is_refused_with_the_capture(kept):
+@pytest.mark.parametrize("kept", ["nothing", "legacy"])
+def test_a_document_without_its_last_migrated_action_is_refused_with_the_capture(kept, monkeypatch):
+    install(monkeypatch)
     address = l3(1, interface(ipv4=[v4("10.0.0.1/24")]))
-    bgp = bgp_task(2, "ios-01", "10.100.0.2", "65002", "65001")
-    records = [address, bgp]
-    document = plan_of([bgp] if kept == "bgp" else [])
+    other = {**tasks()[0], "sequence": 2, "host": "ios-01"}
+    records = [address, other]
+    document = plan_of([other] if kept == "legacy" else [])
     assert document.get("proof") is None
     problems = planning.verify_source(document, seal_of(records), records)
     assert any(item.startswith(SOURCE) and "no proof section" in item for item in problems), problems

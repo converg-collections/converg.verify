@@ -190,17 +190,25 @@ def test_control_run_publishes_witness_and_matches_role(replay):  # noqa: F811
     assert role.process.returncode == 0, role.output
     role_tasks = {'ansible.builtin.include_role', 'ansible.builtin.validate_argument_spec'}
 
-    def comparable(path):
+    def comparable(path, original):
         text = path.read_text().replace(path.stem.removeprefix('converg-'), 'RUN')
         evidence = json.loads(text)
         for observation in evidence['observations']:
             for acquisition in observation['rounds']:
                 acquisition.pop('timing')
         evidence['preservation']['context'].pop('started_monotonic')
+        seal = json.loads((original.run / 'seal.json').read_text())
+        source = evidence['proof']['source']
+        assert source.pop('capture') == {key: seal[key] for key in ('record_count', 'tasks_sha256')}
+        records = (original.run / 'tasks.jsonl').read_bytes().splitlines()
+        for record in source['records']:
+            assert record.pop('sha256') == hashlib.sha256(records[record['sequence'] - 1]).hexdigest()
+        assert evidence['envelope']['coverage'] == evidence['coverage']
+        evidence['envelope']['coverage'] = [row for row in evidence['coverage'] if row['action'] not in role_tasks]
         evidence['coverage'] = [item for item in evidence['coverage']
                                 if item['action'] not in role_tasks]
         return evidence
 
     direct, = (run.root / 'evidence').glob('*.json')
     by_role, = (role.root / 'evidence').glob('*.json')
-    assert comparable(direct) == comparable(by_role)
+    assert comparable(direct, run) == comparable(by_role, role)

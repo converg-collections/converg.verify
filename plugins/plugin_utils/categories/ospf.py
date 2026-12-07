@@ -9,6 +9,7 @@ from typing import Any
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.addresses import is_canonical_ipv4
+from ansible_collections.converg.verify.plugins.plugin_utils.proof import Recipe
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
 
 NEIGHBOR_READ = 'ospf.neighbor'
@@ -323,3 +324,38 @@ def normalize_area(value):
     if is_canonical_ipv4(value):
         return value
     raise ValueError('invalid OSPF area')
+
+
+def _adjacency_support(contribution, subject, obligation, row):
+    if (contribution['component'] is not None or contribution['value'] is not True
+            or not isinstance(row, c.SetRow) or row.quantifier is not c.Quantifier.EACH
+            or row.at_least != 1 or row.witness != 'uptime' or row.evidence is not None):
+        return False
+    area = obligation.expected.get('area')
+    return (obligation.expected.get('interface') == subject.key and area_set([area])
+            and row.scope == c.Scope(subject.device, subject.cell, (
+                c.FieldIn('kind', {'adjacency'}), c.FieldIn('interface', {subject.key}), c.FieldIn('area', {area})))
+            and row.expected == c.Conditional(((c.FieldIn('pair_role', {'DROTHER/DROTHER'}), c.OneOf({'FULL', '2WAY'})),
+                                               (None, c.Equals('FULL')))))
+
+
+def withheld_contribution(record, subject, obligations):
+    """An interface made passive after its area was written no longer seeks adjacencies."""
+    if record['attribute'] == 'adjacency' and record['value'] is True:
+        for item in obligations:
+            if (item.category == 'ospf' and item.subject == subject and item.kind == 'ospf.interface.passive'
+                    and item.expected.get('passive') is True):
+                return 'no_subject_in_scope'
+    return None
+
+
+PROOF_RECIPE_VERSION = 'ospf.v1'
+PROOF_RECIPES = (
+    *(Recipe(kind, 'ospf', {kind}, field, 'equals')
+      for group, fields in (('interface', INTERFACE_FIELDS), ('process', ('router_id', 'max_lsa')))
+      for field in fields for kind in (f'ospf.{group}.{field}',)),
+    Recipe('ospf.area_member', 'ospf', {'ospf.process.areas'}, 'areas', 'member', exact_flag='exact'),
+    Recipe('ospf.adjacency.full', 'ospf', {KIND}, 'adjacency', 'typed', row_field='state',
+           temporal='stable', ceiling='interval', row_check=_adjacency_support),
+    Recipe('ospf.area_set', 'ospf', {'ospf.process.areas'}, 'areas', 'exact', exact_flag='exact'),
+)

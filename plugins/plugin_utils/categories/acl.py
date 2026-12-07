@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
+from ansible_collections.converg.verify.plugins.plugin_utils.proof import Recipe, same
 
 PRESENT = "acl.list.present"
 ORDERED = "acl.entries.ordered"
@@ -228,3 +229,49 @@ def join_config(lists: Mapping[str, dict], config: Mapping[str, dict]) -> dict[s
         raise ValueError(f"ACL configuration: the configuration holds {', '.join(missing)}, "
                          "which the list read does not print")
     return joined
+
+def required_proof_fields(record, item):
+    if record["attribute"] != "entries" or item.kind not in (EXACT, ORDERED):
+        return None
+    entries = item.expected["entries"]
+    if item.kind == ORDERED or all("seq" in entry for entry in entries):
+        return ("entries",)
+    value = record["value"]
+    needs_sequence = (any("seq" in entry for entry in value) if record["component"] == {"exact": True}
+                      else "seq" in value)
+    return ("entries_without_sequence", "sequence_positions") if needs_sequence else ("entries_without_sequence",)
+
+
+def _sequence_support(record, subject, item, row):
+    if not isinstance(row, c.Row) or row.evidence is not None:
+        return False
+    desired = item.expected["entries"]
+    exact = record["component"] == {"exact": True}
+    if exact:
+        if item.kind != EXACT or not same(desired, record["value"]):
+            return False
+    else:
+        position = (record.get("live_component") or record["component"] or {}).get("position")
+        if type(position) is not int or not 0 <= position < len(desired) or not same(desired[position], record["value"]):
+            return False
+    if row.field == "entries":
+        return ((isinstance(row.expected, c.OrderedEquals) if item.kind == EXACT else
+                 isinstance(row.expected, c.OrderedSubsequence) and row.expected.partial)
+                and same(row.expected.items, desired))
+    if item.kind != EXACT:
+        return False
+    if row.field == "entries_without_sequence":
+        stripped = [{key: value for key, value in entry.items() if key != "seq"} for entry in desired]
+        return isinstance(row.expected, c.OrderedEquals) and same(row.expected.items, stripped)
+    positions = [{"index": index, "seq": entry["seq"]} for index, entry in enumerate(desired) if "seq" in entry]
+    return (row.field == "sequence_positions" and isinstance(row.expected, c.OrderedSubsequence)
+            and row.expected.partial and same(row.expected.items, positions))
+
+
+PROOF_RECIPE_VERSION = "acl.v1"
+PROOF_RECIPES = (
+    Recipe("acl.present", "acl", {PRESENT}, "present", "equals"),
+    Recipe("acl.type", "acl", {PRESENT}, "type", "equals"),
+    *(Recipe("acl." + field, "acl", {EXACT, ORDERED}, "entries", "typed", row_field=field, row_check=_sequence_support)
+      for field in ("entries", "entries_without_sequence", "sequence_positions")),
+)

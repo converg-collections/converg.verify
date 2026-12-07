@@ -20,7 +20,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     proof,
     spool,
 )
-from derived_gate import install, run_flow
+from derived_gate import install, probe_task, run_flow
 from test_derived_reads import UP
 from test_seal_logic import bgp_task
 from test_vrf_artifact_proof import passing  # noqa: F401
@@ -96,8 +96,9 @@ def test_a_proof_artifact_read_offline_is_not_anchored(passing):  # noqa: F811
     assert planning.read_plan(sealed)["anchored"] is False
 
 
-def test_a_row_the_proof_section_does_not_resolve_is_not_shown_verified_offline():
-    document = plan_of([vrfs(1, entry("BLUE", rd="1:1")), bgp_task(2, "eos-01", "10.100.0.1", "65001", "65002")])
+def test_a_row_the_proof_section_does_not_resolve_is_not_shown_verified_offline(monkeypatch):
+    probe = {**probe_task(monkeypatch, "ios-01", "cisco.ios.ios"), "sequence": 2}
+    document = plan_of([vrfs(1, entry("BLUE", rd="1:1")), probe])
     rows = document["coverage"]
     assert verified([row for row in rows if row["sequence"] == 2])
     shown = planning.read_plan(document)

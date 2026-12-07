@@ -356,7 +356,7 @@ def _task_reference(task: CapturedTask) -> str:
     return f"task {task.sequence} ({task.action})"
 
 
-def _opaque_claims(adapter) -> frozenset[str]:
+def _opaque_claims(adapter, paths=None) -> frozenset[str]:
     """Resolve container claims from the vendor spec without crossing secret options."""
     import importlib
 
@@ -364,7 +364,7 @@ def _opaque_claims(adapter) -> frozenset[str]:
         module = importlib.import_module(adapter.argspec_module)
         argument_spec = getattr(module, adapter.argspec_class).argument_spec
         opaque = set()
-        for path in adapter.claimed_fields:
+        for path in adapter.claimed_fields if paths is None else paths:
             options = argument_spec
             for part in path.split("."):
                 definition = options.get(part.removesuffix("[]")) if isinstance(options, dict) else None
@@ -407,6 +407,7 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
     paths = dict.fromkeys((*fields.get("leaf_paths", fields.get("shape", ())),
                            *fields.get("alias_conflicts", ())))
     opaque = _opaque_claims(adapter) if disposition == "verified" else frozenset()
+    projected = getattr(adapter, "projected_path", None)
     for path in paths:
         if not coverage.spellable_path(path):
             # Retain the task identity without publishing an unspellable argument key.
@@ -414,7 +415,7 @@ def coverage_for(task: CapturedTask, result: Classification) -> list[dict]:
             continue
         leaf = {**base, "path": path}
         generic = re.sub(r"\[\d+\]", "[]", path)
-        if disposition == "verified" and generic not in adapter.claimed_fields and not any(
+        if disposition == "verified" and generic not in adapter.claimed_fields and not (projected and projected(path)) and not any(
                 generic.startswith((f"{claimed}.", f"{claimed}[")) for claimed in opaque):
             leaf.update(disposition="unclaimed", reason="no_admission_for_leaf")
         if path in leaf_reasons:

@@ -13,6 +13,7 @@ import json
 
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import deciding, planning, proof, spool
+from derived_gate import install, tasks
 from test_seal_logic import bgp_task
 from test_vrf_leaf_rule import GLOBAL, LEGACY, entry, record, redigest, refused, sealed, vrfs
 
@@ -46,8 +47,7 @@ def test_the_plan_keeps_each_traced_writer_with_the_digest_of_its_sealed_line():
     source = document["proof"]["source"]
     assert source["capture"] == {key: value for key, value in seal_of(records).items()
                                  if key in ("record_count", "tasks_sha256")}
-    # The BGP task writes no traced category, so it is not kept.
-    assert [item["sequence"] for item in source["records"]] == [1, 3]
+    assert [item["sequence"] for item in source["records"]] == [1, 2, 3]
     for item in source["records"]:
         original = records[item["sequence"] - 1]
         assert item["sha256"] == hashlib.sha256(line(original)).hexdigest()
@@ -138,12 +138,13 @@ def test_a_migrated_task_on_a_host_the_capture_cannot_place_fails_closed():
     assert any(item.startswith(SOURCE) and "task 2" in item for item in problems)
 
 
-@pytest.mark.parametrize("shape", ["beside_bgp", "alone"])
-def test_a_removed_migrated_task_is_found_in_the_sealed_capture(shape):
-    bgp = bgp_task(1, "eos-01", "10.100.0.1", "65001", "65002")
+@pytest.mark.parametrize("shape", ["beside_legacy", "alone"])
+def test_a_removed_migrated_task_is_found_in_the_sealed_capture(shape, monkeypatch):
+    install(monkeypatch)
+    other = on("ios-01", tasks()[0])
     blue = vrfs(2, entry("BLUE", rd="1:1"))
-    records = [bgp, blue] if shape == "beside_bgp" else [blue]
-    document = plan_of([bgp] if shape == "beside_bgp" else [])
+    records = [other, blue] if shape == "beside_legacy" else [blue]
+    document = plan_of([other] if shape == "beside_legacy" else [])
     assert document.get("proof") is None
     problems = planning.verify_source(document, seal_of(records), records)
     assert any(item.startswith(SOURCE) and "no proof section" in item for item in problems)
@@ -156,9 +157,9 @@ def test_a_skipped_migrated_task_is_not_a_writer():
     assert planning.verify_source(plan_of(records), seal_of(records), records) == []
 
 
-def test_a_legacy_only_run_is_accepted_as_before():
-    records = [bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"),
-               bgp_task(2, "eos-01", "10.100.0.1", "65001", "65002")]
+def test_a_legacy_only_run_is_accepted_as_before(monkeypatch):
+    install(monkeypatch)
+    records = [on("ios-01", tasks()[0])]
     document = plan_of(records)
     assert document.get("proof") is None
     assert planning.verify_source(document, seal_of(records), records) == []
@@ -198,8 +199,9 @@ def test_decide_reads_the_sealed_stream_and_fails_a_writer_it_cannot_place(tmp_p
     spool.close_run()
 
 
-def test_an_offline_document_without_a_proof_section_yields_no_verified_label():
-    document = plan_of([bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")])
+def test_an_offline_document_without_a_proof_section_yields_no_verified_label(monkeypatch):
+    install(monkeypatch)
+    document = plan_of([on("ios-01", tasks()[0])])
     assert any(item["disposition"] == "verified" for item in document["coverage"])
     reading = planning.read_plan(document)
     assert reading["contract"] == "legacy"
@@ -222,9 +224,10 @@ def test_the_proof_section_has_its_own_version_and_capture_metadata_keeps_v1():
 
 
 @pytest.mark.parametrize("sealed_records", ["none", "other_task"])
-def test_a_proof_section_must_name_records_the_sealed_capture_holds(sealed_records):
+def test_a_proof_section_must_name_records_the_sealed_capture_holds(sealed_records, monkeypatch):
+    install(monkeypatch)
     document = plan_of([vrfs(1, entry("BLUE", rd="1:1"))])
-    records = [] if sealed_records == "none" else [bgp_task(1, "eos-01", "10.100.0.1", "65001", "65002")]
+    records = [] if sealed_records == "none" else [on("ios-01", tasks()[0])]
     # The sealed capture holds no traced writer, but the plan keeps one.
     problems = planning.verify_source(document, seal_of(records), records)
     assert any(item.startswith(SOURCE) and "task 1 is in the source" in item for item in problems)

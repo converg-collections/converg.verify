@@ -19,6 +19,7 @@ from test_deciding import (
     decided_run,
     enforce_action,
     fragment,
+    neighbor_plan,
     seal,
     shared_plan,
 )
@@ -130,8 +131,11 @@ def test_enforce_prints_line_before_judging(tmp_path, monkeypatch, printed, case
 
 def test_decide_returns_head_before_its_own_anchors(tmp_path, monkeypatch):
     run = spool.open_run(tmp_path / 'spool')
-    spool.seal_run(run)
     plan = seal({**shared_plan(), 'run_id': run.token})
+    from test_deciding import decision_inputs
+    for record in decision_inputs[plan['proof']['source']['capture']['tasks_sha256']]:
+        spool.append_task(run, record)
+    spool.seal_run(run)
     spool.write_document(run, 'plan', plan)
     spool.write_document(run, observing.observation_document_name('ios-01'),
                          fragment(digest=plan['digest']))
@@ -164,8 +168,11 @@ def test_hardening_reported_when_unavailable(tmp_path, monkeypatch, printed):
     run = spool.current_run()
     assert spool.ledger().hardening == 'unavailable:prctl-eperm'
     assert 'non-dumpable' in warnings[0]
-    spool.seal_run(run)
     plan = seal({**shared_plan(), 'run_id': run.token})
+    from test_deciding import decision_inputs
+    for record in decision_inputs[plan['proof']['source']['capture']['tasks_sha256']]:
+        spool.append_task(run, record)
+    spool.seal_run(run)
     spool.write_document(run, 'plan', plan)
     spool.write_document(run, observing.observation_document_name('ios-01'),
                          fragment(digest=plan['digest']))
@@ -230,10 +237,12 @@ def check(monkeypatch, **args):
 def witnessed_run(tmp_path, monkeypatch):
     """A decided run whose seal covers two task records."""
     run = spool.open_run(tmp_path / 'spool')
-    spool.append_task(run, {'sequence': 1, 'failed': False})
-    spool.append_task(run, {'sequence': 2, 'failed': False})
+    extra = {'sequence': 2, 'host': 'ios-01', 'action': 'ansible.builtin.debug', 'failed': False}
+    plan = seal({**neighbor_plan(extra), 'run_id': run.token})
+    from test_deciding import decision_inputs
+    for record in decision_inputs[plan['proof']['source']['capture']['tasks_sha256']]:
+        spool.append_task(run, record)
     spool.seal_run(run)
-    plan = seal({**shared_plan(), 'run_id': run.token})
     spool.write_document(run, 'plan', plan)
     spool.write_document(run, observing.observation_document_name('ios-01'),
                          fragment(digest=plan['digest']))

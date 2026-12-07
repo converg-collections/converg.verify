@@ -140,6 +140,8 @@ def test_rebuilt_ospfv3_stores_state_paths_and_invalid_names_only(callback, plat
     assert MARKER not in json.dumps(record) and MARKER not in spool_text()
     fields = record["fields"]
     assert fields["state"] == "merged" and fields["entries"] == [] and fields["claimed"] == []
-    assert set(fields) <= {"state", "shape", "leaf_paths", "entries", "claimed", "invalid", "alias_conflicts"}
-    assert list(fields["invalid"]) == ([] if "vrf" in process or platform == IOS else ["config.processes[0].vrf"])
+    assert set(fields) <= {"state", "shape", "leaf_paths", "entries", "claimed", "invalid", "alias_conflicts", "proof"}
+    expected = {"config.processes[0].areas[0].area_id", "config.processes[0].router_id",
+                "config.processes[0]." + ("process_id" if platform == IOS else "vrf")}
+    assert set(fields["invalid"]) == (expected if "vrf" in process or platform == IOS else {"config.processes[0].vrf"})
     assert "config.processes[0].router_id" in fields["leaf_paths"]

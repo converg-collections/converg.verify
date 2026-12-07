@@ -240,18 +240,12 @@ session state there and makes no session claim. converg still claims the
 neighbor is not activated, and checks a named remote AS on the activation read,
 so its other leaves stay `verified`.
 
-`activation_not_named` names the leaves of a BGP address family entry that does
-not set `activate`, when no other claim of the run names that neighbor in the same
-VRF and family. converg's claim for an address family entry is its activation, so
-such an entry claims nothing. The reason replaces only a `verified` label: a leaf
-converg has no admission for, such as `weight`, keeps `no_admission_for_leaf`.
-When another task names the neighbor with a claim in that cell, for example a
-remote AS in a `bgp_global` task or an activation in another address family task,
-the entry's `peer` leaf stays `verified`. That holds only while the entry's own
-task makes a claim. An address family task whose entries all leave out
-`activate` produces no intent, so the whole task is unsupported and every row of
-it is `no_subject_in_scope`, whatever another task claims. When the neighbor is a
-peer group member, the entry takes `remote_as_from_peer_group` instead.
+`activation_not_named` marks the peer of a BGP address family entry that omits
+`activate`. The entry wrote no activation. Another task can verify that peer
+through its own configuration. An unsupported option such as `weight` keeps
+`no_admission_for_leaf`. When every entry in the task omits `activate`, the
+whole task has `no_subject_in_scope`. A peer group member keeps
+`remote_as_from_peer_group`.
 
 `superseded_by_later_task` names a BGP leaf whose value a later task of the run
 replaced. A later `replaced` task that does not name the neighbor retires it.
@@ -371,15 +365,18 @@ already `unclaimed` keeps its own reason. When a task loses claims for these
 reasons, its task entry stays `verified` only while one of its leaves does. When it keeps no claim at all, its other
 leaves and its task entry are `no_subject_in_scope`.
 
-A BGP task's `as_number` and `state` leaves stay `verified` only while one of its
-entries keeps a claim, or while the run claims the process in a cell the task
-writes. The `vrf` leaf of an EOS VRF entry stays `verified` only while the run
-makes a claim in that VRF. A VRF entry that names no neighbor, or only neighbors
-converg claims nothing about, does not get one by itself, so its `vrf` leaf is
-`no_subject_in_scope`. converg stores each VRF entry's written path with its
-name, and judges each entry by its own name. A task record stored without those
-names has no name for an entry, so that entry's `vrf` leaf is
-`no_subject_in_scope`.
+The BGP `as_number` leaf needs a process check for the recorded number in
+each cell it writes. The `state` leaf needs support for every surviving
+effect of the task, including its process and neighbor settings. A peer group
+member has no device check for its settings, so the state of a task that
+configures one can be unclaimed while its plain neighbors remain verified.
+
+Each EOS VRF name needs a process check in that VRF. An empty entry with no
+check in its cell has `no_subject_in_scope`. If the configuration read permits
+additional VRFs named by other tasks, it cannot prove the exact VRF set of the
+original replacement. That task's `state` leaf has `no_reader_for_leaf`.
+Capture retains each written VRF name with its list position. Replaying a
+capture with an incomplete proof requires a fresh capture.
 
 The same holds for each family of an address family task. When no entry of a
 family keeps a claim, for example when its only entry names a peer group, that
@@ -469,6 +466,13 @@ later write replaced makes the leaf `superseded_by_later_task` or `superseded_in
 Two tasks that write the same value both stay `verified`. A leaf with no declared origin, no
 recipe, or no row that proves it is an `INTEGRITY_FAILED` problem. Other actions keep the
 labels described above.
+
+The IOS and EOS BGP global modules and the EOS BGP address family module also
+publish this proof. Each neighbor check names the device, address family, VRF
+and peer that the task configured. An IOS `shutdown.set: false` needs both the
+established session and the absence of a shutdown line. Both checks include
+the neighbor detail state and graceful timer. Superseding the only activation
+of an address family entry also removes that entry's proof of peer identity.
 
 The `state` leaf of a `cisco.ios.ios_vrf_global` task stays `verified` only when every value
 the task wrote under its state, written or implied by the state, is still in the final

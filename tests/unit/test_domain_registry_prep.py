@@ -33,10 +33,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings.part_rules
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.packs.interface_blocks import EOS, IOS
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+from derived_gate import probe_task
 from test_acl_real_captures import EOS_READS, IOS_READS, read
 from test_deciding import action, decided_run, enforce_action
 from test_observing import Clock
-from test_seal_logic import HOSTVARS, bgp_task
+from test_seal_logic import HOSTVARS
 
 
 @pytest.mark.parametrize('platform', [IOS, EOS])
@@ -148,7 +149,7 @@ def test_acl_observation_writes_and_replays_without_key_wrapper(monkeypatch, tmp
     item = Obligation('0000000000000001', device, 'acl.present', key, cell=cell, category='acl')
     item = replace(item, rows=rows(item))
     monkeypatch.setattr(obligations, 'derive', lambda intents: [item])
-    plan = planning.build_plan([bgp_task(1, device, '10.100.0.2', '65002', '65001')], HOSTVARS,
+    plan = planning.build_plan([probe_task(monkeypatch, device, platform)], HOSTVARS,
         sampling_policy=planning.SamplingPolicy(initial_delay=0), preservation_enabled=False)
     plan.run_id, plan.observation_started_at = 'acl-json-test', 0
     assert not plan.problems

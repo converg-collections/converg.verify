@@ -9,6 +9,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     acl_attachment_records as f,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import interface_blocks as ib
+from ansible_collections.converg.verify.plugins.plugin_utils.proof import Recipe
 
 BOUND = 'acl_attachment.bound'
 EMPTY = 'acl_attachment.slot_empty'
@@ -164,3 +165,8 @@ CATEGORY = c.Category(
     omega=omega, rows=rows_for, decode=decode, describe=describe, key_domain=key_domain,
     preservation=c.PreservationSpec(c.Health('present', c.Equals(True)), None, describe_preservation, kept=SLOTS),
 )
+
+
+PROOF_RECIPE_VERSION = 'acl_attachment.v1'
+PROOF_RECIPES = tuple(Recipe(f'acl_attachment.{slot}', 'acl_attachment', {BOUND, EMPTY}, slot, 'equals')
+                      for slot in SLOTS)

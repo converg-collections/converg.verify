@@ -171,3 +171,12 @@ def age_fact(healthy=True):
     from types import SimpleNamespace
     return SimpleNamespace(values={"healthy": healthy, "age": duration(100)}, fields=declaration().fields,
                            unreadable=frozenset())
+
+def test_integer_lower_bound_survives_roundtrip_and_rejects_booleans():
+    bound = c.expectation_from_dict(c.AtLeast(2).to_dict())
+    for actual in (2, 3):
+        assert engine.evaluate_expectation(bound, actual).status is c.RowStatus.PROVEN
+    for actual in (1, True, 2.0):
+        assert engine.evaluate_expectation(bound, actual).status is c.RowStatus.REFUTED
+    with pytest.raises(ValueError, match="integer lower bound"):
+        c.expectation_from_dict({"kind": "at_least", "value": True})

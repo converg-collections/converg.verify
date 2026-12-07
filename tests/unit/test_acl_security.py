@@ -76,9 +76,11 @@ def test_planted_acl_secrets_through_actions(monkeypatch, tmp_path, capsys, plat
             payload = json.loads(captures[f.LIST])
             payload['aclList'][0]['sequence'][0]['sequenceNumber'] = 0
             captures[f.LIST] = json.dumps(payload)
-    plan = plan_for(task(platform, [ace]))
+    raw_task = task(platform, [ace])
+    plan = plan_for(raw_task)
     device = plan.reads[0].device
     run = spool.open_run(base_dir=tmp_path / 'spool')
+    spool.append_task(run, raw_task)
     spool.seal_run(run)
     plan.run_id, plan.observation_started_at = run.token, monotonic()
     sealed = {**plan.to_dict(), 'digest': plan.digest()}

@@ -407,7 +407,9 @@ def test_integration_capture_without_a_plan_is_computed(tmp_path, monkeypatch):
     tasks = captured["recordings"][0]["tasks"]
     assert len(tasks["classification"]) == len(source.read_text().splitlines())
     assert len(tasks["coverage"]) == len(tasks["classification"])
-    assert tasks["plan"]["obligations"]
+    assert tasks["plan"]["obligations"] == []
+    assert tasks["plan"]["problems"]
+    assert all(code == "INTEGRITY_FAILED" for code, _ in tasks["plan"]["problems"])
 
 
 def test_repeated_output_folding_preserves_value_types(monkeypatch):

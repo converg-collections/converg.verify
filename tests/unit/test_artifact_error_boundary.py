@@ -43,9 +43,10 @@ def paths(node, prefix=()):
 
 
 def changed(document, path, value):
-    result = deepcopy(document)
+    result = document.copy()
     node = result
     for step in path[:-1]:
+        node[step] = node[step].copy()
         node = node[step]
     node[path[-1]] = value
     return result
@@ -53,6 +54,7 @@ def changed(document, path, value):
 
 def test_each_malformed_field_is_an_artifact_error_or_accepted(callback):  # noqa: F811
     decision, document = passing_body(callback)
+    original = deepcopy(document)
     started = time.monotonic()
     raw = []
     count = 0
@@ -65,6 +67,7 @@ def test_each_malformed_field_is_an_artifact_error_or_accepted(callback):  # noq
                 continue
             except Exception as error:  # noqa: BLE001 - the test names every escape
                 raw.append((path, repr(value), type(error).__name__))
+    assert document == original
     assert count > 1_000
     assert raw == []
     assert time.monotonic() - started < 30

@@ -9,8 +9,8 @@
   [
     "ospf-scope-filters-kind",
     "plugins/plugin_utils/categories/ospf.py",
-    "c.FieldIn('kind', {'adjacency'}), c.FieldIn('interface'",
-    "c.FieldIn('interface'",
+    "c.FieldIn('kind', {'adjacency'}), c.FieldIn('interface', {item.expected['interface']})",
+    "c.FieldIn('interface', {item.expected['interface']})",
     "tests/unit/test_ospf_category.py::test_population_and_scope_exclude_other_record_kinds"
   ],
   [
@@ -23,8 +23,8 @@
   [
     "ospf-ios-passive-marker",
     "plugins/plugin_utils/bindings/ios_ospf.py",
-    "else True if passive is not None else _passive(hello_due)",
-    "else False if passive is not None else _passive(hello_due)",
+    "\"passive\": f.UNREAD if f.UNREAD in (hello_due, passive) else True if passive is not None else _passive(hello_due)",
+    "\"passive\": f.UNREAD if f.UNREAD in (hello_due, passive) else False if passive is not None else _passive(hello_due)",
     "tests/unit/test_ospf_category.py::test_passive_parser_has_explicit_marker"
   ],
   [

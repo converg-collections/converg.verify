@@ -68,8 +68,8 @@ def test_reconciliation_rejects_eos_reads_with_retained_ios_intents(callback):  
     result = deciding.reconcile(sealed, fragments)
     assert result.status == 'FAIL', result.summary
     assert 'INTEGRITY_FAILED' in result.codes
-    # The platform check runs before the obligations are compared, and its own text is the reason.
-    detail = 'no valid sealed policy or reads: conflicting platform declarations for one device'
+    # The proof check reseals the reads using the platform in the captured task.
+    detail = 'sealed plan integrity failed: invalid proof section'
     assert ('INTEGRITY_FAILED', detail) in result.problems, result.problems
 
 

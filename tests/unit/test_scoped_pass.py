@@ -358,7 +358,7 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
     assert 'vlan 10; on 2 devices' in verdict.scope_text(decision.scope)
     verdict.validate_scope(decision.scope, decision.summary, None, 'PASS')
     from ansible_collections.converg.verify.plugins.plugin_utils import deciding, observing, spool
-    from test_deciding import seal, shared_plan
+    from test_deciding import decision_inputs, seal, shared_plan
 
     run = spool.open_run(tmp_path / 'spool')
     from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
@@ -390,7 +390,10 @@ def test_two_categories_use_their_own_read_and_counted_domain(hsrp_category, tmp
     assert decision.status == 'PASS'
     body, counts = deciding.build_body_and_counts(plan, fragments)
     written = artifact.write(run.path, run.token, decision, body, {})
-    public = artifact.public_result(run.token, decision, written, {"tasks": 0, **counts})
+    records = decision_inputs[plan['proof']['source']['capture']['tasks_sha256']]
+    for task in records:
+        spool.append_task(run, task)
+    public = artifact.public_result(run.token, decision, written, {"tasks": len(records), **counts})
     assert artifact.recomputed_result(decision, body)['status'] == 'PASS'
     spool.seal_run(run)
     spool.write_document(run, 'verdict', public)

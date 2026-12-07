@@ -29,9 +29,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.records import (
     Obligation,
     Observation,
 )
+from derived_gate import probe_task
 from read_fixtures import timing
 from test_deciding import action, decided_run, enforce_action
-from test_seal_logic import HOSTVARS, bgp_task
+from test_seal_logic import HOSTVARS
 
 IOS, EOS = 'cisco.ios.ios', 'arista.eos.eos'
 FIXTURES = Path(__file__).parent / 'fixtures'
@@ -121,8 +122,7 @@ def structured_case(monkeypatch, *, platform=IOS, entries=None, name='CONVERG_AC
     item = Obligation('0000000000000003', device, f'{category_name}.{field}', name, {field: entries}, cell=cell, category=category_name)
     item = replace(item, rows=rows(item))
     monkeypatch.setattr(obligations, 'derive', lambda intents: [item])
-    task = bgp_task(1, device, '10.100.0.2' if platform == IOS else '10.100.0.1',
-                    '65002' if platform == IOS else '65001', '65001' if platform == IOS else '65002')
+    task = probe_task(monkeypatch, device, platform)
     plan = planning.build_plan([task], HOSTVARS, preservation_enabled=False)
     plan.run_id, plan.observation_started_at = 'structured-expected', 0
     assert not plan.problems
@@ -140,7 +140,7 @@ PERMIT = {'kind': 'entry', 'action': 'permit', 'protocol': 6, 'src': '192.0.2.1/
 DENY = {'kind': 'entry', 'action': 'deny', 'protocol': 'any', 'src': '198.51.100.0/24', 'dst': 'any'}
 
 
-def publish(tmp_path, monkeypatch, plan, fragments, status):
+def publish(tmp_path, monkeypatch, plan, fragments, status, *, records=()):
     result = deciding.reconcile(plan, fragments)
     assert result.status == status, (result.codes, result.summary)
     body, _ = deciding.build_body_and_counts(plan, fragments)
@@ -149,7 +149,7 @@ def publish(tmp_path, monkeypatch, plan, fragments, status):
     replay = artifact.recomputed_result(result, body)
     assert replay['status'] == status
     assert json.loads(written.path.read_text())['findings'] == [item.to_dict() for item in result.findings]
-    run = decided_run(tmp_path, monkeypatch, plan, fragments)
+    run = decided_run(tmp_path, monkeypatch, plan, fragments, records=records)
     public = spool.read_document(run, 'verdict')
     assert public['status'] == status
     reconciled = []

@@ -118,12 +118,18 @@ def intents(plan, skip=()):
     return [item.to_dict() for item in plan.intents if (item.device, item.peer) not in skip]
 
 
-def assert_same_outside(with_entry, without, entries, *, skip=(), tasks=()):
+def expect_group_state(rows, sequence):
+    return [{**row, "disposition": "unclaimed", "reason": MEMBER_REASON}
+            if (row["sequence"], row["path"]) == (sequence, "state") else row for row in rows]
+
+
+def assert_same_outside(with_entry, without, entries, *, skip=(), tasks=(), group_state=None):
     assert with_entry.problems == without.problems == []
     assert obligations(with_entry) == obligations(without)
     assert reads(with_entry) == reads(without)
     assert intents(with_entry, skip) == intents(without)
-    assert outside(with_entry, entries, tasks=tasks) == outside(without, {}, tasks=tasks)
+    expected = outside(without, {}, tasks=tasks)
+    assert outside(with_entry, entries, tasks=tasks) == expect_group_state(expected, group_state)
 
 
 def leaves(prefix, *names):
@@ -178,7 +184,7 @@ def test_member_beside_a_plain_neighbor_is_named_and_claims_nothing(callback, ve
     with_member = plan_of(callback, [global_task(vendor, PLAIN, member)])
     without = plan_of(callback, [global_task(vendor, PLAIN)])
     prefix = f"config.{HOSTS[vendor][2]}[1]"
-    assert_same_outside(with_member, without, {1: (prefix,)}, skip={(HOSTS[vendor][0], "10.0.0.2")})
+    assert_same_outside(with_member, without, {1: (prefix,)}, skip={(HOSTS[vendor][0], "10.0.0.2")}, group_state=1)
     written = ("neighbor_address", "peer_group") + (() if shutdown is None else (
         ("shutdown.set",) if vendor == "ios" else ("shutdown",)))
     assert reasons(with_member, 1, prefix, MEMBER_REASON) == leaves(prefix, *written)
@@ -209,7 +215,7 @@ def test_group_entry_and_member_beside_a_plain_neighbor(callback, vendor):  # no
     without = plan_of(callback, [global_task(vendor, PLAIN)])
     key = HOSTS[vendor][2]
     group, member = f"config.{key}[1]", f"config.{key}[2]"
-    assert_same_outside(with_entries, without, {1: (group, member)}, skip={(HOSTS[vendor][0], "10.0.0.2")})
+    assert_same_outside(with_entries, without, {1: (group, member)}, skip={(HOSTS[vendor][0], "10.0.0.2")}, group_state=1)
     reasons(with_entries, 1, group, GROUP_REASON)
     reasons(with_entries, 1, member, MEMBER_REASON)
 
@@ -233,7 +239,7 @@ def test_eos_vrf_member_and_group_keep_the_other_vrf_and_default_claims(callback
         {"vrf": "BLUE", "neighbor": [VRF_PLAIN, VRF_GROUP, VRF_MEMBER]}])])
     without = plan_of(callback, [global_task("eos", PLAIN, vrfs=[{"vrf": "BLUE", "neighbor": [VRF_PLAIN]}])])
     group, member = "config.vrfs[0].neighbor[1]", "config.vrfs[0].neighbor[2]"
-    assert_same_outside(with_entries, without, {1: (group, member)}, skip={("eos-01", "10.1.0.2")})
+    assert_same_outside(with_entries, without, {1: (group, member)}, skip={("eos-01", "10.1.0.2")}, group_state=1)
     assert reasons(with_entries, 1, group, GROUP_REASON) == leaves(group, "neighbor_address", "peer_group",
                                                                    "remote_as")
     assert reasons(with_entries, 1, member, MEMBER_REASON) == leaves(member, "neighbor_address", "peer_group")
@@ -325,7 +331,7 @@ def test_replaced_member_stays_named_with_no_claim_and_no_reset(callback, vendor
     assert rest == [item for item in obligations(without) if item["kind"] != bgp.NEIGHBOR_UNNAMED_ABSENT]
     assert [item["read"] for item in reads(with_member)] == [item["read"] for item in reads(without)]
     prefix = f"config.{key}[1]"
-    assert outside(with_member, {1: (prefix,)}) == outside(without, {})
+    assert outside(with_member, {1: (prefix,)}) == expect_group_state(outside(without, {}), 1)
     reasons(with_member, 1, prefix, MEMBER_REASON)
     # The member resets nothing: no platform default fill and no reset gap is about it.
     (member_intent,) = [item for item in with_member.intents if item.peer == "10.0.0.2"]
@@ -447,11 +453,12 @@ def test_group_name_is_never_stored_and_the_plain_neighbor_is_proven_on_ios(call
     assert decision.summary == (
         "3 obligations met on 1 device; scope: 3/3 obligations proven for transcript intent in ipv4 unicast "
         "(default vrf) on 1 device (evidence: certified interval, read); preservation disabled; not covered: "
-        "deletions, other cells, other devices; 0 unclaimed tasks, 4 unclaimed leaves on 1 device; unclaimed: "
+        "deletions, other cells, other devices; 0 unclaimed tasks, 5 unclaimed leaves on 1 device; unclaimed: "
         f"leaf config.neighbors[1].neighbor_address of task 1 {action_name} ({GROUP_REASON}), "
         f"leaf config.neighbors[1].remote_as of task 1 {action_name} ({GROUP_REASON}), "
         f"leaf config.neighbors[2].neighbor_address of task 1 {action_name} ({MEMBER_REASON}), "
-        f"leaf config.neighbors[2].peer_group of task 1 {action_name} ({MEMBER_REASON})")
+        f"leaf config.neighbors[2].peer_group of task 1 {action_name} ({MEMBER_REASON}), "
+        f"leaf state of task 1 {action_name} ({MEMBER_REASON})")
     assert {item.peer for item in plan.obligations} == {"", "10.100.0.2"}
     spool.close_run()
     try:
@@ -488,13 +495,13 @@ def test_group_name_is_never_stored_and_a_replaced_member_stays_named_on_eos(cal
     assert decision.summary == (
         "5 obligations met on 1 device; scope: 5/5 obligations proven for transcript intent in ipv4 unicast "
         "(default vrf) on 1 device (evidence: read, sampled reads); preservation disabled; not covered: "
-        "deletions, other cells, other devices; 0 unclaimed tasks, 7 unclaimed leaves on 1 device; unclaimed: "
+        "deletions, other cells, other devices; 0 unclaimed tasks, 8 unclaimed leaves on 1 device; unclaimed: "
         f"leaf config.neighbor[1].neighbor_address of task 1 {action_name} ({GROUP_REASON}), "
         f"leaf config.neighbor[1].peer_group of task 1 {action_name} ({GROUP_REASON}), "
         f"leaf config.neighbor[1].remote_as of task 1 {action_name} ({GROUP_REASON}), "
         f"leaf config.neighbor[2].neighbor_address of task 1 {action_name} ({MEMBER_REASON}), "
         f"leaf config.neighbor[2].peer_group of task 1 {action_name} ({MEMBER_REASON}), "
-        "and 2 more; the full list is in the evidence scope ... (the full text is in the evidence file)")
+        "and 3 more; the full list is in the evidence scope ... (the full text is in the evidence file)")
     spool.close_run()
     try:
         (tmp_path / "decide").mkdir()
@@ -619,13 +626,13 @@ def test_a_wrong_remote_as_on_a_member_address_is_never_published_as_verified(ca
     assert decision.summary == (
         "2 obligations met on 1 device; scope: 2/2 obligations proven for transcript intent in ipv4 unicast "
         "(default vrf) on 1 device (evidence: read); preservation disabled; not covered: deletions, other "
-        "cells, other devices; 1 unclaimed task, 10 unclaimed leaves on 1 device; unclaimed: "
+        "cells, other devices; 1 unclaimed task, 11 unclaimed leaves on 1 device; unclaimed: "
         f"leaf config.neighbors[0].neighbor_address of task 1 {task} ({MEMBER_REASON}), "
         f"leaf config.neighbors[0].remote_as of task 1 {task} ({MEMBER_REASON}), "
+        f"leaf state of task 1 {task} ({MEMBER_REASON}), "
         f"task 2 {task} (no_subject_in_scope), "
         f"leaf config.as_number of task 2 {task} (no_subject_in_scope), "
-        f"leaf config.neighbors[0].neighbor_address of task 2 {task} ({MEMBER_REASON}), "
-        "and 6 more; the full list is in the evidence scope ... (the full text is in the evidence file)")
+        "and 7 more; the full list is in the evidence scope ... (the full text is in the evidence file)"), decision.summary
     spool.close_run()
     try:
         (tmp_path / "decide").mkdir()
@@ -734,7 +741,8 @@ def test_a_replaced_task_naming_only_a_member_keeps_its_process_claim(callback, 
     plan = plan_of(callback, [global_task(vendor, MEMBER, state="replaced")])
     assert bgp.PROCESS_PRESENT in {item.kind for item in plan.obligations}
     rows = task_rows(plan, 1)
-    assert rows[None] == rows["config.as_number"] == rows["state"] == ("verified", None)
+    assert rows[None] == rows["config.as_number"] == ("verified", None)
+    assert rows["state"] == ("unclaimed", MEMBER_REASON)
     reasons(plan, 1, f"config.{HOSTS[vendor][2]}[0]", MEMBER_REASON)
 
 
@@ -751,7 +759,7 @@ class _NamingAdapter:
         return self.rows.get(task.sequence, [])
 
 
-def test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task(monkeypatch):
+def test_a_legacy_hook_cannot_relabel_a_proven_leaf(monkeypatch):
     original = adapters.for_action(IOS)
 
     def task(sequence, *neighbors):
@@ -767,6 +775,29 @@ def test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_ta
                 (1, "state", "not_a_closed_reason"),
                 (1, "config.neighbors[0].description", NO_REMOTE_REASON)]}
     monkeypatch.setitem(adapters._ADAPTERS, IOS, _NamingAdapter(original, rows))
+    after = planning.build_plan(tasks, HOSTVARS)
+    assert after.coverage == before.coverage
+    assert obligations(after) == obligations(before)
+
+
+def test_the_planner_relabels_only_the_verified_rows_a_hook_names_for_its_own_task(monkeypatch):
+    original = adapters.for_action(IOS)
+    legacy = "test.probe.ios_bgp_global"
+    monkeypatch.setitem(adapters._ADAPTERS, legacy, original)
+
+    def task(sequence, *neighbors):
+        args = {"config": {"as_number": "65001", "neighbors": list(neighbors)}, "state": "merged"}
+        return {"sequence": sequence, "action": legacy, "host": "ios-01", "args_available": True,
+                "arg_keys": sorted(args), "fields": original.extract(args)}
+
+    tasks = [task(1, {**NAMED_2, "description": "x"}, PLAIN), task(2, {"neighbor_address": "10.0.0.8",
+                                                                      "remote_as": "65008"})]
+    before = planning.build_plan(tasks, HOSTVARS)
+    rows = {1: [(1, "config.neighbors[0].remote_as", NO_REMOTE_REASON),
+                (2, "config.neighbors[0].remote_as", NO_REMOTE_REASON),
+                (1, "state", "not_a_closed_reason"),
+                (1, "config.neighbors[0].description", NO_REMOTE_REASON)]}
+    monkeypatch.setitem(adapters._ADAPTERS, legacy, _NamingAdapter(original, rows))
     after = planning.build_plan(tasks, HOSTVARS)
     changed = [(old, new) for old, new in zip(before.coverage, after.coverage, strict=True) if old != new]
     assert changed == [(

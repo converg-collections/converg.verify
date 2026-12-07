@@ -76,8 +76,10 @@ def assert_observation_failed(plan, fragment, read, reason, code="OBSERVATION_FA
 
 
 @pytest.mark.parametrize("valid_first", [False, True], ids=["only", "after-valid"])
-def test_observe_refuses_undeclared_command(recorded_observe, valid_first):
-    plan = plan_for()
+def test_observe_refuses_undeclared_command(recorded_observe, monkeypatch, valid_first):
+    from support.ledger import legacy_writer
+
+    plan = plan_for(writer=lambda record: legacy_writer(monkeypatch, record))
     original = plan.reads[0]
     rewritten = replace(original, command="reload")
     plan.reads = ([original] if valid_first else []) + [rewritten, *plan.reads[1:]]
@@ -87,8 +89,10 @@ def test_observe_refuses_undeclared_command(recorded_observe, valid_first):
 
 
 @pytest.mark.parametrize("change", ["read_id", "platform"])
-def test_observe_refuses_undeclared_read_or_wrong_platform(recorded_observe, change):
-    plan = plan_for()
+def test_observe_refuses_undeclared_read_or_wrong_platform(recorded_observe, monkeypatch, change):
+    from support.ledger import legacy_writer
+
+    plan = plan_for(writer=lambda record: legacy_writer(monkeypatch, record))
     original = plan.reads[0]
     platform = eos.PLATFORM.platform if change == "platform" else original.platform
     declared = bindings.read_for(platform, "bgp.summary", bgp.CELL)
@@ -106,8 +110,10 @@ def test_observe_refuses_undeclared_read_or_wrong_platform(recorded_observe, cha
                               "OBSERVATION_FAILED" if change == "read_id" else "INTEGRITY_FAILED")
 
 
-def test_observe_records_read_identity_failure(recorded_observe):
-    plan = plan_for()
+def test_observe_records_read_identity_failure(recorded_observe, monkeypatch):
+    from support.ledger import legacy_writer
+
+    plan = plan_for(writer=lambda record: legacy_writer(monkeypatch, record))
     original = plan.reads[0]
     rewritten = replace(original, read="0" * 16)
     assert rewritten.read != original.read

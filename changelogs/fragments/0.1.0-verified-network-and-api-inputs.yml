@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - Converg now links supported IOS and EOS link aggregation, access list and OSPF settings to the device checks that verify each input.
+  - Kubernetes and OpenShift verification now links supported input fields to checks on the named object.

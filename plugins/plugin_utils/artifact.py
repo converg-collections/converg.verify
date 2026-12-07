@@ -37,7 +37,10 @@ from ansible_collections.converg.verify.plugins.plugin_utils.evidence_text impor
     UNSAFE_MESSAGE as _UNSAFE_MESSAGE,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.parts import validate_parts
-from ansible_collections.converg.verify.plugins.plugin_utils.records import SCHEMA_VERSION
+from ansible_collections.converg.verify.plugins.plugin_utils.records import (
+    SCHEMA_VERSION,
+    Obligation,
+)
 from ansible_collections.converg.verify.plugins.plugin_utils.timing import (
     valid_read_timing,
 )
@@ -336,7 +339,7 @@ def _validate_derivation(item: Mapping[str, Any], declared: Any, label: str) -> 
         raise ArtifactError(f"{label} template differs from its declaration")
 
 
-def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) -> None:
+def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) -> Obligation:
     label = f"body.obligations[{index}]"
     item = _mapping(value, label, _OBLIGATION_FIELDS)
     kinds = {kind.name for category in categories.REGISTRY.values() for kind in category.kinds}
@@ -350,8 +353,6 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
     rows = _list(item["rows"], f"{label}.rows")
     if not all(isinstance(row, Mapping) for row in rows):
         raise ArtifactError(f"{label}.rows must hold only objects")
-    from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
-
     try:
         obligation = Obligation(**dict(item))
         category = categories.get(obligation.category)
@@ -387,6 +388,7 @@ def _validate_obligation(value: Any, index: int, reads: set[tuple[str, str]]) ->
     required = item["required_samples"]
     if required is not None:
         _integer(required, f"{label}.required_samples", minimum=1)
+    return obligation
 
 
 def _validate_reference(value: Any, label: str) -> None:
@@ -459,20 +461,16 @@ def _validate_body(body: Any) -> tuple[str, ...]:
     reads = {_validate_read(item, index): bindings.read_for(
         item["platform"], item["read_id"], Cell.from_dict(item["cell"]))
         for index, item in enumerate(_list(document["reads"], "body.reads"))}
-    for index, item in enumerate(_list(document["obligations"], "body.obligations")):
-        _validate_obligation(item, index, reads)
-    from ansible_collections.converg.verify.plugins.plugin_utils.records import (
-        Obligation,
-        ReadInstance,
-    )
+    obligations = [_validate_obligation(item, index, reads)
+                   for index, item in enumerate(_list(document["obligations"], "body.obligations"))]
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import ReadInstance
 
     # Preserve structural diagnostics before checking the platform proof contract.
     # Malformed identities and semantic omissions share the public ArtifactError boundary.
     try:
         instances = tuple(ReadInstance.from_dict(item) for item in document["reads"])
         platforms = bindings.validate_platform_consistency(document["intent"], instances)
-        for item in document["obligations"]:
-            obligation = Obligation(**dict(item))
+        for obligation in obligations:
             if obligation.device not in platforms:
                 raise ValueError("obligation has no platform declaration")
             bindings.validate_kind_requirements(obligation, platforms[obligation.device], instances)
@@ -545,6 +543,15 @@ def _label(value: Any, label: str) -> None:
     if item["disposition"] not in (None, "verified", "unclaimed", "blocking"):
         raise ArtifactError(f"{label}.disposition is not a coverage disposition")
     _text_or_none(item["reason"], f"{label}.reason")
+
+
+def _proof_path(path, label, *, unclaimed):
+    """Check a leaf name. EOS can name its password argument without recording its value."""
+    if unclaimed and isinstance(path, str) and re.fullmatch(
+        r"config\.(?:vrfs\[[0-9]{1,9}\]\.)?neighbor\[[0-9]{1,9}\]\.encryption_password\.password", path
+    ):
+        return
+    _safe_message(path, label, allow_empty=unclaimed)
 
 
 def _validate_proof_schema(section: Any, envelope: Any) -> None:
@@ -623,11 +630,13 @@ def _validate_proof_schema(section: Any, envelope: Any) -> None:
         if len(extra) != 1:
             raise ArtifactError(f"{label} must have a requirement or a no-claim")
         leaf = _mapping(item, label, _LEAF_FIELDS | extra)
-        _safe_message(leaf["id"], f"{label}.id")
         _integer(leaf["sequence"], f"{label}.sequence", minimum=1)
         _safe_text(leaf["action"], f"{label}.action")
         _safe_text(leaf["device"], f"{label}.device")
-        _safe_message(leaf["path"], f"{label}.path")
+        # Capture uses the empty path for an unspellable key. Only a task-level gap is published.
+        _proof_path(leaf["path"], f"{label}.path", unclaimed="no_claim" in leaf)
+        if leaf["id"] != f"{leaf['sequence']}:{leaf['path']}":
+            raise ArtifactError(f"{label}.id differs from its task and path")
         if leaf["entry"] is not None:
             _safe_message(leaf["entry"], f"{label}.entry")
         _label(leaf["label"], f"{label}.label")
@@ -672,7 +681,7 @@ def _validate_proof_schema(section: Any, envelope: Any) -> None:
         resolution = _mapping(item, label, _RESOLUTION_FIELDS)
         _integer(resolution["sequence"], f"{label}.sequence", minimum=1)
         if resolution["path"] is not None:
-            _safe_message(resolution["path"], f"{label}.path")
+            _proof_path(resolution["path"], f"{label}.path", unclaimed=resolution["disposition"] == "unclaimed")
         if resolution["disposition"] not in (None, "verified", "unclaimed", "blocking", "integrity"):
             raise ArtifactError(f"{label}.disposition is not a resolution")
         _text_or_none(resolution["reason"], f"{label}.reason")
@@ -921,11 +930,11 @@ def _validate_decision(decision: Any) -> None:
     report = getattr(decision, "preservation", None)
     if report is not None:
         try:
-            preservation.validate_result(report, status, codes)
+            domains = preservation.validate_result(report, status, codes)
             for device, peers in report["context"]["excluded"].items():
                 _safe_text(device, "preservation.excluded.device")
                 for peer in peers:
-                    if not any(category.key_domain(peer) for category, _cell in preservation._scope_domains(report)):
+                    if not any(category.key_domain(peer) for category, _cell in domains):
                         raise ArtifactError("preservation.excluded.peer is outside the category key domain")
             for subject in report["context"].get("subjects", []):
                 _key_for_cell(subject["key"], Cell.from_dict(subject["cell"]), "preservation.subject.key")

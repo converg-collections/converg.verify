@@ -38,9 +38,10 @@ def ports(number, protocol='tcp'):
     ('eos_acl_ipv4_veos_m3_after.json', 'CONVERG_ACL_V4', [{**permit(20), 'log': True}], 'merged', 'FAIL', EOS),
 ])
 def test_module_capture_rows(tmp_path, monkeypatch, capture, name, aces, state, status, platform):
-    plan = plan_for(task(platform, aces, name=name, state=state))
+    raw_task = task(platform, aces, name=name, state=state)
+    plan = plan_for(raw_task)
     sealed, fragments = retained(plan, {f.LIST: (FIXTURES / capture).read_text(), f.CONFIG: ''})
-    publish(tmp_path, monkeypatch, sealed, fragments, status)
+    publish(tmp_path, monkeypatch, sealed, fragments, status, records=[raw_task])
 
 
 @pytest.mark.parametrize('change', ['extra_field', 'extra_entry', 'wrong_sequence', 'correct_sequence'])
@@ -53,9 +54,10 @@ def test_exact_unsequenced_rejects_extra_fields_and_entries(tmp_path, monkeypatc
         raw = raw.replace('30 permit udp any any eq domain', '30 permit udp any any eq domain\n    40 deny ip any any')
     else:
         aces[0]['sequence'] = 10 if change == 'correct_sequence' else 99
-    plan = plan_for(task(IOS, aces, name='CONVERG_ACL_V4', state='replaced'))
+    raw_task = task(IOS, aces, name='CONVERG_ACL_V4', state='replaced')
+    plan = plan_for(raw_task)
     sealed, fragments = retained(plan, {f.LIST: raw, f.CONFIG: ''})
-    publish(tmp_path, monkeypatch, sealed, fragments, 'PASS' if change == 'correct_sequence' else 'FAIL')
+    publish(tmp_path, monkeypatch, sealed, fragments, 'PASS' if change == 'correct_sequence' else 'FAIL', records=[raw_task])
 
 
 @pytest.mark.parametrize('case,code', [('m3', 'AUTOMATION_FAILED'), ('m4', 'NO_VERIFIABLE_INTENT')])
@@ -100,7 +102,8 @@ def test_numeric_name_captures_publish_exact_entries(tmp_path, monkeypatch, afi,
     else:
         aces = [{'grant': 'permit', 'protocol': row['number'], 'source': {'any': True}, 'destination': {'any': True}}
                 for row in table('eos_acl_names_protocols.tsv') if row['afi'] == afi]
-    plan = plan_for(task(EOS, aces, name=name, afi=afi, state='replaced'))
+    raw_task = task(EOS, aces, name=name, afi=afi, state='replaced')
+    plan = plan_for(raw_task)
     capture = f'eos_acl_{afi}_veos_pe6n_num_{kind}.json'
     sealed, fragments = retained(plan, {f.LIST: (FIXTURES / capture).read_text()})
-    publish(tmp_path, monkeypatch, sealed, fragments, 'PASS')
+    publish(tmp_path, monkeypatch, sealed, fragments, 'PASS', records=[raw_task])

@@ -100,16 +100,16 @@
   [
     "ospfv3-eos-process-without-vrf",
     "plugins/plugin_utils/bindings/ospf_fields.py",
-    "if not self.ios and isinstance(process, Mapping) and process.get('vrf') is None:",
+    "if not self.ios and process.get('vrf') is None:",
     "if False:",
     "tests/unit/test_ospf_v3.py::test_eos_ospfv3_without_vrf_is_invalid"
   ],
   [
-    "ospfv3-adapter-claims-no-process-leaf",
+    "ospfv3-adapter-claims-measured-router-id",
     "plugins/plugin_utils/bindings/ospf_fields.py",
-    "            return ('state',)\n",
-    "            return ('state', 'config.processes[].router_id')\n",
-    "tests/unit/test_ospf_v3.py::test_ospfv3_vaulted_router_id_is_not_a_claimed_leaf"
+    "(*fields, 'router_id', 'areas[].area_id')",
+    "(*fields, 'areas[].area_id')",
+    "tests/unit/test_ospf_v3.py::test_measured_process_fields_reach_the_published_verdict"
   ],
   [
     "ospfv3-scope-names-cell",

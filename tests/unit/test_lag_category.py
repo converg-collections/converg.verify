@@ -74,7 +74,7 @@ def task(platform, resource, config, state='merged'):
     return base
 
 
-def plan_for(monkeypatch, platform, claims, preservation=False):
+def plan_for(monkeypatch, platform, claims, preservation=False, *, member_config=None):
     monkeypatch.setattr(obligations, 'derive', lambda intents: claims)
     captured = [task(platform, 'lacp', {'system': {'priority': 4096}})]
     if platform == IOS:
@@ -82,6 +82,14 @@ def plan_for(monkeypatch, platform, claims, preservation=False):
         if peers:
             captured = [task(platform, 'lag_interfaces', [{'name': 'Port-channel5', 'members': [
                 {'member': peer, 'mode': 'active'} for peer in peers]}])]
+    if member_config is not None:
+        captured = [task(platform, 'lag_interfaces', member_config)]
+    # These tests supply individual observation obligations directly. Keep that
+    # fixture distinct from a resource task whose obligations come from its input.
+    for record in captured:
+        fixture_action = 'test.observations.' + record['action'].split('.')[-1]
+        monkeypatch.setitem(adapters._ADAPTERS, fixture_action, adapters.for_action(record['action']))
+        record['action'] = fixture_action
     plan = planning.build_plan(captured, HOSTVARS, preservation_enabled=preservation)
     plan.run_id, plan.observation_started_at = 'lag-captures', 0
     plan.preservation['started_monotonic'] = 0
@@ -89,7 +97,7 @@ def plan_for(monkeypatch, platform, claims, preservation=False):
     return plan
 
 
-def publish(monkeypatch, tmp_path, plan, texts, status, case, *, later_texts=None):
+def publish(monkeypatch, tmp_path, plan, texts, status, case, *, later_texts=None, records=()):
     observations = []
     for offset, read in enumerate(plan.reads):
         declaration = bindings.read_for(read.platform, read.read_id, read.cell)
@@ -108,7 +116,7 @@ def publish(monkeypatch, tmp_path, plan, texts, status, case, *, later_texts=Non
     written = artifact.write(tmp_path / 'published', plan.run_id, result, body, {})
     assert written.path.is_file()
     assert artifact.recomputed_result(result, body)['status'] == status
-    run = decided_run(tmp_path, monkeypatch, sealed, fragments)
+    run = decided_run(tmp_path, monkeypatch, sealed, fragments, records=records)
     assert action(enforce_action, monkeypatch, args={'mode': 'audit'}).run()['converg_status'] == status
     if status == 'PASS':
         assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
@@ -194,11 +202,23 @@ def test_static_capture(monkeypatch, tmp_path, platform, member):
     texts[f.SUMMARY_READ] = raw(f'lag_registered/{vendor}_static_1.txt')
     texts[f.LACP_INTERNAL_READ] = raw(f'lag_registered/{vendor}_static_2.txt')
     texts[f.PLATFORM_INTERFACES_READ] = raw('lag_registered/ios_static_0.txt') if platform == IOS else ''
-    plan = plan_for(monkeypatch, platform, [item(platform, 'member.mode', member, {'mode': 'on'})])
+    name = 'Po5' if platform == IOS else 'Po6'
+    captured = task(platform, 'lag_interfaces', [{'name': name, 'members': [{'member': member, 'mode': 'on'}]}])
+    plan = planning.build_plan([captured], HOSTVARS, preservation_enabled=False)
+    assert not plan.problems
+    plan.run_id, plan.observation_started_at = 'lag-captures', 0
     if platform == IOS:
         # Same lg4x round: the static bundle read lists Gi3 bundled and prints no LACP mode.
         texts[f.BUNDLE_MEMBERS_READ] = raw('ios_interfaces_po5_etherchannel_static.txt')
-    publish(monkeypatch, tmp_path, plan, texts, 'PASS', vendor + '-static')
+    if platform == EOS:
+        # This round captured the static mode but lacks the configured bundle read.
+        result, _ = publish(monkeypatch, tmp_path, plan, texts, 'FAIL', 'eos-static-missing-config', records=[captured])
+        assert 'configured_bundle' in result.summary and 'EVIDENCE_UNAVAILABLE' in result.codes
+        texts[f.PLATFORM_INTERFACES_READ] = ''
+        isolated = plan_for(monkeypatch, platform, [item(platform, 'member.mode', member, {'mode': 'on'})])
+        publish(monkeypatch, tmp_path / 'mode', isolated, texts, 'PASS', 'eos-static')
+    else:
+        publish(monkeypatch, tmp_path, plan, texts, 'PASS', vendor + '-static', records=[captured])
 
 
 def test_passive_capture(monkeypatch, tmp_path):
@@ -286,8 +306,11 @@ def test_system_priority_read(monkeypatch, tmp_path, platform):
     texts = captures(platform)
     module = ios_lag if platform == IOS else eos_lag
     expected = module.parse_sys_id(texts[f.SYS_ID_READ])['system_priority']
-    plan = plan_for(monkeypatch, platform, [item(platform, 'lacp.system_priority', 'system', {'system_priority': expected})])
-    publish(monkeypatch, tmp_path, plan, texts, 'PASS', platform + '-system')
+    captured = task(platform, 'lacp', {'system': {'priority': expected}})
+    plan = planning.build_plan([captured], HOSTVARS, preservation_enabled=False)
+    assert not plan.problems
+    plan.run_id, plan.observation_started_at = 'lag-captures', 0
+    publish(monkeypatch, tmp_path, plan, texts, 'PASS', platform + '-system', records=[captured])
 
 
 @pytest.mark.parametrize('platform', [IOS, EOS])
@@ -385,9 +408,17 @@ def test_lag_configuration_secrets_through_observe(monkeypatch, tmp_path, capsys
 ])
 def test_port_priority_and_rate(monkeypatch, tmp_path, platform, field, expected):
     key = 'GigabitEthernet3' if platform == IOS else 'Ethernet2'
-    kind = 'lacp.port_priority' if field == 'actor_port_priority' else 'lacp.rate'
-    plan = plan_for(monkeypatch, platform, [item(platform, kind, key, {field: expected})])
-    publish(monkeypatch, tmp_path, plan, captures(platform), 'PASS', platform + '-' + field)
+    if platform == IOS and field == 'rate':
+        # IOS supplies rate observations but its resource adapter has no timer input.
+        plan = plan_for(monkeypatch, platform, [item(platform, 'lacp.rate', key, {field: expected})])
+        publish(monkeypatch, tmp_path, plan, captures(platform), 'PASS', platform + '-' + field)
+        return
+    leaf = 'port_priority' if field == 'actor_port_priority' else 'timer'
+    captured = task(platform, 'lacp_interfaces', [{'name': key, leaf: expected}])
+    plan = planning.build_plan([captured], HOSTVARS, preservation_enabled=False)
+    assert not plan.problems
+    plan.run_id, plan.observation_started_at = 'lag-captures', 0
+    publish(monkeypatch, tmp_path, plan, captures(platform), 'PASS', platform + '-' + field, records=[captured])
 
 
 def test_bundle_derived_fields_and_consistency(monkeypatch, tmp_path):

@@ -385,20 +385,16 @@ def test_incomplete_playbook_intent_seals_a_writable_failure(shape, missing, tmp
         # A shutdown-only entry is claimed from its session state; an entry naming only the
         # address names nothing converg can claim.
         task = bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")
-        task["fields"]["neighbors"][0].pop("remote_as")
-        task["fields"]["shape"] = [
-            "config.as_number", "config.neighbors[].neighbor_address", "state",
-        ]
-        task["fields"]["leaf_paths"] = [
-            path for path in task["fields"]["leaf_paths"] if not path.endswith(".remote_as")]
+        task["fields"] = adapters.for_action(IOS_ACTION).extract({
+            "config": {"as_number": "65001", "neighbors": [{"neighbor_address": "10.100.0.2"}]},
+            "state": "merged"})
         tasks = [task]
     else:
         tasks = [bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"),
                  bgp_task(2, "ios-01", "10.100.0.3", "65003", "65001")]
-        tasks[1]["fields"]["as_number"] = None
-        tasks[1]["fields"]["shape"] = [
-            field for field in tasks[1]["fields"]["shape"] if field != "config.as_number"
-        ]
+        tasks[1]["fields"] = adapters.for_action(IOS_ACTION).extract({
+            "config": {"neighbors": [{"neighbor_address": "10.100.0.3", "remote_as": "65003"}]},
+            "state": "merged"})
     run = spool.open_run(base_dir=tmp_path / "spool")
     for task in tasks:
         spool.append_task(run, task)
@@ -421,7 +417,8 @@ def test_incomplete_playbook_intent_seals_a_writable_failure(shape, missing, tmp
     anchor_run(run)
     public = decider.run(task_vars={})["converg_result"]
     assert public["status"] == "FAIL"
-    assert public["failure_codes"] == ["NO_VERIFIABLE_INTENT"]
+    expected = ["NO_VERIFIABLE_INTENT"] if shape == "address_only" else ["INTEGRITY_FAILED", "NO_VERIFIABLE_INTENT"]
+    assert public["failure_codes"] == expected
     assert list((tmp_path / "evidence").glob("*.json"))
 
 

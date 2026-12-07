@@ -1256,9 +1256,9 @@ What these captures certify:
   `interfaceAddress`, `interfaceType` `broadcast`, state `dr` and `passive` false.
 - EOS answers the interface read with `{"vrfs": {}}` when no OSPFv3 process runs.
 
-Not captured: an OSPFv3 process read on either platform (O5c), the EOS neighbor read with no
-OSPFv3 process (O5d), a passive OSPFv3 interface (O5e), any other network type, the `NdHHh`
-uptime form for OSPFv3, a second OSPFv3 process, and OSPFv3 in a VRF.
+This session covered one network type and one process in the default VRF. It supplied
+no example of the `NdHHh` uptime form, a second process or a nondefault VRF. Later
+October captures added the process reads and the IOS passive interface described below.
 
 ## molecule-2026-10-21
 
@@ -1560,3 +1560,26 @@ The clean runs passed. Stray membership failed with `EVIDENCE_UNAVAILABLE` and
 newest live runs report three healthy and three not proven. No device output was invented
 or changed for these fixtures. These plans predate verified-leaf proof metadata;
 they do not establish that later contract. The October recordings remain unchanged.
+
+## EOS ACL attachment on the deployed vEOS switch
+
+The A4 capture ran on vEOS-lab 4.36.1F on October 13, 2026. The files
+`eos_acl_ipv4_summary_veos_a4_*.json`, `eos_acl_ipv6_summary_veos_a4_*.json`
+and `eos_interfaces_section_veos_a4_*.txt` retain the two ACL summary reads
+and the interface configuration from each round. A4.1 attached IPv4 and IPv6
+lists in both directions on routed Ethernet2. A4.2 also attached lists on
+switchport Ethernet1. A4.4 configured undefined lists. The interface kept the
+configuration, and the summaries showed no active binding for those lists.
+The switch refused attachments on Loopback104 and Vlan104 in A4.5.
+
+## OSPFv3 process and passive interface captures
+
+On October 30, 2026 the O5c capture recorded `show ipv6 ospf` on ios-01 with
+and without process 1. The O5d and O5c captures recorded `show ipv6 ospf | json`
+on eos-01 before and after enabling OSPFv3 in the default VRF. Both populated
+answers identify the router ID and backbone area. O5e recorded
+`show ipv6 ospf interface` after IOS accepted a passive IPv6 interface.
+O5d also recorded `show ipv6 ospf neighbor | json` on eos-01 before setup.
+The empty VRF map is in `eos_ospfv3_neighbor_no_process.json`.
+EOS refused both tested passive commands. The process and interface fixture names begin with
+`ios_ospfv3_process`, `eos_ospfv3_process` and `ios_ospfv3_interface_passive`.

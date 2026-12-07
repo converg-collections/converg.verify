@@ -55,7 +55,7 @@ def ios_interface(**changes):
         'interface': 'GigabitEthernet3', 'line_status': 'up', 'line_protocol': 'up',
         'area': '0.0.0.0', 'raw_area': '0', 'address': 'fe80::e00:64ff:fe14:3802', 'prefix_length': None,
         'process': '1', 'router_id': '10.100.255.1', 'raw_network_type': 'BROADCAST', 'cost': 1,
-        'local_role': 'BDR', 'raw_local_state': 'BDR', 'network_type': 'broadcast', 'passive': None,
+        'local_role': 'BDR', 'raw_local_state': 'BDR', 'network_type': 'broadcast', 'passive': False,
         'priority': 1, 'dr_router_id': '10.100.255.2', 'bdr_router_id': '10.100.255.1',
         'neighbor_count': 1, 'adjacent_count': 1, 'adjacent_neighbors': ('10.100.255.2',),
     }
@@ -316,7 +316,9 @@ def test_literal_reads_declared_in_the_ospfv3_cell(platform, cell, commands):
         read = bindings.read_for(platform, read_id, cell)
         assert read is not None and read.command == command and not read.parameters
         assert read.certified and read.enumerates
-    assert bindings.declared_read(platform, f.PROCESS_READ, cell) is None
+    process = bindings.declared_read(platform, f.PROCESS_READ, cell)
+    assert process.command == ('show ipv6 ospf' if platform == IOS else 'show ipv6 ospf | json')
+    assert process.certified and process.enumerates
     neighbor = bindings.read_for(platform, f.NEIGHBOR_READ, cell)
     if platform == IOS:
         assert neighbor.witnesses == ('uptime',)
@@ -372,32 +374,27 @@ def ospfv3_task(platform, process):
     (IOS, {'process_id': 1, 'router_id': '10.100.255.1', 'areas': [{'area_id': '0'}]}),
     (EOS, {'vrf': 'default', 'router_id': '10.100.255.2', 'areas': [{'area_id': '0.0.0.0'}]}),
 ])
-def test_ospfv3_process_intent_is_named_unclaimed(platform, process):
+def test_ospfv3_process_intent_names_the_measured_fields(platform, process):
     task = ospfv3_task(platform, process)
     result = classify.classify(task, planning.network_hosts(HOSTVARS))
-    assert result.klass == classify.UNSUPPORTED and result.availability_reason == 'no_subject_in_scope'
-    records = classify.coverage_for(task, result)
-    leaves = {record['path']: record['reason'] for record in records if record['path']}
-    assert leaves['config.processes[0].router_id'] == 'no_reader_for_leaf'
-    assert leaves['config.processes[0].areas[0].area_id'] == 'no_reader_for_leaf'
-    assert all(record['disposition'] == 'unclaimed' for record in records)
+    assert result.klass == classify.SUPPORTED_CONFIG
+    plan = planning.build_plan([task.to_dict()], HOSTVARS, preservation_enabled=False)
+    assert not plan.problems, plan.problems
+    assert {item.kind for item in plan.obligations} == {'ospf.process.router_id', 'ospf.process.areas'}
 
 
 @pytest.mark.parametrize('platform,process', [
     (IOS, {'process_id': 1, 'router_id': '10.100.255.1'}),
     (EOS, {'vrf': 'default', 'router_id': '10.100.255.2'}),
 ])
-def test_ospfv3_vaulted_router_id_is_not_a_claimed_leaf(platform, process):
-    # A vault value on a claimed leaf refuses the task as vaulted_value. The router id
-    # has no reader, so the task stays unclaimed for having no subject, and only the
-    # leaf names the vault.
+def test_ospfv3_vaulted_router_id_is_withheld(platform, process):
     adapter = adapter_for(platform, 'ospfv3')
     fields = {**adapter.extract({'config': {'processes': [process]}, 'state': 'merged'}),
               'vaulted_paths': ['config.processes[0].router_id']}
     task = CapturedTask(sequence=1, host='ios-01' if platform == IOS else 'eos-01', action=adapter.action,
                         fields=fields)
     result = classify.classify(task, planning.network_hosts(HOSTVARS))
-    assert result.availability_reason == 'no_subject_in_scope'
+    assert result.availability_reason == 'vaulted_value'
     leaves = {record['path']: record['reason'] for record in classify.coverage_for(task, result) if record['path']}
     assert leaves['config.processes[0].router_id'] == 'vaulted_value'
 
@@ -415,7 +412,8 @@ def test_eos_ospfv3_without_vrf_is_invalid():
 def test_ospfv3_adapters_are_bound_with_the_ospfv2_states(platform):
     adapter = adapter_for(platform, 'ospfv3')
     assert adapter is bindings.get('ospf', platform).adapters[adapter.action]
-    assert adapter.states == frozenset({'merged', 'replaced'}) and adapter.claimed_fields == ('state',)
+    assert adapter.states == frozenset({'merged', 'replaced'})
+    assert {'state', 'config.processes[].router_id', 'config.processes[].areas[].area_id'} <= set(adapter.claimed_fields)
 
 
 def ospfv3_withheld_cases():
@@ -424,12 +422,12 @@ def ospfv3_withheld_cases():
         adapter = adapter_for(platform, 'ospfv3')
         spec = getattr(importlib.import_module(adapter.argspec_module), adapter.argspec_class).argument_spec
 
-        def walk(options, prefix=(), platform=platform):
+        def walk(options, prefix=(), platform=platform, claimed=adapter.claimed_fields):
             for name, node in options.items():
                 path = (*prefix, name + ('[]' if node.get('type') == 'list' else ''))
                 if node.get('options'):
                     yield from walk(node['options'], path)
-                elif path[0].startswith('config'):
+                elif path[0].startswith('config') and '.'.join(path) not in claimed:
                     yield pytest.param(platform, path, id=f'{platform}-' + '.'.join(path))
         yield from walk(spec)
 
@@ -492,8 +490,7 @@ def test_no_process_is_named_cell_not_readable(tmp_path, platform):
         empty = {'neighbor': raw('ios_ospfv3_neighbor_detail_no_process.txt'),
                  'interface': raw('ios_ospfv3_interface_no_process.txt')}
     else:
-        # The neighbor form with no process is not captured (O5d); the interface form is.
-        empty = {'neighbor': raw('eos_ospfv3_interface_no_process.json'),
+        empty = {'neighbor': raw('eos_ospfv3_neighbor_no_process.json'),
                  'interface': raw('eos_ospfv3_interface_no_process.json')}
     _, args = interface_task(platform)
     result, plan, observed = run_task(platform, args, sources(platform, **empty))
@@ -549,3 +546,31 @@ def test_preservation_names_the_ospfv3_cell(platform, cell):
     result = run_preserved(platform, args, sources(platform))
     assert result.status == 'PASS', result.summary
     assert f"OSPF neighbors present at read for ospfv3 process {cell.to_dict()['process']} in default VRF" in result.summary
+
+@pytest.mark.parametrize('platform', [IOS, EOS])
+@pytest.mark.parametrize('present', [True, False])
+def test_measured_process_fields_reach_the_published_verdict(tmp_path, platform, present):
+    vendor, extension = ('ios', 'txt') if platform == IOS else ('eos', 'json')
+    router = '10.100.255.1' if platform == IOS else '10.100.255.2'
+    command = 'show ipv6 ospf' if platform == IOS else 'show ipv6 ospf | json'
+    suffix = '' if present else '_absent'
+    process = {'process_id': 1} if platform == IOS else {'vrf': 'default'}
+    process.update(router_id=router, areas=[{'area_id': '0'}])
+    args = {'config': {'processes': [process]}, 'state': 'merged'}
+    result, plan, observed = run_task(platform, args, {command: raw(f'{vendor}_ospfv3_process{suffix}.{extension}')},
+                                      module='ospfv3')
+    assert result.status == ('PASS' if present else 'FAIL'), result.summary
+    if not present:
+        assert result.codes == ['STATE_MISMATCH']
+    publish(tmp_path, f'{vendor}-v3-process{suffix}', result, plan, observed)
+
+
+@pytest.mark.parametrize('fixture,status', [('ios_ospfv3_interface_passive.txt', 'PASS'),
+                                            ('ios_ospfv3_interface.txt', 'FAIL')])
+def test_measured_ios_ipv6_passive_interface(tmp_path, fixture, status):
+    process = {'process_id': 1, 'address_family': [{'afi': 'ipv6', 'unicast': True, 'passive_interface': 'Gi3'}]}
+    result, plan, observed = run_task(IOS, {'config': {'processes': [process]}, 'state': 'merged'},
+                                      {'show ipv6 ospf interface': raw(fixture)}, module='ospfv3')
+    assert result.status == status, result.summary
+    assert [item.kind for item in plan.obligations] == ['ospf.interface.passive']
+    publish(tmp_path, 'ios-v3-passive', result, plan, observed)

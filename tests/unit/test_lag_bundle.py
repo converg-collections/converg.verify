@@ -103,10 +103,8 @@ def test_two_bundle_instances_join_by_sealed_parameter(monkeypatch, tmp_path):
     family = decoded(texts, {'Port-channel5': texts[f.BUNDLE_MEMBERS_READ], 'Port-channel6': other})
     assert family.get(c.SubjectKey('ios-01', lag.CELL, 'GigabitEthernet3')).values['mode'] == 'active'
     assert family.get(c.SubjectKey('ios-01', lag.CELL, 'GigabitEthernet7')).values['mode'] == 'passive'
-    from ansible_collections.converg.verify.plugins.plugin_utils import obligations
     claims = [claim for claim in plan.obligations if claim.kind == 'lag.member.mode']
-    monkeypatch.setattr(obligations, 'derive', lambda intents: claims)
-    plan = member_plan(config)
+    plan = plan_for(monkeypatch, IOS, claims, member_config=config)
     assert not plan.problems
     plan.run_id, plan.observation_started_at = 'two-bundles', 0
     texts['show interfaces Port-channel6 etherchannel'] = other
@@ -177,12 +175,13 @@ def test_bundle_state_disagreement_is_local():
 def test_max_bundle_capture_rows(monkeypatch, tmp_path, summary, status):
     texts = captures(IOS, summary)
     texts[f.PLATFORM_INTERFACES_READ] = raw('ios_interfaces_section_po5_lacp.txt')
-    plan = planning.build_plan([task(IOS, 'lacp_interfaces', [{'name': 'Po5', 'max_bundle': 1}])], HOSTVARS, preservation_enabled=False)
+    captured = task(IOS, 'lacp_interfaces', [{'name': 'Po5', 'max_bundle': 1}])
+    plan = planning.build_plan([captured], HOSTVARS, preservation_enabled=False)
     assert not plan.problems
     plan.run_id, plan.observation_started_at = 'max-bundle', 0
     assert [row.field for claim in plan.obligations for row in claim.rows] == ['lacp_max_bundle', 'max_bundle_effective']
     assert not any(read.read_id == f.BUNDLE_MEMBERS_READ for read in plan.reads)
-    result, body = publish(monkeypatch, tmp_path, plan, texts, status, 'max-' + status + '-' + summary.replace('/', '-'))
+    result, body = publish(monkeypatch, tmp_path, plan, texts, status, 'max-' + status + '-' + summary.replace('/', '-'), records=[captured])
     if status == 'FAIL':
         assert 'active_count' in result.summary and 'standby_count' in result.summary
         assert 'max_bundle_effective' in str(body)
@@ -235,12 +234,12 @@ def test_max_bundle_projection_gap(monkeypatch, tmp_path, source):
 def test_fast_switchover_capture(monkeypatch, tmp_path, fixture, status):
     texts = captures(IOS)
     texts[f.PLATFORM_INTERFACES_READ] = raw(fixture)
-    plan = planning.build_plan([task(IOS, 'lacp_interfaces', [{'name': 'Po5', 'fast_switchover': True}])],
-                               HOSTVARS, preservation_enabled=False)
+    captured = task(IOS, 'lacp_interfaces', [{'name': 'Po5', 'fast_switchover': True}])
+    plan = planning.build_plan([captured], HOSTVARS, preservation_enabled=False)
     assert not plan.problems
     plan.run_id, plan.observation_started_at = 'fast-switchover', 0
     assert {read.read_id for read in plan.reads} == {f.PLATFORM_INTERFACES_READ}
-    publish(monkeypatch, tmp_path, plan, texts, status, 'fast-' + status)
+    publish(monkeypatch, tmp_path, plan, texts, status, 'fast-' + status, records=[captured])
 
 
 def test_adapter_retains_controls_and_claims_only_ios_bundles():

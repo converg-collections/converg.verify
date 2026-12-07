@@ -626,12 +626,14 @@ def _finalize(plan: Plan, ledger: _Ledger) -> None:
     with an integrity failure, an intent conflict or no verifiable intent publishes no
     verified row for any task; the problems keep the diagnostics.
     """
+    candidate_rows = plan.coverage
+    coverage_record.validate(candidate_rows)
     migrated = [task for task in ledger.tasks if proof.is_migrated(task.action)]
     if ledger.ready and migrated:
         try:
             section = proof.build_section(ledger.trace, ledger.tasks, plan.coverage, ledger.gaps,
                                           records=ledger.records)
-            resolutions, problems = proof.resolve(section, plan.obligations)
+            resolutions, problems = proof.resolve(section, plan.obligations, composed=plan.intents)
         except (proof.ProofError, ValueError, KeyError, TypeError) as error:
             plan.problems.append(("INTEGRITY_FAILED", f"the proof relation of the migrated tasks is malformed: {error}"))
         else:
@@ -976,6 +978,8 @@ def _withdrawn_coverage(plan: Plan, applied: list[CapturedTask]) -> None:
 
     withdrawn = {}
     for task in applied:
+        if proof.is_migrated(task.action):
+            continue
         hook = getattr(adapters.for_action(task.action), "withdrawn_rows", None)
         for sequence, path, reason in (hook(task, plan.intents) if hook is not None else ()):
             if sequence == task.sequence and reason in coverage_record.AVAILABILITY_REASONS:

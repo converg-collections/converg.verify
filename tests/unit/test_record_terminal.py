@@ -21,8 +21,9 @@ from ansible_collections.converg.verify.plugins.plugin_utils import contract as 
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
 from ansible_collections.converg.verify.plugins.plugin_utils.packs import interface_blocks as ib
 from ansible_collections.converg.verify.plugins.plugin_utils.records import Obligation
+from derived_gate import probe_task
 from test_observing import Clock
-from test_seal_logic import HOSTVARS, bgp_task
+from test_seal_logic import HOSTVARS
 
 IOS = 'cisco.ios.ios'
 CELL = c.Cell()
@@ -73,7 +74,7 @@ def observe(monkeypatch, tmp_path, fact, expected):
     item = Obligation('0000000000000001', 'ios-01', 'lag.probe', SUBJECT.key, cell=CELL, category='lag')
     monkeypatch.setattr(obligations, 'derive', lambda intents: [replace(item, rows=rows(item))])
     policy = planning.SamplingPolicy(initial_delay=0, interval=5, deadline=60, required_samples=3)
-    plan = planning.build_plan([bgp_task(1, 'ios-01', '10.100.0.2', '65002', '65001')], HOSTVARS,
+    plan = planning.build_plan([probe_task(monkeypatch, 'ios-01', IOS)], HOSTVARS,
                                sampling_policy=policy, preservation_enabled=False)
     plan.run_id, plan.observation_started_at = 'terminal-record', 0
     assert not plan.problems, plan.problems

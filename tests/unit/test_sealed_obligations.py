@@ -102,9 +102,22 @@ CASES = {
 }
 
 
-def tampered(capture_callback, name):
+@pytest.fixture
+def legacy_plan(monkeypatch):
+    from support.ledger import legacy_writer
+
+    def build(capture_callback, entry):
+        host, action, key = HOSTS["ios"]
+        records = captured(capture_callback, [(host, action, {"config": {"as_number": "65001", key: [entry]},
+                                                     "state": "merged"})])
+        return plan_for(legacy_writer(monkeypatch, records[0]))
+
+    return build
+
+
+def tampered(capture_callback, name, builder=ios_plan):
     case, change, _word = CASES[name]
-    plan = ios_plan(capture_callback, CLEAR)
+    plan = builder(capture_callback, CLEAR)
     sealed, fragments, _ = observe(plan, ios_commands(case))
     sealed, fragments = deepcopy((sealed, fragments))
     changed = change(sealed, fragments)
@@ -112,8 +125,20 @@ def tampered(capture_callback, name):
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_reconcile_refuses_obligations_the_intents_do_not_derive(callback, name):  # noqa: F811
-    sealed, fragments, changed = tampered(callback, name)
+def test_traced_bgp_rejects_a_changed_obligation_before_reconciliation(callback, name):  # noqa: F811
+    sealed, fragments, _ = tampered(callback, name)
+    decision = deciding.reconcile(sealed, fragments)
+    assert decision.status == "FAIL"
+    assert ("INTEGRITY_FAILED", "sealed plan integrity failed: invalid proof section") in decision.problems
+    assert not decision.findings
+    with pytest.raises(planning.PlanIntegrityError) as caught:
+        planning.verify_plan(sealed)
+    assert "stored obligations" in str(caught.value.__cause__)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_reconcile_refuses_obligations_the_intents_do_not_derive(legacy_plan, callback, name):  # noqa: F811
+    sealed, fragments, changed = tampered(callback, name, legacy_plan)
     decision = deciding.reconcile(sealed, fragments)
     assert decision.status == "FAIL"
     assert "INTEGRITY_FAILED" in decision.codes
@@ -125,8 +150,8 @@ def test_reconcile_refuses_obligations_the_intents_do_not_derive(callback, name)
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_artifact_recomputes_obligations_the_intents_do_not_derive_as_an_integrity_failure(callback, name):  # noqa: F811
-    sealed, fragments, _changed = tampered(callback, name)
+def test_artifact_recomputes_obligations_the_intents_do_not_derive_as_an_integrity_failure(legacy_plan, callback, name):  # noqa: F811
+    sealed, fragments, _changed = tampered(callback, name, legacy_plan)
     decision = deciding.reconcile(sealed, fragments)
     result = artifact.recomputed_result(decision, body(sealed, fragments))
     assert result["status"] == "FAIL"
@@ -134,13 +159,13 @@ def test_artifact_recomputes_obligations_the_intents_do_not_derive_as_an_integri
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_artifact_never_carries_the_untampered_result_over_tampered_obligations(callback, name, tmp_path):  # noqa: F811
+def test_artifact_never_carries_the_untampered_result_over_tampered_obligations(legacy_plan, callback, name, tmp_path):  # noqa: F811
     case, _change, word = CASES[name]
-    original = ios_plan(callback, CLEAR)
+    original = legacy_plan(callback, CLEAR)
     sealed, fragments, _ = observe(original, ios_commands(case))
     untampered = deciding.reconcile(sealed, fragments)
     assert "INTEGRITY_FAILED" not in untampered.codes
-    tampered_plan, tampered_fragments, changed = tampered(callback, name)
+    tampered_plan, tampered_fragments, changed = tampered(callback, name, legacy_plan)
     evidence = body(tampered_plan, tampered_fragments)
     result = artifact.recomputed_result(untampered, evidence)
     assert result["status"] == "FAIL"
@@ -157,8 +182,8 @@ def test_artifact_never_carries_the_untampered_result_over_tampered_obligations(
         artifact.write(tmp_path, "run-1", untampered, evidence, RUNTIME)
 
 
-def test_artifact_writes_the_integrity_failure_and_a_later_recompute_reproduces_it(callback, tmp_path):  # noqa: F811
-    sealed, fragments, _changed = tampered(callback, "drop_one")
+def test_artifact_writes_the_integrity_failure_and_a_later_recompute_reproduces_it(legacy_plan, callback, tmp_path):  # noqa: F811
+    sealed, fragments, _changed = tampered(callback, "drop_one", legacy_plan)
     decision = deciding.reconcile(sealed, fragments)
     assert decision.status == "FAIL" and decision.codes[0] == "INTEGRITY_FAILED"
     evidence, counts = deciding.build_body_and_counts(sealed, fragments)
@@ -172,11 +197,13 @@ def test_artifact_writes_the_integrity_failure_and_a_later_recompute_reproduces_
     assert {key: published[key] for key in recomputed} == recomputed
 
 
-def test_artifact_rebuilds_with_the_body_sample_count_when_every_claim_lowers_it(callback):  # noqa: F811
+def test_artifact_rebuilds_with_the_body_sample_count_when_every_claim_lowers_it(monkeypatch, callback):  # noqa: F811
+    from support.ledger import legacy_writer
+
     host, action_name, key = HOSTS["ios"]
     (record,) = captured(callback, [(host, action_name, {"config": {"as_number": "65001", key: [CLEAR]},
                                                          "state": "merged"})])
-    plan = planning.build_plan([{**record, "host": host}], HOSTVARS, sampling_policy=replace(POLICY, required_samples=3),
+    plan = planning.build_plan([legacy_writer(monkeypatch, {**record, "host": host})], HOSTVARS, sampling_policy=replace(POLICY, required_samples=3),
                                preservation_enabled=False)
     assert not plan.problems, plan.problems
     plan.run_id, plan.observation_started_at = "bgp-replaced", 0
@@ -240,8 +267,8 @@ def bool_samples(sealed):
 
 
 @pytest.mark.parametrize("change", [float_row, bool_samples], ids=["float_for_int", "true_for_one"])
-def test_a_value_equal_only_in_python_is_a_changed_obligation_at_both_boundaries(callback, change):  # noqa: F811
-    plan = ios_plan(callback, CLEAR)
+def test_a_value_equal_only_in_python_is_a_changed_obligation_at_both_boundaries(legacy_plan, callback, change):  # noqa: F811
+    plan = legacy_plan(callback, CLEAR)
     sealed, fragments, _ = observe(plan, ios_commands("no_timer"))
     sealed, fragments = deepcopy((sealed, fragments))
     identity = change(sealed)
@@ -293,8 +320,8 @@ def assert_none_proven(scope, summary, findings=None):
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_reconcile_claims_no_obligation_proven_over_obligations_that_differ(callback, name):  # noqa: F811
-    sealed, fragments, _changed = tampered(callback, name)
+def test_reconcile_claims_no_obligation_proven_over_obligations_that_differ(legacy_plan, callback, name):  # noqa: F811
+    sealed, fragments, _changed = tampered(callback, name, legacy_plan)
     decision = deciding.reconcile(sealed, fragments)
     assert decision.status == "FAIL" and decision.codes[0] == "INTEGRITY_FAILED"
     assert decision.findings
@@ -302,11 +329,11 @@ def test_reconcile_claims_no_obligation_proven_over_obligations_that_differ(call
     verdict.validate_scope(decision.scope, decision.summary, decision.preservation, decision.status, plan=sealed)
 
 
-def test_a_published_failure_over_obligations_that_differ_claims_none_proven(callback, tmp_path, monkeypatch):  # noqa: F811
+def test_a_published_failure_over_obligations_that_differ_claims_none_proven(legacy_plan, callback, tmp_path, monkeypatch):  # noqa: F811
     from ansible_collections.converg.verify.plugins.plugin_utils import spool
     from test_deciding import decided_run
 
-    sealed, fragments, _changed = tampered(callback, "changed_expected")
+    sealed, fragments, _changed = tampered(callback, "changed_expected", legacy_plan)
     run = decided_run(tmp_path, monkeypatch, sealed, fragments)
     try:
         public = spool.read_document(run, "verdict")
@@ -334,14 +361,14 @@ def deep_value(plan):
 
 
 def test_decide_reports_a_plan_value_nested_too_deep_to_walk_as_an_integrity_failure(
-        callback, tmp_path, monkeypatch):  # noqa: F811
+        legacy_plan, callback, tmp_path, monkeypatch):  # noqa: F811
     from ansible.errors import AnsibleError
     from ansible_collections.converg.verify.plugins.action import decide
     from ansible_collections.converg.verify.plugins.plugin_utils import observing, spool
     from support.ledger import anchor_run
     from test_deciding import action
 
-    plan = ios_plan(callback, CLEAR)
+    plan = legacy_plan(callback, CLEAR)
     sealed, fragments, _ = observe(plan, ios_commands("no_timer"))
     # Written by hand: a deep copy of the plan would itself recurse too deep.
     run = spool.open_run(base_dir=tmp_path / "spool")
@@ -363,13 +390,13 @@ def test_decide_reports_a_plan_value_nested_too_deep_to_walk_as_an_integrity_fai
 
 
 def test_enforce_reports_a_plan_value_nested_too_deep_to_walk_as_an_integrity_failure(
-        callback, tmp_path, monkeypatch):  # noqa: F811
+        legacy_plan, callback, tmp_path, monkeypatch):  # noqa: F811
     from ansible.errors import AnsibleError
     from ansible_collections.converg.verify.plugins.plugin_utils import spool
     from support.ledger import anchor_run
     from test_deciding import action, decided_run, enforce_action
 
-    plan = ios_plan(callback, CLEAR)
+    plan = legacy_plan(callback, CLEAR)
     sealed, fragments, _ = observe(plan, ios_commands("no_timer"))
     run = decided_run(tmp_path, monkeypatch, sealed, fragments)
     try:

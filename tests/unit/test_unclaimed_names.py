@@ -38,7 +38,7 @@ def unclaimed(sequence, device="eos-01", action="ansible.builtin.shell", path=No
 def passing(coverage):
     """Reconcile a sealed passing plan that carries the given coverage."""
     plan = shared_plan()
-    plan["coverage"] = coverage
+    plan["coverage"].extend(coverage)
     seal(plan)
     decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
     assert decision.status == "PASS"

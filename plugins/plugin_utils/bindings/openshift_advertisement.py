@@ -38,7 +38,7 @@ ADMISSIONS = tuple(
         "uid"
         if attribute.name == "uid"
         else "generation"
-        if attribute.name == "generation"
+        if attribute.name in ("generation", "minimum_generation")
         else "present"
         if attribute.name == "present"
         else "configuration",

@@ -42,8 +42,10 @@ AUDIT = {
     (E, 'ospf.interface', OSPF_TEMPLATE): True,  # every interface of the VRF's instances
     (E, 'ospf.neighbor', OSPF_TEMPLATE): True,  # every neighbor of the VRF's instances
     (E, 'ospf.process', OSPF_TEMPLATE): True,  # every process of the VRF
+    (I, 'ospf.process', OSPFV3_IOS): True,  # process 1 in the default VRF, including its absence
     (I, 'ospf.interface', OSPFV3_IOS): True,  # every OSPFv3 interface of every process
     (I, 'ospf.neighbor', OSPFV3_IOS): True,  # every neighbor of the one process the header names
+    (E, 'ospf.process', OSPFV3_EOS): True,  # instance 0 in the default VRF, including its absence
     (E, 'ospf.interface', OSPFV3_EOS): True,  # every interface of the default VRF's instance 0
     (E, 'ospf.neighbor', OSPFV3_EOS): True,  # every neighbor of the default VRF's instance 0
     (I, 'acl.list', V4): True, (I, 'acl.list', V6): True,  # every list of the family

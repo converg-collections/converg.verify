@@ -59,8 +59,7 @@ def test_artifact_validation_rejects_self_consistent_missing_detail_contract(cal
 
 
 def test_reconciliation_refuses_claims_that_drop_the_required_detail_read(callback):  # noqa: F811
-    # Only the claims' reads change. The sealed obligations comparison leaves reads to the
-    # platform proof contract, so the claims still match their intents and that contract refuses them.
+    # Only the required reads change. Replaying the proof checks the planned reads.
     plan = ios_plan(callback, CLEAR)
     sealed, fragments, _ = observe(plan, ios_commands('direct_timer'))
     details = {read['read'] for read in sealed['reads'] if read['read_id'] == bgp.NEIGHBOR_DETAIL_READ}
@@ -76,5 +75,4 @@ def test_reconciliation_refuses_claims_that_drop_the_required_detail_read(callba
     assert decision.status == 'FAIL', decision.summary
     problems = [detail for code, detail in decision.problems if code == 'INTEGRITY_FAILED']
     assert not [detail for detail in problems if 'differ from their intents' in detail], problems
-    assert ('platform proof contract is invalid: obligation omits a platform-required subject read'
-            in problems), problems
+    assert problems == ['sealed plan integrity failed: invalid proof section']

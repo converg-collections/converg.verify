@@ -102,7 +102,7 @@ class Adapter:
                 for key, values in fields['config'].items()]
 
 
-def install(monkeypatch):
+def install(monkeypatch, platform=IOS):
     # The table lists every subject of the cell (enumerates=True); the peer read is keyed by
     # one derived subject and lists only that one (enumerates=False).
     table = c.Read(TABLE, CELL, 'show synthetic table', json.loads, True, enumerates=True,
@@ -111,13 +111,21 @@ def install(monkeypatch):
                   key_domain=KEY, schema=lambda value: None, parameters=('peer',),
                   domains={'peer': KEY}, sources={'peer': 'derived:key'})
     monkeypatch.setitem(categories.REGISTRY, 'dsrc', CATEGORY)
-    binding = c.Binding('dsrc', IOS, (table, peer), tuple(
+    adapter = Adapter()
+    adapter.platform = platform
+    binding = c.Binding('dsrc', platform, (table, peer), tuple(
         c.Admission(a.name, 'present', 'synthetic evidence', 'synthetic fixture', TABLE) for a in ATTRS),
-        {'test.dsrc': Adapter()})
-    monkeypatch.setitem(bindings.REGISTRY, ('dsrc', IOS), binding)
+        {'test.dsrc': adapter})
+    monkeypatch.setitem(bindings.REGISTRY, ('dsrc', platform), binding)
     for read in (table, peer):
-        monkeypatch.setitem(bindings._READ_REGISTRY, (IOS, read.read_id, CELL), read)
-    monkeypatch.setitem(adapters._ADAPTERS, 'test.dsrc', Adapter())
+        monkeypatch.setitem(bindings._READ_REGISTRY, (platform, read.read_id, CELL), read)
+    monkeypatch.setitem(adapters._ADAPTERS, 'test.dsrc', adapter)
+
+
+def probe_task(monkeypatch, device, platform):
+    """Supply a test writer when the test provides its own obligation derivation."""
+    install(monkeypatch, platform)
+    return {**tasks()[0], 'host': device}
 
 
 def tasks(source_keys=('a',), followed=('a',), *, both=False):

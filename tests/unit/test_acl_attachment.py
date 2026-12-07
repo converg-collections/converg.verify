@@ -20,7 +20,6 @@ from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     acl_attachment_fields as f,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
-    eos_acl,
     ios_acl_attachment,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
@@ -83,14 +82,14 @@ def observe(plan, captures):
     return sealed, fragments, clock
 
 
-def publish(tmp_path, monkeypatch, sealed, fragments, status):
+def publish(tmp_path, monkeypatch, sealed, fragments, status, captured):
     result = deciding.reconcile(sealed, fragments)
     assert result.status == status, (result.codes, result.summary)
     body, _ = deciding.build_body_and_counts(sealed, fragments)
     written = artifact.write(tmp_path / 'written', sealed['run_id'], result, body, {})
     assert written.path.is_file()
     assert artifact.recomputed_result(result, body)['status'] == status
-    run = decided_run(tmp_path, monkeypatch, sealed, fragments)
+    run = decided_run(tmp_path, monkeypatch, sealed, fragments, records=[captured])
     assert spool.read_document(run, 'verdict')['status'] == status
     if status == 'PASS':
         assert action(enforce_action, monkeypatch).run()['converg_status'] == 'PASS'
@@ -111,31 +110,33 @@ def eos_captures(name='pe9'):
             ib.PLATFORM_INTERFACES: (FIX / f'eos_interfaces_section_veos_{name}.txt').read_text()}
 
 
-def a3_task():
+def a3_task(state='merged'):
     return task(IOS, [interface('Gi3', ipv4_in='CV_IN', ipv6_in='CV6_IN'),
-                      interface('Gi4', ipv4_in='CV_NODEF', ipv4_out='CV_IN')])
+                      interface('Gi4', ipv4_in='CV_NODEF', ipv4_out='CV_IN')], state)
 
 
-def pe9_task():
-    return task(EOS, [interface('ethernet1', ipv4_in='CONVERG_ACL_V4', ipv4_out='CONVERG_ACL_SAME', ipv6_in='CONVERG_ACL_V6')])
+def pe9_task(state='merged'):
+    return task(EOS, [interface('ethernet1', ipv4_in='CONVERG_ACL_V4', ipv4_out='CONVERG_ACL_SAME', ipv6_in='CONVERG_ACL_V6')], state)
 
 
 @pytest.mark.parametrize('phase,status', [('before', 'FAIL'), ('after', 'PASS')])
 def test_ios_a3_gate(tmp_path, monkeypatch, phase, status):
-    plan = plan_for(a3_task())
+    captured = a3_task()
+    plan = plan_for(captured)
     assert {read.cell for read in plan.reads} == {c.Cell()}
     assert {item.peer for item in plan.obligations} == {'GigabitEthernet3', 'GigabitEthernet4'}
     expected = next(item.expected for item in plan.obligations if item.obligation_id == next(ob.obligation_id for ob in plan.obligations if ob.peer == 'GigabitEthernet3'))
     assert expected == {'ipv4_in': 'CV_IN', 'ipv6_in': 'CV6_IN'}
     sealed, fragments, _ = observe(plan, ios_captures(phase))
-    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, status)
+    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, status, captured)
     if phase == 'before':
         assert 'STATE_MISMATCH' in result.codes
 
 
 @pytest.mark.parametrize('clear,status', [(True, 'PASS'), (False, 'FAIL')])
 def test_replaced_clears_other_slots(tmp_path, monkeypatch, clear, status):
-    plan = plan_for(task(IOS, [interface('Gi4', ipv4_out='CV_IN')], 'replaced'))
+    captured = task(IOS, [interface('Gi4', ipv4_out='CV_IN')], 'replaced')
+    plan = plan_for(captured)
     empty = next(item for item in plan.obligations if item.kind == category.EMPTY)
     assert empty.expected == {'ipv4_in': None, 'ipv6_in': None, 'ipv6_out': None}
     captures = ios_captures()
@@ -143,7 +144,7 @@ def test_replaced_clears_other_slots(tmp_path, monkeypatch, clear, status):
         # Controlled removal from the A3 capture, not a new claimed device capture.
         captures = {key: raw.replace(' ip access-group CV_NODEF in\n', '') for key, raw in captures.items()}
     sealed, fragments, _ = observe(plan, captures)
-    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, status)
+    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, status, captured)
     if not clear:
         assert 'STATE_MISMATCH' in result.codes
 
@@ -153,21 +154,22 @@ def test_replaced_clears_other_slots(tmp_path, monkeypatch, clear, status):
 def test_module_commands_claim_the_same_slots(tmp_path, monkeypatch, case, state, slots):
     module = json.loads((FIX / f'ios_acl_result_{case}.json').read_text())
     raw = (FIX / f'ios_interfaces_section_{case}.txt').read_text()
-    plan = plan_for(task(IOS, [interface('lo101', **slots)], state))
+    captured = task(IOS, [interface('lo101', **slots)], state)
+    plan = plan_for(captured)
     expected = {key: value for item in plan.obligations for key, value in item.expected.items()}
     assert expected == (slots if state == 'merged' else {slot: slots.get(slot) for slot in f.SLOTS})
     assert module['commands'] == (['interface Loopback101', 'ip access-group CONVERG_ACL_ORD in'] if case == 'm6a' else
         ['interface Loopback101', 'ip access-group CONVERG_ACL_V4 out', 'no ip access-group CONVERG_ACL_ORD in',
          'no ipv6 traffic-filter CONVERG_ACL_V6 in'])
     sealed, fragments, _ = observe(plan, {f.SLOTS_READ: raw, ib.PLATFORM_INTERFACES: raw})
-    publish(tmp_path, monkeypatch, sealed, fragments, 'PASS')
+    publish(tmp_path, monkeypatch, sealed, fragments, 'PASS', captured)
 
 
 def test_eos_activation_samples_and_service_points(tmp_path, monkeypatch):
-    monkeypatch.setattr(eos_acl, 'ATTACHMENT_CERTIFIED', True)
-    plan = plan_for(pe9_task())
+    captured = pe9_task()
+    plan = plan_for(captured)
     sealed, fragments, clock = observe(plan, eos_captures())
-    result, body = publish(tmp_path, monkeypatch, sealed, fragments, 'PASS')
+    result, body = publish(tmp_path, monkeypatch, sealed, fragments, 'PASS', captured)
     assert clock.seconds >= 12
     assert all(len(item['rounds']) >= 3 for item in fragments[0]['observations'])
     assert any(item.kind == category.ACTIVE for item in plan.obligations)
@@ -184,10 +186,10 @@ def test_eos_activation_samples_and_service_points(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('case,slots', [('pe9u', {'ipv4_in': 'CONVERG_ACL_UNDEFINED', 'ipv6_out': 'CONVERG_ACL_UNDEF6'})])
 def test_eos_inactive_waits_for_deadline(tmp_path, monkeypatch, case, slots):
-    monkeypatch.setattr(eos_acl, 'ATTACHMENT_CERTIFIED', True)
-    plan = plan_for(task(EOS, [interface('Ethernet2', **slots)]))
+    captured = task(EOS, [interface('Ethernet2', **slots)])
+    plan = plan_for(captured)
     sealed, fragments, clock = observe(plan, eos_captures(case))
-    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, 'FAIL')
+    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, 'FAIL', captured)
     assert 'CONVERGENCE_TIMEOUT' in result.codes
     assert clock.seconds >= 14
     assert 'inactive' in result.summary
@@ -197,14 +199,15 @@ def test_eos_inactive_waits_for_deadline(tmp_path, monkeypatch, case, slots):
 
 @pytest.mark.parametrize('case', ['ne4', 'ne5'])
 def test_eos_wrong_direction_or_interface(tmp_path, monkeypatch, case):
-    monkeypatch.setattr(eos_acl, 'ATTACHMENT_CERTIFIED', True)
-    sealed, fragments, _ = observe(plan_for(pe9_task()), eos_captures(case))
-    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, 'FAIL')
+    captured = pe9_task()
+    sealed, fragments, _ = observe(plan_for(captured), eos_captures(case))
+    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, 'FAIL', captured)
     assert 'STATE_MISMATCH' in result.codes
 
 
-def test_eos_uncertified_task_remains_unclaimed():
-    plan = unclaimed_plan(pe9_task())
+@pytest.mark.parametrize('name', ['Loopback104', 'Vlan104'])
+def test_eos_uncertified_task_remains_unclaimed(name):
+    plan = unclaimed_plan(task(EOS, [interface(name, ipv4_in='CV_IN')]))
     assert not any(item.category == 'acl_attachment' for item in plan.obligations) and not plan.problems
     plan.coverage = [item for item in plan.coverage if item['sequence'] == 1]
     assert plan.coverage and all(item['disposition'] == 'unclaimed' and item['reason'] == 'uncertified_read'
@@ -213,8 +216,7 @@ def test_eos_uncertified_task_remains_unclaimed():
         'config[0].access_groups[0].acls[0].name', 'config[0].access_groups[0].acls[0].direction'}
 
 
-def test_eos_gathered_blindness(monkeypatch):
-    monkeypatch.setattr(eos_acl, 'ATTACHMENT_CERTIFIED', True)
+def test_eos_gathered_blindness():
     module = json.loads((FIX / 'eos_acl_result_veos_ma1_gathered.json').read_text())
     assert all(set(item) == {'name'} for item in module['gathered'])
     assert 'access-group' in (FIX / 'eos_interfaces_section_veos_ma_before.txt').read_text()
@@ -242,15 +244,14 @@ def test_catalogue_and_presence_only_preservation(platform):
     assert all('running-config' not in admission.human_read for admission in binding.admissions)
     text = catalogue.render('acl_attachment')
     assert 'list existence is not checked' in text and 'undefined list passes all traffic' in text
-    assert 'uncertified until a lab capture on the deployed vEOS' in text
+    assert 'routed ports and switchports on vEOS-lab 4.36.1F' in text
     assert category.CATEGORY.preservation.health == c.Health('present', c.Equals(True))
     assert '{' not in category.describe_preservation(c.Cell())
 
 
 @pytest.mark.parametrize('platform', [IOS, EOS])
 @pytest.mark.parametrize('state', ['deleted', 'overridden', 'gathered', 'rendered', 'parsed'])
-def test_unsupported_states(monkeypatch, platform, state):
-    monkeypatch.setattr(eos_acl, 'ATTACHMENT_CERTIFIED', True)
+def test_unsupported_states(platform, state):
     plan = unclaimed_plan(task(platform, [interface('Gi3' if platform == IOS else 'Ethernet1', ipv4_in='A')], state))
     assert not any(item.category == 'acl_attachment' for item in plan.obligations)
     assert all(item['reason'] == 'unsupported_state' for item in plan.coverage if item['sequence'] == 1)
@@ -264,10 +265,10 @@ def unclaimed_plan(task_value):
 
 
 def test_switchport_capture_reports_active(tmp_path, monkeypatch):
-    monkeypatch.setattr(eos_acl, 'ATTACHMENT_CERTIFIED', True)
-    plan = plan_for(task(EOS, [interface('Ethernet2', ipv4_in='CONVERG_ACL_V4', ipv6_in='CONVERG_ACL_V6')]))
+    captured = task(EOS, [interface('Ethernet2', ipv4_in='CONVERG_ACL_V4', ipv6_in='CONVERG_ACL_V6')])
+    plan = plan_for(captured)
     sealed, fragments, clock = observe(plan, eos_captures('pe9s'))
-    publish(tmp_path, monkeypatch, sealed, fragments, 'PASS')
+    publish(tmp_path, monkeypatch, sealed, fragments, 'PASS', captured)
     assert clock.seconds >= 12
     # Both saved P-E9s summaries explicitly put Ethernet2 in activeIngressIntfs.
     for read in (f.SUMMARY4, f.SUMMARY6):
@@ -295,10 +296,8 @@ def test_shared_interface_slot_parts_do_not_pass():
 
 @pytest.mark.parametrize('platform', [IOS, EOS])
 @pytest.mark.parametrize('state', ['merged', 'replaced'])
-def test_written_leaves_are_claimed(monkeypatch, platform, state):
-    monkeypatch.setattr(eos_acl, 'ATTACHMENT_CERTIFIED', True)
-    task_value = a3_task() if platform == IOS else pe9_task()
-    task_value['fields']['state'] = state
+def test_written_leaves_are_claimed(platform, state):
+    task_value = a3_task(state) if platform == IOS else pe9_task(state)
     plan = plan_for(task_value)
     leaves = [item for item in plan.coverage if item.get('path')]
     assert leaves and all(item['disposition'] == 'verified' for item in leaves)
@@ -325,15 +324,15 @@ def test_empty_slots_only_derived_for_replaced():
 
 
 def test_presence_preservation_through_replay(tmp_path, monkeypatch):
-    plan = plan_for(a3_task(), preservation=True)
+    captured = a3_task()
+    plan = plan_for(captured, preservation=True)
     sealed, fragments, _ = observe(plan, ios_captures())
-    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, 'PASS')
+    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, 'PASS', captured)
     assert 'presence only' in str(result.preservation)
     assert 'HEALTHY_AT_READ' not in str(result.preservation)
 
 
-def test_replaced_eos_derives_activation_only_for_remaining_slots(monkeypatch):
-    monkeypatch.setattr(eos_acl, 'ATTACHMENT_CERTIFIED', True)
+def test_replaced_eos_derives_activation_only_for_remaining_slots():
     first = pe9_task()
     second = task(EOS, [interface('Ethernet1', ipv4_in='CONVERG_ACL_V4')], 'replaced')
     second['sequence'] = 2
@@ -341,6 +340,32 @@ def test_replaced_eos_derives_activation_only_for_remaining_slots(monkeypatch):
     assert not plan.problems, plan.problems
     active = [item for item in plan.obligations if item.kind == category.ACTIVE]
     assert len(active) == 1 and active[0].expected == {'ipv4_in_active': 'active'}
-    assert all(item['disposition'] == 'verified' for item in plan.coverage)
+    assert all(item['disposition'] == 'verified' for item in plan.coverage if item['sequence'] == 2)
+    earlier = [item for item in plan.coverage if item['sequence'] == 1 and item['path']]
+    surviving = {'config[0].access_groups[0].acls[0].' + leaf for leaf in ('direction', 'name')}
+    assert {item['path'] for item in earlier if item['disposition'] == 'verified'} == surviving
+    assert all(item['reason'] == 'superseded_by_later_task' for item in earlier if item['path'] not in surviving)
     empty = next(item for item in plan.obligations if item.kind == category.EMPTY)
     assert empty.expected == {'ipv4_out': None, 'ipv6_in': None, 'ipv6_out': None}
+
+@pytest.mark.parametrize('phase,name,slots,status', [
+    (1, 'Ethernet2', {'ipv4_in': 'CONVERG_ACL_V4', 'ipv4_out': 'CONVERG_ACL_SAME',
+                      'ipv6_in': 'CONVERG_ACL_V6', 'ipv6_out': 'CONVERG_ACL_SAME'}, 'PASS'),
+    (2, 'Ethernet1', {'ipv4_in': 'CONVERG_ACL_STD', 'ipv6_in': 'CONVERG_ACL_V6',
+                      'ipv4_out': 'CONVERG_ACL_SAME'}, 'PASS'),
+    (4, 'Ethernet2', {'ipv4_in': 'CONVERG_ACL_UNDEFINED', 'ipv6_out': 'CONVERG_ACL_UNDEF6'}, 'FAIL'),
+])
+def test_deployed_veos_attachment_capture(tmp_path, monkeypatch, phase, name, slots, status):
+    captured = task(EOS, [interface(name, **slots)])
+    plan = plan_for(captured)
+    sealed, fragments, _ = observe(plan, eos_captures(f'a4_{phase}'))
+    result, _ = publish(tmp_path, monkeypatch, sealed, fragments, status, captured)
+    if phase == 4:
+        assert 'STATE_MISMATCH' in result.codes or 'CONVERGENCE_TIMEOUT' in result.codes
+
+def test_mixed_veos_interfaces_only_check_certified_ports():
+    captured = task(EOS, [interface('Vlan104', ipv4_in='A'), interface('Et2', ipv4_in='B')])
+    plan = plan_for(captured)
+    assert {item.peer for item in plan.obligations} == {'Ethernet2'}
+    withheld = [row for row in plan.coverage if (row['path'] or '').startswith('config[0].')]
+    assert withheld and all(row['reason'] == 'uncertified_read' for row in withheld)

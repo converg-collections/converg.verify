@@ -108,13 +108,14 @@ def test_coverage_is_part_of_plan_digest():
 
 def test_decision_carries_sealed_coverage_without_reclassification():
     plan = shared_plan()
-    plan["coverage"] = [{"sequence": 2, "device": "ios-01", "action": "cisco.ios.ios_config", "path": None,
+    unclaimed = [{"sequence": 2, "device": "ios-01", "action": "cisco.ios.ios_config", "path": None,
                          "disposition": "unclaimed", "reason": "no_adapter_for_action"}]
     from test_deciding import seal
+    plan["coverage"].extend(unclaimed)
     seal(plan)
     decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
     assert decision.status == "PASS"
-    assert decision.scope["unclaimed"] == plan["coverage"]
+    assert decision.scope["unclaimed"] == unclaimed
     assert "1 unclaimed task" in decision.summary
 
 
@@ -240,7 +241,7 @@ def test_artifact_and_public_result_retain_coverage(tmp_path):
     from ansible_collections.converg.verify.plugins.plugin_utils import artifact
     from test_deciding import seal
     plan = shared_plan()
-    plan["coverage"] = [unclaimed_record()]
+    plan["coverage"].append(unclaimed_record())
     seal(plan)
     frag = fragment(digest=plan["digest"])
     decision = deciding.reconcile(plan, [frag])
@@ -250,7 +251,7 @@ def test_artifact_and_public_result_retain_coverage(tmp_path):
                                     {"tasks": 2, "obligations": 1, "observations": 1})
     evidence = json.loads(written.path.read_text())
     assert evidence["coverage"] == plan["coverage"]
-    assert public["scope"]["unclaimed"] == evidence["result"]["scope"]["unclaimed"] == plan["coverage"]
+    assert public["scope"]["unclaimed"] == evidence["result"]["scope"]["unclaimed"] == [unclaimed_record()]
     decision.scope["unclaimed"] = []
     object.__setattr__(decision, "summary", "test; scope: " + verdict.scope_text(decision.scope))
     with pytest.raises(artifact.ArtifactError, match="scope differs"):

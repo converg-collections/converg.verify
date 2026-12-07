@@ -55,7 +55,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.packs.eos import PL
 
 _V4_WHERE = f"{PLATFORM.pack_name} {f.LIST} ipv4"
 _V6_WHERE = f"{PLATFORM.pack_name} {f.LIST} ipv6"
-ATTACHMENT_CERTIFIED = False
+ATTACHMENT_CERTIFIED = True
 
 _V4_SUMMARY_WHERE = f"{PLATFORM.pack_name} {attachment.SUMMARY4}"
 _V6_SUMMARY_WHERE = f"{PLATFORM.pack_name} {attachment.SUMMARY6}"
@@ -81,9 +81,9 @@ CERTIFIED = {
                       "N-E2, N-E7, M2, M3, M4 on vEOS-lab 4.36.1F",
     (f.LIST, "ipv6"): "BASE, P-E6n, P-E6r, P-E8, P-E9u on vEOS-lab 4.36.1F",
     attachment.SUMMARY4: ("P-E9 on cEOS 4.32.0F; P-E3, P-E5, N-E2 (after removal), P-E9, P-E9u, "
-                          "P-E9s, MA on vEOS-lab 4.36.1F"),
-    attachment.SUMMARY6: "P-E9, P-E9u, MA on vEOS-lab 4.36.1F",
-    interface_blocks.PLATFORM_INTERFACES: "BASE, P-E9, P-E9u, MA and the Vxlan step on "
+                          "P-E9s, MA and A4 on vEOS-lab 4.36.1F"),
+    attachment.SUMMARY6: "P-E9, P-E9u, MA and A4 on vEOS-lab 4.36.1F",
+    interface_blocks.PLATFORM_INTERFACES: "BASE, P-E9, P-E9u, MA, A4 and the Vxlan step on "
                                           "vEOS-lab 4.36.1F",
 }
 

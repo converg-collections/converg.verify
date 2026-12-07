@@ -29,10 +29,11 @@ FIXTURES = Path(__file__).parent / "fixtures"
 BGP_FIXTURES = sorted(path.name for path in FIXTURES.glob("*bgp*"))
 
 
-def plan_for(vendor="ios"):
+def plan_for(vendor="ios", *, writer=None):
     peer, remote, local = (("10.100.0.2", "65002", "65001") if vendor == "ios"
                            else ("10.100.0.1", "65001", "65002"))
-    return planning.build_plan([bgp_task(1, f"{vendor}-01", peer, remote, local)], HOSTVARS)
+    record = bgp_task(1, f"{vendor}-01", peer, remote, local)
+    return planning.build_plan([writer(record) if writer else record], HOSTVARS)
 
 
 def test_observe_sends_exactly_sealed_commands_in_sealed_order(monkeypatch, tmp_path):

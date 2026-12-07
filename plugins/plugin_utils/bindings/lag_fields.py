@@ -1021,6 +1021,22 @@ class LagAdapter:
         }
         prefix = "config." if resource == "lacp" else "config[]."
         self.claimed_fields = ("state", *(prefix + leaf for leaf in leaves[resource]))
+        self.proof = True
+        self.proof_state_paths = frozenset({"state"})
+        self.proof_entry_paths = frozenset({"name"}) if resource == "lacp_interfaces" else frozenset()
+        self.proof_entry_pattern = r"config\[\d+\]"
+        if resource == "lacp":
+            self.proof_entry_pattern = "config"
+            self.proof_feeds = {"system.priority": "system_priority"}
+        elif resource == "lacp_interfaces":
+            self.proof_feeds = {"port_priority": "actor_port_priority"}
+            if platform == IOS:
+                self.proof_feeds.update({"max_bundle": "max_bundle", "fast_switchover": "fast_switchover"})
+            else:
+                self.proof_feeds["timer"] = "rate"
+        else:
+            self.proof_entry_pattern = r"config\[\d+\](?:\.members\[\d+\])?"
+            self.proof_feeds = {}
 
     def extract(self, args, written=None):
         shape, paths = coverage_paths(args, (), written)
@@ -1047,7 +1063,105 @@ class LagAdapter:
                     for member in entry["members"]
                 ]
             projected.append(entry)
-        return {"state": args.get("state", "merged"), "config": projected, "shape": shape, "leaf_paths": paths}
+        result = {"state": args.get("state", "merged"), "config": projected, "shape": shape, "leaf_paths": paths}
+        result["proof"] = self._proof(result)
+        return result
+
+    def _proof(self, fields):
+        from ansible_collections.converg.verify.plugins.plugin_utils.proof import (
+            CAPTURE_PROOF_VERSION,
+        )
+
+        entries, links = [], {}
+        gaps = self.unclaimed_reasons(fields).leaf_reasons
+        if self.resource == "lag_interfaces":
+            if not self.invalid_fields(fields):
+                for entry, key, _, sources in self._bundle_expressions(fields):
+                    entries.append({"entry": entry, "category": "lag", "key": key, "cell": {}, "implicit": []})
+                    links.update({path: {"role": "sources"} for path in sources})
+        else:
+            for index, item in enumerate(fields["config"]):
+                if self.resource == "lacp":
+                    path, key = "config", "system"
+                else:
+                    if not any(name in item and f"config[{index}].{name}" not in gaps for name in self.proof_feeds):
+                        continue
+                    path = f"config[{index}]"
+                    try:
+                        key = self._name(item.get("name"))
+                    except AdapterFieldError:
+                        continue
+                position = len(entries)
+                entries.append({"entry": path, "category": "lag", "key": key, "cell": {}, "implicit": []})
+                for leaf in self.proof_entry_paths:
+                    links[f"{path}.{leaf}"] = {"entry": position, "role": "entry"}
+                for leaf, attribute in self.proof_feeds.items():
+                    links[f"{path}.{leaf}"] = {"entry": position, "role": "value",
+                                               "attribute": attribute, "component": None}
+        leaves = []
+        for path in fields["leaf_paths"]:
+            if path == "state":
+                leaves.append({"path": path, "role": "state"})
+            elif path in gaps:
+                reason = gaps[path]
+                rules = {"no_subject_in_scope": "entry_without_effect", "no_reader_for_leaf": "unread_leaf",
+                         "no_admission_for_leaf": "unadmitted_leaf", "mode_required": "mode_required",
+                         "no_reader_for_mode": "lag_unread_mode", "wrong_interface_type": "wrong_interface_type"}
+                leaves.append({"path": path, "no_claim": reason, "rule": rules[reason]})
+            elif path in links:
+                leaves.append({"path": path, **links[path]})
+            elif self.resource == "lacp_interfaces" and re.fullmatch(r"config\[\d+\]\.name", path):
+                leaves.append({"path": path, "no_claim": "no_subject_in_scope", "rule": "entry_without_effect"})
+            elif self.proof_no_claim_holds("unadmitted_leaf", path):
+                leaves.append({"path": path, "no_claim": "no_admission_for_leaf", "rule": "unadmitted_leaf"})
+        return {"version": CAPTURE_PROOF_VERSION, "entries": entries, "leaves": leaves}
+
+    def _bundle_expressions(self, fields):
+        """Yield each member write and the replacement bundle with their written input paths."""
+        for index, item in enumerate(fields["config"]):
+            base = f"config[{index}]"
+            bundle = self._name(item["name"], bundle=True)
+            members = []
+            for number_, member in enumerate(item.get("members", ())):
+                path = f"{base}.members[{number_}]"
+                if self.platform == EOS and member.get("mode") is None:
+                    continue
+                key = self._name(member["member"])
+                members.append((path, key))
+                sources = {base + ".name": [("bundle", None)], path + ".member": [("bundle", None)]}
+                mode_path = path + (".mode" if "mode" in member else ".member")
+                sources.setdefault(mode_path, []).append(("mode", None))
+                yield path, key, {"bundle": bundle, "mode": member.get("mode") or "on"}, sources
+            if fields["state"] == "replaced" and len(members) == len(item.get("members", ())):
+                sources = {base + ".name": [("members", {"exact": True})]}
+                for path, key in members:
+                    sources[path + ".member"] = [("members", {"member": key})]
+                yield base, bundle, {"members": sorted(key for _, key in members)}, sources
+
+    def proof_source_role(self, path):
+        if self.resource == "lag_interfaces" and path != "state":
+            return "sources" if re.sub(r"\[\d+\]", "[]", path) in self.claimed_fields else None
+        return None
+
+    def proof_source_links(self, path, fields):
+        return [(entry, attribute, component) for entry, _, _, sources in self._bundle_expressions(fields)
+                for attribute, component in sources.get(path, ())]
+
+    def proof_no_claim_holds(self, rule, path, context=None):
+        if self.resource == "lag_interfaces" and context and context.fields:
+            reason = self.unclaimed_reasons(context.fields).leaf_reasons.get(path)
+            gap = {"lag_unread_mode": "no_reader_for_mode", "mode_required": "mode_required",
+                   "unread_leaf": "no_reader_for_leaf", "entry_without_effect": "no_subject_in_scope"}
+            if rule == "unadmitted_leaf" and reason:
+                return False
+            if rule in gap:
+                return gap[rule] == reason
+        if rule == "wrong_interface_type" and self.resource == "lacp_interfaces" and context and context.fields:
+            return self.unclaimed_reasons(context.fields).leaf_reasons.get(path) == "wrong_interface_type"
+        if rule == "entry_without_effect" and self.resource == "lacp_interfaces" and context is not None:
+            named = re.fullmatch(r"(config\[\d+\])\.name", path)
+            return named is not None and named[1] not in context.entries
+        return rule == "unadmitted_leaf" and re.sub(r"\[\d+\]", "[]", path) not in self.claimed_fields
 
     def _name(self, value, bundle=False):
         if bundle and (type(value) is int or isinstance(value, str) and value.isdigit()):
@@ -1091,6 +1205,10 @@ class LagAdapter:
         for index, item in enumerate(fields.get("config", ())):
             prefix = f"config[{index}]"
             if self.resource == "lag_interfaces":
+                members = item.get("members", ())
+                if not members and fields["state"] == "merged" or (
+                        members and self.platform == EOS and all(member.get("mode") is None for member in members)):
+                    reasons[prefix + ".name"] = "no_subject_in_scope"
                 for number_, member in enumerate(item.get("members", ())):
                     member_path = f"{prefix}.members[{number_}]"
                     reason = None
@@ -1115,6 +1233,8 @@ class LagAdapter:
                             reasons[path] = "no_admission_for_leaf"
                         elif not bundle:
                             reasons[path] = "wrong_interface_type"
+                if not any(name in item and prefix + "." + name not in reasons for name in self.proof_feeds):
+                    reasons[prefix + ".name"] = "no_subject_in_scope"
         if self.resource == "lag_interfaces" and self.platform == EOS:
             members = [member for entry in fields.get("config", ()) for member in entry.get("members", ())]
             if members and all(member.get("mode") is None for member in members):
@@ -1125,7 +1245,8 @@ class LagAdapter:
                 or any(leaf in entry and f"config[{index}].{leaf}" not in reasons for leaf in ("max_bundle", "fast_switchover"))
                 for index, entry in enumerate(fields.get("config", ())))
             if not admitted:
-                task = next(iter(reasons.values()))
+                task = next((reason for reason in reasons.values() if reason != "no_subject_in_scope"),
+                            "no_subject_in_scope")
         return UnclaimedReasons(task, reasons)
 
     def supports(self, fields):
@@ -1146,13 +1267,19 @@ class LagAdapter:
             raise AdapterFieldError("config")
         result = []
 
-        def add(key, values):
+        def add(key, values, owned):
             if values:
-                result.append(engine.assert_named(CATEGORY, binding, c.SubjectKey(device, CELL, key), values, fields["state"]))
+                result.append(engine.assert_named(CATEGORY, binding, c.SubjectKey(device, CELL, key), values,
+                                                  fields["state"], resets=frozenset(owned)))
+
+        if self.resource == "lag_interfaces":
+            for _, key, values, _ in self._bundle_expressions(fields):
+                add(key, values, values)
+            return result
 
         for item in fields["config"]:
             if self.resource == "lacp":
-                add("system", {"system_priority": item["system"]["priority"]})
+                add("system", {"system_priority": item["system"]["priority"]}, {"system_priority"})
                 continue
             name = self._name(item["name"], self.resource == "lag_interfaces")
             if self.resource == "lacp_interfaces":
@@ -1163,19 +1290,11 @@ class LagAdapter:
                     values["rate"] = "fast" if item["timer"] == "fast" else "slow"
                 if self.platform == IOS and name.startswith("Port-channel"):
                     values.update({leaf: item[leaf] for leaf in ("max_bundle", "fast_switchover") if leaf in item})
-                add(name, values)
+                owned = {"actor_port_priority", "rate"} if self.platform == EOS else {"actor_port_priority"}
+                if self.platform == IOS and name.startswith("Port-channel"):
+                    owned.update({"max_bundle", "fast_switchover"})
+                add(name, values, owned)
                 continue
-            admitted = []
-            withheld = False
-            for member in item.get("members", ()):
-                if self.platform == EOS and member.get("mode") is None:
-                    withheld = True
-                    continue
-                key = self._name(member["member"])
-                admitted.append(key)
-                add(key, {"bundle": name, "mode": member.get("mode") or "on"})
-            if fields["state"] == "replaced" and not withheld:
-                add(name, {"members": sorted(admitted)})
         return result
 
     to_intent = to_assertions

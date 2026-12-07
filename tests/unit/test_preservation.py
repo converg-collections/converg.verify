@@ -182,9 +182,9 @@ def test_transcript_uses_earliest_start_and_names_unchanged_tasks():
     assert planning.build_plan(tasks, HOSTVARS).preservation["started_monotonic"] is None
 
 
-def integrated(state="Established", seconds=100, enabled=True):
+def integrated(state="Established", seconds=100, enabled=True, *, extra_records=()):
     # Seal now, so a test that patches the categories reconciles the plan seal gives under its patch.
-    plan = seal({**neighbor_plan(), "preservation": {**context(), "enabled": enabled}})
+    plan = seal({**neighbor_plan(*extra_records), "preservation": {**context(), "enabled": enabled}})
     frag = fragment(digest=plan["digest"])
     extra = observation(state, seconds).to_dict()
     original = frag["observations"][0]

@@ -372,12 +372,17 @@ def read_result(run):
     raw = evidence_file.read_bytes()
     assert hashlib.sha256(raw).hexdigest() == published["artifact"]["body_sha256"]
     evidence = json.loads(raw)
-    assert set(evidence) == {
+    plan = json.loads((run.run / "plan.json").read_text())
+    parts = set()
+    if plan.get("proof"):
+        parts = {"proof", "envelope"}
+        assert evidence["proof"] == plan["proof"]
+        assert evidence["envelope"]["coverage"] == plan["coverage"]
+    assert set(evidence) == parts | {
         "schema_version", "run_id", "runtime", "result", "findings", "problems",
         "intent", "obligations", "observations", "preservation", "coverage", "reads",
         "required_samples",
     }
-    plan = json.loads((run.run / "plan.json").read_text())
     assert evidence["reads"] == plan["reads"]
     assert evidence["required_samples"] == plan["sampling_policy"]["required_samples"]
     assert plan["devices"] == sorted({read["device"] for read in plan["reads"]})
@@ -618,8 +623,10 @@ def test_capture_scope_never_passes_on_a_change_it_did_not_capture(replay, scope
         assert run.process.returncode != 0, run.output
         published = json.loads((run.root / "published.json").read_text())
         assert published["status"] == "FAIL"
-        assert published["failure_codes"][0] == "CAPTURE_MISSING"
-        assert "first.yml" in published["summary"]
+        assert "CAPTURE_MISSING" in published["failure_codes"]
+        evidence = json.loads((run.root / "evidence" / published["artifact"]["filename"]).read_text())
+        assert any(problem["code"] == "CAPTURE_MISSING" and "first.yml" in problem["detail"]
+                   for problem in evidence["problems"])
         assert not any(task["task_name"] == "Unverified change" for task in run.tasks)
         assert "converg PASS" not in run.output
         return

@@ -154,11 +154,12 @@ def _literal_cells(binding):
     fixed command for it alone never makes its cell a read cell.
     """
     named = {read_id for kind in get(binding.category).kinds for read_id in kind.reads}
-    literal = [read for read in binding.reads if not read.parameters]
     needed = named & {read.read_id for read in binding.reads}
-    return {read.cell for read in literal
-            if all(any(other.read_id == name and other.cell == read.cell for other in literal)
-                   for name in needed)}
+    by_cell = {}
+    for read in binding.reads:
+        if not read.parameters:
+            by_cell.setdefault(read.cell, set()).add(read.read_id)
+    return {cell for cell, available in by_cell.items() if needed <= available}
 
 
 def _declared_domains():
@@ -204,12 +205,11 @@ def _scope_domains(report):
     carried += [{key: value for key, value in item.items()
                  if key in {name for category in (get(n) for n in names()) for name in category.cells}}
                 for item in report.get("cells", []) + report.get("findings", [])]
-    for dimensions in carried:
-        cell = Cell.from_dict(dimensions)
+    known = {(category.name, cell) for category, cell in candidates}
+    for cell in {Cell.from_dict(dimensions) for dimensions in carried}:
         for name in names():
-            category = get(name)
-            if any(binding.covers(cell) for binding in bindings.for_category(name)) and (category, cell) not in candidates:
-                candidates.append((category, cell))
+            if (name, cell) not in known and any(binding.covers(cell) for binding in bindings.for_category(name)):
+                candidates.append((get(name), cell))
     for category, cell in sorted(candidates, key=lambda pair: (pair[0].name, pair[1])):
         phrase = category.preservation.scope(cell)
         if remaining == phrase:
@@ -1045,8 +1045,8 @@ def apply(decision, report: dict):
     return replace(decision, status=status, codes=ordered, summary=summary, preservation=report)
 
 
-def validate_result(report: object, status: str, codes: list) -> None:
-    """Independently validate scope exclusions and the gate policy."""
+def validate_result(report: object, status: str, codes: list) -> list:
+    """Validate scope exclusions and the gate policy. Return the resolved domains."""
     if (not isinstance(report, dict) or set(report) != {
             "enabled", "claim_class", "policy", "scope", "cells", "open", "findings", "counts",
             "context"} or not _context_valid(report["context"])
@@ -1101,6 +1101,7 @@ def validate_result(report: object, status: str, codes: list) -> None:
         raise ValueError("refuted preservation must block the gate")
     if status not in {"PASS", "FAIL"} or (status == "PASS" and codes):
         raise ValueError("passing policy cannot tolerate refuted claims")
+    return domains
 
 
 def _validate_counter(counter, category):

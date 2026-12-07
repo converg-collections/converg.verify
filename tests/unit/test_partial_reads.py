@@ -51,7 +51,11 @@ def probe(monkeypatch, parts, *, omit=False, rounds=1):
     declaration = replace(bindings.declared_read('cisco.ios.ios', 'bgp.summary'),
                           unreadable_reasons=frozenset({'unknown_word', 'unmodelled_kind'}))
     substitute_parse(monkeypatch, 'cisco.ios.ios', lambda raw: parsed, reads=(declaration,))
-    sealed, fragment, plan, observed = inputs(values=[current] * rounds)
+    from support.ledger import legacy_writer
+    from test_seal_logic import bgp_task
+
+    writer = legacy_writer(monkeypatch, bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"))
+    sealed, fragment, plan, observed = inputs(values=[current] * rounds, writer=writer)
     # These probes exercise transient values; stored JSON is covered separately.
     for acquisition in fragment['observations'][0]['rounds']:
         acquisition['value'] = bindings.normalize('cisco.ios.ios', 'bgp.summary', 'probe')

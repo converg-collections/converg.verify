@@ -30,7 +30,7 @@ def seal(plan):
     return plan
 
 
-def neighbor_plan():
+def neighbor_plan(*extra_records, writer=None):
     """The plan seal builds for one merged IOS neighbor, in its stored JSON form.
 
     Its intent derives the process, neighbor and session claims. The session claim reads the
@@ -39,7 +39,8 @@ def neighbor_plan():
     adapter = adapters.for_action("cisco.ios.ios_bgp_global")
     fields = adapter.extract({"state": "merged", "config": {"as_number": "65001", "neighbors": [
         {"neighbor_address": "10.100.0.2", "remote_as": "65002"}]}})
-    plan = planning.build_plan([{"sequence": 1, "host": "ios-01", "action": adapter.action, "fields": fields}],
+    record = {"sequence": 1, "host": "ios-01", "action": adapter.action, "fields": fields}
+    plan = planning.build_plan([writer(record) if writer else record, *extra_records],
                                {"ios-01": {"ansible_network_os": "ios"}}, preservation_enabled=False)
     assert not plan.problems, plan.problems
     plan.run_id, plan.observation_started_at = "test", 0
@@ -51,6 +52,8 @@ class SharedPlanError(Exception):
 
 
 _SHARED: dict = {}
+SHARED_INPUTS: dict = {}
+decision_inputs = SHARED_INPUTS
 
 
 def build_shared_plan():
@@ -165,11 +168,15 @@ def stored_run(tmp_path, public_verdict=None, plan_from=None):
     return run
 
 
-def decided_run(tmp_path, monkeypatch, plan=None, fragments=None):
+def decided_run(tmp_path, monkeypatch, plan=None, fragments=None, *, records=None):
     """Store genuine evidence and publish its verdict through the decide action."""
     run = spool.open_run(base_dir=tmp_path / "spool")
-    spool.seal_run(run)
     plan = seal({**(shared_plan() if plan is None else deepcopy(plan)), "run_id": run.token})
+    if records is None and plan.get("proof"):
+        records = decision_inputs[plan["proof"]["source"]["capture"]["tasks_sha256"]]
+    for task in records or ():
+        spool.append_task(run, task)
+    spool.seal_run(run)
     spool.write_document(run, "plan", plan)
     for item in deepcopy([fragment(digest=plan["digest"])] if fragments is None else fragments):
         item["plan_digest"] = plan["digest"]
@@ -208,6 +215,8 @@ def test_body_builder_preserves_dict_filters_and_record_order():
                  {"observations": [second, {}]}]
     plan = shared_plan()
     body, counts = deciding.build_body_and_counts(plan, fragments)
+    assert body.pop("proof") == plan["proof"]
+    assert body.pop("envelope") == {name: plan.get(name) for name in deciding.ENVELOPE}
     assert body == {"reads": plan["reads"], "intent": plan["intents"], "obligations": plan["obligations"],
                     "observations": [first, second, {}], "required_samples": 3}
     assert counts == {"obligations": 3, "observations": 3}
@@ -302,8 +311,10 @@ def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
     monkeypatch,
 ):
     run = spool.open_run(base_dir=tmp_path / "spool")
-    spool.seal_run(run)
     plan = seal({**shared_plan(), "run_id": run.token})
+    for task in decision_inputs[plan["proof"]["source"]["capture"]["tasks_sha256"]]:
+        spool.append_task(run, task)
+    spool.seal_run(run)
     spool.write_document(run, "plan", plan)
     spool.write_document(
         run,
@@ -323,7 +334,7 @@ def test_decide_publishes_a_complete_fail_result_without_failing_the_task(
     assert result["converg_result"]["status"] == "FAIL"
     assert result["converg_result"]["failure_codes"] == ["CONVERGENCE_TIMEOUT"]
     assert result["converg_result"]["counts"] == {
-        "tasks": 0,
+        "tasks": 1,
         "obligations": 3,
         "observations": 2,
     }
@@ -411,4 +422,4 @@ def test_observations_without_a_planned_pack_fail_integrity(planned_packs):
     decision = deciding.reconcile(plan, [fragment(digest=plan["digest"])])
     assert decision.status == "FAIL"
     assert decision.codes[0] == "INTEGRITY_FAILED"
-    assert "planned platform" in decision.summary
+    assert "invalid proof section" in decision.summary

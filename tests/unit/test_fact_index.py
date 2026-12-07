@@ -43,9 +43,9 @@ def value(state="Established", remote_as=65002, seconds=None):
     return {"local_as": 65001, "neighbors": {"10.100.0.2": peer}}
 
 
-def inputs(*, policy=None, values=None):
+def inputs(*, policy=None, values=None, writer=None):
     policy = policy or planning.SamplingPolicy(initial_delay=0)
-    plan = planning.build_plan([bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")],
+    plan = planning.build_plan([writer or bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")],
                                HOSTVARS, sampling_policy=policy, preservation_enabled=False)
     plan.run_id = "facts"
     plan.observation_started_at = 0
@@ -248,8 +248,10 @@ def test_fragment_read_and_acquisition_rules(damage, detail):
     assert detail in result.summary
 
 
-def test_missing_read_fails_only_obligations_that_reference_it():
-    _, fragment, sealed, _ = inputs(values=[value()] * 3)
+def test_missing_read_fails_only_obligations_that_reference_it(monkeypatch):
+    from support.ledger import legacy_writer
+    writer = legacy_writer(monkeypatch, bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"))
+    _, fragment, sealed, _ = inputs(values=[value()] * 3, writer=writer)
     extra = ReadInstance.create("ios-01", ios.PLATFORM.platform, "another", bgp.CELL, {}, "show another")
     # Derivation does not cover reads, so the neighbor claim keeps its sealed identity.
     index = next(number for number, item in enumerate(sealed.obligations) if item.kind == bgp.NEIGHBOR_CONFIGURED)

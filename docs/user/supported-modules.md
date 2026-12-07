@@ -260,10 +260,10 @@ Refused states:
 | IOS-XE | `ipv4_out` | point | interface attachment slots projection; list existence is not checked; on IOS an undefined list passes all traffic |
 | IOS-XE | `ipv6_in` | point | interface attachment slots projection; list existence is not checked; on IOS an undefined list passes all traffic |
 | IOS-XE | `ipv6_out` | point | interface attachment slots projection; list existence is not checked; on IOS an undefined list passes all traffic |
-| EOS | `ipv4_in` | point | attachment verification is uncertified until a lab capture on the deployed vEOS |
-| EOS | `ipv4_out` | point | attachment verification is uncertified until a lab capture on the deployed vEOS |
-| EOS | `ipv6_in` | point | attachment verification is uncertified until a lab capture on the deployed vEOS |
-| EOS | `ipv6_out` | point | attachment verification is uncertified until a lab capture on the deployed vEOS |
+| EOS | `ipv4_in` | point | routed ports and switchports on vEOS-lab 4.36.1F |
+| EOS | `ipv4_out` | point | routed ports and switchports on vEOS-lab 4.36.1F |
+| EOS | `ipv6_in` | point | routed ports and switchports on vEOS-lab 4.36.1F |
+| EOS | `ipv6_out` | point | routed ports and switchports on vEOS-lab 4.36.1F |
 
 Refused states:
 
@@ -391,6 +391,7 @@ Refused states:
 | OpenShift | `present` | point | LIST RouteAdvertisements and FRRConfiguration |
 | OpenShift | `uid` | point | LIST RouteAdvertisements and FRRConfiguration |
 | OpenShift | `generation` | point | LIST RouteAdvertisements and FRRConfiguration |
+| OpenShift | `minimum_generation` | point | LIST RouteAdvertisements and FRRConfiguration |
 | OpenShift | `record_kind` | point | LIST RouteAdvertisements and FRRConfiguration |
 | OpenShift | `advertisements` | point | LIST RouteAdvertisements and FRRConfiguration |
 | OpenShift | `network_selectors` | point | LIST RouteAdvertisements and FRRConfiguration |

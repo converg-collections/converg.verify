@@ -368,17 +368,20 @@ def test_a_stored_read_identity_occurs_once(copy):
     refused(document, REPEATED_READ)
 
 
-def mixed_plan():
-    # VRF on ios-01 is traced; BGP on eos-01 keeps the earlier contract.
-    plan = build(vrfs(1, entry("BLUE", rd="1:1")), bgp_task(2, "eos-01", "10.100.0.1", "65001", "65002"))
+def mixed_plan(monkeypatch):
+    from support.ledger import legacy_writer
+
+    # The independent test writer keeps the legacy contract on eos-01.
+    plan = build(vrfs(1, entry("BLUE", rd="1:1")), legacy_writer(
+        monkeypatch, bgp_task(2, "eos-01", "10.100.0.1", "65001", "65002")))
     assert not plan.problems
     document = sealed(plan)
     planning.verify_plan(document)
     return document
 
 
-def test_reads_of_untraced_categories_are_kept():
-    document = mixed_plan()
+def test_reads_of_untraced_categories_are_kept(monkeypatch):
+    document = mixed_plan(monkeypatch)
     untraced = [item for item in document["reads"] if item["device"] == "eos-01"]
     assert untraced and not {item["read"] for item in untraced} & {
         read for item in document["obligations"] if item["category"] == "vrf" for read in item["reads"]}
@@ -412,8 +415,8 @@ def test_every_device_of_a_traced_read_is_listed_once(change):
     refused(document, because)
 
 
-def test_devices_of_untraced_categories_are_kept():
-    document = mixed_plan()
+def test_devices_of_untraced_categories_are_kept(monkeypatch):
+    document = mixed_plan(monkeypatch)
     assert document["devices"] == ["eos-01", "ios-01"]
     assert {item["device"] for item in document["reads"]
             if any(item["read"] in obligation["reads"] for obligation in document["obligations"]
@@ -452,8 +455,8 @@ POLICY = "the stored sampling policy is not valid"
 
 
 @pytest.mark.parametrize("change", ["order", "extra_pack", "missing_pack", "pack_platform", "samples", "timeout"])
-def test_the_device_order_packs_and_policy_follow_the_planning_rules(change):
-    document = mixed_plan()
+def test_the_device_order_packs_and_policy_follow_the_planning_rules(change, monkeypatch):
+    document = mixed_plan(monkeypatch)
     because = ""
     if change == "order":
         document["devices"].reverse()
@@ -482,8 +485,8 @@ READ_RECORD = "a stored read is not a read record"
 
 
 @pytest.mark.parametrize("item", [None, 7, ["not", "a", "read"], "identity"])
-def test_every_stored_read_is_a_read_record(item):
-    document = mixed_plan()
+def test_every_stored_read_is_a_read_record(item, monkeypatch):
+    document = mixed_plan(monkeypatch)
     if item == "identity":
         # A well-formed read of the untraced device whose identity is not its request's.
         untraced = next(read for read in document["reads"] if read["device"] == "eos-01")
@@ -494,7 +497,7 @@ def test_every_stored_read_is_a_read_record(item):
 
 
 @pytest.mark.parametrize("shape", ["mapping", "null"])
-def test_the_stored_reads_are_a_list(shape):
-    document = mixed_plan()
+def test_the_stored_reads_are_a_list(shape, monkeypatch):
+    document = mixed_plan(monkeypatch)
     document["reads"] = {read["read"]: read for read in document["reads"]} if shape == "mapping" else None
     refused(document, READ_RECORD)

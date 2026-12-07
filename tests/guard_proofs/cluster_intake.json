@@ -93,8 +93,8 @@
   [
     "cluster-intake-raw",
     "plugins/plugin_utils/bindings/k8s_intake.py",
-    "        return fields\n\n    def invalid_fields",
-    "        fields[\"raw\"] = args\n        return fields\n\n    def invalid_fields",
+    "        return fields\n\n    @staticmethod\n    def _parts",
+    "        fields[\"raw\"] = args\n        return fields\n\n    @staticmethod\n    def _parts",
     "tests/unit/test_cluster_intake.py::test_secret_bundle_inline_credentials_and_definition_alias"
   ],
   [

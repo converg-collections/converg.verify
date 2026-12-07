@@ -52,6 +52,7 @@ def probe(monkeypatch):
             {'neighbor_address': '10.100.0.3', 'remote_as': '65003'},
             {'neighbor_address': '10.100.0.2', 'remote_as': '65002'}]}}))
     adapter = DiagnosticAdapter(original)
+    task = replace(task, action="test.probe.diagnostics")
     monkeypatch.setitem(adapters._ADAPTERS, task.action, adapter)
     return task, adapter
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""EOS attachment rows are built but remain uncertified until a deployed vEOS capture."""
+"""EOS attachment reads for routed ports and switchports."""
 from ansible_collections.converg.verify.plugins.plugin_utils import contract as c
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
     acl_attachment_fields as f,
@@ -19,9 +19,9 @@ READS = (
 )
 BINDING = c.Binding(
     'acl_attachment', ib.EOS, READS,
-    tuple(c.Admission(field.name, field.name, 'P-E9 routed-port summaries and interface projection',
-                      'tests/unit/fixtures/eos_acl_ipv4_summary_veos_pe9u.json',
-                      'attachment verification is uncertified until a lab capture on the deployed vEOS')
+    tuple(c.Admission(field.name, field.name, 'A4 routed-port and switchport summaries and interface projection',
+                      'tests/unit/fixtures/eos_acl_ipv4_summary_veos_a4_2.json',
+                      'routed ports and switchports on vEOS-lab 4.36.1F')
           for field in category.FIELDS if field.name in f.SLOTS),
     {'arista.eos.eos_acl_interfaces': f.AclInterfacesAdapter('eos')},
     kind_reads={kind: (f.SUMMARY4, f.SUMMARY6) for kind in (category.BOUND, category.EMPTY, category.ACTIVE)},
