@@ -18,6 +18,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     proof,
 )
 from test_l3_leaf_rule import L3, interface, l3, member, v4
+from test_seal_logic import bgp_task
 from test_vrf_categories import captures
 from test_vrf_leaf_rule import GLOBAL, entry, redigest, vrfs
 from test_vrf_source_anchor import SOURCE, omitted, on, plan_of, seal_of
@@ -53,11 +54,12 @@ def test_dropped_l3_tasks_beside_a_migrated_vrf_task_are_found_in_the_sealed_cap
     found(records, document, 2)
 
 
-@pytest.mark.parametrize("kept", ["nothing", "membership"])
+@pytest.mark.parametrize("kept", ["nothing", "bgp"])
 def test_a_document_without_its_last_migrated_action_is_refused_with_the_capture(kept):
-    address, membership = l3(1, interface(ipv4=[v4("10.0.0.1/24")])), member(2)
-    records = [address, membership]
-    document = plan_of([membership] if kept == "membership" else [])
+    address = l3(1, interface(ipv4=[v4("10.0.0.1/24")]))
+    bgp = bgp_task(2, "ios-01", "10.100.0.2", "65002", "65001")
+    records = [address, bgp]
+    document = plan_of([bgp] if kept == "bgp" else [])
     assert document.get("proof") is None
     problems = planning.verify_source(document, seal_of(records), records)
     assert any(item.startswith(SOURCE) and "no proof section" in item for item in problems), problems
@@ -88,10 +90,7 @@ def test_the_mixed_vrf_and_l3_run_matches_its_sealed_capture():
     assert planning.verify_source(document, seal_of(records), records) == []
     reading = planning.read_plan(document)
     assert (reading["contract"], reading["anchored"]) == (proof.PROOF_VERSION, False)
-    # The migrated rows keep their labels; the legacy membership row is not shown as verified.
-    assert reading["coverage"] == [
-        {**row, "disposition": "blocking"} if row["action"] not in (GLOBAL, L3) and row["disposition"] == "verified"
-        else row for row in document["coverage"]]
+    assert reading["coverage"] == document["coverage"]
     assert verified(reading["coverage"])
 
 
@@ -121,7 +120,7 @@ def test_an_l3_artifact_without_its_proof_is_refused_and_a_relabeled_one_reads_a
     stripped = {key: value for key, value in body.items() if key not in ("proof", "envelope")}
     with pytest.raises(artifact.ArtifactError, match="predates"):
         artifact.recomputed_result(result, stripped)
-    relabeled = replace(result, coverage=[{**row, "action": "arista.eos.eos_l3_interfaces"} if row["action"] == L3
+    relabeled = replace(result, coverage=[{**row, "action": "example.collection.legacy"} if row["action"] == L3
                                           else dict(row) for row in result.coverage])
     public = artifact.recomputed_result(relabeled, stripped)
     assert public["reading"]["contract"] == "legacy" and not verified(public["reading"]["coverage"])

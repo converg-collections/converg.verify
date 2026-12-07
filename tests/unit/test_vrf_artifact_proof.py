@@ -146,10 +146,11 @@ def test_evidence_without_a_proof_part_is_refused_for_a_migrated_verified_row(pa
 
 
 def test_evidence_of_a_legacy_run_needs_no_proof_part(monkeypatch, tmp_path):
-    plan, fragment, result, _published = run_actions(
-        monkeypatch, tmp_path, task("eos", "vrf_global", global_args("eos")), captures("eos"))
-    assert result.status == "PASS" and plan.proof is None
-    body, _counts = deciding.build_body_and_counts({**plan.to_dict(), "digest": plan.digest()}, [fragment])
+    install(monkeypatch)
+    flow = run_flow(monkeypatch, tmp_path, UP)
+    assert flow.result.status == "PASS" and flow.plan.proof is None
+    result = flow.result
+    body, _counts = deciding.build_body_and_counts(flow.sealed, flow.fragments)
     assert "proof" not in body
     # Accepted, but read offline it shows no verified row (test_offline_reading.py).
     reading = artifact.recomputed_result(result, body)["reading"]

@@ -57,10 +57,10 @@ def slot_of(plan, sequence, path):
     return obligation.kind, row.field, row.expected
 
 
-def test_the_adapter_declares_proof_for_ios_l3_only():
+def test_both_l3_actions_declare_proof():
     assert L3 in bindings.PROOF_ACTIONS and proof.is_migrated(L3)
-    assert not proof.is_migrated("arista.eos.eos_l3_interfaces")
-    assert not proof.is_migrated(MEMBERSHIP)
+    assert proof.is_migrated("arista.eos.eos_l3_interfaces")
+    assert proof.is_migrated(MEMBERSHIP)
 
 
 def test_capture_binds_each_address_and_selector_path_to_its_own_slot():
@@ -429,7 +429,7 @@ def test_the_mixed_vrf_and_l3_plan_traces_both_categories():
     planning.verify_plan(document)
     assert document["proof"]["recipes"] == {"vrf": "vrf.v1", "vrf_interface": "vrf_interface.v1"}
     assert [item["sequence"] for item in document["proof"]["source"]["records"]] == [1, 2, 3]
-    assert {task["action"] for task in document["proof"]["tasks"]} == {GLOBAL, L3}
+    assert {task["action"] for task in document["proof"]["tasks"]} == {GLOBAL, L3, MEMBERSHIP}
     assert labels(plan, 3)[(3, "config[0].ipv4[0].address")] == VERIFIED
 
 

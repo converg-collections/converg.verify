@@ -158,7 +158,7 @@ def test_a_skipped_migrated_task_is_not_a_writer():
 
 def test_a_legacy_only_run_is_accepted_as_before():
     records = [bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"),
-               record(2, LEGACY, {"name": "RED", "rd": "2:2", "state": "present"})]
+               bgp_task(2, "eos-01", "10.100.0.1", "65001", "65002")]
     document = plan_of(records)
     assert document.get("proof") is None
     assert planning.verify_source(document, seal_of(records), records) == []

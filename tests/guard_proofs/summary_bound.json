@@ -11,7 +11,7 @@
     "plugins/plugin_utils/verdict.py",
     "tails = [suffix(elided, dropped, named) for elided, dropped, named in steps]",
     "base = base.split(\";\", 1)[0][:SUMMARY_HEAD_LIMIT]\n    tails = [suffix(elided, dropped, named) for elided, dropped, named in steps]",
-    "tests/unit/test_summary_bound.py::test_the_swapped_order_line_keeps_the_cause_and_its_fix"
+    "tests/unit/test_summary_bound.py::test_a_long_cause_outranks_the_unclaimed_names"
   ],
   [
     "summary-elides-fewest-clauses",
@@ -116,6 +116,6 @@
     "plugins/plugin_utils/verdict.py",
     "text += SUMMARY_CUT_MARKER",
     "text += \"\"",
-    "tests/unit/test_summary_bound.py::test_the_swapped_order_line_keeps_the_cause_and_its_fix"
+    "tests/unit/test_summary_bound.py::test_a_long_cause_outranks_the_unclaimed_names"
   ]
 ]

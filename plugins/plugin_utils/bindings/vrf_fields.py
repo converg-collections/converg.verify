@@ -773,19 +773,33 @@ class VrfAdapter:
             self.resets = frozenset({'vrf'})
         # Coverage of this action uses the verified-leaf rule: the capture declares, for each
         # written leaf, the value it feeds or why it claims nothing.
-        self.proof = self.module == 'vrf_global' and platform == IOS
-        if self.proof:
-            self.proof_feeds = {'name': 'present', 'rd': 'rd', 'description': 'description_digest',
-                                'vpn.id': 'vpn_id', **CONFIG_VRF_PATHS,
-                                'route_target.exports[]': 'configured_rt_export',
-                                'route_target.imports[]': 'configured_rt_import'}
+        self.proof = self.module in ('vrf', 'vrf_global', 'vrf_interfaces', 'vrf_address_family')
+        if self.legacy:
+            collection = 'vrfs' if platform == IOS else 'aggregate'
+            self.proof_state_paths = frozenset({'state'})
+            self.proof_entry_pattern = (rf'(?:task|{collection}\[(?:0|[1-9][0-9]*)\])'
+                                        r'(?:\.(?:interfaces|associated_interfaces)\[(?:0|[1-9][0-9]*)\])?')
+        elif self.module == 'vrf_address_family':
+            self.proof_state_paths = frozenset({'state'})
+            self.proof_entry_pattern = r'config\[(?:0|[1-9][0-9]*)\]\.address_families\[(?:0|[1-9][0-9]*)\]'
+        elif self.module == 'vrf_interfaces':
+            self.proof_feeds = {'name': 'vrf', 'vrf_name': 'vrf'}
+            self.proof_state_paths = frozenset({'state'})
+            self.proof_identity_feeds = frozenset()
+            self.proof_entry_pattern = r'config\[(?:0|[1-9][0-9]*)\]'
+        elif self.proof:
+            self.proof_feeds = {'name': 'present', 'rd': 'rd', 'description': 'description_digest'}
+            if platform == IOS:
+                self.proof_feeds.update({'vpn.id': 'vpn_id', **CONFIG_VRF_PATHS,
+                                         'route_target.exports[]': 'configured_rt_export',
+                                         'route_target.imports[]': 'configured_rt_import'})
             # The role of each leaf comes from these declarations, never from a stored plan:
             # only the literal `state` path takes the state rule, and the leaf that feeds
             # presence names the subject.
             self.proof_state_paths = frozenset({'state'})
             self.proof_identity_feeds = frozenset({'present'})
             # The grammar of the original entry path capture records for each expression.
-            self.proof_entry_pattern = r'config\.vrfs\[(?:0|[1-9][0-9]*)\]'
+            self.proof_entry_pattern = (r'config\.vrfs' if platform == IOS else 'config') + r'\[(?:0|[1-9][0-9]*)\]'
 
     def _claimed_fields(self):
         if self.module == 'vrf_interfaces':
@@ -833,7 +847,7 @@ class VrfAdapter:
         from ansible_collections.converg.verify.plugins.plugin_utils.bindings import vrf_fields
         used_leaves = set()
         # Proof origins: each output entry's source entry path, and each written path's value.
-        proof_entries, bound = [], {}
+        proof_entries, bound, parents = [], {}, {}
         for entry_index, entry in enumerate(config):
             if not isinstance(entry, Mapping):
                 output['invalid'].append('vrfs' if self.legacy else 'config')
@@ -858,15 +872,30 @@ class VrfAdapter:
                     target = 'default' if target is None else target
                     if not vrf_key(target):
                         raise ValueError('invalid VRF name')
+                    prefix = f'config[{entry_index}]'
+                    position = len(output['entries'])
                     output['entries'].append({'category': 'vrf_interface', 'key': name, 'cell': {}, 'values': {'vrf': target}})
+                    proof_entries.append({'entry': prefix, 'category': 'vrf_interface', 'key': name, 'cell': {},
+                                          'implicit': []})
+                    for path in (prefix + '.name', prefix + '.vrf_name'):
+                        if path in leaves:
+                            bound[path] = (position, 'vrf', None)
                     continue
                 if not vrf_key(name):
                     raise ValueError('invalid VRF name')
                 if self.module == 'vrf_address_family':
-                    self._families(output, entry, name, vrf_fields, entry_index)
+                    self._families(output, entry, name, entry_index, proof_entries)
                     continue
+                if self.legacy:
+                    collection = 'vrfs' if self.platform == IOS else 'aggregate'
+                    parent = 'task' if args.get(collection) is None else f'{collection}[{entry_index}]'
+                    # Remember which common options actually supplied the aggregate entry. IOS
+                    # inherits empty options too. Neither platform needs raw values here.
+                    parents[parent] = {'default': name == 'default', 'inherited': [
+                        field for field in ('name', 'rd', 'description', 'interfaces', 'associated_interfaces')
+                        if (not raw_entry.get(field) if self.platform == IOS else raw_entry.get(field) is None)]}
                 values = {'present': True}
-                prefix = f'config.vrfs[{entry_index}]'
+                prefix = f'config.vrfs[{entry_index}]' if self.platform == IOS else f'config[{entry_index}]'
                 here = {f'{prefix}.name': ('present', None)}
                 if self.module == 'vrf_global' and self.platform == IOS:
                     values['cli_format'] = 'new'
@@ -885,7 +914,7 @@ class VrfAdapter:
                     output['entries'].append({'category': 'vrf', 'key': name, 'cell': {}, 'values': values})
                     if self.proof:
                         position = len(output['entries']) - 1
-                        proof_entries.append({'entry': prefix, 'category': 'vrf', 'key': name, 'cell': {},
+                        proof_entries.append({'entry': parent if self.legacy else prefix, 'category': 'vrf', 'key': name, 'cell': {},
                                               'implicit': self._implicit(output['state'], values)})
                         bound.update({path: (position, *link) for path, link in here.items()})
                 if self.legacy:
@@ -910,25 +939,37 @@ class VrfAdapter:
                         used_leaves.update(paths)
                         if field == 'interfaces' and self.platform == IOS:
                             output['gaps'].update({path: 'no_reader_for_mode' for path in paths})
-                        for member in entry.get(field) or []:
-                            output['entries'].append({'category': 'vrf_interface',
-                                                     'key': interfaces.canonical(self.platform, member), 'cell': {}, 'values': {'vrf': name}})
+                        for member_index, member in enumerate(entry.get(field) or []):
+                            key = interfaces.canonical(self.platform, member)
+                            output['entries'].append({'category': 'vrf_interface', 'key': key, 'cell': {}, 'values': {'vrf': name}})
+                            implicit = []
+                            if self.platform == IOS and name == 'default' and field == 'interfaces':
+                                implicit.append({'attribute': 'vrf', 'component': None,
+                                                 'rule': 'listed_default_membership'})
+                            proof_entries.append({'entry': f'{parent}.{field}[{member_index}]',
+                                                  'category': 'vrf_interface', 'key': key, 'cell': {}, 'implicit': implicit})
             except (ValueError, TypeError, AttributeError):
                 output['invalid'].append('config' if not self.legacy else 'name')
         if self.legacy:
+            effective_parents = {item['entry'].partition('.')[0] for item in proof_entries}
             for path in leaves:
+                if path in ('purge', 'delay') or (path.endswith('.state') and path.rsplit('.', 1)[0] not in effective_parents):
+                    output['gaps'][path] = 'no_admission_for_leaf'
                 normalized = re.sub(r'\[\d+\]', '[]', path)
                 if normalized in self.claimed_fields and not path.endswith('state') and path not in used_leaves:
                     output['gaps'].setdefault(path, 'no_admission_for_leaf')
         if self.proof:
-            output['proof'] = {'version': CAPTURE_PROOF_VERSION, 'entries': proof_entries,
-                               'leaves': self._proof_leaves(output, leaves, bound)}
+            output['proof'] = {'version': CAPTURE_PROOF_VERSION, 'entries': proof_entries}
+            if self.legacy:
+                output['proof']['parents'] = parents
+            output['proof']['leaves'] = self._proof_leaves(output, leaves, bound)
         return output
 
     @staticmethod
     def _implicit(state, values):
         """Values of an entry that no written leaf carries, each with the rule that adds it."""
-        found = [{'attribute': 'cli_format', 'component': None, 'rule': 'vrf_definition_form'}]
+        found = ([{'attribute': 'cli_format', 'component': None, 'rule': 'vrf_definition_form'}]
+                 if 'cli_format' in values else [])
         if state == 'replaced':
             found += [{'attribute': name, 'component': None, 'rule': 'replaced_resets_unnamed'}
                       for name in ('rd', 'description_digest') if name in values and values[name] is None]
@@ -948,9 +989,28 @@ class VrfAdapter:
                 continue
             reason = output['gaps'].get(path)
             if reason is None and re.sub(r'\[\d+\]', '[]', path) not in self.claimed_fields:
-                reason = 'no_admission_for_leaf'
+                reason = 'no_reader_for_leaf' if self.legacy or self.module == 'vrf_interfaces' else 'no_admission_for_leaf'
+            if self.module == 'vrf_address_family':
+                if reason is not None:
+                    rule = 'family_uncertified_option' if reason == 'uncertified_read' else 'family_unused_option'
+                    records.append({'path': path, 'no_claim': reason, 'rule': rule})
+                else:
+                    records.append({'path': path, 'role': self.proof_source_role(path)})
+                continue
+            if self.legacy:
+                if reason is not None:
+                    rule = {'no_reader_for_mode': 'legacy_interface_mode', 'no_reader_for_leaf': 'unread_leaf',
+                            'no_admission_for_leaf': 'legacy_unused_option'}[reason]
+                    records.append({'path': path, 'no_claim': reason, 'rule': rule})
+                else:
+                    records.append({'path': path, 'role': self.proof_source_role(path)})
+                continue
             if reason is not None:
                 rule = {'no_admission_for_leaf': 'unadmitted_leaf', 'uncertified_read': 'uncertified_form'}.get(reason)
+                if reason == 'no_reader_for_leaf':
+                    rule = 'unread_leaf'
+                elif self.module == 'vrf_interfaces' and re.fullmatch(r'config\[\d+\]\.name', path):
+                    rule = 'missing_vrf_target'
                 if rule is not None:
                     records.append({'path': path, 'no_claim': reason, 'rule': rule})
                 continue
@@ -963,16 +1023,139 @@ class VrfAdapter:
                             'attribute': attribute, 'component': component})
         return records
 
-    def proof_no_claim_holds(self, rule, path, context=None):
-        """Check a declared no-claim rule by its predicate for this written path.
-
-        A VRF rule depends on the path alone, so the leaf's context is not read.
-        """
+    def proof_source_role(self, path):
+        if self.module == 'vrf_address_family':
+            return 'sources' if path != 'state' and re.sub(r'\[\d+\]', '[]', path) in self.claimed_fields else None
+        if not self.legacy:
+            return None
         generic = re.sub(r'\[\d+\]', '[]', path)
+        if generic not in self.claimed_fields or path == 'state':
+            return None
+        return 'entry_state' if path.endswith('.state') else 'sources'
+
+    def proof_source_links(self, path, fields):
+        """Find every normalized VRF or membership value supplied by a legacy option."""
+        if self.module == 'vrf_address_family':
+            return self._family_links(path, fields)
+        links = []
+        source_values = set()
+        metadata = fields['proof']
+        for decl, data in zip(metadata['entries'], fields['entries'], strict=True):
+            location = decl['entry']
+            parent, _, member = location.partition('.')
+            inherited = metadata['parents'][parent]['inherited']
+            def written(field, parent=parent, inherited=inherited):
+                first = field.split('[', 1)[0]
+                return field if parent == 'task' or first in inherited else f'{parent}.{field}'
+
+            if path == parent + '.state':
+                links.append((location, None, None))
+            elif data['category'] == 'vrf':
+                for attribute in data['values']:
+                    field = 'name' if attribute == 'present' else attribute
+                    if written(field) == path:
+                        links.append((location, attribute, None))
+                        source_values.add(data['key'] if field == 'name' else data['values'][attribute])
+            elif ((path == written('name') and not metadata['parents'][parent]['default'])
+                  or (path == written(member) and not (self.platform == IOS and member.startswith('interfaces[')))):
+                links.append((location, 'vrf', None))
+                source_values.add(data['values']['vrf'] if path == written('name') else data['key'])
+        if len(source_values) > 1:
+            raise ValueError('one written VRF input supplies different values to its entries')
+        return links
+
+    @staticmethod
+    def _family_links(path, fields):
+        links = []
+        for decl, entry in zip(fields['proof']['entries'], fields['entries'], strict=True):
+            location = decl['entry']
+            if path == location.split('.address_families[', 1)[0] + '.name':
+                links.append((location, 'active', None))
+                continue
+            if not path.startswith(location + '.'):
+                continue
+            relative = path[len(location) + 1:]
+            if relative in ('afi', 'safi'):
+                links.append((location, 'active', None))
+            elif relative in CONFIG_AF_PATHS:
+                field = CONFIG_AF_PATHS[relative]
+                if field in entry['values']:
+                    links.append((location, field, None))
+            elif relative == 'export.map':
+                links.append((location, 'export_map', None))
+            elif relative == 'import_config.map':
+                links.extend((location, attr, None) for attr in ('import_map', 'import_form'))
+            else:
+                source = relative.removesuffix('.rt_value').removesuffix('.stitching')
+                target = decl['targets'].get(source)
+                if target is not None and 'member' in target:
+                    attribute = VrfAdapter._target_attribute(source, target)
+                    links.append((location, attribute, {'member': target['member']}))
+        return links
+
+    @staticmethod
+    def _target_attribute(source, target):
+        key = source.removeprefix('route_target.')
+        grouped = re.fullmatch(r'(exports|imports)\[\d+\]', key)
+        direction = {'export': 'export', 'import_config': 'import', 'exports': 'export', 'imports': 'import'}.get(
+            grouped[1] if grouped else key)
+        if direction is None:
+            raise ValueError('unknown address-family route target path')
+        base = 'configured_rt_' + direction
+        allowed = (base, base + '_stitching') if grouped else (base,)
+        if target['attribute'] not in allowed:
+            raise ValueError('the written route target and its contribution disagree on direction or form')
+        return target['attribute']
+
+    def proof_implicit_holds(self, rule, record, expression):
+        if rule != 'listed_default_membership' or not self.legacy or self.platform != IOS:
+            return False
+        return (expression['category'] == 'vrf_interface' and expression['state'] == 'merged'
+                and re.fullmatch(r'(?:task|vrfs\[\d+\])\.interfaces\[\d+\]', expression['entry'] or '') is not None
+                and record['attribute'] == 'vrf' and record['value'] == 'default' and record['component'] is None)
+
+    def proof_no_claim_holds(self, rule, path, context=None):
+        """Check why this input has no admitted device check."""
+        generic = re.sub(r'\[\d+\]', '[]', path)
+        if self.module == 'vrf_address_family':
+            if context is None or context.fields is None:
+                return False
+            match = re.fullmatch(r'(config\[\d+\]\.address_families\[\d+\])\.(.+)', path)
+            field = None
+            if match:
+                location, relative = match.groups()
+                field = CONFIG_AF_PATHS.get(relative)
+                if relative.startswith('route_target.'):
+                    source = relative.removesuffix('.rt_value').removesuffix('.stitching')
+                    field = next((self._target_attribute(source, e['targets'][source]) for e in context.fields['proof']['entries']
+                                  if e['entry'] == location and source in e['targets']), None)
+            uncertified = field is not None and 'vrf_af.' + field not in self._certified_forms()
+            if rule == 'family_uncertified_option':
+                return uncertified and not self._family_links(path, context.fields)
+            if rule == 'family_unused_option':
+                return path != 'state' and not uncertified and not self._family_links(path, context.fields)
+            return False
+        if self.legacy:
+            if path in ('purge', 'delay'):
+                return rule == 'legacy_unused_option'
+            if rule == 'unread_leaf':
+                return generic not in self.claimed_fields
+            if context is None or context.fields is None or self.proof_source_role(path) is None:
+                return False
+            if rule == 'legacy_interface_mode':
+                return self.platform == IOS and generic.split('.')[-1] == 'interfaces[]'
+            if rule == 'legacy_unused_option':
+                return not self.proof_source_links(path, context.fields)
+            return False
+        if self.module == 'vrf_interfaces':
+            if rule == 'missing_vrf_target' and context is not None and generic == 'config[].name':
+                entry = path.removesuffix('.name')
+                return entry not in context.entries and entry + '.vrf_name' not in context.leaves
+            return rule == 'unread_leaf' and generic not in self.claimed_fields
         if rule == 'unadmitted_leaf':
             return generic not in self.claimed_fields
         if rule == 'uncertified_form':
-            match = re.fullmatch(r'config\.vrfs\[\d+\]\.(.+)', path)
+            match = re.fullmatch(self.proof_entry_pattern + r'\.(.+)', path)
             relative = re.sub(r'\[\d+\]', '[]', match[1]) if match else None
             field = self.proof_feeds.get(relative) if self.proof else None
             # Only the leaves _config_value admits pass the certified-form gate; rd and
@@ -981,7 +1164,7 @@ class VrfAdapter:
             return field in gated and 'vrf.' + field not in self._certified_forms()
         return False
 
-    def _families(self, output, entry, name, vrf_fields, entry_index):
+    def _families(self, output, entry, name, entry_index, proof_entries):
         if not entry.get('address_families'):
             output['gaps'][f'config[{entry_index}].name'] = 'no_admission_for_leaf'
         for family_index, family in enumerate(entry.get('address_families') or []):
@@ -991,7 +1174,7 @@ class VrfAdapter:
             if c.Cell.from_dict(cell) not in AF_CELLS:
                 raise ValueError('invalid address family')
             values = {'active': True}
-            self._family_config(output, family, prefix, values)
+            targets = self._family_config(output, family, prefix, values)
             imp = family.get('import_config') or {}
             nested = {}
             plain, named = imp.get('map'), nested.get('map')
@@ -1017,6 +1200,19 @@ class VrfAdapter:
                     if path.startswith(root) and '.ipv4.' in path and not path.startswith(f'{root}{afi}.{safi}.'):
                         output['gaps'][path] = 'no_admission_for_leaf'
             output['entries'].append({'category': 'vrf_af', 'key': name, 'cell': cell, 'values': values})
+            implicit = []
+            if 'configured_rt_comparison' in values:
+                mode, = values['configured_rt_comparison']
+                implicit.append({'attribute': 'configured_rt_comparison', 'component': {'member': mode},
+                                 'rule': 'family_target_comparison'})
+                if output['state'] == 'replaced':
+                    implicit.append({'attribute': 'configured_rt_comparison', 'component': {'exact': True},
+                                     'rule': 'family_target_comparison'})
+            if output['state'] == 'replaced':
+                implicit.extend({'attribute': attr, 'component': {'exact': True}, 'rule': 'replaced_assigns_set'}
+                                for attr in category.CONFIG_SETS if attr in values)
+            proof_entries.append({'entry': prefix, 'key': name, 'cell': cell, 'category': 'vrf_af',
+                                  'implicit': implicit, 'targets': targets})
 
     def _certified_forms(self):
         from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
@@ -1069,6 +1265,7 @@ class VrfAdapter:
                 self._config_value(output, prefix, field, value, values, [path])
         targets = family.get('route_target') or {}
         ordinary, ordinary_paths, stitched_directions = {}, {}, set()
+        locations = {}
         triggered = False
         for direction, names in (('export', ('export', 'exports')), ('import', ('import_config', 'imports'))):
             found, stitched = [], []
@@ -1090,6 +1287,7 @@ class VrfAdapter:
                                     output['gaps'][leaf] = 'no_admission_for_leaf'
                             continue
                         triggered = True
+                        locations[path] = (direction, item.get('stitching') is True, route_target(item['rt_value']))
                         if item.get('stitching') is True:
                             stitched.append(route_target(item['rt_value']))
                             stitch_paths.extend([path + '.rt_value', path + '.stitching'])
@@ -1099,6 +1297,7 @@ class VrfAdapter:
                     else:
                         triggered = True
                         paths.append(path)
+                        locations[path] = (direction, False, route_target(item))
                     found.append(route_target(item))
             ordinary_paths[direction] = paths
             if found:
@@ -1130,6 +1329,15 @@ class VrfAdapter:
                              'route_target.imports[].rt_value', 'route_target.imports[].stitching'}
                 if relative not in supported:
                     output['gaps'][path] = 'no_admission_for_leaf'
+
+        # Keep only canonical values admitted by the extractor, with their original list positions.
+        captured = {}
+        for path, (direction, stitching, value) in locations.items():
+            attribute = 'configured_rt_' + direction + ('_stitching' if stitching else '')
+            captured[path] = {'attribute': attribute}
+            if value in values.get(attribute, ()):
+                captured[path]['member'] = value
+        return captured
 
     def invalid_fields(self, fields):
         return tuple(fields.get('invalid', ())) + tuple(fields.get('alias_conflicts', ()))
@@ -1220,7 +1428,7 @@ def l3_eui_prefix(raw):
 # selector to the one slot `_address` chooses.
 L3_SELECTORS = {'ipv4': ('secondary',), 'ipv6': ('eui', 'link_local')}
 L3_FORM_RULES = {'unadmitted_address_form': frozenset({'dhcp'}),
-                 'unread_address_form': frozenset({'cga', 'segment_routing'})}
+                 'unread_address_form': frozenset({'cga', 'segment_routing', 'virtual', 'eos_ipv6'})}
 _L3_ITEM = re.compile(r'(config\[\d+\]\.(ipv4|ipv6)\[\d+\])\.(address|secondary|eui|link_local)')
 
 
@@ -1236,20 +1444,17 @@ class L3Adapter(VrfAdapter):
     def __init__(self, platform, category):
         super().__init__(platform, 'l3_interfaces', category)
         self.resets = frozenset(category_address_names(platform))
-        # Coverage of the IOS action uses the verified-leaf rule. Which slot an address path
-        # feeds depends on its written selectors, so each path declares the slots it may
-        # feed and the capture binds it to the one `_address` chose.
-        self.proof = platform == IOS
-        if self.proof:
-            ipv4 = frozenset({'ipv4', 'ipv4_secondary'})
+        self.proof = True
+        ipv4 = frozenset({'ipv4', 'ipv4_secondary'})
+        self.proof_feeds = {'ipv4[].address': ipv4, 'ipv4[].secondary': ipv4}
+        if platform == IOS:
             ipv6 = frozenset({'ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes'})
-            self.proof_feeds = {'ipv4[].address': ipv4, 'ipv4[].secondary': ipv4, 'ipv6[].address': ipv6,
-                                'ipv6[].eui': ipv6, 'ipv6[].link_local': frozenset({'ipv6_addresses', 'ipv6_link_local'})}
-            self.proof_state_paths = frozenset({'state'})
-            self.proof_identity_feeds = frozenset()
-            # The name of an entry stands for every value its entry wrote or implied.
-            self.proof_entry_paths = frozenset({'name'})
-            self.proof_entry_pattern = r'config\[(?:0|[1-9][0-9]*)\]'
+            self.proof_feeds.update({'ipv6[].address': ipv6, 'ipv6[].eui': ipv6,
+                                     'ipv6[].link_local': frozenset({'ipv6_addresses', 'ipv6_link_local'})})
+        self.proof_state_paths = frozenset({'state'})
+        self.proof_identity_feeds = frozenset()
+        self.proof_entry_paths = frozenset({'name'})
+        self.proof_entry_pattern = r'config\[(?:0|[1-9][0-9]*)\]'
 
     def _claimed_fields(self):
         fields = ('state', 'config[].name', 'config[].ipv4[].address', 'config[].ipv4[].secondary')
@@ -1308,7 +1513,7 @@ class L3Adapter(VrfAdapter):
                                 selected = leaf.endswith(('.address', '.secondary', '.eui', '.link_local'))
                                 output['gaps'][leaf] = gap if selected else 'no_reader_for_leaf'
                                 if selected and self.proof:
-                                    forms[leaf] = self._address_form(family, item)
+                                    forms[leaf] = self._address_form(family, item, gap)
                         continue
                     try:
                         attribute, value = self._address(family, item)
@@ -1433,7 +1638,11 @@ class L3Adapter(VrfAdapter):
                 (context.contributions.get(cid) or {}).get('attribute') == 'ipv6_eui_prefixes' for cid in demands)
         if rule in L3_FORM_RULES:
             # The capture names the form; no leaf of the item may carry a requirement.
-            return ((context.declared or {}).get('form') in L3_FORM_RULES[rule]
+            form = (context.declared or {}).get('form')
+            supported_forms = ({'dhcp', 'virtual', 'eos_ipv6'} if self.platform == EOS
+                               else {'dhcp', 'cga', 'segment_routing'})
+            form_family = 'ipv4' if form in ('dhcp', 'virtual') else 'ipv6'
+            return (form in L3_FORM_RULES[rule] and form in supported_forms and family == form_family
                     and not any('requirement' in leaf for name, leaf in context.leaves.items()
                                 if name.startswith(prefix + '.')))
         return False
@@ -1449,11 +1658,12 @@ class L3Adapter(VrfAdapter):
             return 'no_reader_for_leaf'
         return None
 
-    @staticmethod
-    def _address_form(family, item):
-        """The code of an IOS address form converg does not read, as the capture keeps it."""
+    def _address_form(self, family, item, gap):
+        """Return the form that caused the reader or admission gap."""
         if family == 'ipv4':
-            return 'dhcp'
+            return 'dhcp' if gap == 'no_admission_for_leaf' else 'virtual'
+        if self.platform == EOS:
+            return 'eos_ipv6'
         return 'cga' if item.get('cga') is True else 'segment_routing'
 
     @staticmethod

@@ -20,10 +20,12 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     proof,
     spool,
 )
+from derived_gate import install, run_flow
+from test_derived_reads import UP
 from test_seal_logic import bgp_task
 from test_vrf_artifact_proof import passing  # noqa: F401
-from test_vrf_categories import captures, clean_spool, global_args, run_actions, task  # noqa: F401
-from test_vrf_leaf_rule import GLOBAL, LEGACY, entry, redigest, vrfs
+from test_vrf_categories import clean_spool  # noqa: F401
+from test_vrf_leaf_rule import GLOBAL, entry, redigest, vrfs
 from test_vrf_source_anchor import on, plan_of, sealed_run
 
 
@@ -41,7 +43,7 @@ def test_a_relabeled_artifact_read_offline_shows_no_verified_row(passing, tmp_pa
     # The passing IOS run, stripped of its proof and envelope, with its rows relabeled to
     # an action that does not use the rule. Paths, obligations and observations are kept.
     stripped = {key: value for key, value in body.items() if key not in ("proof", "envelope")}
-    relabeled = replace(result, coverage=[{**row, "action": LEGACY} if row["action"] == GLOBAL else dict(row)
+    relabeled = replace(result, coverage=[{**row, "action": "example.collection.legacy"} if row["action"] == GLOBAL else dict(row)
                                           for row in result.coverage])
     assert verified(relabeled.coverage) and not any(row["action"] == GLOBAL for row in relabeled.coverage)
     public = artifact.recomputed_result(relabeled, stripped)
@@ -56,12 +58,11 @@ def test_a_relabeled_artifact_read_offline_shows_no_verified_row(passing, tmp_pa
 
 def test_a_legacy_artifact_read_offline_shows_no_verified_row_and_keeps_its_labels_with_the_capture(
         monkeypatch, tmp_path):
-    plan, fragment, result, published = run_actions(
-        monkeypatch, tmp_path, task("eos", "vrf_global", global_args("eos")), captures("eos"))
-    assert result.status == "PASS" and plan.proof is None and verified(result.coverage)
-    sealed = {**plan.to_dict(), "digest": plan.digest()}
-    sealed = json.loads(json.dumps(sealed))
-    body, _counts = deciding.build_body_and_counts(sealed, [fragment])
+    install(monkeypatch)
+    flow = run_flow(monkeypatch, tmp_path, UP)
+    sealed, result = flow.sealed, flow.result
+    assert flow.enforced == result.status == "PASS" and flow.plan.proof is None and verified(result.coverage)
+    body, _counts = deciding.build_body_and_counts(sealed, flow.fragments)
     offline = artifact.recomputed_result(result, body)
     assert offline["reading"] == {"contract": "legacy", "anchored": False,
                                   "coverage": legacy_view(result.coverage), "notice": planning.LEGACY_OFFLINE}
@@ -77,7 +78,7 @@ def test_a_legacy_artifact_read_offline_shows_no_verified_row_and_keeps_its_labe
     assert "reading" not in online
     stored = spool.read_document(run, "verdict")
     assert all(stored[key] == value for key, value in json.loads(json.dumps(online)).items())
-    assert json.loads(Path(published["converg_evidence_path"]).read_text())["coverage"] == result.coverage
+    assert json.loads(Path(flow.published["converg_evidence_path"]).read_text())["coverage"] == result.coverage
     assert planning.read_plan(evidence.plan, capture=evidence.capture) == {
         "contract": "legacy", "anchored": True, "coverage": sealed["coverage"], "notice": None}
     # The capture was checked for this plan, not for another one.

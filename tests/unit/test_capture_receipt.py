@@ -9,7 +9,6 @@ the planned envelope. Evidence may still publish no coverage for a decision that
 pass. A receipt made or copied by hand vouches for nothing.
 """
 import copy
-import json
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -21,9 +20,11 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     planning,
     spool,
 )
+from derived_gate import install, run_flow, tasks
+from test_derived_reads import UP
 from test_vrf_artifact_proof import passing  # noqa: F401
-from test_vrf_categories import captures, clean_spool, global_args, run_actions, task  # noqa: F401
-from test_vrf_leaf_rule import GLOBAL, LEGACY, redigest
+from test_vrf_categories import clean_spool  # noqa: F401
+from test_vrf_leaf_rule import redigest
 
 ROOT = Path(__file__).resolve().parents[2]
 NOT_ISSUED = "the capture receipt was not issued by the sealed source check"
@@ -32,13 +33,15 @@ ANOTHER = "the sealed capture was checked for another plan"
 
 @pytest.fixture
 def legacy(monkeypatch, tmp_path):
-    """A passing EOS VRF global run, an action without a proof section."""
-    plan, fragment, result, _published = run_actions(
-        monkeypatch, tmp_path, task("eos", "vrf_global", global_args("eos")), captures("eos"))
-    assert result.status == "PASS" and plan.proof is None
-    sealed = json.loads(json.dumps({**plan.to_dict(), "digest": plan.digest()}))
-    body, _counts = deciding.build_body_and_counts(sealed, [fragment])
-    return sealed, result, body
+    """A passing run from the independent adapter without a proof contract."""
+    install(monkeypatch)
+    records = tasks()
+    for record in records:
+        record["fields"]["leaf_paths"] = ["state"]
+    flow = run_flow(monkeypatch, tmp_path, UP, task_records=records)
+    assert flow.enforced == flow.result.status == "PASS" and flow.plan.proof is None
+    body, _counts = deciding.build_body_and_counts(flow.sealed, flow.fragments)
+    return flow.sealed, flow.result, body
 
 
 def issued():
@@ -76,13 +79,8 @@ def stripped(body):
     return {key: value for key, value in body.items() if key not in ("proof", "envelope")}
 
 
-# Each VRF global action relabeled to the older VRF action of its vendor.
-RELABEL = {GLOBAL: LEGACY, "arista.eos.eos_vrf_global": "arista.eos.eos_vrf"}
-
-
 def relabeled(result):
-    return replace(result, coverage=[{**row, "action": RELABEL.get(row["action"], row["action"])}
-                                     for row in result.coverage])
+    return replace(result, coverage=[{**row, "action": "example.collection.legacy"} for row in result.coverage])
 
 
 def readers(directory, run_id):

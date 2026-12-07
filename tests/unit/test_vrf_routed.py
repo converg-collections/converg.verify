@@ -91,6 +91,7 @@ def observe_run(monkeypatch, tmp_path, record, raw, *, deadline=120.0, required=
     plan = planning.build_plan([record], HOSTVARS, sampling_policy=policy, preservation_enabled=preservation)
     assert not plan.problems, plan.problems
     run = spool.open_run(base_dir=tmp_path / 'spool')
+    spool.append_task(run, record)
     spool.seal_run(run)
     clock = SimpleNamespace(value=monotonic())
     plan.run_id, plan.observation_started_at = run.token, clock.value

@@ -408,7 +408,7 @@
  [
   "leaf-rule-adapter-entry-grammar",
   "plugins/plugin_utils/bindings/vrf_fields.py",
-  "            self.proof_entry_pattern = r'config\\.vrfs\\[(?:0|[1-9][0-9]*)\\]'",
+  "            self.proof_entry_pattern = (r'config\\.vrfs' if platform == IOS else 'config') + r'\\[(?:0|[1-9][0-9]*)\\]'",
   "            self.proof_entry_pattern = r'.+'",
   "tests/unit/test_vrf_plan_derivation.py::test_a_migrated_expression_follows_the_entry_grammar_and_platform_of_its_action"
  ],
@@ -996,7 +996,7 @@
  [
   "leaf-rule-l3-address-form-predicate",
   "plugins/plugin_utils/bindings/vrf_fields.py",
-  "            return ((context.declared or {}).get('form') in L3_FORM_RULES[rule]",
+  "            return (form in L3_FORM_RULES[rule] and form in supported_forms and family == form_family",
   "            return (True",
   "tests/unit/test_l3_leaf_rule.py::test_an_edited_kept_capture_record_is_refused_offline[form]"
  ],
@@ -1034,5 +1034,40 @@
   "    return {action for binding in bindings.REGISTRY.values() for action in binding.adapters}\n",
   "    return set(LEGACY_ACTIONS) | bindings.PROOF_ACTIONS\n",
   "tests/unit/test_verified_leaf_release.py::test_the_release_gate_reads_the_registry"
+ ],
+ [
+  "leaf-rule-checks-every-inherited-vrf",
+  "plugins/plugin_utils/proof.py",
+  "        if demands != _source_demands(links, context.contributions, contributions, expressions, role):",
+  "        if False:",
+  "tests/unit/test_vrf_batch2_leaf_rule.py::test_removing_one_inherited_rd_from_the_requirement_is_refused"
+ ],
+ [
+  "leaf-rule-address-family-keeps-target-position",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "                    links.append((location, attribute, {'member': target['member']}))",
+  "                    links.append((location, attribute, {'member': entry['values'][attribute][0]}))",
+  "tests/unit/test_vrf_batch2_leaf_rule.py::test_nested_families_keep_their_cells_and_the_original_target_positions"
+ ],
+ [
+  "leaf-rule-ios-lists-default-membership",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "                            if self.platform == IOS and name == 'default' and field == 'interfaces':",
+  "                            if False:",
+  "tests/unit/test_vrf_batch2_leaf_rule.py::test_ios_legacy_default_membership_keeps_its_check_and_interface_reader_limit"
+ ],
+ [
+  "leaf-rule-route-target-matches-written-direction",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "        if target['attribute'] not in allowed:",
+  "        if False:",
+  "tests/unit/test_vrf_batch2_leaf_rule.py::test_an_export_leaf_cannot_use_an_import_row"
+ ],
+ [
+  "leaf-rule-inherited-vrf-values-agree",
+  "plugins/plugin_utils/bindings/vrf_fields.py",
+  "        if len(source_values) > 1:",
+  "        if False:",
+  "tests/unit/test_vrf_batch2_leaf_rule.py::test_an_inherited_scalar_cannot_have_two_values"
  ]
 ]

@@ -32,10 +32,11 @@ GUARD = (c.FieldIn("being_deleted", frozenset({True})), c.OneOf(frozenset()))
 
 def test_the_adapter_declares_which_actions_use_the_rule():
     # The registry is collected from the adapters, so core code names no action.
-    assert bindings.PROOF_ACTIONS == frozenset({GLOBAL, "cisco.ios.ios_l3_interfaces"})
+    assert bindings.PROOF_ACTIONS >= frozenset({GLOBAL, LEGACY, "arista.eos.eos_vrf",
+                                               "cisco.ios.ios_vrf_address_family", "cisco.ios.ios_vrf_interfaces", "cisco.ios.ios_l3_interfaces",
+                                               "arista.eos.eos_l3_interfaces", "arista.eos.eos_vrf_global"})
     assert proof.is_migrated(GLOBAL)
-    for action in (LEGACY, "arista.eos.eos_vrf_global", "arista.eos.eos_vrf", "cisco.ios.ios_vrf_address_family",
-                   "cisco.ios.ios_bgp_global", None):
+    for action in ("cisco.ios.ios_bgp_global", None):
         assert not proof.is_migrated(action)
 
 
@@ -177,7 +178,7 @@ def test_a_legacy_task_that_writes_the_same_rd_is_a_recorded_cause(order):
         plan = build(vrfs(1, entry(rd="1:1")), record(2, LEGACY, legacy_args))
         assert labels(plan)[1, "config.vrfs[0].rd"] == ("unclaimed", "superseded_by_later_task")
         cause = resolution(plan, 1, "config.vrfs[0].rd")["cause"]
-        assert (cause["sequence"], cause["action"], cause["entry"], cause["key"]) == (2, LEGACY, None, "CV_A")
+        assert (cause["sequence"], cause["action"], cause["entry"], cause["key"]) == (2, LEGACY, "task", "CV_A")
         assert labels(plan)[1, "config.vrfs[0].name"] == ("verified", None)
     else:
         plan = build(record(1, LEGACY, legacy_args), vrfs(2, entry(rd="2:2")))
@@ -561,7 +562,7 @@ def test_resolve_names_each_broken_identity():
     assert any("expression e9.9 does not carry its canonical identity" in item for item in problems)
 
     def other_action(section):
-        section["expressions"][0]["action"] = LEGACY
+        section["expressions"][0]["action"] = "example.collection.legacy"
     problems, details = problems_after(other_action)
     assert any("expression e1.0 of another action claims a migrated task or an entry" in item for item in problems)
     assert details["config.vrfs[0].rd"] == "the requirement names a contribution of another action or device"

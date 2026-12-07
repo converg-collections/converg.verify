@@ -167,14 +167,14 @@ def run_flow(monkeypatch, tmp_path, outputs, *, task_records=None, skip=(), orde
         fragments.append(spool.read_anchored(run, observing.observation_document_name(device)))
     sealed = spool.read_document(run, 'plan')
     result = deciding.reconcile(sealed, fragments)
-    action(decide_action, monkeypatch).run()
+    published = action(decide_action, monkeypatch).run()
     anchor_run(run)
     try:
         enforced = action(enforce_action, monkeypatch).run()['converg_status']
     except AnsibleError as error:
         enforced = str(error)
     return SimpleNamespace(plan=plan, sealed=sealed, fragments=fragments, result=result,
-                           enforced=enforced, commands=commands)
+                           enforced=enforced, commands=commands, published=published)
 
 
 def finding(result, plan, device=DEPENDENT):

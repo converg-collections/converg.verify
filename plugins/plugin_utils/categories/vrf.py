@@ -831,7 +831,7 @@ def validate_config(value):
 # rows_for puts around every comparison. An obligation ID alone is never proof.
 PROOF_RECIPE_VERSION = 'vrf.v1'
 # The interface address recipes have their own version, so a vrf plan keeps its bytes.
-PROOF_RECIPE_VERSIONS = {'vrf': PROOF_RECIPE_VERSION, 'vrf_interface': 'vrf_interface.v1'}
+PROOF_RECIPE_VERSIONS = {'vrf': PROOF_RECIPE_VERSION, 'vrf_af': 'vrf_af.v1', 'vrf_interface': 'vrf_interface.v1'}
 PROOF_RECIPES = (
     *(Recipe(f'vrf.present.{name}', 'vrf', {'vrf.present'}, name, 'equals', 'being_deleted', value_none=False)
       for name in ('present', 'rd', 'description', 'vpn_id', 'cli_format')),
@@ -840,6 +840,22 @@ PROOF_RECIPES = (
       for name in sorted(VRF_CONFIG_NAMES - set(CONFIG_SETS))),
     *(Recipe(f'vrf.configured.{name}.{form}', 'vrf', {'vrf.configured'}, name, form, 'being_deleted')
       for name in CONFIG_SETS for form in ('member', 'exact')),
+    Recipe('vrf_af.active.active', 'vrf_af', {'vrf_af.active'}, 'active', 'equals', 'being_deleted'),
+    *(Recipe(f'vrf_af.maps.{name}', 'vrf_af', {'vrf_af.maps'}, name, 'equals', 'being_deleted')
+      for name in ('import_map', 'import_form', 'export_map')),
+    *(Recipe(f'vrf_af.configured.{name}', 'vrf_af', {'vrf_af.configured'}, name, 'equals', 'being_deleted')
+      for name in sorted(AF_CONFIG_NAMES - set(CONFIG_SETS))),
+    *(Recipe(f'vrf_af.configured.{name}.{form}', 'vrf_af', {'vrf_af.configured'}, name, form, 'being_deleted')
+      for name in CONFIG_SETS for form in ('member', 'exact')),
+    *(Recipe(f'vrf_af.route_targets.{direction}', 'vrf_af', {'vrf_af.route_targets'},
+             'configured_rt_' + direction, 'member', 'being_deleted', row_field='rt_' + direction)
+      for direction in ('import', 'export')),
+    *(Recipe(f'vrf_af.{kind}.{field}.comparison', 'vrf_af', {'vrf_af.' + kind},
+             'configured_rt_comparison', 'comparison', 'being_deleted', row_field=field)
+      for kind, fields in (('configured', CONFIG_SETS), ('route_targets', ('rt_import', 'rt_export')))
+      for field in fields),
+    Recipe('vrf_interface.member.vrf', 'vrf_interface', {'vrf_interface.member'}, 'vrf', 'equals', 'membership'),
+    Recipe('vrf_interface.in_default.vrf', 'vrf_interface', {'vrf_interface.in_default'}, 'vrf', 'equals'),
     # Interface addresses: the address row of the same interface, never a membership row.
     # A scalar is proved by equality, a set member by a contains or exact row that holds it,
     # an exact set only by an exact row. A replaced write's platform default is proved by
