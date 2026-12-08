@@ -283,6 +283,7 @@ def values_equal(actual, expected):
     if actual is None or type(actual) in (str, int, bool, float):
         return actual == expected
     if isinstance(actual, Mapping):
+        # pylint: disable-next=unidiomatic-typecheck
         if type(actual) is dict and all(type(key) is str for key in actual) and all(type(key) is str for key in expected):
             return actual.keys() == expected.keys() and all(values_equal(value, expected[key])
                                                             for key, value in actual.items())
@@ -604,7 +605,7 @@ class AtLeast(_Expectation):
     value: int
 
     def __post_init__(self):
-        if type(self.value) is not int:
+        if type(self.value) is not int:  # pylint: disable=unidiomatic-typecheck
             raise ValueError("an integer lower bound is required")
 
     def to_dict(self):

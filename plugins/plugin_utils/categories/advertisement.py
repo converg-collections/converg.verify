@@ -953,6 +953,7 @@ CATEGORY = c.Category(
     deletion_history=EARLIER_CONTEXT,
 )
 
+
 def _component_matches(record, value):
     component = record["component"]
     if component is None or component == {"exact": True}:

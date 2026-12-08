@@ -230,6 +230,7 @@ def join_config(lists: Mapping[str, dict], config: Mapping[str, dict]) -> dict[s
                          "which the list read does not print")
     return joined
 
+
 def required_proof_fields(record, item):
     if record["attribute"] != "entries" or item.kind not in (EXACT, ORDERED):
         return None
@@ -252,7 +253,8 @@ def _sequence_support(record, subject, item, row):
             return False
     else:
         position = (record.get("live_component") or record["component"] or {}).get("position")
-        if type(position) is not int or not 0 <= position < len(desired) or not same(desired[position], record["value"]):
+        if (type(position) is not int or not 0 <= position < len(desired)  # pylint: disable=unidiomatic-typecheck
+                or not same(desired[position], record["value"])):
             return False
     if row.field == "entries":
         return ((isinstance(row.expected, c.OrderedEquals) if item.kind == EXACT else

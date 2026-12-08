@@ -40,8 +40,8 @@ def _freeze(value: Any) -> Any:
 
 
 def _freeze_mapping(value: Mapping[str, Any]) -> Mapping[str, Any]:
-    if type(value) is dict and all(
-        type(key) is str and (item is None or type(item) in (str, int, bool, float))
+    if type(value) is dict and all(  # pylint: disable=unidiomatic-typecheck
+        type(key) is str and (item is None or type(item) in (str, int, bool, float))  # pylint: disable=unidiomatic-typecheck
         for key, item in value.items()
     ):
         frozen = MappingProxyType(dict(value.items()))

@@ -1058,7 +1058,7 @@ class _BgpProof:
 
         entries = []
         if self.supports(fields):
-            for location, cell, key, _ in self.proof_entries(fields):
+            for location, cell, key, _neighbor in self.proof_entries(fields):
                 entries.append({'entry': location, 'category': 'bgp', 'key': key, 'cell': cell.to_dict(),
                                 'implicit': self._implicit_entries(fields, location, key)})
         recorded = []
@@ -1073,7 +1073,7 @@ class _BgpProof:
         return fields
 
     def proof_entry_problems(self, fields):
-        slots = [(point, key, cell.to_dict()) for point, cell, key, _ in self.proof_entries(fields)]
+        slots = [(point, key, cell.to_dict()) for point, cell, key, _neighbor in self.proof_entries(fields)]
         entries = fields['proof']['entries']
         if not all(isinstance(item, dict) for item in entries):
             return ['the captured BGP entry is malformed']
@@ -1091,6 +1091,7 @@ class _BgpProof:
         name, value = contribution['attribute'], contribution['value']
         process = SubjectKey(subject.device, subject.cell, '')
         own = [o for o in obligations if o.category == 'bgp' and o.device == subject.device]
+
         def matching(target, kinds, accepts):
             for item in own:
                 if item.subject != target or item.kind not in kinds:
@@ -1153,14 +1154,14 @@ class _BgpProof:
                 return [], GRACEFUL
             enabled = value if name == 'enabled' else name == CLEARED_MARK
             kind = SESSION_ESTABLISHED if enabled else SESSION_ADMIN_DOWN
-            detailed = self.platform == IOS_PLATFORM and enabled and (name == CLEARED_MARK or
-                       name == 'enabled' and contribution['polarity'] == 'asserted')
+            detailed = (self.platform == IOS_PLATFORM and enabled and
+                        (name == CLEARED_MARK or name == 'enabled' and contribution['polarity'] == 'asserted'))
             fields = {'state', 'graceful_timer', 'detail_state'} if detailed else {'state'}
             rows = matching(subject, (kind,), lambda r: r.field in fields)
             if detailed:
                 guards = matching(subject, (NEIGHBOR_NO_SHUTDOWN_LINE,), lambda r: r.field in
                                   ('shutdown_line', 'graceful_timer', 'detail_state'))
-                if {r.field for _, _, r in rows} != fields or len(guards) != 3:
+                if {row.field for _recipe, _item, row in rows} != fields or len(guards) != 3:
                     return [], None
                 rows.extend(guards)
             return rows, None

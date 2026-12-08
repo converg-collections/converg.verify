@@ -113,7 +113,7 @@ def _mapping(
     *,
     allow_subset: bool = False,
 ) -> Mapping[str, Any]:
-    if type(value) is dict:
+    if type(value) is dict:  # pylint: disable=unidiomatic-typecheck
         actual = value.keys()
     elif isinstance(value, Mapping):
         actual = set(value)
@@ -537,7 +537,7 @@ def _plain_value(value: Any, label: str, depth: int = 0) -> None:
     elif isinstance(value, list):
         for child in value:
             _plain_value(child, label, depth + 1)
-    elif type(value) is not float:
+    elif type(value) is not float:  # pylint: disable=unidiomatic-typecheck
         raise ArtifactError(f"{label} is not a JSON value")
     elif not math.isfinite(value):
         raise ArtifactError(f"{label} must be finite")

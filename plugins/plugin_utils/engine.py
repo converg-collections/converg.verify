@@ -743,7 +743,7 @@ def evaluate_expectation(expected, actual, fact=None):
             return outcome
         return _condition_unmet(expected, fact)
     if isinstance(expected, AtLeast):
-        return _comparison(type(actual) is int and actual >= expected.value)
+        return _comparison(type(actual) is int and actual >= expected.value)  # pylint: disable=unidiomatic-typecheck
     if isinstance(expected, Equals):
         return _comparison(values_equal(actual, expected.value))
     if isinstance(expected, OneOf):

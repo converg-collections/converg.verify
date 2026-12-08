@@ -1076,7 +1076,7 @@ class LagAdapter:
         gaps = self.unclaimed_reasons(fields).leaf_reasons
         if self.resource == "lag_interfaces":
             if not self.invalid_fields(fields):
-                for entry, key, _, sources in self._bundle_expressions(fields):
+                for entry, key, _values, sources in self._bundle_expressions(fields):
                     entries.append({"entry": entry, "category": "lag", "key": key, "cell": {}, "implicit": []})
                     links.update({path: {"role": "sources"} for path in sources})
         else:
@@ -1136,7 +1136,7 @@ class LagAdapter:
                 sources = {base + ".name": [("members", {"exact": True})]}
                 for path, key in members:
                     sources[path + ".member"] = [("members", {"member": key})]
-                yield base, bundle, {"members": sorted(key for _, key in members)}, sources
+                yield base, bundle, {"members": sorted(key for _path, key in members)}, sources
 
     def proof_source_role(self, path):
         if self.resource == "lag_interfaces" and path != "state":
@@ -1144,7 +1144,7 @@ class LagAdapter:
         return None
 
     def proof_source_links(self, path, fields):
-        return [(entry, attribute, component) for entry, _, _, sources in self._bundle_expressions(fields)
+        return [(entry, attribute, component) for entry, _key, _values, sources in self._bundle_expressions(fields)
                 for attribute, component in sources.get(path, ())]
 
     def proof_no_claim_holds(self, rule, path, context=None):
@@ -1273,7 +1273,7 @@ class LagAdapter:
                                                   fields["state"], resets=frozenset(owned)))
 
         if self.resource == "lag_interfaces":
-            for _, key, values, _ in self._bundle_expressions(fields):
+            for _entry, key, values, _sources in self._bundle_expressions(fields):
                 add(key, values, values)
             return result
 

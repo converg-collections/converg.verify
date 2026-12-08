@@ -500,7 +500,7 @@ class Adapter:
         for name, value in selectors.items():
             spec = a.CATEGORY.attribute(name)
             assertion = a.c.Assertion(name, value, a.c.Polarity.ASSERTED)
-            for component, _ in proof.components(spec.kind, assertion, fields["state"] != "absent"):
+            for component, _value in proof.components(spec.kind, assertion, fields["state"] != "absent"):
                 yield name, component
 
     @staticmethod

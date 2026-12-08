@@ -976,7 +976,7 @@ def _composition_reasons(section, composed):
     if not hooks:
         return {}, {}
     if composed is None:
-        _, composed = replay(section)
+        _trace, composed = replay(section)
     reasons = {}
     for item in section.get('source', {}).get('records', ()):
         seq = item['sequence']

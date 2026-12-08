@@ -1042,8 +1042,9 @@ class VrfAdapter:
         metadata = fields['proof']
         for decl, data in zip(metadata['entries'], fields['entries'], strict=True):
             location = decl['entry']
-            parent, _, member = location.partition('.')
+            parent, _separator, member = location.partition('.')
             inherited = metadata['parents'][parent]['inherited']
+
             def written(field, parent=parent, inherited=inherited):
                 first = field.split('[', 1)[0]
                 return field if parent == 'task' or first in inherited else f'{parent}.{field}'
