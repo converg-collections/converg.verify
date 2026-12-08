@@ -40,7 +40,13 @@ def _freeze(value: Any) -> Any:
 
 
 def _freeze_mapping(value: Mapping[str, Any]) -> Mapping[str, Any]:
-    frozen = _freeze(deepcopy(_plain(value)))
+    if type(value) is dict and all(
+        type(key) is str and (item is None or type(item) in (str, int, bool, float))
+        for key, item in value.items()
+    ):
+        frozen = MappingProxyType(dict(value.items()))
+    else:
+        frozen = _freeze(deepcopy(_plain(value)))
     if isinstance(value, ParseResult):
         return ParseResult(frozen, value.unreadable)
     return frozen
@@ -214,10 +220,11 @@ class Obligation:
             row_from_dict(row) if isinstance(row, Mapping) else row for row in self.rows))
 
     def to_dict(self) -> dict[str, Any]:
-        result = _record_dict(self)
-        result["cell"] = self.cell.to_dict()
-        result["rows"] = [row.to_dict() for row in self.rows]
-        return result
+        return {
+            "obligation_id": self.obligation_id, "device": self.device, "kind": self.kind, "peer": self.peer,
+            "expected": _plain(self.expected), "required_samples": self.required_samples, "cell": self.cell.to_dict(),
+            "category": self.category, "rows": [row.to_dict() for row in self.rows], "reads": _plain(self.reads),
+        }
 
 
 @dataclass(frozen=True)

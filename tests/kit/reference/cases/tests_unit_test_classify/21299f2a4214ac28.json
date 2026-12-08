@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_classify.py::test_an_unknown_short_platform_is_an_explicit_failure","sha256":{"/classification":"678705be7a8ada6fef94abfe86a56948","/context":"a7bf12d7e4072b326c11390e6757925e"}}
+{"nodeid":"tests/unit/test_classify.py::test_an_unknown_short_platform_is_an_explicit_failure","sha256":{"/classification":"8645a3a44d0fbf87ed409e642a529648","/context":"a7bf12d7e4072b326c11390e6757925e"}}

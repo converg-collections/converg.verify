@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_lag_category.py::test_unsupported_states_are_named[parsed]","sha256":{"/classification":"337d630cc81a337c398a3de58679fab5","/context":"a9fd6e4e27b0a2895cb0e8f1c60869bb","/coverage":"ce5faff64611ffb64f0c51d9f60242dc","/plans":"38a9b5d863c8ce5ca7f5f77e335e25ef"}}
+{"nodeid":"tests/unit/test_lag_category.py::test_unsupported_states_are_named[parsed]","sha256":{"/classification":"680804961434636f6d224b3ecd4afb40","/context":"a9fd6e4e27b0a2895cb0e8f1c60869bb","/coverage":"ce5faff64611ffb64f0c51d9f60242dc","/plans":"38a9b5d863c8ce5ca7f5f77e335e25ef"}}

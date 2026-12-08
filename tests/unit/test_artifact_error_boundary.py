@@ -113,7 +113,7 @@ def test_each_entry_point_raises_remaining_errors_as_artifact_errors(callback, t
     def fail(*args, **kwargs):
         raise raised
 
-    # Every entry point validates the decision first; an unnamed failure there must not escape raw.
+    # Every entry point converts a decision validation error into an artifact error.
     monkeypatch.setattr(artifact, "_validate_decision", fail)
     with pytest.raises(artifact.ArtifactError, match=rf"malformed \({error.__name__}\)") as caught:
         call(entry, decision, document, tmp_path)

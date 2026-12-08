@@ -280,6 +280,8 @@ def values_equal(actual, expected):
     """Compare sealed values recursively without Python's bool/int coercion."""
     if type(actual) is not type(expected):
         return False
+    if actual is None or type(actual) in (str, int, bool, float):
+        return actual == expected
     if isinstance(actual, Mapping):
         if type(actual) is dict and all(type(key) is str for key in actual) and all(type(key) is str for key in expected):
             return actual.keys() == expected.keys() and all(values_equal(value, expected[key])

@@ -1,1 +1,0 @@
-{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_vaulted_router_id_is_not_a_claimed_leaf[cisco.ios.ios-process0]","sha256":{"/assertion_sets":"261ab298192dc4df618c11a0383a683d","/classification":"c61503d8942804f47a45f87dc25b2981","/context":"8dcf7042a38ab81df96026bfb4eff26e","/coverage":"72c2aef1d80cd2988a919730e5419502"}}

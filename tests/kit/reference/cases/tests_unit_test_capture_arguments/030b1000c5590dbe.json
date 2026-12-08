@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_capture_arguments.py::test_skipped_checks_do_not_replace_automation_failure_coverage","sha256":{"/classification":"60b00dbb027f2f2ee26f371461f9c71e","/context":"618f9b0365faa8c934d4d9b96f96903c","/coverage":"78c297875c1a65800fd217c6a1341f81"}}
+{"nodeid":"tests/unit/test_capture_arguments.py::test_skipped_checks_do_not_replace_automation_failure_coverage","sha256":{"/classification":"882e197ea264768f14bb2a339ae54a71","/context":"618f9b0365faa8c934d4d9b96f96903c","/coverage":"78c297875c1a65800fd217c6a1341f81"}}

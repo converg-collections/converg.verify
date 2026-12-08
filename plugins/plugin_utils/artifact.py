@@ -113,9 +113,12 @@ def _mapping(
     *,
     allow_subset: bool = False,
 ) -> Mapping[str, Any]:
-    if not isinstance(value, Mapping):
+    if type(value) is dict:
+        actual = value.keys()
+    elif isinstance(value, Mapping):
+        actual = set(value)
+    else:
         raise ArtifactError(f"{label} must be an object")
-    actual = set(value)
     valid = actual <= fields if allow_subset else actual == fields
     if not valid:
         raise ArtifactError(
@@ -524,6 +527,8 @@ def _plain_value(value: Any, label: str, depth: int = 0) -> None:
     """A JSON-native value: scalars, lists and string-keyed objects, nested at most eight deep."""
     if depth > 8:
         raise ArtifactError(f"{label} nests too deeply")
+    if value is None or type(value) in (str, bool, int):
+        return
     if isinstance(value, Mapping):
         for key, child in value.items():
             if not isinstance(key, str):
@@ -532,9 +537,9 @@ def _plain_value(value: Any, label: str, depth: int = 0) -> None:
     elif isinstance(value, list):
         for child in value:
             _plain_value(child, label, depth + 1)
-    elif value is not None and type(value) not in (str, bool, int, float):
+    elif type(value) is not float:
         raise ArtifactError(f"{label} is not a JSON value")
-    elif isinstance(value, float) and not math.isfinite(value):
+    elif not math.isfinite(value):
         raise ArtifactError(f"{label} must be finite")
 
 
@@ -857,8 +862,8 @@ def _checked(decision: Any, body: Mapping[str, Any], capture: Any, run_id: str |
     INTEGRITY_FAILED that claims no obligation proven. The proof and baseline checks then
     read that decision.
     """
-    _validate_decision(decision)
     vendors = _validate_body(body)
+    _validate_decision(decision)
     difference = _sealed_difference(body)
     if difference is not None:
         if recompute:

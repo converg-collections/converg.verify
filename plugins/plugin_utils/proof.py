@@ -135,6 +135,8 @@ PREDATES_CONTRACT = (f"sealed plan integrity failed: the plan predates the {PROO
 
 def canonical(value: Any) -> Any:
     """A JSON-native copy with sets sorted and tuples as lists."""
+    if value is None or type(value) in (str, int, bool, float):
+        return value
     if isinstance(value, Mapping):
         return {str(key): canonical(child) for key, child in value.items()}
     if isinstance(value, (set, frozenset)):

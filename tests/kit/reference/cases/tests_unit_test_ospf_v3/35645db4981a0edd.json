@@ -1,1 +1,0 @@
-{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_vaulted_router_id_is_not_a_claimed_leaf[arista.eos.eos-process1]","sha256":{"/assertion_sets":"4b0e50c88f58352ca225f0980bd2f0f4","/classification":"0108ae1baa4a886055689889124c7cbf","/context":"9935701e816a067b98851f4afecc9562","/coverage":"26a5875e07a5c90710d5ad847de49513"}}

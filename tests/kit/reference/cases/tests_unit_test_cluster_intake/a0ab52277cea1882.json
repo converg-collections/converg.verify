@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_cluster_intake.py::test_absent_needs_an_enumerating_cluster_read","sha256":{"/classification":"127191dc31ee4e7fbdaad070ebc5ca5f","/context":"830e374e907ece58505725516d0d263d"}}
+{"nodeid":"tests/unit/test_cluster_intake.py::test_absent_needs_an_enumerating_cluster_read","sha256":{"/classification":"29dd92fec64002033febf45ae9f8cc9d","/context":"830e374e907ece58505725516d0d263d"}}

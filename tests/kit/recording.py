@@ -138,12 +138,15 @@ def canonical(value, key="", depth=0):
     if value is None or isinstance(value, (bool, int, float)):
         return value
     if isinstance(value, str):
-        value = value.replace(str(ROOT), "<repo>") if ROOT else value
-        value = value.replace(str(Path.home()), "<home>")
-        value = re.sub(r"/tmp/[^\s\'\";,\)]+", "<temporary>", value)
-        for token in RUNTIME_IDS:
-            value = value.replace(token, "<run>")
-        value = re.sub(r"(?<= at )0x[0-9a-f]+", "<address>", value)
+        if "/" in value or "\\" in value:
+            value = value.replace(str(ROOT), "<repo>") if ROOT else value
+            value = value.replace(str(Path.home()), "<home>")
+            value = re.sub(r"/tmp/[^\s\'\";,\)]+", "<temporary>", value)
+        if len(value) >= 32:
+            for token in RUNTIME_IDS:
+                value = value.replace(token, "<run>")
+        if " at 0x" in value:
+            value = re.sub(r"(?<= at )0x[0-9a-f]+", "<address>", value)
         return value
     if isinstance(value, Path):
         return canonical(str(value))

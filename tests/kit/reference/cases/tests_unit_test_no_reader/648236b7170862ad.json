@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_no_reader.py::test_unread_cell_is_named_before_assertion_conversion","sha256":{"/classification":"a036324b54ca65745553241f962ee2c4","/context":"2cc5316ecbe57d4c5ca203a999764d96","/coverage":"c34b2cf1080d2399f39cc7a772db4eac"}}
+{"nodeid":"tests/unit/test_no_reader.py::test_unread_cell_is_named_before_assertion_conversion","sha256":{"/classification":"a34088d7a1fddc750b6a1e263a0f2f22","/context":"2cc5316ecbe57d4c5ca203a999764d96","/coverage":"c34b2cf1080d2399f39cc7a772db4eac"}}

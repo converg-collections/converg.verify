@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_classify.py::test_a_vendor_action_must_match_the_effective_hosts_platform","sha256":{"/classification":"d087ee5f1660fba7c220fb6654c8f309","/context":"ad89122191bcc4a965e7bdae6471678c"}}
+{"nodeid":"tests/unit/test_classify.py::test_a_vendor_action_must_match_the_effective_hosts_platform","sha256":{"/classification":"37c069c20857beb7ac45ce42e5924d87","/context":"ad89122191bcc4a965e7bdae6471678c"}}

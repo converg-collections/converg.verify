@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_unclaimed_reasons.py::test_each_reason_is_accepted[wrong_interface_type]","sha256":{"/classification":"dfd69962d8adba25f996fccff409992d","/context":"cb34ab4c74b44e49a3f44435af4c6380","/coverage":"567f40cdb2ca5f03efaaff753e44064f"}}
+{"nodeid":"tests/unit/test_unclaimed_reasons.py::test_each_reason_is_accepted[wrong_interface_type]","sha256":{"/classification":"d942f10edf63b75724709b42efe10936","/context":"cb34ab4c74b44e49a3f44435af4c6380","/coverage":"597ec98a0d1e089881d6c2ef2115905d"}}

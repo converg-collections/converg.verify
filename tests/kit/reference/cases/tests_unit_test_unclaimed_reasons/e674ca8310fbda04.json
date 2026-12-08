@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_unclaimed_reasons.py::test_task_reason_only_on_refusal[invalid_fields]","sha256":{"/classification":"e213ee60c4c9b2806588593c61318876","/context":"07cda8ea807623fc5456d5d2603b9bdf","/coverage":"ebde9c33a7ac6ec822340caad9ab3e35"}}
+{"nodeid":"tests/unit/test_unclaimed_reasons.py::test_task_reason_only_on_refusal[invalid_fields]","sha256":{"/classification":"a1e688fa5a43147d69ca6c5f62d3af07","/context":"07cda8ea807623fc5456d5d2603b9bdf","/coverage":"b4a59bd0878c3d2a13db7161086c2f02"}}

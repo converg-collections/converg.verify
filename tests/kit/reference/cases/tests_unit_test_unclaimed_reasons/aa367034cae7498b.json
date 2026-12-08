@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_unclaimed_reasons.py::test_invalid_hook_fails_closed[wrong_type]","sha256":{"/classification":"eac495cf280d5c8853612cd56c83ca70","/context":"db19650eb619518e5de731d63a711dfa","/coverage":"34f28152756a2ecefc91b2c11701e6e0"}}
+{"nodeid":"tests/unit/test_unclaimed_reasons.py::test_invalid_hook_fails_closed[wrong_type]","sha256":{"/classification":"7feb4db331d5678aaa3e7ae1ecadd16f","/context":"db19650eb619518e5de731d63a711dfa","/coverage":"4922624365786ecf3fe26de63d41f378"}}

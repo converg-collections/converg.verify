@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_vaulted_router_id_is_withheld[cisco.ios.ios-process0]","sha256":{"/classification":"27ded78d57638637da699d97e54b521b","/context":"380b6f0db0f005b7431c4de8426ddc42","/coverage":"ab0c1b6ca03517d1cd2315cec49e4e44"}}

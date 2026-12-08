@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_classify.py::test_a_supported_action_in_an_unsupported_state_is_unsupported","sha256":{"/classification":"d957d1abbe083d880b75ddc6c35b2f20","/context":"be5ce399e2d43195d816ff386a85fdd3"}}
+{"nodeid":"tests/unit/test_classify.py::test_a_supported_action_in_an_unsupported_state_is_unsupported","sha256":{"/classification":"7aa55dd7cf83cdae831d17b189461449","/context":"be5ce399e2d43195d816ff386a85fdd3"}}

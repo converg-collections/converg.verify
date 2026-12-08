@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ospf_v3.py::test_ospfv3_vaulted_router_id_is_withheld[arista.eos.eos-process1]","sha256":{"/classification":"ef2eeb5146336a8a45886aa42ccb138e","/context":"ed646c0f5f418dc225e4aa6ea832a03f","/coverage":"10ec04e7c9c4e8a5f7062e5d42a0ce15"}}
