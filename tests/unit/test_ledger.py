@@ -15,6 +15,7 @@ from test_deciding import (
     action,
     decide_action,
     decided_run,
+    decision_inputs,
     enforce_action,
     fragment,
     seal,
@@ -180,8 +181,10 @@ def test_enforce_requires_ledger(tmp_path, monkeypatch, mode, missing):
 
 def inputs(tmp_path):
     run = spool.open_run(tmp_path / 'spool')
-    spool.seal_run(run)
     plan = seal({**shared_plan(), 'run_id': run.token})
+    for task in decision_inputs[plan['proof']['source']['capture']['tasks_sha256']]:
+        spool.append_task(run, task)
+    spool.seal_run(run)
     spool.write_document(run, 'plan', plan)
     spool.write_document(run, observing.observation_document_name('ios-01'),
                          fragment(digest=plan['digest']))
@@ -192,6 +195,7 @@ def inputs(tmp_path):
 @pytest.mark.parametrize('damage', ['plan', 'fragment', 'extra', 'stream', 'censored'])
 def test_decide_publishes_integrity_failed(tmp_path, monkeypatch, damage):
     run = inputs(tmp_path)
+    assert deciding.load_sealed(run).problems == []
     if damage == 'plan':
         (run.path / 'plan.json').write_text('{}')
     elif damage == 'fragment':
@@ -208,6 +212,8 @@ def test_decide_publishes_integrity_failed(tmp_path, monkeypatch, damage):
     result = action(decide_action, monkeypatch).run()['converg_result']
     assert result['status'] == 'FAIL'
     assert result['failure_codes'][0] == 'INTEGRITY_FAILED'
+    if damage == 'stream':
+        assert 'tasks differs from the stream the controller anchored' in result['summary']
     if damage == 'censored':
         assert 'no_log' in result['summary']
 

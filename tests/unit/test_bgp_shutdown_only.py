@@ -29,6 +29,7 @@ from test_bgp_peer_groups import (
     entry_coverage,
     global_task,
     intents,
+    legacy_withdrawals,
     obligations,
     plan_of,
     reads,
@@ -193,6 +194,7 @@ def test_a_deactivated_neighbor_with_a_shutdown_and_no_remote_as_gets_no_session
     tasks = [deactivation, global_task("eos", SHUT["eos"])]
     plan = plan_of(callback, tasks if activation_first else tasks[::-1])
     shutdown = 2 if activation_first else 1
+    assert legacy_withdrawals(plan, shutdown)["config.neighbor[0].shutdown"] == NOT_ACTIVATED_REASON
     assert plan.problems == []
     # The family summary does not list a peer that is not activated in it, so no session claim.
     assert [(item.kind, dict(item.expected)) for item in about(plan, "10.0.0.2")] == [
@@ -259,6 +261,7 @@ def test_a_replaced_shutdown_only_entry_and_a_merged_one_claim_nothing(callback,
 def test_a_replaced_shutdown_only_entry_keeps_an_activation_claim_and_drops_its_shutdown_leaf(callback):  # noqa: F811
     activation = ("eos-01", EOS_AF, af_args({"peer": "10.0.0.2", "activate": True}))
     plan = plan_of(callback, [activation, global_task("eos", PLAIN, SHUT["eos"], state="replaced")])
+    assert legacy_withdrawals(plan, 2)["config.neighbor[1].shutdown"] == REPLACED_REASON
     assert plan.problems == []
     assert [item.kind for item in about(plan, "10.0.0.2")] == [bgp.NEIGHBOR_ACTIVATED]
     assert entry_coverage(plan, 2, "config.neighbor[1]") == {

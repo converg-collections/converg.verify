@@ -86,6 +86,16 @@ def captured(cb, items):
     return [{**item, "sequence": number} for number, item in enumerate(found, 1)]
 
 
+def legacy_withdrawals(plan, sequence):
+    """Read the earlier BGP hook for this task and the real plan's final intents."""
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import CapturedTask
+
+    record = next(item["task"] for item in plan.proof["source"]["records"] if item["sequence"] == sequence)
+    task = CapturedTask.from_dict(planning._normalize({**record, "sequence": sequence}))
+    rows = adapters.for_action(task.action).withdrawn_rows(task, plan.intents)
+    return {path: reason for number, path, reason in rows if number == sequence}
+
+
 def plan_of(cb, items):
     return planning.build_plan(captured(cb, items), HOSTVARS)
 
@@ -256,6 +266,7 @@ def test_eos_vrf_member_only_claims_nothing_and_says_so(callback):  # noqa: F811
     # The VRF carrier derives no obligation, so no other row of the task is verified either.
     assert with_member.obligations == without.obligations == []
     for plan in (with_member, without):
+        assert legacy_withdrawals(plan, 1)["config.as_number"] == "no_subject_in_scope"
         rows = {path: state for path, state in task_rows(plan, 1).items()
                 if path is None or not path.startswith(f"{member}.")}
         assert rows == {None: ("unclaimed", "no_subject_in_scope"),
@@ -577,6 +588,7 @@ def test_a_member_on_the_same_address_unlabels_every_task(callback, vendor, stat
     member = global_task(vendor, PLAIN, MEMBER, state=states[1])
     plan = plan_of(callback, [member, plain] if member_first else [plain, member])
     plain_seq, member_seq = (2, 1) if member_first else (1, 2)
+    assert legacy_withdrawals(plan, plain_seq)[f"config.{key}[0].remote_as"] == MEMBER_REASON
     assert plan.problems == []
     assert not any(item.peer == "10.0.0.2" for item in plan.obligations)
     assert {item.peer for item in plan.obligations if item.peer} == {"10.0.0.9"}
@@ -602,6 +614,7 @@ def test_an_address_family_activation_on_a_member_address_is_unlabelled(callback
     plan = plan_of(callback, [("eos-01", EOS_AF, af_args({"peer": "10.0.0.2", "activate": True},
                                                          {"peer": "10.0.0.8", "activate": True})),
                               global_task("eos", MEMBER)])
+    assert legacy_withdrawals(plan, 1)["config.address_family[0].neighbor[0].activate"] == MEMBER_REASON
     assert [(item.kind, item.peer) for item in plan.obligations if item.peer] == [
         (bgp.NEIGHBOR_ACTIVATED, "10.0.0.8")]
     assert_no_verified_row_without_a_claim(

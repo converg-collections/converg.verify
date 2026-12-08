@@ -37,8 +37,8 @@
   [
     "lag-withheld-link",
     "plugins/plugin_utils/bindings/lag_fields.py",
-    "        return result\n\n    to_intent",
-    "        if result:\n            from dataclasses import replace\n            result[0] = replace(result[0], assertions=(*result[0].assertions, c.Assertion('link', 1, c.Polarity.ASSERTED)))\n        return result\n\n    to_intent",
+    "                add(key, values, values)\n            return result",
+    "                add(key, values, values)\n            if result:\n                from dataclasses import replace\n                result[0] = replace(result[0], assertions=(*result[0].assertions, c.Assertion('link', 1, c.Polarity.ASSERTED)))\n            return result",
     "tests/unit/test_lag_category.py::test_partial_leaf_withholding_has_no_assertion_or_row[link]"
   ],
   [

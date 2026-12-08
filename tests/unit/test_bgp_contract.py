@@ -284,3 +284,24 @@ def test_a_default_assertion_needs_a_declared_fill_for_its_own_platform():
         *category.attributes[1:]))
     with pytest.raises(ValueError, match="unlicensed default assertion"):
         engine.validate_assertions(elsewhere, probe_binding(), claimed)
+
+
+@pytest.mark.parametrize("check", ["validate_kind_requirements", "validate_platform_consistency"])
+def test_reconciliation_reports_the_platform_validator_error(monkeypatch, check):
+    from ansible_collections.converg.verify.plugins.plugin_utils import bindings, deciding
+    from support.ledger import legacy_writer
+    from test_deciding import fragment, neighbor_plan, seal
+
+    plan = seal(neighbor_plan(writer=lambda record: legacy_writer(monkeypatch, record)))
+    fragments = [fragment(digest=plan["digest"])]
+    assert deciding.reconcile(plan, fragments).status == "PASS"
+
+    def reject(*_args):
+        raise ValueError("fixture platform contract rejected the input")
+
+    monkeypatch.setattr(bindings, check, reject)
+    decision = deciding.reconcile(plan, fragments)
+    assert decision.status == "FAIL"
+    prefix = ("platform proof contract is invalid" if check == "validate_kind_requirements"
+              else "no valid sealed policy or reads")
+    assert ("INTEGRITY_FAILED", f"{prefix}: fixture platform contract rejected the input") in decision.problems

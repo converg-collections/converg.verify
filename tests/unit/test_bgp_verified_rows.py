@@ -24,6 +24,7 @@ from test_bgp_peer_groups import (
     entry_coverage,
     global_task,
     intents,
+    legacy_withdrawals,
     obligations,
     outside,
     reads,
@@ -106,6 +107,7 @@ def test_an_entry_without_activate_claims_nothing_and_says_why(callback):  # noq
     plan = checked(callback, [("eos-01", EOS_AF, af_args(ACT8, WEIGHT2))])
     without = checked(callback, [("eos-01", EOS_AF, af_args(ACT8))])
     prefix = "config.address_family[0].neighbor[1]"
+    assert legacy_withdrawals(plan, 1)[f"{prefix}.peer"] == NO_ACTIVATION
     assert entry_coverage(plan, 1, prefix) == {
         f"{prefix}.peer": ("unclaimed", NO_ACTIVATION), f"{prefix}.weight": ("unclaimed", "no_admission_for_leaf")}
     same_claims(plan, without)
@@ -153,6 +155,7 @@ def test_a_merged_vrf_carrier_without_a_claim_is_not_verified(callback, vrf):  #
     plan = checked(callback, [global_task("ios", PLAIN), eos_vrfs(vrf)])
     ios_only = checked(callback, [global_task("ios", PLAIN)])
     same_claims(plan, ios_only)
+    assert legacy_withdrawals(plan, 2)["config.as_number"] == SCOPE
     rows = task_rows(plan, 2)
     member = {path for path in rows if path and path.startswith("config.vrfs[0].neighbor[0].")}
     assert {path: rows[path] for path in rows if path not in member} == {
@@ -165,6 +168,7 @@ def test_an_empty_vrf_beside_a_claimed_neighbor_is_not_verified(callback):  # no
     plan = checked(callback, [eos_vrfs({"vrf": "BLUE", "neighbor": []}, neighbors=[PLAIN])])
     without = checked(callback, [global_task("eos", PLAIN)])
     same_claims(plan, without)
+    assert legacy_withdrawals(plan, 1)["config.vrfs[0].vrf"] == SCOPE
     rows = task_rows(plan, 1)
     assert rows["config.vrfs[0].vrf"] == ("unclaimed", SCOPE)
     assert rows["state"] == ("unclaimed", SCOPE)
@@ -297,6 +301,8 @@ def test_an_overwritten_shutdown_setting_is_superseded(callback, vendor, first, 
     plan = checked(callback, [global_task(vendor, peer2(setting[first])),
                               global_task(vendor, peer2(setting[second]))])
     key = HOSTS[vendor][2]
+    if first != second:
+        assert legacy_withdrawals(plan, 1)[f"config.{key}[0].{LEAF[vendor]}"] == SUPERSEDED
     earlier = entry_coverage(plan, 1, f"config.{key}[0]")
     assert earlier[f"config.{key}[0].neighbor_address"] == ("verified", None)
     assert earlier[f"config.{key}[0].{LEAF[vendor]}"] == (
@@ -306,6 +312,7 @@ def test_an_overwritten_shutdown_setting_is_superseded(callback, vendor, first, 
 
 def test_a_shutdown_reset_by_a_later_rewrite_is_superseded(callback):  # noqa: F811
     plan = checked(callback, [ios({**NAMED_2, "shutdown": {"set": True}}), ios(NAMED_2, state="replaced")])
+    assert legacy_withdrawals(plan, 1)["config.neighbors[0].shutdown.set"] == SUPERSEDED
     assert entry_coverage(plan, 1, "config.neighbors[0]") == {
         "config.neighbors[0].neighbor_address": ("verified", None),
         "config.neighbors[0].remote_as": ("verified", None),
@@ -315,6 +322,7 @@ def test_a_shutdown_reset_by_a_later_rewrite_is_superseded(callback):  # noqa: F
 def test_an_overwritten_activation_is_superseded(callback):  # noqa: F811
     tasks = [("eos-01", EOS_AF, af_args({"peer": "10.0.0.2", "activate": value})) for value in (True, False)]
     plan = checked(callback, tasks)
+    assert legacy_withdrawals(plan, 1)["config.address_family[0].neighbor[0].activate"] == SUPERSEDED
     assert entry_coverage(plan, 1, "config.address_family[0].neighbor[0]") == {
         "config.address_family[0].neighbor[0].peer": ("unclaimed", SUPERSEDED),
         "config.address_family[0].neighbor[0].activate": ("unclaimed", SUPERSEDED)}
@@ -580,6 +588,7 @@ def test_a_retired_and_recreated_neighbor_keeps_no_label_of_the_earlier_entry(ca
     (configured,) = [item for item in plan.obligations
                      if item.peer == "10.0.0.2" and item.kind == bgp.NEIGHBOR_CONFIGURED]
     assert configured.expected["remote_as"] == int(last["remote_as"])
+    assert legacy_withdrawals(plan, 1)[f"config.{key}[0].neighbor_address"] == SUPERSEDED
     earlier = entry_coverage(plan, 1, f"config.{key}[0]")
     assert earlier and set(earlier.values()) == {("unclaimed", SUPERSEDED)}, earlier
     assert task_rows(plan, 1)[None] == ("unclaimed", SCOPE)
@@ -590,6 +599,7 @@ def test_a_retired_and_recreated_activation_keeps_no_label_of_the_earlier_entry(
     activation = ("eos-01", EOS_AF, af_args({"peer": "10.0.0.2", "activate": True}))
     rewrite = global_task("eos", PLAIN, state="replaced")
     plan = checked(callback, [activation, rewrite, activation])
+    assert legacy_withdrawals(plan, 1)["config.address_family[0].neighbor[0].activate"] == SUPERSEDED
     without = checked(callback, [("eos-01", EOS_AF, af_args(ACT8)), rewrite, activation])
     assert [item.kind for item in plan.obligations if item.peer == "10.0.0.2"] == [bgp.NEIGHBOR_ACTIVATED]
     assert [item for item in obligations(plan) if item["peer"] == "10.0.0.2"] == [
@@ -771,6 +781,7 @@ def test_a_remote_as_a_later_rewrite_resets_is_superseded_while_an_activation_ke
     rewrite = global_task("eos", PLAIN, {"neighbor_address": "10.0.0.2"}, state="replaced")
     activation = ("eos-01", EOS_AF, af_args({"peer": "10.0.0.2", "activate": True}))
     plan = checked(callback, [global_task("eos", NAMED_2), rewrite, activation])
+    assert legacy_withdrawals(plan, 1)["config.neighbor[0].remote_as"] == SUPERSEDED
     without = checked(callback, [global_task("eos", {"neighbor_address": "10.0.0.2"}), rewrite, activation])
     same_claims(plan, without)
     assert [item.kind for item in plan.obligations if item.peer == "10.0.0.2"] == [bgp.NEIGHBOR_ACTIVATED]

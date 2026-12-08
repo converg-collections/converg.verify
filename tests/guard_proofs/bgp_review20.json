@@ -67,7 +67,7 @@
     "plugins/plugin_utils/deciding.py",
     "        bindings.validate_platform_consistency(plan.get(\"intents\", []), reads, planned_packs)",
     "        pass",
-    "tests/unit/test_bgp_review20_semantics.py::test_reconciliation_rejects_eos_reads_with_retained_ios_intents"
+    "tests/unit/test_bgp_contract.py::test_reconciliation_reports_the_platform_validator_error[validate_platform_consistency]"
   ],
   [
     "review20-artifact-platform-consistency",

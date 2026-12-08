@@ -67,7 +67,7 @@
     "plugins/plugin_utils/deciding.py",
     "            bindings.validate_kind_requirements(obligation, planned_packs.get(obligation.device), reads)",
     "            pass",
-    "tests/unit/test_bgp_review19_semantics.py::test_reconciliation_refuses_claims_that_drop_the_required_detail_read"
+    "tests/unit/test_bgp_contract.py::test_reconciliation_reports_the_platform_validator_error[validate_kind_requirements]"
   ],
   [
     "review19-artifact-contract",
