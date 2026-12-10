@@ -56,7 +56,7 @@ def parts(module, read_id: str, raw: str) -> tuple[c.ParseResult, list]:
 def test_every_vrf_read_declares_a_parser_and_a_key_domain():
     assert set(ios_vrf.PARSERS) == set(ios_vrf.KEY_DOMAINS) == {
         f.DETAIL_READ, f.INTERFACES_READ, f.CONNECTED_READ, f.CONNECTED6_READ,
-        f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ, f.CONFIG_READ}
+        f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ, f.CONFIG_READ, f.IPV6_CONFIG_READ}
     assert set(eos_vrf.PARSERS) == set(eos_vrf.KEY_DOMAINS) == {
         f.TABLE_READ, f.INTERFACES_READ, f.CONNECTED_READ, f.CONNECTED6_READ, f.CONFIG_READ}
 

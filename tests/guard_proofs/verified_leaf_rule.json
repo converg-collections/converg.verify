@@ -613,7 +613,7 @@
   "plugins/plugin_utils/planning.py",
   "        if required:\n            fail(f\"the capture holds task {min(required)} of a traced category, but the plan has no proof section\")\n",
   "        if required:\n            pass\n",
-  "tests/unit/test_vrf_source_anchor.py::test_a_removed_migrated_task_is_found_in_the_sealed_capture[beside_bgp]"
+  "tests/unit/test_vrf_source_anchor.py::test_a_removed_migrated_task_is_found_in_the_sealed_capture[beside_legacy]"
  ],
  [
   "leaf-rule-sealed-record-bytes",

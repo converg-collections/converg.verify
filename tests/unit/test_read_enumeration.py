@@ -63,6 +63,7 @@ AUDIT = {
     **{(I, 'vrf.config', cell): True for cell in VRF_CELLS},  # every VRF definition block with its families
     (I, 'vrf.ip_interface', ()): True,  # every interface with its VRF
     (I, 'vrf.ip_interface6', ()): True,  # every interface with IPv6 enabled; one missing holds no IPv6 address
+    (I, 'vrf.ipv6_config', ()): True,  # every interface header of the configuration
     (I, 'vrf.interfaces', ()): True,  # every interface a VRF holds; one missing is in the default VRF
     (E, 'vrf.table', ()): True,  # every VRF
     (E, 'vrf.config', ()): True,  # every vrf instance block

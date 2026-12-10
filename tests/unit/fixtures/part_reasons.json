@@ -164,6 +164,10 @@
     "uncertified_name",
     "unknown_word"
   ],
+  "cisco.ios.ios/vrf.ipv6_config": [
+    "uncertified_name",
+    "unmodelled_kind"
+  ],
   "cisco.ios.ios/vrf.table": [
     "uncertified_name",
     "unmodelled_kind"

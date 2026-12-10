@@ -247,6 +247,7 @@ VRF_READS = {
     "show ip interface | json": OLD + "LE1__eos__072__LE1-14-show-ip-interface-json.txt",
     "show ipv6 interface": OLD + "LI4__ios__019__LI4-a-17-show-ipv6-interface.txt",
     "show running-config | section ^interface": NEW + "interfaces-ios.txt",
+    "show running-config | include ^interface|ipv6 address": NEW + "ipv6-config-ios.txt",
     "show running-config section ^interface": NEW + "interfaces-eos.txt",
     "show ip route vrf CV_A connected": OLD + "LI1__ios__024__LI1-08-show-ip-route-vrf-cv-a-connected.txt",
     "show ipv6 route vrf CV_A connected": OLD + "ios-pre__ios__014__LI0-11-show-ipv6-route-vrf-cv-a-connected.txt",

@@ -68,6 +68,8 @@ IP_INTERFACE_READ = "vrf.ip_interface"
 IP_INTERFACE6_READ = "vrf.ip_interface6"
 # The VRF definition blocks of the configuration, projected at parse (`config_blocks`).
 CONFIG_READ = "vrf.config"
+# The IOS interface configuration lines that set an IPv6 address, projected at parse.
+IPV6_CONFIG_READ = "vrf.ipv6_config"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -502,15 +504,19 @@ def ipv6_interface_evidence(parsed):
 
     The read lists only interfaces with IPv6 enabled, so an interface it omits has none.
     An unnumbered interface borrows another's address and has none of its own.
+    `ipv6_addresses` holds the explicit addresses only. The device builds an address
+    flagged `EUI` from a configured prefix; that prefix is in `ipv6_eui_prefixes`.
+    `ipv6_link_local` is the address in use, which IOS supplies when none is configured,
+    so the configured value comes from `vrf.ipv6_config` instead.
     """
     records = {}
     address_fields = frozenset({'has_ipv6', 'ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes'})
     for key, source in parsed.items():
         own = source.get('ipv6', ()) if not source.get('unnumbered_from') else ()
-        eui = {str(ip_interface(address).network) for address in own
-               if 'EUI' in source.get('ipv6_flags', {}).get(address, ())}
+        generated = {address for address in own if 'EUI' in source.get('ipv6_flags', {}).get(address, ())}
+        eui = {str(ip_interface(address).network) for address in generated}
         records[key] = {'key': key, 'present': True, 'has_ipv6': source.get('has_ipv6') is True}
-        records[key].update(ipv6_addresses=tuple(sorted(own)), ipv6_link_local=source.get('link_local'),
+        records[key].update(ipv6_addresses=tuple(sorted(set(own) - generated)), ipv6_link_local=source.get('link_local'),
                             ipv6_eui_prefixes=tuple(sorted(eui)))
     parts = []
     for part in getattr(parsed, 'unreadable', ()):

@@ -1231,6 +1231,119 @@ def parse_ipv6_interface(raw: str) -> Mapping[str, dict] | c.ParseResult:
     return _interface_blocks(raw, _IP6_WHERE, _ip6_block)
 
 
+# show running-config | include ^interface|ipv6 address
+#
+# The configured IPv6 link-local address of each interface. `show ipv6 interface` prints
+# the address in use, and IOS supplies one to every IPv6 interface that has none
+# configured, so only the configuration says whether one was set. The include filter
+# prints every interface header and every line that contains `ipv6 address`.
+#
+# This is configuration text, so the rule above `vrf_fields.CONFIG_CLOSES` applies: no
+# line is stored. A value is kept only through the grammar below, and an error or a part
+# names line and block numbers only. Interface blocks are numbered from 1 in the order
+# printed; lines are numbered from 1 over the whole output.
+
+_CONFIG6_WHERE = f"{PLATFORM.pack_name} {f.IPV6_CONFIG_READ}"
+_CONFIG6_HEADER = re.compile(r"interface (?P<name>\S+)(?: (?:point-to-point|multipoint))?")
+# The interface statements the grammar models, one space in as IOS prints them. Only the
+# link-local form sets the value. A global address, plain or with an eui-64 prefix, is
+# modelled so that it is not mistaken for a gap; `show ipv6 interface` reads it.
+_CONFIG6_LINK_LOCAL = re.compile(r" ipv6 address (?P<address>[0-9A-Fa-f:.]+) link-local")
+_CONFIG6_GLOBAL = re.compile(r" ipv6 address (?P<address>[0-9A-Fa-f:.]+)/(?P<length>\d{1,3})(?: eui-64)?")
+
+
+def _config6_address(text: str) -> tuple[bool, str | None]:
+    """Whether the grammar models the line, and the link-local address it sets.
+
+    A link-local line must name one address in fe80::/10. A global line must name an
+    address outside it with a length from 1 to 128. Any other line is not modelled.
+    """
+    for pattern in (_CONFIG6_LINK_LOCAL, _CONFIG6_GLOBAL):
+        match = pattern.fullmatch(text)
+        if match is None:
+            continue
+        try:
+            address = IPv6Address(match["address"])
+        except ValueError:
+            return False, None
+        if pattern is _CONFIG6_LINK_LOCAL:
+            return (True, str(address)) if address.is_link_local else (False, None)
+        length = match["length"]
+        return (not address.is_link_local and length == str(int(length)) and 0 < int(length) <= 128), None
+    return False, None
+
+
+def parse_ipv6_config(raw: object) -> Mapping[str, dict] | c.ParseResult:
+    """Parse `show running-config | include ^interface|ipv6 address` into link-local addresses.
+
+    One record per interface header, keyed by canonical name: `ipv6_link_local` is the
+    address of its `ipv6 address <address> link-local` line, compressed lower case as
+    `show ipv6 interface` writes it, or None when the block has no such line. The read
+    prints every interface, so an interface it omits did not exist when it ran.
+
+    Certified on c8000v 17.06.05 by the lab captures of 2026-12-09 (`CERTIFIED`): a
+    block with no line, a plain global address, an `eui-64` prefix, and a link-local
+    line printed as `ipv6 address FE80::206 link-local`.
+
+    It fails closed. In a block, any other line leaves that interface's
+    `ipv6_link_local` unread (`unmodelled_kind`): an `ipv6 address` form the grammar
+    does not model (`autoconfig`, `dhcp`, a general-prefix name, `anycast`, `cga`), a
+    second link-local line, a line indented other than one space, or a line that only
+    contains the words. A header of an undeclared interface type is a whole-record part
+    (`uncertified_name`) and its lines are not read. An indented line before the first
+    header is in no interface block and is not read. Output that is not text, prints no
+    interface, prints an unindented line that is not an interface header, prints a name
+    twice or in short form, is refused.
+    """
+    where = _CONFIG6_WHERE
+    if not isinstance(raw, str):
+        raise PackError(f"{where}: line 0, block 0: the output is not text")
+    records: dict[str, dict] = {}
+    parts: list[c.Unreadable] = []
+    printed: set[str] = set()
+    current, block = None, 0
+    for number, line in enumerate(raw.splitlines(), 1):
+        text = line.rstrip()
+        if not text:
+            continue
+        if not text[:1].isspace():
+            header = _CONFIG6_HEADER.fullmatch(text)
+            if header is None:
+                raise PackError(f"{where}: line {number}, block {block}: a line outside any interface block")
+            block += 1
+            shown, current = header["name"], None
+            if shown in printed:
+                raise PackError(f"{where}: line {number}, block {block}: the interface is printed twice")
+            printed.add(shown)
+            try:
+                name = f.interface(PLATFORM.platform, shown, where,
+                                   text=f"an interface of an undeclared type, block {block} line {number}")
+            except f.UnknownInterfacePart as part:
+                parts.append(part.unreadable())
+                continue
+            if name != shown:
+                raise PackError(f"{where}: line {number}, block {block}: the interface name is not in "
+                                "canonical form")
+            current = name
+            records[name] = {"key": name, "present": True, "ipv6_link_local": None}
+            continue
+        record = records.get(current, {})
+        if "ipv6_link_local" not in record:
+            continue  # no named block is open, or its link-local address is already unread
+        modelled, link_local = _config6_address(text)
+        if modelled and (link_local is None or record["ipv6_link_local"] is None):
+            if link_local is not None:
+                record["ipv6_link_local"] = link_local
+            continue
+        del record["ipv6_link_local"]
+        parts.append(c.Unreadable(current, frozenset({"ipv6_link_local"}), f.UNMODELLED_KIND,
+                                  f"an interface line this read does not model, block {block} line {number}",
+                                  f.CONFIG_CLOSES))
+    if not block:
+        raise PackError(f"{where}: line 0, block 0: the output prints no interface")
+    return f.result(records, parts)
+
+
 # The membership join: `vrf.detail`, cross-checked by the IPv4 reads
 
 
@@ -1595,6 +1708,7 @@ PARSERS = {
     f.IP_INTERFACE_READ: parse_ip_interface,
     f.IP_INTERFACE6_READ: parse_ipv6_interface,
     f.CONFIG_READ: parse_config,
+    f.IPV6_CONFIG_READ: parse_ipv6_config,
 }
 # The key space of each read's parts (contract.Read.key_domain).
 KEY_DOMAINS = {
@@ -1605,6 +1719,7 @@ KEY_DOMAINS = {
     f.IP_INTERFACE_READ: f.interface_key,
     f.IP_INTERFACE6_READ: f.interface_key,
     f.CONFIG_READ: f.vrf_key,
+    f.IPV6_CONFIG_READ: f.interface_key,
 }
 # The captures each parser passes on byte for byte, for the reads whose certification is
 # not stated above. `vrf.config`: the wide `show running-config vrf` form, whose VRF
@@ -1616,6 +1731,11 @@ CERTIFIED = {
         "vrf-captures-2026-09-28/LI6__ios__003__LI6-01-show-running-config-vrf-cv-a.txt",
         "vrf-captures-2026-09-28/LI8-0__ios__008__ios_vrf_address_family-replaced-CV_A-iread-06-show-running-config-vrf.txt",
         "vrf-captures-2026-09-28/LI8-1__ios__008__ios_vrf_global-merged-both-rt-iread-06-show-running-config-vrf.txt",
+    ),
+    f.IPV6_CONFIG_READ: (
+        "ios-ipv6-2026-12-09/generated-config.txt",
+        "ios-ipv6-2026-12-09/explicit-config.txt",
+        "ios-ipv6-2026-12-09/link-local-config.txt",
     ),
 }
 
@@ -1670,6 +1790,10 @@ IP_READ = c.Read(f.IP_INTERFACE_READ, category.EMPTY, 'show ip interface', parse
 IP6_READ = c.Read(f.IP_INTERFACE6_READ, category.EMPTY, 'show ipv6 interface', parse_ipv6_interface_evidence, True,
                   enumerates=True, key_domain=category.INTERFACE_CATEGORY.key_domain,
                   schema=category.validate_interfaces)
+# Every interface header with its IPv6 address lines; an interface it omits did not exist.
+CONFIG6_READ = c.Read(f.IPV6_CONFIG_READ, category.EMPTY, 'show running-config | include ^interface|ipv6 address',
+                      parse_ipv6_config, True, enumerates=True, key_domain=category.INTERFACE_CATEGORY.key_domain,
+                      schema=category.validate_interfaces)
 MEMBERS_READ = c.Read(f.INTERFACES_READ, category.EMPTY, 'show ip vrf interfaces', parse_membership_evidence, True,
                       enumerates=True,
                       key_domain=category.INTERFACE_CATEGORY.key_domain, schema=category.validate_interfaces)
@@ -1697,7 +1821,8 @@ AF_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_address_family', category.AF_C
 INTERFACE_ADAPTER = f.VrfAdapter(PLATFORM.platform, 'vrf_interfaces', category.INTERFACE_CATEGORY)
 L3_ADAPTER = f.L3Adapter(PLATFORM.platform, category.INTERFACE_CATEGORY)
 BINDING = c.Binding(
-    'vrf', PLATFORM.platform, (*TABLE_READS, *CONFIG_READS, MEMBERS_READ, IP_READ, IP6_READ, *CONNECTED_READS),
+    'vrf', PLATFORM.platform,
+    (*TABLE_READS, *CONFIG_READS, MEMBERS_READ, IP_READ, IP6_READ, CONFIG6_READ, *CONNECTED_READS),
     (*category.admissions(category.CATEGORY, ('present', 'rd', 'description', 'vpn_id', 'cli_format'), f.TABLE_READ),
      *category.config_admissions(category.CATEGORY)),
     {a.action: a for a in (GLOBAL_ADAPTER, LEGACY_ADAPTER)})
@@ -1710,7 +1835,7 @@ AF_BINDING = c.Binding(
     {AF_ADAPTER.action: AF_ADAPTER})
 AF = SimpleNamespace(__name__=__name__ + '.af', BINDING=AF_BINDING)
 ADDRESS_READS = {'ipv4': f.IP_INTERFACE_READ, 'ipv4_secondary': f.IP_INTERFACE_READ,
-                 'ipv6_addresses': f.IP_INTERFACE6_READ, 'ipv6_link_local': f.IP_INTERFACE6_READ,
+                 'ipv6_addresses': f.IP_INTERFACE6_READ, 'ipv6_link_local': f.IPV6_CONFIG_READ,
                  'ipv6_eui_prefixes': f.IP_INTERFACE6_READ}
 ADDRESS_DEFAULTS = {
     name: c.DefaultFill(PLATFORM.platform, value, 'replaced removes this address slot when the task does not name it.')
@@ -1719,12 +1844,12 @@ ADDRESS_DEFAULTS = {
 }
 INTERFACE_BINDING = f.InterfaceBinding(
     'vrf_interface', PLATFORM.platform,
-    (TABLE_READS[0], IP_READ, IP6_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS),
+    (TABLE_READS[0], IP_READ, IP6_READ, CONFIG6_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS),
     {adapter.action: adapter for adapter in (INTERFACE_ADAPTER, L3_ADAPTER)},
     kind_reads={**{name: (f.IP_INTERFACE_READ,) for name in category.MEMBERSHIP_KINDS},
                 'vrf_interface.member': (f.IP_INTERFACE_READ, f.TABLE_READ),
-                category.ADDRESS: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ),
-                category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ, f.TABLE_READ)},
+                category.ADDRESS: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ, f.IPV6_CONFIG_READ),
+                category.ROUTED: (f.IP_INTERFACE_READ, f.IP_INTERFACE6_READ, f.IPV6_CONFIG_READ, f.TABLE_READ)},
     address_defaults=ADDRESS_DEFAULTS)
 category.register_interface_defaults(INTERFACE_BINDING)
 INTERFACE = SimpleNamespace(__name__=__name__ + '.interface', BINDING=INTERFACE_BINDING)

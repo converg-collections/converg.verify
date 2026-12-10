@@ -518,7 +518,7 @@ def test_a_planted_vrf_name_never_reaches_a_command_or_identity(monkeypatch, val
 def test_catalogue_names_the_reads_and_when_the_claim_is_judged():
     text = catalogue.render('vrf_interface')
     assert (f'vrf_interface | {IOS} | {ROUTED} | platform.interfaces, vrf.connected, vrf.connected6, '
-            'vrf.ip_interface, vrf.ip_interface6, vrf.table | points') in text
+            'vrf.ip_interface, vrf.ip_interface6, vrf.ipv6_config, vrf.table | points') in text
     assert (f'vrf_interface | {EOS} | {ROUTED} | platform.interfaces, vrf.connected, vrf.connected6, '
             'vrf.interfaces, vrf.table | points') in text
     for phrase in (('converg judges it for a member it can see an address for, or that a connected route in the VRF '

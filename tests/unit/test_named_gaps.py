@@ -187,6 +187,23 @@ def test_seal_validates_coverage_before_writing(tmp_path, monkeypatch):
     assert not (run.path / "plan.json").exists()
 
 
+def test_seal_validates_the_final_coverage_before_writing(tmp_path, monkeypatch):
+    """Rows the plan builder hands back are checked again before the seal writes them."""
+    run = spool.open_run(base_dir=tmp_path)
+    spool.append_task(run, bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001"))
+    original = planning.build_plan
+
+    def malformed(*args, **kwargs):
+        plan = original(*args, **kwargs)
+        plan.coverage[0]["reason"] = "refuted"
+        return plan
+
+    monkeypatch.setattr(planning, "build_plan", malformed)
+    with pytest.raises(ValueError, match="only unclaimed"):
+        planning.seal_capture(run, HOSTVARS)
+    assert not (run.path / "plan.json").exists()
+
+
 def test_missing_neighbor_diagnostic_distinguishes_absence_from_wrong_as(tmp_path):
     plan = planning.build_plan([bgp_task(1, "ios-01", "10.100.0.2", "65002", "65001")],
                                HOSTVARS, preservation_enabled=False)

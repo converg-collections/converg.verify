@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_ios_ipv6_config.py::test_an_unmodelled_line_leaves_the_link_local_unread[ ipv6 address FE80::207/64 link-local]","sha256":{"/context":"7a1c6500fe11d87d6948b6866af5a408"}}

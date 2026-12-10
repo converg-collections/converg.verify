@@ -122,5 +122,11 @@
     "source": "lab-cert-2026-09-27/post/vr-end-eos.txt",
     "method": "interface headers and indented body lines, retaining original bytes",
     "sha256": "ce0c3e56a28f2e4f5b5572a1b92c2035ac945eab42433b5c6fd8b2316843b83c"
+  },
+  {
+    "file": "ipv6-config-ios.txt",
+    "source": "tests/unit/fixtures/vrf-captures-2026-10-07/interfaces-ios.txt",
+    "method": "the lines the include ^interface|ipv6 address filter prints, retaining original bytes",
+    "sha256": "5f8daa8546744ff8b729e781a2084c24f82d2967d08206b2e2b025b8d0eb244c"
   }
 ]

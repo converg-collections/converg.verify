@@ -1,0 +1,15 @@
+# source: lab session 2026-12-09, capture p2-explicit-post_3.txt
+# device: ios-01
+# command: show running-config | include ^interface|ipv6 address
+# utc_start: 2026-12-09T19:54:25.290159717Z
+# utc_end: 2026-12-09T19:54:25.615469226Z
+# ----
+interface Loopback0
+interface Loopback106
+ ipv6 address 2001:DB8:206::10/64
+interface GigabitEthernet1
+ ipv6 address 2001:DB8::2/64
+interface GigabitEthernet2
+interface GigabitEthernet3
+interface GigabitEthernet4
+interface GigabitEthernet5

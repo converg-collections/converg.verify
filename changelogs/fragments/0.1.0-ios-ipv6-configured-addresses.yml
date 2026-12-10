@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - IOS VRF interface address claims read the configured IPv6 link-local address from ``show running-config | include ^interface|ipv6 address``. ``show ipv6 interface`` prints the automatic link-local address IOS gives every IPv6 interface, which a ``replaced`` task that sets none does not configure. An ``ipv6 address`` line converg does not model leaves the link-local address unread for that interface.
+  - IOS VRF interface address claims do not count an address the device builds from an ``eui-64`` prefix as an explicit IPv6 address. The prefix is checked as an EUI-64 prefix.

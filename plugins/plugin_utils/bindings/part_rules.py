@@ -15,6 +15,7 @@ EOS = 'arista.eos.eos'
 # unmodelled-family/export clauses; lag_fields.UnknownWord/uncertified_member;
 # ospf_fields.Record and ios_ospf._Broken; eos_bgp.parse_summary; bgp.project_config.
 # vrf_fields.config_part for vrf.config (ios_vrf.parse_config and eos_vrf.parse_config).
+# ios_vrf.parse_ipv6_config for vrf.ipv6_config.
 SHARED_FIELDS = MappingProxyType({
     (IOS, 'platform.interfaces'): FIELDS,
     (EOS, 'platform.interfaces'): FIELDS,
@@ -42,6 +43,7 @@ REASONS = MappingProxyType({
     (IOS, 'vrf.connected6'): frozenset({'uncertified_name'}),
     (IOS, 'vrf.ip_interface'): frozenset({'uncertified_name', 'unknown_word'}),
     (IOS, 'vrf.ip_interface6'): frozenset({'uncertified_name', 'unknown_word'}),
+    (IOS, 'vrf.ipv6_config'): frozenset({'uncertified_name', 'unmodelled_kind'}),
     (EOS, 'vrf.table'): frozenset({'uncertified_name', 'unknown_word', 'unmodelled_kind'}),
     (EOS, 'vrf.config'): frozenset({'unmodelled_kind'}),
     (EOS, 'vrf.interfaces'): frozenset({'uncertified_name', 'unknown_word'}),

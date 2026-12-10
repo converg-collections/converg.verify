@@ -1,0 +1,4 @@
+interface Loopback101
+interface Loopback102
+interface GigabitEthernet1
+ ipv6 address 2001:DB8::2/64

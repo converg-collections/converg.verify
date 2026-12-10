@@ -1,0 +1,279 @@
+{
+ "read_utc": {
+  "platform.interfaces": [
+   "2026-12-09T19:52:36.323003Z",
+   "2026-12-09T19:52:38.676865Z"
+  ],
+  "vrf.ip_interface": [
+   "2026-12-09T19:52:38.678077Z",
+   "2026-12-09T19:52:38.969884Z"
+  ]
+ },
+ "source": {
+  "observations": "lab session 2026-12-09, run folder ipv6-generated/.converg/e65c7bc298793f80328a47a2004e0a01/observations_82a7d8ecf465ddbbcc75dbf82d7af37b.json",
+  "task": "lab session 2026-12-09, run folder ipv6-generated/.converg/e65c7bc298793f80328a47a2004e0a01/tasks.jsonl"
+ },
+ "task": {
+  "action": "cisco.ios.ios_l3_interfaces",
+  "arg_keys": [
+   "config",
+   "running_config",
+   "state"
+  ],
+  "args_available": true,
+  "changed": true,
+  "check_mode": false,
+  "delegated_to": null,
+  "ended_at": "2026-12-09T19:52:29.814002Z",
+  "ended_monotonic": 578863.403194319,
+  "failed": false,
+  "fields": {
+   "alias_conflicts": [],
+   "entries": [
+    {
+     "category": "vrf_interface",
+     "cell": {},
+     "key": "Loopback106",
+     "values": {
+      "ipv6_eui_prefixes": [
+       "2001:db8:206::/64"
+      ]
+     }
+    }
+   ],
+   "gaps": {},
+   "invalid": [],
+   "leaf_paths": [
+    "config[0].ipv6[0].address",
+    "config[0].ipv6[0].eui",
+    "config[0].name",
+    "state"
+   ],
+   "proof": {
+    "entries": [
+     {
+      "category": "vrf_interface",
+      "cell": {},
+      "entry": "config[0]",
+      "implicit": [
+       {
+        "attribute": "ipv6_eui_prefixes",
+        "component": {
+         "exact": true
+        },
+        "rule": "replaced_assigns_set"
+       }
+      ],
+      "key": "Loopback106"
+     }
+    ],
+    "leaves": [
+     {
+      "attribute": "ipv6_eui_prefixes",
+      "component": {
+       "member": "2001:db8:206::/64"
+      },
+      "entry": 0,
+      "path": "config[0].ipv6[0].address",
+      "role": "value"
+     },
+     {
+      "attribute": "ipv6_eui_prefixes",
+      "component": {
+       "member": "2001:db8:206::/64"
+      },
+      "entry": 0,
+      "path": "config[0].ipv6[0].eui",
+      "role": "value"
+     },
+     {
+      "entry": 0,
+      "path": "config[0].name",
+      "role": "entry"
+     },
+     {
+      "path": "state",
+      "role": "state"
+     }
+    ],
+    "version": "converg.proof.v1"
+   },
+   "shape": [
+    "config[].ipv6[].address",
+    "config[].ipv6[].eui",
+    "config[].name",
+    "state"
+   ],
+   "state": "replaced"
+  },
+  "host": "router-01",
+  "ignored": false,
+  "inventory_host": "router-01",
+  "loop_index": null,
+  "play": "Apply the measured IOS IPv6 interface settings",
+  "resolved_action": "cisco.ios.ios_l3_interfaces",
+  "sequence": 1,
+  "skipped": false,
+  "source": "/tmp/cvg1117/converg-rc-b9160409-dD8EUq85/lab/ipv6-generated/converge.yml:6",
+  "start_status": "paired",
+  "started_at": "2026-12-09T19:52:13.516530Z",
+  "started_monotonic": 578847.105726133,
+  "task_name": "Replace IPv6 settings on Loopback106",
+  "task_uuid": "6a31c2e8-a06b-62e6-6fb9-000000000005",
+  "timestamp": "2026-12-09T19:52:29.814002Z",
+  "unreachable": false
+ },
+ "values": {
+  "platform.interfaces": {
+   "GigabitEthernet1": {
+    "access_group_in": null,
+    "access_group_out": null,
+    "admin_down": false,
+    "channel_group": null,
+    "channel_mode": null,
+    "lacp_fast_switchover": false,
+    "lacp_max_bundle": null,
+    "traffic_filter_in": null,
+    "traffic_filter_out": null,
+    "vrf_forwarding": "clab-mgmt"
+   },
+   "GigabitEthernet2": {
+    "access_group_in": null,
+    "access_group_out": null,
+    "admin_down": false,
+    "channel_group": null,
+    "channel_mode": null,
+    "lacp_fast_switchover": false,
+    "lacp_max_bundle": null,
+    "traffic_filter_in": null,
+    "traffic_filter_out": null,
+    "vrf_forwarding": null
+   },
+   "GigabitEthernet3": {
+    "access_group_in": null,
+    "access_group_out": null,
+    "admin_down": true,
+    "channel_group": null,
+    "channel_mode": null,
+    "lacp_fast_switchover": false,
+    "lacp_max_bundle": null,
+    "traffic_filter_in": null,
+    "traffic_filter_out": null,
+    "vrf_forwarding": null
+   },
+   "GigabitEthernet4": {
+    "access_group_in": null,
+    "access_group_out": null,
+    "admin_down": true,
+    "channel_group": null,
+    "channel_mode": null,
+    "lacp_fast_switchover": false,
+    "lacp_max_bundle": null,
+    "traffic_filter_in": null,
+    "traffic_filter_out": null,
+    "vrf_forwarding": null
+   },
+   "GigabitEthernet5": {
+    "access_group_in": null,
+    "access_group_out": null,
+    "admin_down": true,
+    "channel_group": null,
+    "channel_mode": null,
+    "lacp_fast_switchover": false,
+    "lacp_max_bundle": null,
+    "traffic_filter_in": null,
+    "traffic_filter_out": null,
+    "vrf_forwarding": null
+   },
+   "Loopback0": {
+    "access_group_in": null,
+    "access_group_out": null,
+    "admin_down": false,
+    "channel_group": null,
+    "channel_mode": null,
+    "lacp_fast_switchover": false,
+    "lacp_max_bundle": null,
+    "traffic_filter_in": null,
+    "traffic_filter_out": null,
+    "vrf_forwarding": null
+   },
+   "Loopback106": {
+    "access_group_in": null,
+    "access_group_out": null,
+    "admin_down": false,
+    "channel_group": null,
+    "channel_mode": null,
+    "lacp_fast_switchover": false,
+    "lacp_max_bundle": null,
+    "traffic_filter_in": null,
+    "traffic_filter_out": null,
+    "vrf_forwarding": null
+   }
+  },
+  "vrf.ip_interface": {
+   "GigabitEthernet1": {
+    "has_ipv4": true,
+    "ipv4": "10.0.0.15/24",
+    "ipv4_secondary": [],
+    "key": "GigabitEthernet1",
+    "present": true,
+    "protocol": "up",
+    "raw_protocol": "up"
+   },
+   "GigabitEthernet2": {
+    "has_ipv4": true,
+    "ipv4": "10.100.0.1/30",
+    "ipv4_secondary": [],
+    "key": "GigabitEthernet2",
+    "present": true,
+    "protocol": "up",
+    "raw_protocol": "up"
+   },
+   "GigabitEthernet3": {
+    "has_ipv4": false,
+    "ipv4": null,
+    "ipv4_secondary": [],
+    "key": "GigabitEthernet3",
+    "present": true,
+    "protocol": "down",
+    "raw_protocol": "down"
+   },
+   "GigabitEthernet4": {
+    "has_ipv4": false,
+    "ipv4": null,
+    "ipv4_secondary": [],
+    "key": "GigabitEthernet4",
+    "present": true,
+    "protocol": "down",
+    "raw_protocol": "down"
+   },
+   "GigabitEthernet5": {
+    "has_ipv4": false,
+    "ipv4": null,
+    "ipv4_secondary": [],
+    "key": "GigabitEthernet5",
+    "present": true,
+    "protocol": "down",
+    "raw_protocol": "down"
+   },
+   "Loopback0": {
+    "has_ipv4": true,
+    "ipv4": "10.100.255.1/32",
+    "ipv4_secondary": [],
+    "key": "Loopback0",
+    "present": true,
+    "protocol": "up",
+    "raw_protocol": "up"
+   },
+   "Loopback106": {
+    "has_ipv4": false,
+    "ipv4": null,
+    "ipv4_secondary": [],
+    "key": "Loopback106",
+    "present": true,
+    "protocol": "up",
+    "raw_protocol": "up"
+   }
+  }
+ }
+}

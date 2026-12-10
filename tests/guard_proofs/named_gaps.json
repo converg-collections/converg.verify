@@ -95,7 +95,7 @@
     "plugins/plugin_utils/planning.py",
     "    coverage_record.validate(plan.coverage)",
     "    pass",
-    "tests/unit/test_named_gaps.py::test_seal_validates_coverage_before_writing"
+    "tests/unit/test_named_gaps.py::test_seal_validates_the_final_coverage_before_writing"
   ],
   [
     "unspellable-action-task-record",

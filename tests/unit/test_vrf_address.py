@@ -191,7 +191,7 @@ def test_address_and_membership_pass_on_captures(monkeypatch, tmp_path, vendor):
     ('ipv4_secondary', '10.2.2.2/24', {'secondary': True}, 'GigabitEthernet1/0/1', 'published_genie_ios_ip_interface.txt'),
     ('ipv6_addresses', '2001:db8::2/64', {}, 'GigabitEthernet1', 'vrf-captures-2026-09-28/LI4__ios__019__LI4-a-17-show-ipv6-interface.txt'),
     ('ipv6_eui_prefixes', '2001:db8:4:4::/64', {'eui': True}, 'GigabitEthernet1/0/1', 'published_genie_ios_ipv6_interface.txt'),
-    ('ipv6_link_local', 'fe80::257:d2ff:feff:428c', {'link_local': True}, 'GigabitEthernet1/0/1', 'published_genie_ios_ipv6_interface.txt'),
+    # ipv6_link_local is read from the configuration: test_ios_ipv6_config.py has its lab captures.
 ])
 @pytest.mark.parametrize('wrong', [False, True])
 def test_ios_address_forms_on_published_and_lab_reads(monkeypatch, tmp_path, slot, address, options, name, filename, wrong):
@@ -201,7 +201,7 @@ def test_ios_address_forms_on_published_and_lab_reads(monkeypatch, tmp_path, slo
     raw['show ip interface' if family == 'ipv4' else 'show ipv6 interface'] = (FIXTURES / filename).read_text()
     if wrong:
         address = {'ipv4_secondary': '10.9.9.9/24', 'ipv6_addresses': '2001:db8:99::1/64',
-                   'ipv6_eui_prefixes': '2001:db8:99::/64', 'ipv6_link_local': 'fe80::99'}[slot]
+                   'ipv6_eui_prefixes': '2001:db8:99::/64'}[slot]
     outcome = run_addresses(monkeypatch, tmp_path, [l3_task('ios', name=name, **{family: [{'address': address, **options}]})], raw)
     assert outcome.result.status == ('FAIL' if wrong else 'PASS'), outcome.result.summary
     assert set(address_fields(outcome.plan).rows) == {slot}
@@ -222,6 +222,9 @@ def test_replaced_claim_checks_empty_default_slots(monkeypatch, tmp_path):
 def test_replaced_empty_secondary_refutes_a_device_secondary(monkeypatch, tmp_path):
     raw = captures('ios')
     raw['show ip interface'] = (FIXTURES / 'published_genie_ios_ip_interface.txt').read_text()
+    # SYNTHETIC: the published sample has no configuration capture. This include read gives
+    # GigabitEthernet1/0/1 no IPv6 address line, so the replaced link-local slot holds.
+    raw['show running-config | include ^interface|ipv6 address'] = 'interface GigabitEthernet1/0/1\n'
     outcome = run_addresses(monkeypatch, tmp_path, [l3_task('ios', name='GigabitEthernet1/0/1', state='replaced',
                                                          ipv4=[{'address': '10.1.1.1/24'}])], raw)
     assert outcome.result.status == 'FAIL' and outcome.result.codes == ['STATE_MISMATCH'], outcome.result.summary

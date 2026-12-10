@@ -1,0 +1,27 @@
+# source: lab session 2026-12-09, capture p2-generated-post_1.txt
+# device: ios-01
+# command: show ipv6 interface Loopback106
+# utc_start: 2026-12-09T19:52:48.249600359Z
+# utc_end: 2026-12-09T19:52:48.418873474Z
+# ----
+Loopback106 is up, line protocol is up
+  IPv6 is enabled, link-local address is FE80::21E:49FF:FEAC:F400 
+  No Virtual link-local address(es):
+  Global unicast address(es):
+    2001:DB8:206:0:21E:49FF:FEAC:F400, subnet is 2001:DB8:206::/64 [EUI]
+  Joined group address(es):
+    FF02::1
+    FF02::2
+    FF02::1:FFAC:F400
+  MTU is 1514 bytes
+  ICMP error messages limited to one every 100 milliseconds
+  ICMP redirects are disabled
+  ICMP unreachables are disabled
+  ND DAD is not supported
+  ND reachable time is 30000 milliseconds (using 30000)
+  ND advertised reachable time is 0 (unspecified)
+  ND advertised retransmit interval is 0 (unspecified)
+  ND router advertisements live for 1800 seconds
+  ND advertised default router preference is Medium
+  ND RAs are suppressed (periodic)
+  Hosts use stateless autoconfig for addresses.

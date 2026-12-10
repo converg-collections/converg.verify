@@ -78,6 +78,7 @@ def captures(vendor):
             'show ip interface | json': (OLD / EOS_IP).read_text(),
             'show ipv6 interface': (OLD / IOS_IP6).read_text(),
             ('show running-config | section ^interface' if vendor == 'ios' else 'show running-config section ^interface'): (NEW / f'interfaces-{vendor}.txt').read_text(),
+            'show running-config | include ^interface|ipv6 address': (NEW / 'ipv6-config-ios.txt').read_text(),
             **({'show ip route vrf CV_A connected': (OLD / IOS_CONNECTED).read_text(),
                 'show ipv6 route vrf CV_A connected': (OLD / IOS_CONNECTED6).read_text()} if vendor == 'ios' else
                {'show ip route vrf CV_A connected | json': (OLD / EOS_CONNECTED).read_text(),

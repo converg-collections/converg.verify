@@ -221,6 +221,9 @@ ADDRESS_SETS = ('ipv4_secondary', 'ipv6_addresses', 'ipv6_eui_prefixes')
 CONNECTED_READS = ('vrf.connected', 'vrf.connected6')
 ADDRESS_READS = ('vrf.interfaces', 'vrf.ip_interface')
 ADDRESS6_READ = 'vrf.ip_interface6'
+# The configured link-local address. The IPv6 address read prints the one in use, which the
+# device supplies when none is configured, so the link-local slot is read from here only.
+LINK_LOCAL_READ = 'vrf.ipv6_config'
 ROUTED_FIELD = 'connected_prefix_present'
 ROUTED_V2_FIELD = 'connected_or_unaddressed'
 
@@ -543,6 +546,7 @@ def decode_interface(device, values, cell, *, unreadable):
     blocks = values.get('platform.interfaces', {})
     operational = values.get('vrf.ip_interface', values.get('vrf.interfaces', {}))
     six = values.get(ADDRESS6_READ)
+    configured = values.get(LINK_LOCAL_READ)
     references = [reference for reference, read in values.reads.items() if read.read_id in CONNECTED_READS]
     tables = _connected_tables(values, unreadable, references) if references else None
     records = []
@@ -565,12 +569,21 @@ def decode_interface(device, values, cell, *, unreadable):
         if six is not None:
             record['has_ipv6'] = six.get(key, {}).get('has_ipv6', False)
             record.update({name: six.get(key, {}).get(name, default) for name, default in (
-                ('ipv6_addresses', ()), ('ipv6_link_local', None), ('ipv6_eui_prefixes', ()))})
+                ('ipv6_addresses', ()), ('ipv6_eui_prefixes', ()))})
             for part in unreadable.get(ADDRESS6_READ, ()):
                 if part.key in ('', key):
-                    for name in ('has_ipv6', 'ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes'):
+                    for name in ('has_ipv6', 'ipv6_addresses', 'ipv6_eui_prefixes'):
                         if part.fields is None or name in part.fields:
                             reasons.setdefault(name, part.reason)
+        if configured is not None:
+            for part in unreadable.get(LINK_LOCAL_READ, ()):
+                if part.key in ('', key) and (part.fields is None or 'ipv6_link_local' in part.fields):
+                    reasons.setdefault('ipv6_link_local', part.reason)
+            # The read prints every interface; one it omits has no configuration to read.
+            if 'ipv6_link_local' in configured.get(key, {}):
+                record['ipv6_link_local'] = configured[key]['ipv6_link_local']
+            else:
+                reasons.setdefault('ipv6_link_local', 'field_unreadable')
         for name in reasons:
             record.pop(name, None)
         parent = values.get('vrf.table', {}).get('vrfs', {}).get(record.get('vrf'), {})
