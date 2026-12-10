@@ -765,20 +765,15 @@ ROUTED_CATALOGUE = (
     'terminal EVIDENCE_UNAVAILABLE on EOS')
 
 
-# Address slots whose `replaced` form passed on a device. Only IOS-XE reads the IPv6 slots,
-# and the lab runs of 2026-12-09 replaced an EUI-64 prefix, an explicit address and an
-# explicit link-local address on c8000v 17.06.05 with cisco.ios 11.4.2.
-REPLACED_CONFIRMED = {name: 'live replacement confirmed on IOS-XE 17.06.05 on 2026-12-09'
-                      for name in ('ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes')}
-
-
-def interface_admissions(reads):
+def interface_admissions(reads, confirmed=None):
+    """Admit the VRF and each address slot; `confirmed` maps a slot to its live replaced note."""
+    confirmed = confirmed or {}
     return (c.Admission('vrf', 'vrf', 'The operational capture prints this field.', 'tests/unit/test_vrf_categories.py',
                         f'platform.interfaces / vrf; {ROUTED_CATALOGUE}'),
             *(c.Admission(name, name, 'The interface address projection prints this slot.',
                           'tests/unit/test_vrf_address.py',
                           f'{read} / {name}; replaced checks omitted address slots as empty; '
-                          f"{REPLACED_CONFIRMED.get(name, 'live replacement confirmation is pending')}")
+                          f"{confirmed.get(name, 'live replacement confirmation is pending')}")
               for name, read in reads.items()))
 
 

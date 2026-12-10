@@ -1834,6 +1834,11 @@ AF_BINDING = c.Binding(
      *category.config_admissions(category.AF_CATEGORY)),
     {AF_ADAPTER.action: AF_ADAPTER})
 AF = SimpleNamespace(__name__=__name__ + '.af', BINDING=AF_BINDING)
+# Address slots whose `replaced` form passed on a device: the lab runs of 2026-12-09
+# replaced an EUI-64 prefix, an explicit address and an explicit link-local address on
+# c8000v 17.06.05 with cisco.ios 11.4.2.
+REPLACED_CONFIRMED = {name: 'live replacement confirmed on IOS-XE 17.06.05 on 2026-12-09'
+                      for name in ('ipv6_addresses', 'ipv6_link_local', 'ipv6_eui_prefixes')}
 ADDRESS_READS = {'ipv4': f.IP_INTERFACE_READ, 'ipv4_secondary': f.IP_INTERFACE_READ,
                  'ipv6_addresses': f.IP_INTERFACE6_READ, 'ipv6_link_local': f.IPV6_CONFIG_READ,
                  'ipv6_eui_prefixes': f.IP_INTERFACE6_READ}
@@ -1844,7 +1849,7 @@ ADDRESS_DEFAULTS = {
 }
 INTERFACE_BINDING = f.InterfaceBinding(
     'vrf_interface', PLATFORM.platform,
-    (TABLE_READS[0], IP_READ, IP6_READ, CONFIG6_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS),
+    (TABLE_READS[0], IP_READ, IP6_READ, CONFIG6_READ, *CONNECTED_READS), category.interface_admissions(ADDRESS_READS, REPLACED_CONFIRMED),
     {adapter.action: adapter for adapter in (INTERFACE_ADAPTER, L3_ADAPTER)},
     kind_reads={**{name: (f.IP_INTERFACE_READ,) for name in category.MEMBERSHIP_KINDS},
                 'vrf_interface.member': (f.IP_INTERFACE_READ, f.TABLE_READ),
