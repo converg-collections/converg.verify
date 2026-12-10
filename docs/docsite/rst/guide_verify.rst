@@ -238,7 +238,8 @@ Its scope says ``0 unclaimed tasks, 0 unclaimed leaves on 0 devices``.
 The address claim checks the loopback's expressed address. The explicit ``stitching: false``
 settings select ordinary route targets and are covered by the existing
 route-target claim. Live runs on 2026-11-17 confirmed these lines on IOS-XE 17.6.5
-with cisco.ios 11.4.2 and 11.7.0.
+with cisco.ios 11.4.2 and 11.7.0. Live runs on 2026-12-09 confirmed them again with
+cisco.ios 11.4.2, 11.7.0 and 11.7.1.
 
 Edit the inventory inside the chosen VRF scenario's directory, then run one of:
 

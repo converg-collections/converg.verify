@@ -1,16 +1,16 @@
 # Coverage and validation
 
-## Development status
+## Release scope
 
-converg 0.1.0 is in development. It has not been released.
-
-This build verifies these services for the tasks and fields it admits:
+converg 0.1.0 is the first release. It verifies these services for the tasks and
+fields it admits:
 
 - BGP: local and remote AS values, neighbor activation, established sessions,
   and administrative shutdown on IOS-XE and EOS.
 - VRF: presence and route distinguishers, IOS-XE address families and effective
-  route targets, supported import and export maps, interface membership, and
-  connected routes that name the member interface.
+  route targets, supported import and export maps, interface membership,
+  interface addresses (IPv4 on IOS-XE and EOS, IPv6 on IOS-XE), and connected
+  routes that name the member interface.
 - ACLs: IPv4 and IPv6 access lists, their ordered entries, and interface
   attachments in each direction on IOS-XE and EOS.
 - OSPF: supported process and interface settings, and adjacency state in the
@@ -41,21 +41,38 @@ ran against real devices and produced the expected PASS and FAIL verdicts.
   passed, and the hidden vendor failure stopped converge as expected.
 - The first VRF Molecule scenarios produced the expected PASS and FAIL verdicts
   live on both vendors.
-- The current `vrf-ios-xe` Molecule scenario passed live on IOS-XE 17.6.5 with cisco.ios
-  11.4.2 and 11.7.0, including idempotence. It prints
+- The `vrf-ios-xe` Molecule scenario passed live on IOS-XE 17.06.05 with cisco.ios
+  11.4.2 and 11.7.0 on 2026-11-17, including idempotence. It prints
   `converg PASS: 6 obligations met on 1 device; scope: ...`, and its scope says
   `0 unclaimed tasks, 0 unclaimed leaves on 0 devices`. The address claim checks
   the loopback's expressed address.
-- The `vrf-eos` scenario has passed in replay. It runs converge twice because
-  arista.eos repeats the VRF join commands, and it still needs a live Molecule run.
+- On 2026-12-09, the VRF loopback scenario ran live on IOS-XE 17.06.05 with
+  cisco.ios 11.4.2, 11.7.0 and 11.7.1. With each version it passed when the
+  change was correct, including idempotence. It failed when the loopback left
+  the VRF (`STATE_MISMATCH` on the VRF, and `EVIDENCE_UNAVAILABLE` for the
+  connected route), and when the loopback joined the VRF after its address was
+  set (`STATE_MISMATCH`: the join removed the address). Later the same day, after
+  the IPv6 link-local read changed, the three 11.4.2 cases and the correct 11.7.0
+  case ran again with the same verdicts.
+- On 2026-12-09, the `vrf-eos` case with the tasks in the wrong order ran live on
+  cEOS 4.32.0F with arista.eos 12.2.0. It failed as expected: `STATE_MISMATCH`
+  for the address the VRF join removed, and `EVIDENCE_UNAVAILABLE` because
+  converg does not read IPv6 addresses on EOS. The correct `vrf-eos` scenario has
+  passed in replay only. It runs converge twice because arista.eos repeats the
+  VRF join commands.
+- On 2026-12-09, three `replaced` `cisco.ios.ios_l3_interfaces` tasks on a
+  loopback passed live on IOS-XE 17.06.05 with cisco.ios 11.4.2: an address
+  built from an EUI-64 prefix, an explicit address, and an explicit address with
+  an explicit link-local address. converg reads the configured link-local
+  address, because IOS-XE gives every IPv6 interface an automatic one. An
+  earlier build read the automatic address and failed the first two cases.
 
 The [Molecule example](../../extensions/molecule/README.md) states the commands,
 results and limits, and dates each live result it quotes.
 
-ACLs, OSPF, and EtherChannel with LACP still await their full live proof on both
-vendors. OpenShift route advertisement awaits its live cluster and provider
-proof. These services are implemented and have local tests; their live proof
-is not complete.
+ACLs, OSPF, and EtherChannel with LACP have not completed their live proof on
+both vendors. OpenShift route advertisement has not completed its live cluster
+and provider proof. These services have unit and replay tests.
 
 ## More detail
 

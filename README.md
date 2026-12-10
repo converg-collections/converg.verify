@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml)
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
-[![Status: development](https://img.shields.io/badge/status-in%20development-yellow)](docs/user/coverage.md)
+[![Release: 0.1.0](https://img.shields.io/badge/release-0.1.0-blue)](docs/user/coverage.md)
 
 **Verify network changes from executed Ansible tasks and independent device evidence.**
 
@@ -17,7 +17,8 @@ devices over their own connections, and reports a scoped PASS or FAIL with an
 evidence file. You do not write a separate verification specification. converg
 never configures, repairs or rolls back a device.
 
-**v0.1.0 is in development and has not been released.**
+**v0.1.0 is the first release.** [Known limits](docs/user/known-limits.md) lists
+what it cannot prove yet.
 
 ## How it works
 
@@ -31,7 +32,7 @@ flowchart LR
 
 ## Install
 
-Install from the Git repository until the first release is on Galaxy:
+Install from the Git repository until 0.1.0 is on Galaxy:
 
 ```sh
 ansible-galaxy collection install git+https://github.com/converg-collections/converg.verify.git,main

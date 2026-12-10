@@ -144,7 +144,9 @@ the evidence line. The scope says
 `0 unclaimed tasks, 0 unclaimed leaves on 0 devices`: every task and every leaf
 of this change is claimed. The explicit `stitching: false` settings select ordinary route targets
 and are covered by the existing route-target claim. Live runs on 2026-11-17
-confirmed these lines on IOS-XE 17.6.5 with cisco.ios 11.4.2 and 11.7.0.
+confirmed these lines on IOS-XE 17.6.5 with cisco.ios 11.4.2 and 11.7.0. Live
+runs on 2026-12-09 confirmed them again, including idempotence, with cisco.ios
+11.4.2, 11.7.0 and 11.7.1.
 
 The IOS-XE task sets `stitching: false` so the requested route targets match the
 vendor module's parsed state. The live idempotence runs on 2026-11-17 with cisco.ios 11.4.2
@@ -202,7 +204,8 @@ first read and prints
 `converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_or_unaddressed: condition_unmet (vrf: default)`.
 converg does not judge the connected route of an interface outside the VRF. The
 evidence file also has a `STATE_MISMATCH` for the membership, with the VRF the
-interface is in. Live runs on 2026-11-17 confirmed this line with cisco.ios 11.4.2 and 11.7.0.
+interface is in. Live runs on 2026-11-17 confirmed this line with cisco.ios 11.4.2 and 11.7.0,
+and live runs on 2026-12-09 confirmed it with cisco.ios 11.4.2, 11.7.0 and 11.7.1.
 
 ### Address set before the VRF join
 
@@ -213,9 +216,11 @@ nothing to route. EOS cannot confirm this until converg reads its IPv6
 addresses, so its routed claim also reports `EVIDENCE_UNAVAILABLE`.
 
 The IOS-XE line below comes from the live runs on 2026-11-17. Both collection
-versions produced the same result. The EOS line uses captured device output
-with the synthetic inputs described in `tests/unit/fixtures/CAPTURE-NOTES.md`;
-it still needs confirmation from a live EOS run of this example.
+versions produced the same result. Live runs on 2026-12-09 printed the same line
+with cisco.ios 11.4.2, 11.7.0 and 11.7.1. The EOS line uses captured device
+output with the synthetic inputs described in `tests/unit/fixtures/CAPTURE-NOTES.md`.
+A live EOS run on 2026-12-09 with arista.eos 12.2.0 printed the same line, except
+that it counted 7 more scope clauses where this line counts 6.
 
 IOS-XE:
 

@@ -1,6 +1,6 @@
 # Support
 
-Converg is in development. Support is through
+Support is through
 [GitHub issues](https://github.com/converg-collections/converg.verify/issues); no response time is promised.
 
 Read the [installation guide](docs/user/getting-started.md),

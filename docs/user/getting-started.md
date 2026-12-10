@@ -1,6 +1,6 @@
-# Install the development collection
+# Install converg
 
-Converg has no published release yet. Build and install from a reviewed checkout.
+Until 0.1.0 is on Galaxy, build and install it from a checkout of the repository.
 Use a supported [Ansible and Python combination](compatibility.md).
 
 ```sh
@@ -14,8 +14,6 @@ mkdir -p .build
 .venv-dev/bin/ansible-galaxy collection build --output-path .build
 .venv-dev/bin/ansible-galaxy collection install .build/converg-verify-0.1.0.tar.gz --force
 ```
-
-The version in the development artifact is not a release announcement.
 
 Follow [Verify a network change](../docsite/rst/guide_verify.rst) to enable capture,
 create an inventory, make a change, and run verification. Keep the final

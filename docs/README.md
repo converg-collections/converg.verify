@@ -4,7 +4,7 @@ Pick the section for what you want to do.
 
 ## Use converg
 
-- [Install the development collection](user/getting-started.md)
+- [Install converg](user/getting-started.md)
 - [Verify a network change](docsite/rst/guide_verify.rst): the complete guide, from
   enabling the capture callback to checking the evidence after the run
 - [Coverage and validation](user/coverage.md): what this build verifies and what has
