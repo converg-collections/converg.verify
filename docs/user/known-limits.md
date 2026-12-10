@@ -193,6 +193,25 @@ How we know: unit tests for each address form and its reason. The
 [scoped PASS reference](../design/reference/scoped-pass-coverage.md) gives the
 full rules.
 
+## Other VRFs that IOS-XE is deleting
+
+**No claim.** With preservation on, converg checks the sessions and subjects
+outside the change that appear in the same read. For VRFs it makes no claim. A
+VRF that the change did not name can be in the middle of deletion on the device,
+shown as `being deleted` in `show vrf detail`, and the run still passes when the
+named VRF is correct. The scope says
+`vrf makes no endpoint claim because its health rule is presence only`.
+
+A VRF that the change names is different: if IOS-XE is deleting it, the run fails
+with `STATE_MISMATCH` and the text `being deleted`.
+
+What to do: if other VRFs on the device matter to the change, check
+`show vrf detail` on the device for `being deleted` after the run.
+
+How we know: a unit test replays recorded IOS-XE output with one VRF being
+deleted. The test expects a REFUTED preservation finding, and it is marked as an
+expected failure because converg 0.1.0 does not report one.
+
 ## Services without live device proof
 
 ACLs, OSPF, and EtherChannel with LACP have unit and replay tests, but have not
