@@ -1,0 +1,4 @@
+---
+trivial:
+  - The supported modules page states that the IOS-XE IPv6 address, link-local and
+    EUI-64 prefix fields passed a live ``replaced`` run on 2026-12-09.
