@@ -1,6 +1,0 @@
----
-minor_changes:
-  - >-
-    The VRF Molecule example has two scenarios, ``vrf-ios-xe`` and ``vrf-eos``, with
-    separate inventories. IOS-XE keeps idempotence. EOS runs converge twice because
-    the vendor module repeats the VRF join commands, and verify checks the second run.

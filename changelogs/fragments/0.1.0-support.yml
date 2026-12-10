@@ -1,7 +1,0 @@
----
-minor_changes:
-  - The collection supports ansible-core 2.19, 2.20 and 2.21 on the Python versions
-    each of those releases supports on the controller.
-  - The collection depends on ``ansible.netcommon`` 8.6.0 or later. ``arista.eos``
-    12.2.0 needs 8.6.0 although it declares 8.5.2, so an older netcommon breaks
-    ``arista.eos.eos_command`` and ``arista.eos.eos_facts``.

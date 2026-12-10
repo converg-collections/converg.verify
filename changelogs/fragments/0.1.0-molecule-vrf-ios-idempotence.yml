@@ -1,6 +1,0 @@
----
-minor_changes:
-  - >-
-    The Molecule VRF example states ``stitching: false`` for IOS-XE route targets,
-    so the vendor module does not resend targets that already match and the
-    scenario keeps Molecule's idempotence check.

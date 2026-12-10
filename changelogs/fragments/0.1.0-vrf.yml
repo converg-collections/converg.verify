@@ -1,3 +1,0 @@
----
-minor_changes:
-  - VRF interface claims also verify the addresses ``ios_l3_interfaces`` and ``eos_l3_interfaces`` set; an address the VRF join removed is a STATE_MISMATCH.

@@ -1,3 +1,0 @@
----
-minor_changes:
-  - IOS and EOS VRF verification now links each supported input field to its device checks. This includes IOS address families and interface membership, and EOS global VRFs and interface addresses.
