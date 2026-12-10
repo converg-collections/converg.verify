@@ -88,7 +88,8 @@ Coverage is specific to supported fields. The
 [supported modules page](docs/user/supported-modules.md), generated from the code,
 lists every field converg can claim on each platform, and why each other state
 the module offers is refused. [Coverage and validation](docs/user/coverage.md)
-states which services have live proof.
+states which services have live proof. [Known limits](docs/user/known-limits.md)
+lists the cases converg cannot prove yet, what you see in each case and what to do.
 
 ## What a result looks like
 

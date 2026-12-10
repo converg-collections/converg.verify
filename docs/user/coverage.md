@@ -25,7 +25,8 @@ This build verifies these services for the tasks and fields it admits:
   [OpenShift reader setup](openshift-reader.md) describes the cluster credentials.
 
 A field without an admitted claim stays visible as unclaimed coverage.
-Each result names the scope its reads can prove.
+Each result names the scope its reads can prove. [Known limits](known-limits.md)
+lists the cases converg cannot prove yet, what you see in each case and what to do.
 
 ## Live proof
 

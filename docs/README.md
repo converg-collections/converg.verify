@@ -9,6 +9,8 @@ Pick the section for what you want to do.
   enabling the capture callback to checking the evidence after the run
 - [Coverage and validation](user/coverage.md): what this build verifies and what has
   live proof
+- [Known limits](user/known-limits.md): the cases converg cannot prove yet, and what
+  to do
 - [Compatibility](user/compatibility.md): supported Ansible, Python and vendor
   collection versions
 - [OpenShift reader setup](user/openshift-reader.md)
