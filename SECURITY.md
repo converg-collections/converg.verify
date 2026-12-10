@@ -1,16 +1,21 @@
 # Security policy
 
-Converg is pre-release software. Security fixes currently target the development
-branch. No released version has a support commitment yet.
+## Supported versions
+
+The latest release receives security fixes. That is 0.1.x today.
+
+| Version | Security fixes |
+| --- | --- |
+| 0.1.x | Yes |
 
 ## Report a vulnerability
 
-Report vulnerabilities privately through GitHub private vulnerability reporting:
-open the repository's **Security** tab and select **Report a vulnerability**. Only the
+Report vulnerabilities privately through GitHub private vulnerability reporting
+on this repository: open its **Security** tab and select **Report a vulnerability**. Only the
 maintainers can read the report. Do not post credentials, private device output, or
 exploit details in a public issue.
 
-Include the affected commit, environment versions, expected behavior, observed
+Include the affected version or commit, environment versions, expected behavior, observed
 behavior, and a minimal reproduction with synthetic values. A verification PASS
 based on missing, altered, or unrelated evidence is a security concern.
 
