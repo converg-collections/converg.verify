@@ -1,0 +1,2 @@
+minor_changes:
+  - Record vendor file fingerprints for ansible.netcommon 8.8.1 and kubernetes.core 7.0.0.

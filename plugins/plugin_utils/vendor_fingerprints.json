@@ -258,6 +258,92 @@
       "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
      ]
     }
+   },
+   "8.8.1": {
+    "evidence": "fingerprint_only",
+    "reached_by": {
+     "arista.eos.eos_acl_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_acls": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_bgp_address_family": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_bgp_global": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_l3_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lacp": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lacp_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_lag_interfaces": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_ospf_interfaces": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_ospfv2": [
+      "7953f844e4fdeff9ea2968a09504922d3394ef99dd8684b2a0664a9c22464c00"
+     ],
+     "arista.eos.eos_ospfv3": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "arista.eos.eos_vrf": [
+      "72ab0a003495c12713a5cfd297701cc17690041ea0a9bb013d81bb77490ebadf"
+     ],
+     "arista.eos.eos_vrf_global": [
+      "1e914890aa7e75e5d497c09778407e43362121a03cb79eddfb617390f7c955da"
+     ],
+     "cisco.ios.ios_acl_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_acls": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_bgp_global": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_l3_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_lacp": [
+      "feb793847ea41f716fae94e868aee9766c8f68e84dee57f557ed5b9eac3b8a32"
+     ],
+     "cisco.ios.ios_lacp_interfaces": [
+      "feb793847ea41f716fae94e868aee9766c8f68e84dee57f557ed5b9eac3b8a32"
+     ],
+     "cisco.ios.ios_lag_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospf_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospfv2": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_ospfv3": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf": [
+      "72ab0a003495c12713a5cfd297701cc17690041ea0a9bb013d81bb77490ebadf"
+     ],
+     "cisco.ios.ios_vrf_address_family": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf_global": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ],
+     "cisco.ios.ios_vrf_interfaces": [
+      "684af3672a718b43146d9a966ca83ec490674fa48a1bbda5517cf5987882d220"
+     ]
+    }
    }
   },
   "arista.eos": {
@@ -945,6 +1031,29 @@
       "6c9e67660a23a878855b3123da34bd4a86f1d83c895256c769ceadbd3e665835"
      ]
     }
+   },
+   "7.0.0": {
+    "actions": {
+     "kubernetes.core.k8s": {
+      "absent": [
+       "cloud.common"
+      ],
+      "external": [],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "5f85201f70c6c2daedc449cbbf9c4cc79a139ec439f67ea891a899e3ff83e4ad",
+      "shared": "7f0027c77372ea8e782d63d58896c269e2a7beeadf087ea5ee199a42599675e1"
+     },
+     "kubernetes.core.k8s_json_patch": {
+      "absent": [
+       "cloud.common"
+      ],
+      "external": [],
+      "other_resources": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "resource": "bb2cc64ad1af9dc9c8849722bf354f5e3712907d241e240da2435b28b6b76819",
+      "shared": "176df06ed5ef1fb9110c533720fa958923fbcb71cfb94e046e2b6c3aa4351211"
+     }
+    },
+    "evidence": "fingerprint_only"
    }
   }
  },
