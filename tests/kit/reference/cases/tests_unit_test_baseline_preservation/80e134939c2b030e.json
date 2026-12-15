@@ -1,0 +1,1 @@
+{"nodeid":"tests/unit/test_baseline_preservation.py::test_deletion_coverage_needs_the_same_enumeration_at_both_ends[configuration]","sha256":{"/context":"a0b61d5c447f1ca910cb105002c185ed","/obligations":"58352f411cc02e748510b2af203024e4","/replay":"8dc51483a4ac30471e534831f490cabf","/row_outcomes":"f7b89d24cc403e75cfe1aef1ec2005cb","/verdicts":"ba611017a0e6956939ef1c451270acf9"}}
