@@ -2,6 +2,9 @@ ancestor: null
 releases:
   0.1.0:
     changes:
+      bugfixes:
+      - IOS BGP verification compares the full local autonomous system number in decimal or dotted notation.
+      - Deletion coverage requires comparable baseline and final reads of the same population. A successful clock read alone leaves deletion coverage unchecked.
       known_issues:
       - A task on a network host that converg cannot show to be read-only, such as
         ``set_fact`` or a role argument check, makes converg ignore that device's
@@ -143,6 +146,7 @@ releases:
         converg does not apply configuration, and users do not write a separate verification
         specification.
     fragments:
+    - bgp-summary-and-baseline.yml
     - 0.1.0-bgp.yml
     - 0.1.0-core-2.21.yml
     - 0.1.0-coverage-leaf-proof.yml

@@ -24,8 +24,10 @@ def installed(tmp_path_factory):
     galaxy = REPO / ".venv-dev/bin/ansible-galaxy"
     subprocess.run([galaxy, "collection", "build", REPO, "--output-path", root], check=True)
     archive, = root.glob("converg-verify-*.tar.gz")
-    subprocess.run([galaxy, "collection", "install", archive, "--no-deps", "-p", root / "collections"], check=True)
-    return root / "collections/ansible_collections/converg/verify"
+    subprocess.run([galaxy, "collection", "install", archive, "--force", "--no-deps", "-p", root / "collections"], check=True)
+    package = root / "collections/ansible_collections/converg/verify"
+    assert (package / "MANIFEST.json").is_file()
+    return package
 
 
 def test_installed_markdown_links(installed):

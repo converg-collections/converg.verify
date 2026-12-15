@@ -57,6 +57,12 @@ Minor Changes
 - converg verifies BGP neighbors configured with ``arista.eos.eos_bgp_global`` on Arista EOS, read back with ``arista.eos.eos_command``.
 - converg verifies BGP neighbors configured with ``cisco.ios.ios_bgp_global`` on Cisco IOS-XE, read back with ``cisco.ios.ios_command``.
 
+Bugfixes
+--------
+
+- IOS BGP verification compares the full local autonomous system number in decimal or dotted notation.
+- Deletion coverage requires comparable baseline and final reads of the same population. A successful clock read alone leaves deletion coverage unchecked.
+
 Known Issues
 ------------
 

@@ -143,7 +143,10 @@ def test_a_family_the_baseline_does_not_cover_is_judged_as_without_one(vendor):
     assert any(UNCOVERED in item['detail'] for item in found)
     for item in expected:
         item['detail'] = item['detail'].replace(NO_BASELINE, UNCOVERED)
-    assert found == expected
+    gaps = [item for item in found if item['peer'] is None]
+    assert len(gaps) == 1 and gaps[0]['status'] == 'UNKNOWN'
+    assert gaps[0]['exclusion_reason'] == 'population_undetermined'
+    assert [item for item in found if item['peer'] is not None] == expected
     assert 'Loopback0' not in [item['peer'] for item in found if item['status'] == 'REFUTED']
 
 

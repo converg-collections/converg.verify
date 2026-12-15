@@ -75,7 +75,26 @@ class FactIndex:
             before_reads = [item for reads, _observations in baseline for item in reads]
             self.baseline_devices = {item.device for item in before_reads}
             before_observations = [item for _reads, observations in baseline for item in observations]
-            self._baseline_index = FactIndex(before_reads, before_observations, obligations)
+            baseline_refs = {read.read for read in before_reads}
+            populations = [self.population_obligation(item, baseline_refs) for item in obligations]
+            self._baseline_index = FactIndex(before_reads, before_observations, populations)
+
+    def population_obligation(self, obligation, baseline_refs):
+        """Keep every population read. A baseline can omit lookups of individual subjects."""
+        missing = [ref for ref in obligation.reads if ref not in baseline_refs]
+        if not missing:
+            return obligation
+        for ref in missing:
+            read = self.reads.get(ref)
+            if (read is None or not read.parameters
+                    or bindings.read_for(read.platform, read.read_id, read.cell).enumerates):
+                return obligation
+        return replace(obligation, reads=tuple(ref for ref in obligation.reads if ref in baseline_refs))
+
+    def baseline_obligation(self, obligation):
+        if self._baseline_index is None:
+            return obligation
+        return self.population_obligation(obligation, self._baseline_index.reads)
 
     def update(self, observations: list[Observation]) -> None:
         """Decode only newly completed rounds while observing a device."""

@@ -1,9 +1,9 @@
 [
   [
     "family-baseline-from-covered-claim",
-    "plugins/plugin_utils/preservation.py",
-    "    return next((item for item in obligations if (item.device, item.category, item.cell) == family\n                 and index.baseline(item) is not None), obligation)",
-    "    return obligation",
+    "plugins/plugin_utils/facts.py",
+    "        return self.population_obligation(obligation, self._baseline_index.reads)",
+    "        return obligation",
     "tests/unit/test_vrf_kept_member.py::test_member_play_refutes_an_unnamed_interface_that_lost_its_address[ios]"
   ],
   [
@@ -22,9 +22,9 @@
   ],
   [
     "uncovered-family-keeps-group-claim",
-    "plugins/plugin_utils/preservation.py",
-    "if (item.device, item.category, item.cell) == family\n                 and index.baseline(item) is not None), obligation)",
-    "if index.baseline(item) is not None), obligation)",
+    "plugins/plugin_utils/facts.py",
+    "            if (read is None or not read.parameters\n",
+    "            if (read is None\n",
     "tests/unit/test_vrf_kept_member.py::test_a_family_the_baseline_does_not_cover_is_judged_as_without_one[ios]"
   ],
   [

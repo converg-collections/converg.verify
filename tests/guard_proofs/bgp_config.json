@@ -177,15 +177,15 @@
   [
     "bgp-config-as-range",
     "plugins/plugin_utils/categories/bgp.py",
-    "        if 1 <= value <= MAX_AS_NUMBER:\n",
-    "        if True:\n",
+    "    return number if 1 <= number <= MAX_AS_NUMBER else None",
+    "    return number",
     "tests/unit/test_bgp_config.py::test_configuration_error_text_names_line_and_block_only"
   ],
   [
     "bgp-config-asdot",
     "plugins/plugin_utils/categories/bgp.py",
-    "        value = int(high) if low is None else (int(high) * 65536 + int(low) if int(high) <= 65535\n",
-    "        value = int(high) if low is None else (int(high) + int(low) if int(high) <= 65535\n",
+    "        number = number * 65536 + int(low)",
+    "        number = number + int(low)",
     "tests/unit/test_bgp_config.py::test_asdot_numbers_read_as_plain_numbers"
   ],
   [

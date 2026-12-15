@@ -651,7 +651,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
     for device in sorted(devices):
         groups = {(item.category, item.cell): item
                   for item in obligations if item.device == device and isinstance(item.cell, Cell)}
-        if device in index.baseline_devices:
+        if groups and device in index.baseline_devices:
             unchecked.update((device, category, cell) for category, cell in groups)
         start = context["started_monotonic"]
         for reference, obs in index.observations.items():
@@ -749,7 +749,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
             if problem and not peers:
                 report["findings"].append(_finding(device, None, reference, index, policy, start, problem,
                                                    obligation=obligation, claim=claim))
-            base = _baseline_obligation(obligations, obligation, index)
+            base = index.baseline_obligation(obligation)
             before = index.baseline(base)
             final_reads = index.records_for(obligation) if before is not None else ()
             comparable = (problem is None and entry is not None and entry.error is None
@@ -801,21 +801,6 @@ def _population_reads(obligation, index):
     reads = (index.reads[ref] for ref in obligation.reads if ref in index.reads)
     return {read.read for read in reads if read.device == obligation.device
             and bindings.read_for(read.platform, read.read_id, read.cell).enumerates}
-
-
-def _baseline_obligation(obligations, obligation, index):
-    """A lookup may be absent from the baseline. Both ends still need the same population reads."""
-    if not index.baseline_devices or index.baseline(obligation) is not None:
-        return obligation
-    population = _population_reads(obligation, index)
-    family = (obligation.device, obligation.category, obligation.cell)
-    for item in obligations:
-        if ((item.device, item.category, item.cell) == family and population
-                and _population_reads(item, index) == population):
-            before = index.baseline(item)
-            if before is not None and before.error is None and before.family is not None and before.family.enumerated:
-                return item
-    return obligation
 
 
 def _baseline_reference(index, base, reference):
