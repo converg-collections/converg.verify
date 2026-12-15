@@ -97,7 +97,11 @@ class Connection(NetworkConnectionBase):
         delay = float(self.get_option("read_delay") or 0)
         if delay:
             time.sleep(delay)
-        raw = (Path(self.get_option("fixture_dir")) / filename).read_bytes()
+        try:
+            raw = (Path(self.get_option("fixture_dir")) / filename).read_bytes()
+        except FileNotFoundError:
+            # The recorded failure must be identical in every checkout.
+            raise AnsibleConnectionFailure(f"replay fixture unavailable: {filename}") from None
         socket_path = Path(self.socket_path)
         if not stat.S_ISSOCK(socket_path.stat().st_mode):
             raise AnsibleConnectionFailure("ansible-connection did not create a Unix socket")
