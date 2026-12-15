@@ -46,10 +46,9 @@ with no default for that platform is unclaimed coverage with reason
 `no_platform_default`. A merged expression after a replaced one composes onto the
 replaced value.
 
-BGP supports merged only. Under replaced the whole router bgp block is replaced,
-so unnamed neighbors are removed. Proving their absence needs the configuration
-read, and the classification text says so. An absence
-claim cannot pass from a missing summary row. A missing row cannot distinguish
+The [supported modules catalogue](../../user/supported-modules.md) lists the
+states each BGP module supports. For supported replacements, the configuration
+read checks which configured neighbors remain. A missing row cannot distinguish
 an absent neighbor from a configured neighbor outside the active read cell.
 
 BGP IPv4 activation is an obligation only when an admitted expression asserts

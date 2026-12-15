@@ -31,6 +31,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp impo
     NEIGHBOR_NOT_ACTIVATED,
     BgpAddressFamilyAdapter,
     BgpGlobalAdapter,
+    parse_as_number,
     project_config,
     validate_activation,
     validate_config,
@@ -105,17 +106,12 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
 
 
 def _as_number(value: Any, field: str, pack_name: str) -> int:
-    if isinstance(value, bool):
-        valid = False
-    elif isinstance(value, int):
-        valid = True
-    else:
-        valid = isinstance(value, str) and value.isdigit()
-    if not valid:
+    number = parse_as_number(value) if isinstance(value, int) or isinstance(value, str) and value.isdecimal() else None
+    if number is None:
         raise PackError(
             f"{pack_name} could not read {BGP_SUMMARY}: {field} is not an integer"
         )
-    return int(value)
+    return number
 
 
 def _neighbor(peer: str, data: Any, pack_name: str) -> dict:

@@ -85,12 +85,12 @@ def replay_direct(tmp_path):
     yield from _replay(tmp_path, direct_execution=True)
 
 
-def _replay(tmp_path, *, direct_execution):
+def _replay(tmp_path, *, direct_execution, collection_root=REPO):
     assert ANSIBLE_PLAYBOOK.is_file(), "the integration gate requires .venv-dev"
     collections = tmp_path / "collections/ansible_collections"
     own = collections / "converg"
     own.mkdir(parents=True)
-    (own / "verify").symlink_to(REPO, target_is_directory=True)
+    (own / "verify").symlink_to(collection_root, target_is_directory=True)
     stub = (SUPPORT / "bgp_global.py").read_text(encoding="utf-8")
     for namespace, vendor in (("cisco", "ios"), ("arista", "eos")):
         # The vendor's own argument spec, so the stub module and converg's argument

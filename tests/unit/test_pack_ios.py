@@ -160,3 +160,16 @@ def test_duplicate_peer_rows_are_a_parse_error():
     raw += "\n" + row.replace("Idle", "0")
     with pytest.raises(packs.PackError, match="10.100.0.2.*duplicate summary row"):
         bindings.normalize(packs.for_platform("cisco.ios.ios").platform, "bgp.summary", raw)
+
+
+@pytest.mark.parametrize("token", ["1.10.", "1.10suffix", "1.65536", "65536.1", "4294967296", "0"])
+def test_summary_requires_a_complete_local_as(token):
+    raw = read("ios_bgp_summary_established.txt").replace("local AS number 65001", f"local AS number {token}")
+    with pytest.raises(packs.PackError, match="invalid local AS"):
+        bindings.normalize("cisco.ios.ios", "bgp.summary", raw)
+
+
+def test_summary_normalizes_dotted_remote_as():
+    raw = read("ios_bgp_summary_idle.txt").replace("65002", "1.10")
+    value = bindings.normalize("cisco.ios.ios", "bgp.summary", raw)
+    assert value["neighbors"]["10.100.0.2"]["remote_as"] == 65546

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml)
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
-[![Release: 0.1.0](https://img.shields.io/badge/release-0.1.0-blue)](docs/user/coverage.md)
+[![Release: 0.1.0](https://img.shields.io/badge/release-0.1.0-blue)](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/coverage.md)
 
 **Verify network changes from executed Ansible tasks and independent device evidence.**
 
@@ -17,7 +17,7 @@ devices over their own connections, and reports a scoped PASS or FAIL with an
 evidence file. You do not write a separate verification specification. converg
 never configures, repairs or rolls back a device.
 
-**v0.1.0 is the first release.** [Known limits](docs/user/known-limits.md) lists
+**v0.1.0 is the first release.** [Known limits](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/known-limits.md) lists
 what it cannot prove yet.
 
 ## How it works
@@ -32,15 +32,15 @@ flowchart LR
 
 ## Install
 
-Install from the Git repository until 0.1.0 is on Galaxy:
+Install the 0.1.0 release from its Git tag:
 
 ```sh
-ansible-galaxy collection install git+https://github.com/converg-collections/converg.verify.git,main
+ansible-galaxy collection install git+https://github.com/converg-collections/converg.verify.git,v0.1.0
 ```
 
 converg supports ansible-core 2.19, 2.20 and 2.21. The
-[compatibility page](docs/user/compatibility.md) lists the Python and vendor
-collection versions, and [getting started](docs/user/getting-started.md) shows how
+[compatibility page](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/compatibility.md) lists the Python and vendor
+collection versions, and [getting started](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/getting-started.md) shows how
 to build and install from a checkout.
 
 ## Use
@@ -68,6 +68,12 @@ run. The default `enforce` mode fails the play when verification fails. The opti
 first change so converg can also check deletions. The same workflow runs inside an
 Ansible Automation Platform (AAP) execution environment.
 
+A verdict covers the configuration tasks captured through the start of verification.
+Later configuration tasks are outside that verdict, including delegated tasks in
+`post_tasks`. Finish all configuration before verification. Reporting and copying
+the evidence can follow it. A successful job can include later configuration
+that Converg never checked.
+
 Follow the [complete verification guide](docs/docsite/rst/guide_verify.rst) for a
 full run, from enabling capture to checking the evidence afterwards.
 
@@ -86,10 +92,10 @@ OpenShift route advertisement is verified from `kubernetes.core.k8s`,
 tasks on RouteAdvertisements and FRRConfiguration objects.
 
 Coverage is specific to supported fields. The
-[supported modules page](docs/user/supported-modules.md), generated from the code,
+[supported modules page](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/supported-modules.md), generated from the code,
 lists every field converg can claim on each platform, and why each other state
-the module offers is refused. [Coverage and validation](docs/user/coverage.md)
-states which services have live proof. [Known limits](docs/user/known-limits.md)
+the module offers is refused. [Coverage and validation](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/coverage.md)
+states which services have live proof. [Known limits](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/known-limits.md)
 lists the cases converg cannot prove yet, what you see in each case and what to do.
 
 ## What a result looks like
@@ -106,7 +112,9 @@ An obligation is one thing converg must prove on one device, such as "the sessio
 10.100.0.2 is Established". All six were proven. The scope says what the PASS covers
 and what it does not: deletions were not checked because no baseline was taken, and
 other address families and devices were not read. `0 unclaimed tasks, 0 unclaimed
-leaves` means every task and every field of the change was verified.
+leaves` means every relevant task and field was included in the checks. A coverage
+row marked `verified` identifies a field with a check. The finding for that
+check gives its outcome.
 
 This FAIL comes from a live IOS-XE run in which the playbook set a loopback address
 before the interface joined a VRF. IOS-XE removes an interface's addresses when it
@@ -123,12 +131,12 @@ every observation. With the tasks in the right order, the same IOS-XE example in
 `0 unclaimed tasks, 0 unclaimed leaves on 0 devices`.
 
 A PASS proves only its stated scope. Unsupported tasks and fields stay visible as
-unclaimed coverage. An empty scope cannot pass. The [glossary](docs/glossary.md)
+unclaimed coverage. An empty scope cannot pass. The [glossary](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/glossary.md)
 defines these terms.
 
 ## Documentation
 
-The [documentation index](docs/README.md) groups every page by reader: using
+The [documentation index](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/README.md) groups every page by reader: using
 converg, understanding the design, and contributing.
 
 ## Communication
@@ -141,7 +149,7 @@ converg, understanding the design, and contributing.
 ## Contribute
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the quick and full checks, commit
-sign-off, and review requirements. [Extend converg](docs/contributors/extending.md)
+sign-off, and review requirements. [Extend converg](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/contributors/extending.md)
 explains how to add a field, a module or a platform.
 
 ## License

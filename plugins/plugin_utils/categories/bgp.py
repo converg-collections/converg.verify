@@ -952,6 +952,7 @@ CATEGORY = c.Category(
 
 
 MAX_AS_NUMBER = (1 << 32) - 1
+_AS_NUMBER = re.compile(r"([0-9]{1,10})(?:\.([0-9]{1,5}))?")
 WITHHELD = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER"
 # Both vendor modules write a neighbor entry's name as one token after `neighbor`, and the
 # device reads a token that is not an address as a peer group name. converg accepts a strict
@@ -1018,25 +1019,28 @@ def _written_as(value: Any) -> int | None:
 def _as_int(value: Any, field: str) -> int | None:
     if value is None:
         return None
-    if isinstance(value, bool):
+    parsed = parse_as_number(value.strip() if isinstance(value, str) else value)
+    if parsed is None:
         raise AdapterFieldError(field)
-    text = str(value).strip()
-    try:
-        if "." in text:
-            parts = text.split(".")
-            if len(parts) != 2 or any(not part.isdigit() for part in parts):
-                raise ValueError
-            high, low = (int(part) for part in parts)
-            if high > 65535 or low > 65535:
-                raise ValueError
-            parsed = high * 65536 + low
-        else:
-            parsed = int(text)
-        if parsed < 0 or parsed > MAX_AS_NUMBER:
-            raise ValueError
-        return parsed
-    except (TypeError, ValueError) as error:
-        raise AdapterFieldError(field) from error
+    return parsed
+
+
+def parse_as_number(value: Any) -> int | None:
+    """Read one complete decimal or dotted 32-bit autonomous system number."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value if 1 <= value <= MAX_AS_NUMBER else None
+    if not isinstance(value, str):
+        return None
+    match = _AS_NUMBER.fullmatch(value)
+    if match is None:
+        return None
+    high, low = match.groups()
+    number = int(high)
+    if low is not None:
+        if number > 65535 or int(low) > 65535:
+            return None
+        number = number * 65536 + int(low)
+    return number if 1 <= number <= MAX_AS_NUMBER else None
 
 
 GLOBAL_RESETS = frozenset({"local_as", "remote_as", "enabled"})
@@ -2183,7 +2187,6 @@ _CONFIG_NEIGHBOR_FIELDS = frozenset({"remote_as", "shutdown", "description_prese
 # projects as it did before.
 _CONFIG_OPTIONAL = frozenset({"configured_through", "shutdown_graceful", "peer_group_shutdown", "family_shutdown"})
 _CONFIG_FAMILY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}(?: [a-z0-9][a-z0-9-]{0,31}){0,2}")
-_CONFIG_ASN = re.compile(r"(\d{1,10})(?:\.(\d{1,5}))?")
 # A one-word family header names unicast on IOS-XE and EOS.
 _UNICAST_WORDS = frozenset({"ipv4", "ipv6", "vpnv4", "vpnv6"})
 
@@ -2337,13 +2340,9 @@ def _config_scope():
 
 
 def _config_asn(text, fail, number):
-    match = _CONFIG_ASN.fullmatch(text)
-    if match is not None:
-        high, low = match.groups()
-        value = int(high) if low is None else (int(high) * 65536 + int(low) if int(high) <= 65535
-                                               and int(low) <= 65535 else 0)
-        if 1 <= value <= MAX_AS_NUMBER:
-            return value
+    value = parse_as_number(text)
+    if value is not None:
+        return value
     raise fail(number, "an AS number this parser cannot read")
 
 
@@ -2615,7 +2614,7 @@ def parse_neighbor_detail(raw):
     headers = [line for line in content if re.match(r"BGP\s+neighbor\s+is\b", line.lstrip(), re.IGNORECASE)]
     if header is None or len(headers) != 1:
         return {"neighbors": {}}
-    peer, remote_as = _configured_peer(header["peer"]), _detail_asn(header["asn"])
+    peer, remote_as = _configured_peer(header["peer"]), parse_as_number(header["asn"])
     if peer is None or peer != header["peer"] or "." not in peer or remote_as is None:
         return {"neighbors": {}}
     # Explicit context must agree with this default-cell read, even when the
@@ -2651,16 +2650,6 @@ def parse_neighbor_detail(raw):
     if state is not None and timer in {"running", "none"}:
         record["state"] = state
     return {"neighbors": {peer: record}}
-
-
-def _detail_asn(text):
-    match = _CONFIG_ASN.fullmatch(text)
-    if match is None:
-        return None
-    high, low = match.groups()
-    value = int(high) if low is None else (int(high) * 65536 + int(low) if int(high) <= 65535 and int(low) <= 65535
-                                           else 0)
-    return value if 1 <= value <= MAX_AS_NUMBER else None
 
 
 def validate_neighbor_detail(value: Any, label: str = "bgp neighbor detail") -> None:

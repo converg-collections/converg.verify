@@ -1,0 +1,3 @@
+bugfixes:
+  - Read decimal and dotted IOS BGP autonomous system numbers as complete values.
+  - Report deletion coverage only for populations enumerated at both the baseline and the final read.

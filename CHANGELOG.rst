@@ -16,7 +16,7 @@ Minor Changes
 -------------
 
 - A PASS always states what was proven and over which domain. A refuted claim fails. An empty verification scope cannot pass.
-- A coverage leaf reads ``verified`` only when an obligation proves it. A leaf that no obligation proves is never reported as verified.
+- A coverage leaf marked ``verified`` has a linked check. The finding records whether the observation proved or refuted it, or left it unknown.
 - A task skipped by ``when`` configured nothing. It is not unclaimed coverage, whatever its arguments look like.
 - An address field in a ``cisco.ios.ios_l3_interfaces`` task is verified only by the device check of the address slot that field wrote.
 - BGP global modules support the ``replaced`` state. converg reads the configuration to check that neighbors the task did not name are gone, and on EOS also VRF blocks the task did not name. An attribute that a replaced task resets and converg does not claim stays unclaimed with the reason ``no_platform_default``.

@@ -19,8 +19,8 @@ releases:
       minor_changes:
       - A PASS always states what was proven and over which domain. A refuted claim
         fails. An empty verification scope cannot pass.
-      - A coverage leaf reads ``verified`` only when an obligation proves it. A leaf
-        that no obligation proves is never reported as verified.
+      - A coverage leaf marked ``verified`` has a linked check. The finding records whether
+        the observation proved or refuted it, or left it unknown.
       - A task skipped by ``when`` configured nothing. It is not unclaimed coverage,
         whatever its arguments look like.
       - An address field in a ``cisco.ios.ios_l3_interfaces`` task is verified only

@@ -371,7 +371,60 @@ def test_unhealthy_baseline_with_healthy_read_stays_a_point_claim(monkeypatch):
 def test_deletion_coverage_stays_one_safe_line_on_a_large_fleet():
     devices = sorted(f'leaf-{index:03d}.' + '.'.join(['segment-ab'] * 10) + '.example' for index in range(50))
     assert all(len(device) <= 128 for device in devices)
-    text = preservation._deletion_coverage(devices, set(devices[:10]))
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+    compared = {(device, 'bgp', bgp.CELL) for device in devices[:10]}
+    text = preservation._deletion_coverage(devices, set(devices[:10]), compared, set())
     assert 'deletions covered on ' in text and 'and 7 more (baseline)' in text
     assert 'and 37 more: no baseline; add the converg.verify.baseline play before the first change' in text
     assert artifact._safe_message(text, 'preservation.open.detail') == text
+
+
+@pytest.mark.parametrize('baseline_source', ['configuration', 'empty-summary'])
+def test_deletion_coverage_needs_the_same_enumeration_at_both_ends(baseline_source):
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+    from test_baseline import FIXTURES
+
+    plan, fragment = planned(document())
+    def reader(command, timeout):
+        if baseline_source == 'configuration' and command == 'show running-config | section ^router bgp':
+            return (FIXTURES / 'bgp_config/ios_no_default_ipv4.txt').read_text()
+        if baseline_source == 'empty-summary' and command == 'show bgp ipv4 unicast summary':
+            text = (FIXTURES / 'ios_bgp_summary_established.txt').read_text()
+            return text[:text.index('10.100.0.2 ')]
+        raise RuntimeError('fixture read unavailable')
+
+    doc = baseline.collect('ios-01', IOS, reader, now=lambda: 1)
+    assert sum(not obs['error'] for obs in doc['observations']) == 1
+    eos = document('eos')
+    second, eos_fragment = planned(eos)
+    plan.devices.extend(second.devices)
+    plan.packs.update(second.packs)
+    plan.reads.extend(second.reads)
+    plan.intents.extend(second.intents)
+    plan.obligations.extend(second.obligations)
+    plan.baseline = baseline.seal([doc, eos], plan.devices, 2)
+    sealed = {**plan.to_dict(), 'digest': plan.digest()}
+    for current in (fragment, eos_fragment):
+        current['plan_digest'] = sealed['digest']
+    result = deciding.reconcile(sealed, [fragment, eos_fragment], baseline=[doc, eos])
+    assert result.preservation is not None, result.summary
+    detail = result.preservation['open'][0]['detail']
+    if baseline_source == 'empty-summary':
+        assert 'deletions covered on eos-01, ios-01' in detail
+    else:
+        assert 'deletions unchecked for bgp' in detail and 'on ios-01' in detail
+        assert 'deletions compared for 1 other population' in detail
+        assert any(f['status'] == 'UNKNOWN' and f['peer'] is None and f['category'] == 'bgp'
+                   and all(f[k] == v for k, v in bgp.CELL.dimensions) for f in result.preservation['findings'])
+    body, _ = deciding.build_body_and_counts(sealed, [fragment, eos_fragment, doc, eos])
+    assert artifact.recomputed_result(result, body)['preservation'] == result.preservation
+
+
+def test_partial_deletion_summary_names_the_unchecked_population():
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import bgp
+    checked = {('ios-01', 'bgp', bgp.CELL)}
+    other_vrf = type(bgp.CELL).from_dict({**bgp.CELL.to_dict(), 'vrf': 'blue'})
+    unchecked = {('ios-01', 'bgp', other_vrf)}
+    detail = preservation._deletion_coverage(['ios-01'], {'ios-01'}, checked, unchecked)
+    assert 'deletions unchecked for bgp' in detail and 'vrf=blue' in detail
+    assert 'deletions compared for 1' in detail and 'deletions covered on ios-01' not in detail

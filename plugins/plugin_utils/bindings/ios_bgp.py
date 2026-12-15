@@ -39,6 +39,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils.categories.bgp impo
     NEIGHBOR_DETAIL_READ,
     PROCESS_RESETS,
     BgpGlobalAdapter,
+    parse_as_number,
     parse_neighbor_detail,
     project_config,
     validate_config,
@@ -71,7 +72,7 @@ def _age(rendering, state):
     return age
 
 
-_LOCAL_AS = re.compile(r"\blocal AS number (?P<local_as>\d+)\b")
+_LOCAL_AS = re.compile(r"\blocal AS number (?P<local_as>\S+)")
 _IPV4_ADDRESS = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
 
 
@@ -87,6 +88,10 @@ def _summary(raw: str) -> dict:
             "the output has no local AS line"
         )
 
+    local_as = parse_as_number(local_as_match.group("local_as"))
+    if local_as is None:
+        raise PackError(f"{PLATFORM.pack_name} could not read {BGP_SUMMARY}: invalid local AS")
+
     neighbors: dict[str, dict] = {}
     for line in text.splitlines():
         fields = line.split()
@@ -98,7 +103,8 @@ def _summary(raw: str) -> dict:
         peer, remote_as = fields[0], fields[2]
         if peer in neighbors:
             raise PackError(f"{PLATFORM.pack_name} neighbor {peer} has a duplicate summary row")
-        if not remote_as.isdigit():
+        remote_as = parse_as_number(remote_as)
+        if remote_as is None:
             raise PackError(
                 f"{PLATFORM.pack_name} could not read {BGP_SUMMARY}: "
                 f"neighbor {peer} has an invalid remote AS"
@@ -115,13 +121,13 @@ def _summary(raw: str) -> dict:
         neighbors[peer] = {
             "state": state,
             "raw_state": session_value,
-            "remote_as": int(remote_as),
+            "remote_as": remote_as,
             "prefixes": prefixes,
             "age": _age(fields[8], state),
         }
 
     return {
-        "local_as": int(local_as_match.group("local_as")),
+        "local_as": local_as,
         "neighbors": neighbors,
     }
 

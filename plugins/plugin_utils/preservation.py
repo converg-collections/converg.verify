@@ -582,12 +582,25 @@ def _named(devices: list[str]) -> str:
     return shown + (f" and {hidden} more" if hidden > 0 else "")
 
 
-def _deletion_coverage(devices: list[str], baselined) -> str:
-    covered = [device for device in devices if device in baselined]
+def _deletion_coverage(devices, baselined, compared, unchecked):
     missing = [device for device in devices if device not in baselined]
+    if unchecked:
+        device, category, cell = min(unchecked)
+        domain = ", ".join(f"{key}={value}" for key, value in cell.dimensions)
+        scope = f"{category} ({domain})" if domain else category
+        others = f" and {len(unchecked) - 1} more populations" if len(unchecked) > 1 else ""
+        parts = [(f"deletions unchecked for {scope} on {device}{others}: "
+                 "the baseline and final reads must enumerate the same population")]
+        if compared:
+            noun = "population" if len(compared) == 1 else "populations"
+            parts.append(f"deletions compared for {len(compared)} other {noun}")
+        if missing:
+            parts.append(f"{len(missing)} devices without a baseline")
+        return "; ".join(parts)
     parts = []
-    if covered:
-        parts.append(f"deletions covered on {_named(covered)} (baseline)")
+    if compared:
+        covered = sorted({device for device, _category, _cell in compared})
+        parts.append(f"deletions covered on {_named(covered)} (baseline) for the evaluated populations")
     if missing:
         parts.append(f"deletions not covered on {_named(missing)}: no baseline; "
                      "add the converg.verify.baseline play before the first change")
@@ -632,11 +645,14 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
            for _category, cell in domains):
         descriptions = [f"{category.name}: {category.describe_domain(cell)}" for category, cell in domains]
         report["open"][1]["detail"] = "The plan reads " + "; ".join(descriptions) + ". Every other cell is open."
-    report["open"][0]["detail"] = _deletion_coverage(sorted(devices), index.baseline_devices)
+    unchecked = set()
     report["open"][0]["closing_evidence"] = "Add the converg.verify.baseline play before the first change."
+    compared = set()
     for device in sorted(devices):
         groups = {(item.category, item.cell): item
                   for item in obligations if item.device == device and isinstance(item.cell, Cell)}
+        if device in index.baseline_devices:
+            unchecked.update((device, category, cell) for category, cell in groups)
         start = context["started_monotonic"]
         for reference, obs in index.observations.items():
             if obs.device != device:
@@ -735,13 +751,30 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                                                    obligation=obligation, claim=claim))
             base = _baseline_obligation(obligations, obligation, index)
             before = index.baseline(base)
-            if problem is None and before is not None and before.family is not None and before.family.enumerated:
+            final_reads = index.records_for(obligation) if before is not None else ()
+            comparable = (problem is None and entry is not None and entry.error is None
+                          and entry.family is not None and entry.family.enumerated
+                          and before is not None and before.error is None and before.family is not None
+                          and before.family.enumerated and _population_reads(obligation, index)
+                          and final_reads
+                          and all(obs.error is None or obs.error in EXPIRED for obs in final_reads))
+            if comparable:
+                if all(_population_status(category.preservation, fact) is not RowStatus.UNKNOWN
+                       for family in (before.family, entry.family) for fact in family.records):
+                    unchecked.discard((device, obligation.category, obligation.cell))
+                    compared.add((device, obligation.category, obligation.cell))
                 final_keys = {fact.subject for fact in entry.family.records}
                 deleted = [fact for fact in before.family.records if fact.subject not in final_keys | named
                            and _population_status(category.preservation, fact) is not RowStatus.REFUTED]
                 for fact in sorted(deleted, key=lambda fact: fact.subject):
                     report["findings"].append(_finding(device, fact.subject.key, reference, index, policy, start,
                                                        obligation=obligation, claim=claim, base=base))
+            if (device, obligation.category, obligation.cell) in unchecked:
+                report["findings"].append(_finding(
+                    device, None, reference, index, policy, start,
+                    ("population_undetermined", "Deletion coverage requires comparable baseline and final populations."),
+                    obligation=obligation, claim=claim,
+                ))
             for peer in peers:
                 finding = _finding(device, peer, reference, index, policy, start, problem,
                                    obligation=obligation, claim=claim, base=base)
@@ -755,6 +788,7 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
                     finding = _named_kept_finding(device, peer, direct, index, policy, start)
                     if finding is not None:
                         report["findings"].append(finding)
+    report["open"][0]["detail"] = _deletion_coverage(sorted(devices), index.baseline_devices, compared, unchecked)
     for item in report["findings"]:
         report["counts"][item["status"].lower()] = report["counts"].get(item["status"].lower(), 0) + 1
     if NAMED_COUNT in report["counts"]:
@@ -762,19 +796,26 @@ def evaluate(context: dict, devices: list[str], index: FactIndex,
     return report
 
 
-def _baseline_obligation(obligations, obligation, index):
-    """The obligation whose reads give a family its baseline: the group obligation when the
-    baseline covers it, else the first obligation of the same family that it covers.
+def _population_reads(obligation, index):
+    """Identify the sealed reads that enumerate this population."""
+    reads = (index.reads[ref] for ref in obligation.reads if ref in index.reads)
+    return {read.read for read in reads if read.device == obligation.device
+            and bindings.read_for(read.platform, read.read_id, read.cell).enumerates}
 
-    A parameterised read is never in a baseline, so a group obligation that holds one (a routed
-    member claim) would otherwise leave the whole family without a baseline. With none covered,
-    the group obligation is kept and the family has no baseline, as before.
-    """
-    if index.baseline(obligation) is not None:
+
+def _baseline_obligation(obligations, obligation, index):
+    """A lookup may be absent from the baseline. Both ends still need the same population reads."""
+    if not index.baseline_devices or index.baseline(obligation) is not None:
         return obligation
+    population = _population_reads(obligation, index)
     family = (obligation.device, obligation.category, obligation.cell)
-    return next((item for item in obligations if (item.device, item.category, item.cell) == family
-                 and index.baseline(item) is not None), obligation)
+    for item in obligations:
+        if ((item.device, item.category, item.cell) == family and population
+                and _population_reads(item, index) == population):
+            before = index.baseline(item)
+            if before is not None and before.error is None and before.family is not None and before.family.enumerated:
+                return item
+    return obligation
 
 
 def _baseline_reference(index, base, reference):
@@ -1294,10 +1335,8 @@ def _baseline_finding(item, category, fact, obligation, index, policy, start, re
     baseline = index.baseline(base)
     spec = category.preservation
     source = index.witness_source(obligation, spec.witness)
-    if baseline is None:
+    if baseline is None or baseline.error is not None or baseline.family is None or not baseline.family.enumerated:
         return None
-    if baseline.error is not None or baseline.family is None or not baseline.family.enumerated:
-        return _gap(item, "baseline_read_failed")
     subject = SubjectKey(obligation.device, obligation.cell, item["peer"])
     prior = baseline.family.get(subject)
     evidence = _baseline_evidence(index, base, prior, _baseline_reference(index, base, reference))

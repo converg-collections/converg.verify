@@ -60,3 +60,25 @@ def test_baseline_role_anchors_and_replays(replay, vendor):
     checked = spool.recompute_witness(run.run, run.root / 'evidence' / public['artifact']['filename'])
     assert checked['head'] == witness['head']
     assert checked['documents'][name] == plan['baseline'][run.host]['sha256']
+
+
+def test_clock_only_baseline_leaves_deletions_unchecked(replay):
+    def opening(playbook, root):
+        playbook.insert(0, {'name': 'Read baseline with only the clock available', 'hosts': 'eos-01',
+                            'gather_facts': False, 'vars': {'converg_test_fixture': 'unavailable.json'},
+                            'roles': ['converg.verify.baseline']})
+
+    run = run_playbook(replay, vendor='eos', transform=opening)
+    assert run.process.returncode == 0, run.output
+    document = json.loads((run.run / f'{baseline.document_name(run.host)}.json').read_text())
+    read_ids = {read['read']: read['read_id'] for read in document['reads']}
+    assert [read_ids[obs['read']] for obs in document['observations'] if obs['error'] is None] == ['platform.clock']
+    public = json.loads((run.root / 'published.json').read_text())
+    assert public['status'] == 'PASS'
+    assert 'deletions unchecked for bgp' in public['summary']
+    assert public['preservation']['counts']['unknown'] > 0
+    plan = json.loads((run.run / 'plan.json').read_text())
+    fragments = [json.loads(path.read_text()) for path in run.run.glob('observations_*.json')]
+    decision = deciding.reconcile(plan, fragments, baseline=[document])
+    body, _ = deciding.build_body_and_counts(plan, [*fragments, document])
+    assert artifact.recomputed_result(decision, body)['preservation'] == public['preservation']

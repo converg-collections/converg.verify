@@ -17,6 +17,31 @@ The [glossary](../glossary.md) defines the other terms. The
 [supported modules page](supported-modules.md) lists every module, state and
 field converg can claim.
 
+## Verification ends at the sealed task count
+
+The verdict covers configuration tasks recorded before the verification role
+sealed the plan. A later configuration task, including a delegated task in
+`post_tasks`, can change the device after a PASS. Checking retained evidence
+still verifies the earlier verdict. Run verification after the last configuration
+task in the job. Reporting and evidence retention can follow it.
+
+## IOS dotted autonomous system numbers in older evidence
+
+Earlier release candidates could read IOS local AS `1.10` as `1`. The correct
+decimal value is `65546`. A retained summary may store only the parsed number.
+If IOS used dotted notation, run verification again with the corrected collection
+to establish the local AS. Checking the old evidence confirms the value stored
+by that earlier run.
+
+## Deletion coverage compares two observations
+
+A population is the set of subjects a read lists for one device, service and
+scope, such as BGP neighbors in one address family and VRF. Deletion coverage
+requires complete, comparable reads of that population before and after the
+change. A readable device clock only establishes timing. A missing population
+read leaves deletion coverage unchecked, even if the requested change passes.
+A subject can also disappear and return between the two reads.
+
 ## EOS: converg does not read IPv6 addresses
 
 converg 0.1.0 reads IPv6 addresses on IOS-XE only.

@@ -19,7 +19,7 @@ you write code.
 
 The tests and `scripts/sanity.sh` run Ansible from a virtual environment named
 `.venv-dev` in the repository root. Use a supported ansible-core and Python pair
-from the [compatibility guide](docs/user/compatibility.md).
+from the [compatibility guide](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/compatibility.md).
 
 ```sh
 python3.13 -m venv .venv-dev
@@ -35,7 +35,7 @@ ln -s "$HOME/.ansible/collections/ansible_collections/kubernetes" .collections/a
 `collections-floor.yml` pins the lowest vendor collection versions converg is
 tested with. `collections-newest.yml` installs the newest releases. The
 `.collections` tree makes this checkout importable as `converg.verify`, which the
-commands in [Extend converg](docs/contributors/extending.md) need. The tests create
+commands in [Extend converg](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/contributors/extending.md) need. The tests create
 the `converg/verify` link themselves if it is missing.
 
 ## Checks
@@ -113,7 +113,7 @@ changelog fragment. A final job named `checks` passes only when every other job
 passed. A separate required check named `text policy` runs on every pull request
 and every push to main; see [Text policy](#text-policy). These checks do not
 certify live device behavior.
-[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the fast ones before each
+[`.pre-commit-config.yaml`](https://github.com/converg-collections/converg.verify/blob/v0.1.0/.pre-commit-config.yaml) runs the fast ones before each
 commit if you install pre-commit.
 
 ## When your change alters recorded behavior
@@ -156,8 +156,8 @@ regenerate the reference after review.
 
 `tests/kit/README.md` describes the recording format. Historical oracle sources
 are archived with their original commit IDs and file hashes; see
-[the source record](tests/kit/oracle/SOURCES.md). Intentional test identity changes
-are listed in [`tests/kit/metadata-corrections.json`](tests/kit/metadata-corrections.json).
+[the source record](https://github.com/converg-collections/converg.verify/blob/v0.1.0/tests/kit/oracle/SOURCES.md). Intentional test identity changes
+are listed in [`tests/kit/metadata-corrections.json`](https://github.com/converg-collections/converg.verify/blob/v0.1.0/tests/kit/metadata-corrections.json).
 Each names one exact collection entry, and the comparison still fails any other
 membership change.
 
@@ -194,11 +194,11 @@ breaks it and names the test that catches it.
 
 ## Extend converg
 
-[Extend converg](docs/contributors/extending.md) explains how to add a field, a
+[Extend converg](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/contributors/extending.md) explains how to add a field, a
 resource module, a platform or a service: the adapters, categories, packs and
 bindings, how to record a device capture, and the rule that every claim is
 certified by a real capture. Regenerate the [supported modules
-page](docs/user/supported-modules.md) after such a change:
+page](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/supported-modules.md) after such a change:
 
 ```sh
 .venv-dev/bin/python scripts/supported_modules.py
