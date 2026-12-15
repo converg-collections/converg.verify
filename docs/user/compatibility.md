@@ -12,11 +12,11 @@ It is tested with these vendor collection versions:
 
 | Collection | Lowest tested | Newest fingerprinted |
 | --- | --- | --- |
-| `ansible.netcommon` | 8.6.0 | 8.8.0 |
+| `ansible.netcommon` | 8.6.0 | 8.8.1 |
 | `ansible.utils` | 6.0.3 | not fingerprinted |
 | `cisco.ios` | 11.4.2 | 11.7.1 |
 | `arista.eos` | 12.2.0 | 12.3.0 |
-| `kubernetes.core` | 6.6.0 | 6.6.0 |
+| `kubernetes.core` | 6.6.0 | 7.0.0 |
 
 The lowest versions are pinned in `tests/requirements/collections-floor.yml`.
 CI also installs the newest release of every collection on each run and every
