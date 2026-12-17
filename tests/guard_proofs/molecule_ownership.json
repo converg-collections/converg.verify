@@ -1,5 +1,12 @@
 [
   [
+    "example-preserves-eos-routing",
+    "plugins/plugin_utils/packs/molecule.py",
+    "disabled = f\"no ip routing vrf {vrf}\"",
+    "disabled = f\"ip routing vrf {vrf}\"",
+    "tests/integration/test_molecule_safety.py::test_eos_default_routing_is_limited_to_the_new_vrf[extra1-False]"
+  ],
+  [
     "example-requires-trusted-keys",
     "plugins/action/molecule_snapshot.py",
     "and options.get(\"host_key_auto_add\") is False",

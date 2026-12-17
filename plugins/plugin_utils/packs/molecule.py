@@ -120,6 +120,11 @@ def without_change(row, variables, owned):
                                  "route-target export " + str(variables["vrf_rt_export"]),
                                  "route-target import " + str(variables["vrf_rt_import"])})
             drop_block(lines, header, children, {rd})
+            # EOS adds this top-level default when it creates a VRF.
+            # Removing the new VRF also removes that exact line.
+            disabled = f"no ip routing vrf {vrf}"
+            if not is_ios and disabled in lines:
+                lines.remove(disabled)
             address = ipaddress.IPv4Interface(variables["vrf_loopback_address"])
             allowed.add(("vrf forwarding " if is_ios else "vrf ") + vrf)
             allowed.add("ip address " + (f"{address.ip} {address.netmask}" if is_ios else str(address)))
