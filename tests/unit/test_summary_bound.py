@@ -143,6 +143,52 @@ def test_intent_domains_give_way_last(monkeypatch):
     assert summary == verdict.bounded_summary(summary.split('; scope: ', 1)[0], scope, result)
 
 
+@pytest.mark.parametrize('status', ['PASS', 'FAIL'])
+def test_openshift_scope_survives_a_shortened_mixed_summary(monkeypatch, status):
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import advertisement
+
+    report = report_for(monkeypatch, 20)
+    count = int(status == 'PASS')
+    domains = [{'category': f'synthetic{number:02d}', 'cell': cell.to_dict(), 'obligations': 1, 'proven': count}
+               for number in range(20) for cell in sorted(CELLS)]
+    scope = verdict.Verdict('FAIL', CODE, preservation=report).scope
+    intent = scope['intent']
+    intent.update(domains=domains, domain=verdict.render_domains(domains))
+    assert 'external router' not in verdict.bounded_summary(CODE, scope, report)
+    domains.insert(0, {'category': 'advertisement', 'cell': advertisement.CELL.to_dict(),
+                       'kind': advertisement.REALIZED, 'obligations': 1, 'proven': count})
+    keys = [str(i) for i in range(len(domains))]
+    intent.update(domain=verdict.render_domains(domains), obligations=keys, proven=keys if count else [])
+    base = ('61 obligations met' if count else CODE) + ' detail' * 400
+    summary = verdict.bounded_summary(base, scope, report)
+    assert len(summary) <= verdict.SUMMARY_LIMIT and CUT_MARKER in summary
+    assert 'more domains' in summary
+    assert summary.count('OpenShift route checks cover the cluster only. '
+                         'Converg did not check this route on the external router.') == 1
+    verdict.validate_scope(scope, summary, report, status)
+
+
+def test_mixed_fail_cannot_move_proof_between_claim_kinds():
+    from ansible_collections.converg.verify.plugins.plugin_utils.categories import advertisement
+    from ansible_collections.converg.verify.plugins.plugin_utils.records import Finding
+
+    cell = advertisement.CELL.to_dict()
+    plan = {'obligations': [
+        {'category': 'advertisement', 'kind': kind, 'cell': cell, 'obligation_id': key, 'device': 'sno'}
+        for key, kind in [('config', advertisement.CONFIGURED), ('route', advertisement.REALIZED)]]}
+    domains = verdict.plan_domains(plan)
+    domains[0]['proven'], domains[1]['proven'] = 1, 0
+    findings = [Finding('config', 'sno', 'met'), Finding('route', 'sno', 'failed')]
+    decision = verdict.Verdict('FAIL', CODE, findings=findings, domains=domains)
+    verdict.validate_scope(decision.scope, decision.summary, None, 'FAIL', plan=plan)
+    stored = decision.scope['intent']
+    stored['domains'][0]['proven'], stored['domains'][1]['proven'] = 0, 1
+    stored['domain'] = verdict.render_domains(stored['domains'])
+    with pytest.raises(ValueError, match='proof counts'):
+        verdict.validate_scope(decision.scope, verdict.bounded_summary(CODE, decision.scope, None),
+                               None, 'FAIL', plan=plan)
+
+
 def swapped(platform, tmp_path):
     """Decide the live observations with the current rules and scope descriptions."""
     decision = replay(platform, tmp_path)

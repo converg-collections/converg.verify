@@ -52,8 +52,11 @@ def replay(root, case):
     resource = (bodies['routeadvertisements']['items'] or
                 json.loads((FIXTURES / 'baseline.json').read_text())['routeadvertisements']['items'])[0]
     failed = case.startswith('case-c7')
-    (root / 'configured.json').write_text(json.dumps({'changed': not failed, 'failed': failed,
-        'result': resource, **({'msg': 'recorded API rejection'} if failed else {})}))
+    if failed:
+        for field in ('uid', 'generation', 'resourceVersion'):
+            resource['metadata'].pop(field, None)
+    response = {'msg': 'recorded API rejection'} if failed else {'result': resource}
+    (root / 'configured.json').write_text(json.dumps({'changed': not failed, 'failed': failed, **response}))
     kubeconfig = root / 'reader.json'
     kubeconfig.write_text(json.dumps({'apiVersion': 'v1', 'kind': 'Config',
         'clusters': [{'name': 'cluster', 'cluster': {'server': 'https://cluster.example:6443'}}],
@@ -97,7 +100,16 @@ def replay(root, case):
         for path in directory.rglob('*'):
             if path.is_file():
                 assert TOKEN.encode() not in path.read_bytes() and SECRET.encode() not in path.read_bytes(), path
-    if not failed:
+    notice = 'OpenShift route checks cover the cluster only. Converg did not check this route on the external router.'
+    assert notice in published['summary']
+    assert any(notice in line and 'converg ' + published['status'] + ':' in line
+               for line in result.stdout.splitlines())
+    if failed:
+        assert published['failure_codes'] == ['AUTOMATION_FAILED', 'NO_VERIFIABLE_INTENT']
+        assert 'No check ran for the failed task' in published['summary']
+        assert not published['scope']['intent']['obligations']
+        assert not (root / 'calls.jsonl').exists()
+    else:
         calls = [json.loads(line) for line in (root / 'calls.jsonl').read_text().splitlines()]
         assert len(calls) >= 21 and len({call['path'] for call in calls}) == 7
         if case == 'case-c10-stale-then-fresh':

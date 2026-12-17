@@ -19,6 +19,7 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     observing,
     planning,
     spool,
+    verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import api_reader
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings import (
@@ -42,6 +43,7 @@ FIXTURES = Path(__file__).parent / 'fixtures' / 'cluster'
 SECRET = 'test-secret'
 OBSERVE_DEVICE = observing.observe_device
 API_READER = api_reader.Reader
+NOTICE = "OpenShift route checks cover the cluster only. Converg did not check this route on the external router."
 
 
 @pytest.fixture
@@ -106,7 +108,7 @@ def collect_baseline(monkeypatch, kubeconfig, data, clock):
 
 
 def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None, change=None, tamper=None,
-            outcome=None, baseline=None, before_observe=None, after_observe=None):
+            outcome=None, baseline=None, before_observe=None, after_observe=None, mode='enforce'):
     """Observe, decide and enforce one sealed plan; ``baseline`` is the cluster read before the change."""
     plan = plan or plan_for(data)
     paths = dict(zip(binding.PATHS, category.READ_NAMES))
@@ -187,7 +189,7 @@ def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None,
         if tamper is not None:
             tamper(run)
         try:
-            enforced = action(enforce_action, monkeypatch).run()
+            enforced = action(enforce_action, monkeypatch, args={'mode': mode}).run()
         except AnsibleError as exc:
             error = str(exc)
             enforced = None
@@ -198,7 +200,7 @@ def execute(monkeypatch, tmp_path, kubeconfig, data, *, plan=None, failure=None,
         if outcome is not None:
             outcome['error'] = error
         if tamper is None:
-            assert (enforced is not None) == (result.status == 'PASS'), error
+            assert (enforced is not None) == (mode == 'audit' or result.status == 'PASS'), error
         return result, calls, fragment, sealed
     finally:
         spool.close_run()
@@ -233,10 +235,47 @@ def test_planted_secret_through_observe_publish_enforce(monkeypatch, tmp_path, k
     ('case-c9-frr-pod-restart', 'PASS'), ('case-c10-ra-spec-update-generation', 'PASS'),
 ])
 def test_recorded_cluster_cases(monkeypatch, tmp_path, kubeconfig, name, expected):
-    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies(name))
+    outcome = {}
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies(name), outcome=outcome)
     assert result.status == expected, result.summary
+    assert result.summary.count(NOTICE) == 1
+    assert outcome['published']['summary'] == result.summary
+    assert 'OpenShift RouteAdvertisements' in outcome['published']['scope']['intent']['domain']
     if expected == 'FAIL':
         assert 'CONVERGENCE_TIMEOUT' in result.codes
+        assert NOTICE in outcome['error']
+
+
+def test_openshift_scope_audit_retains_failure(monkeypatch, tmp_path, kubeconfig):
+    outcome = {}
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig,
+                              bodies('case-c1-ra-selects-no-frrconfiguration'), mode='audit', outcome=outcome)
+    assert result.status == 'FAIL' and outcome['error'] is None
+    assert NOTICE in outcome['published']['summary']
+
+
+@pytest.mark.parametrize('edit', ['remove', 'mislead', 'wrong-kind'])
+def test_openshift_scope_enforcement(monkeypatch, tmp_path, kubeconfig, edit):
+    outcome = {}
+
+    def tamper(run):
+        record = spool.read_document(run, 'verdict')
+        if edit == 'wrong-kind':
+            intent = record['scope']['intent']
+            intent['domains'][0]['kind'] = category.RECEIVED
+            intent['domain'] = verdict.render_domains(intent['domains'])
+            record['summary'] = verdict.bounded_summary(record['summary'].split('; scope: ')[0],
+                                                        record['scope'], record['preservation'])
+        else:
+            replacement = '' if edit == 'remove' else 'The external router installed the route.'
+            record['summary'] = record['summary'].replace(NOTICE, replacement)
+        (run.path / 'verdict.json').write_text(json.dumps(record))
+        # Re-anchor just the test fixture to exercise the independent plan check.
+        anchor_run(run)
+
+    execute(monkeypatch, tmp_path, kubeconfig, bodies(), tamper=tamper, outcome=outcome)
+    expected = 'domains differ from the sealed plan' if edit == 'wrong-kind' else 'summary must display'
+    assert expected in str(outcome['error'])
 
 
 def test_uid_mismatch_is_integrity_failure(monkeypatch, tmp_path, kubeconfig):
@@ -268,6 +307,7 @@ def test_truncated_list_never_proves(monkeypatch, tmp_path, kubeconfig):
     result, _, fragment, _ = execute(monkeypatch, tmp_path, kubeconfig, data)
     assert result.status == 'FAIL' and 'OBSERVATION_FAILED' in result.codes
     assert 'cluster_list_truncated' in json.dumps(fragment)
+    assert NOTICE in result.summary
 
 
 @pytest.mark.parametrize('kind', category.READ_NAMES)
@@ -547,6 +587,8 @@ def test_withdrawn_after_delete_passes(monkeypatch, tmp_path, kubeconfig):
     assert [item.kind for item in plan.obligations] == ['advertisement.withdrawn']
     result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('lifecycle-a-after-delete'), plan=plan)
     assert result.status == 'PASS', result.summary
+    assert 'checks for any selections unique to the deleted' in result.scope['intent']['domain']
+    assert NOTICE in result.summary
     details = withdrawn_details(result)
     assert 'absent from the enumerating read' in details
     assert 'no RouteAdvertisements of this name exists' in details
@@ -587,6 +629,8 @@ def test_withdrawn_generated_object_naming_the_deleted_owner_fails(monkeypatch, 
 def test_withdrawn_while_another_owner_selects_everything_passes_empty(monkeypatch, tmp_path, kubeconfig):
     result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, remaining_second(), plan=withdrawal_plan())
     assert result.status == 'PASS', result.summary
+    assert 'checks for any selections unique to the deleted' in result.scope['intent']['domain']
+    assert NOTICE in result.summary
     assert 'every combination the deleted object selected is still selected by another RouteAdvertisements' in (
         withdrawn_details(result))
 
