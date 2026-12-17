@@ -144,11 +144,13 @@ class Plan:
     baseline: dict | None = None
     # The versioned proof section; present only when a migrated action reached composition.
     proof: dict | None = None
+    unchecked: set[str] = field(default_factory=set)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             **({"baseline": self.baseline} if self.baseline is not None else {}),
             **({"proof": self.proof} if self.proof is not None else {}),
+            **({"unchecked": sorted(self.unchecked)} if self.unchecked else {}),
             "run_id": self.run_id,
             "observation_started_at": self.observation_started_at,
             "devices": list(self.devices),
@@ -383,6 +385,11 @@ def check_sealed(plan: Any) -> None:
     if not isinstance(plan, dict):
         raise PlanIntegrityError("sealed plan integrity failed: malformed document")
     try:
+        unchecked = plan.get("unchecked", [])
+        if (not isinstance(unchecked, list) or not all(isinstance(name, str) for name in unchecked)
+                or unchecked != sorted(set(unchecked))
+                or any(not categories.get(name.partition(".")[0]).kind(name).scope_notice for name in unchecked)):
+            raise ValueError("invalid unchecked claims")
         coverage_record.validate(plan.get("coverage"))
     except (ValueError, TypeError) as error:
         raise PlanIntegrityError("sealed plan integrity failed: invalid coverage") from error
@@ -484,6 +491,13 @@ def _check_envelope(plan: dict, records: list[dict], devices: list[str], stored_
 SOURCE_MISMATCH = "the plan's source ledger does not match the sealed capture"
 
 
+def _unchecked(task):
+    from ansible_collections.converg.verify.plugins.plugin_utils import adapters
+
+    project = getattr(adapters.for_action(task.action), "unchecked_kinds", None)
+    return project(task.fields) if project is not None else set()
+
+
 def verify_source(plan: Any, seal: Any, records: list) -> list[str]:
     """Check the plan's source ledger against the sealed task stream; return the problems.
 
@@ -520,6 +534,7 @@ def verify_source(plan: Any, seal: Any, records: list) -> list[str]:
         return {item["category"] for item in trace.expressions.values()}
 
     migrated, others = [], []
+    unchecked = set()
     for item in sealed:
         try:
             task = captured_task(item)
@@ -529,7 +544,10 @@ def verify_source(plan: Any, seal: Any, records: list) -> list[str]:
         if adapter is None:
             continue
         hosts = {name: adapter.platform for name in (task.host, task.inventory_host) if name}
-        if classify.classify(task, hosts).klass != classify.SUPPORTED_CONFIG:
+        klass = classify.classify(task, hosts).klass
+        if klass == classify.AUTOMATION_FAILED:
+            unchecked.update(_unchecked(task))
+        if klass != classify.SUPPORTED_CONFIG:
             continue
         if not proof.is_migrated(task.action):
             others.append((task, adapter))
@@ -537,6 +555,8 @@ def verify_source(plan: Any, seal: Any, records: list) -> list[str]:
             fail(f"task {task.sequence} runs a migrated action without current proof metadata")
         else:
             migrated.append(task)
+    if isinstance(plan, dict) and sorted(unchecked) != plan.get("unchecked", []):
+        return fail("unchecked claims differ from failed tasks")
     section = plan.get("proof") if isinstance(plan, dict) else None
     stored = section if isinstance(section, dict) else {}
     traced = {item.get("category") for item in stored.get("expressions") or [] if isinstance(item, dict)}
@@ -726,6 +746,7 @@ def _assemble_plan(
             pass
         elif result.klass == classify.AUTOMATION_FAILED:
             plan.problems.append(("AUTOMATION_FAILED", result.reason))
+            plan.unchecked.update(_unchecked(task))
         elif result.klass == classify.PLATFORM_CONFLICT:
             plan.problems.append(("INTEGRITY_FAILED", result.reason))
         elif result.klass == classify.UNSUPPORTED:

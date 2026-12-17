@@ -11,15 +11,18 @@ from ansible_collections.converg.verify.plugins.plugin_utils import (
     engine,
     planning,
     spool,
+    verdict,
 )
 from ansible_collections.converg.verify.plugins.plugin_utils import baseline as baseline_record
 from ansible_collections.converg.verify.plugins.plugin_utils.bindings.k8s_intake import WITHHELD
 from ansible_collections.converg.verify.plugins.plugin_utils.categories import (
     advertisement as category,
 )
+from support.ledger import anchor_run
 from test_capture import callback as capture_callback
 from test_capture import make_result
 from test_cluster_advertisement import (
+    NOTICE,
     SECRET,
     absent_task,
     bodies,
@@ -259,6 +262,80 @@ def test_inline_returned_identity_must_be_unambiguous(problem):
     fields = adapters.for_action('kubernetes.core.k8s').extract(
         {'state': 'present', 'resource_definition': resource}, {'result': results})
     assert fields['invalid'] == ['resource_definition'] and not fields['objects']
+
+
+def test_configuration_only_scope(callback, kubeconfig, monkeypatch, tmp_path):
+    data = bodies()
+    provider = next(obj for obj in data['frrconfigurations']['items'] if obj['metadata']['name'] == 'provider-eos')
+    args = {'resource_definition': provider, 'state': 'present'}
+    plan = recorded_plan(callback, kubeconfig, [{'action': 'kubernetes.core.k8s',
+        'resolved_action': 'kubernetes.core.k8s', 'task_name': 'Configure FRR', 'task_no_log': False,
+        'task_check_mode': False, 'args': args, 'payload': {'result': provider,
+        'invocation': {'module_args': args}}, 'hook': 'ok'}])
+    assert [item.kind for item in plan.obligations] == ['advertisement.configured']
+    result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, data, plan=plan)
+    assert result.status == 'PASS', result.summary
+    assert 'FRRConfiguration settings only' in result.scope['intent']['domain']
+    assert 'FRRConfiguration settings only' in result.summary
+    assert 'realization' not in result.summary
+    assert NOTICE in result.summary
+
+
+@pytest.mark.parametrize('kind', ['routeadvertisements', 'no-result', 'other', 'other-version'])
+def test_failed_api_task_scope(callback, kubeconfig, kind):
+    resource = bodies()['routeadvertisements']['items'][0]
+    if kind == 'other':
+        resource = {'apiVersion': 'v1', 'kind': 'ConfigMap', 'metadata': {'name': 'other'}}
+    if kind == 'other-version':
+        resource['apiVersion'] = 'example.invalid/v1'
+    if kind != 'routeadvertisements':
+        for field in ('uid', 'generation', 'resourceVersion'):
+            resource['metadata'].pop(field, None)
+    args = {'resource_definition': resource, 'state': 'present'}
+    payload = {'invocation': {'module_args': args}}
+    if kind == 'routeadvertisements':
+        payload['result'] = resource
+    send(callback, {'action': 'kubernetes.core.k8s', 'resolved_action': 'kubernetes.core.k8s',
+        'task_name': 'OpenShift RouteAdvertisements', 'task_no_log': False, 'task_check_mode': False,
+        'args': args, 'payload': payload, 'hook': 'failed'})
+    plan = planning.build_plan(spool.read_tasks(spool.current_run()),
+        {'sno': {'converg_platform': 'openshift', **kubeconfig}}, preservation_enabled=False)
+    assert not plan.obligations and not plan.reads
+    assert [code for code, _ in plan.problems] == ['AUTOMATION_FAILED']
+    assert plan.to_dict().get('unchecked', []) == ([] if kind.startswith('other') else ['advertisement.realized'])
+
+
+@pytest.mark.parametrize('mode', ['audit', 'enforce'])
+def test_mixed_failure_cannot_assign_configuration_proof_to_route(callback, kubeconfig, monkeypatch, tmp_path, mode):
+    data = bodies()
+    provider = next(obj for obj in data['frrconfigurations']['items'] if obj['metadata']['name'] == 'provider-eos')
+    resources = [provider, data['routeadvertisements']['items'][0]]
+    records = []
+    for resource in resources:
+        args = {'resource_definition': resource, 'state': 'present'}
+        records.append({'action': 'kubernetes.core.k8s', 'resolved_action': 'kubernetes.core.k8s',
+            'task_name': resource['kind'], 'task_no_log': False, 'task_check_mode': False,
+            'args': args, 'payload': {'result': resource, 'invocation': {'module_args': args}}, 'hook': 'ok'})
+    plan = recorded_plan(callback, kubeconfig, records)
+    data['frrnodestates']['items'] = []
+    outcome = {}
+
+    def swap(run):
+        record = spool.read_document(run, 'verdict')
+        assert record['status'] == 'FAIL' and record['summary'].count(NOTICE) == 1
+        intent = record['scope']['intent']
+        config, route = intent['domains']
+        assert (config['kind'], config['proven']) == (category.CONFIGURED, 1)
+        assert (route['kind'], route['proven']) == (category.REALIZED, 0)
+        config['proven'], route['proven'] = 0, 1
+        intent['domain'] = verdict.render_domains(intent['domains'])
+        record['summary'] = verdict.bounded_summary(record['summary'].split('; scope: ')[0],
+                                                    record['scope'], record['preservation'])
+        (run.path / 'verdict.json').write_text(json.dumps(record))
+        anchor_run(run)
+
+    execute(monkeypatch, tmp_path, kubeconfig, data, plan=plan, tamper=swap, outcome=outcome, mode=mode)
+    assert 'proof counts' in str(outcome['error'])
 
 
 def test_partial_inline_definition_keeps_unspecified_stored_fields(callback, kubeconfig, monkeypatch, tmp_path):

@@ -419,6 +419,9 @@ class CallbackModule(CallbackBase):
         fields = {}
         if adapter is not None and available:
             written = adapting.written_paths(adapter, raw_args)
+            # The failure hook can receive a result without the failed flag.
+            if failed or unreachable:
+                result_payload = {**result_payload, "failed": True}
             fields = (adapter.extract(args, result=result_payload, written=written)
                       if getattr(adapter, "accepts_result", False) else adapter.extract(args, written=written))
             if written is None:

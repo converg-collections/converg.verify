@@ -79,6 +79,7 @@ class Verdict:
 
     coverage: list[dict] = field(default_factory=list)
     domains: list[dict] = field(default_factory=list)
+    unchecked: tuple[str, ...] = ()
     scope: dict = field(init=False)
 
     def __post_init__(self):
@@ -101,6 +102,7 @@ class Verdict:
         object.__setattr__(self, "domains", domains)
         scope = {
             "intent": {
+                **({"unchecked": list(self.unchecked)} if self.unchecked else {}),
                 "domain": domain,
                 "domains": deepcopy(domains),
                 "devices": sorted({f.device for f in self.findings}
@@ -131,6 +133,21 @@ def unproven(decision: Verdict, detail: str) -> Verdict:
     return replace(decision, findings=findings, domains=[{**domain, "proven": 0} for domain in decision.domains])
 
 
+def _domain_group(groups, category, cell, kind):
+    """Use the same grouping for observed results and the independently sealed plan."""
+    declaration = get(category)
+    specific = any(item.scope_label for item in declaration.kinds)
+    key = (category, tuple(sorted(cell.items())), kind if specific else "")
+    if key not in groups:
+        domain = {"category": category, "cell": dict(cell), "obligations": 0}
+        if specific:
+            declaration.kind(kind)
+            domain["kind"] = kind
+        groups[key] = domain
+    groups[key]["obligations"] += 1
+    return groups[key]
+
+
 def _covered_domains(obligations: list[Obligation], findings: list[Finding]) -> list[dict]:
     groups = {}
     try:
@@ -144,17 +161,14 @@ def _covered_domains(obligations: list[Obligation], findings: list[Finding]) -> 
         for item in obligations:
             if item.obligation_id not in status:
                 return []
-            key = (item.category, item.cell.dimensions)
-            domain = groups.setdefault(key, {"category": item.category, "cell": item.cell.to_dict(),
-                                             "obligations": 0, "proven": 0})
-            domain["obligations"] += 1
-            domain["proven"] += status[item.obligation_id] == "met"
+            domain = _domain_group(groups, item.category, item.cell.to_dict(), item.kind)
+            domain["proven"] = domain.get("proven", 0) + (status[item.obligation_id] == "met")
         return [groups[key] for key in sorted(groups)]
     except (AttributeError, TypeError, ValueError):
         return []
 
 
-def plan_domains(plan: object) -> list[dict]:
+def plan_domains(plan: object, *, proven: set | None = None) -> list[dict]:
     """Group a sealed plan's obligations into the cells it actually covers."""
     if not isinstance(plan, dict) or not isinstance(plan.get("obligations"), list):
         raise TypeError("sealed plan has no obligations")
@@ -163,10 +177,9 @@ def plan_domains(plan: object) -> list[dict]:
         if (not isinstance(item, dict) or not isinstance(item.get("category"), str)
                 or not isinstance(item.get("cell"), dict)):
             raise TypeError("sealed plan obligation has no category cell")
-        key = (item["category"], tuple(sorted(item["cell"].items())))
-        domain = groups.setdefault(key, {"category": item["category"],
-                                         "cell": dict(item["cell"]), "obligations": 0})
-        domain["obligations"] += 1
+        group = _domain_group(groups, item["category"], item["cell"], item.get("kind"))
+        if proven is not None:
+            group["proven"] = group.get("proven", 0) + (item.get("obligation_id") in proven)
     return [groups[key] for key in sorted(groups)]
 
 
@@ -192,7 +205,7 @@ def _domain_descriptions(domains: object) -> list[str]:
     keys, descriptions = [], []
     for domain in domains:
         if (not isinstance(domain, dict)
-                or set(domain) != {"category", "cell", "obligations", "proven"}
+                or set(domain) - {"kind"} != {"category", "cell", "obligations", "proven"}
                 or not isinstance(domain["category"], str)
                 or not isinstance(domain["cell"], dict)
                 or any(not isinstance(key, str) or not isinstance(value, str) or not value
@@ -206,9 +219,17 @@ def _domain_descriptions(domains: object) -> list[str]:
         cell = Cell.from_dict(domain["cell"])
         if set(domain["cell"]) != set(category.cells):
             raise ValueError("intent domain has invalid cell dimensions")
-        keys.append((category.name, cell.dimensions))
+        if any(item.scope_label for item in category.kinds):
+            label = category.kind(domain.get("kind")).scope_label
+            if not label:
+                raise ValueError("missing claim scope label")
+        else:
+            if "kind" in domain:
+                raise ValueError("unexpected claim kind in intent domain")
+            label = category.describe_domain(cell)
+        keys.append((category.name, cell.dimensions, domain.get("kind", "")))
         descriptions.append(f"{domain['proven']}/{domain['obligations']} obligations proven for "
-                            + category.describe_domain(cell))
+                            + label)
     if keys != sorted(set(keys)):
         raise ValueError("intent domains must be unique and sorted")
     return descriptions
@@ -220,6 +241,14 @@ def scope_text(scope: dict) -> str:
 
 def _scope_text(scope: dict, domain: str, preserved: str, named: int = UNCLAIMED_NAMED) -> str:
     intent = scope["intent"]
+    # Reserve space for limits from the full set of checks even when the
+    # displayed list of domains must be shortened.
+    kinds = [item["kind"] for item in intent["domains"] if "kind" in item]
+    notices = {}
+    for name in [*kinds, *intent.get("unchecked", [])]:
+        notice = get(name.partition(".")[0]).kind(name).scope_notice
+        if notice:
+            notices[notice] = None
     labels = {"point": "read", "points": "sampled reads",
               "interval": "certified interval", "none": "none"}
     evidence = ", ".join(labels[item] for item in intent["evidence_scopes"]) or "none"
@@ -239,7 +268,9 @@ def _scope_text(scope: dict, domain: str, preserved: str, named: int = UNCLAIMED
                 item["reason"] == "no_reader_for_cell" for item in scope["unclaimed"]) else "")
             + ("; no certified enumeration" if any(
                 item["reason"] == "no_certified_enumeration" for item in scope["unclaimed"]) else "")
-            + unclaimed_names(scope["unclaimed"], named))
+            + unclaimed_names(scope["unclaimed"], named)
+            + (". No check ran for the failed task" if intent.get("unchecked") else "")
+            + (". " + " ".join(notices) if notices else ""))
 
 
 def unclaimed_names(records: list[dict], named: int = UNCLAIMED_NAMED) -> str:
@@ -343,13 +374,21 @@ def validate_scope(scope: object, summary: object, report: dict | None, status: 
     if any(item["disposition"] != "unclaimed" for item in scope["unclaimed"]):
         raise ValueError("unclaimed scope contains a claimed record")
     intent = scope["intent"]
-    if (not isinstance(intent, dict) or set(intent) != {
+    if (not isinstance(intent, dict) or set(intent) - {"unchecked"} != {
             "domain", "domains", "devices", "obligations", "proven", "evidence_scopes"}
             or any(not isinstance(intent[key], list) for key in
                    ("devices", "obligations", "proven", "evidence_scopes"))
             or not set(intent["proven"]) <= set(intent["obligations"])
+            or len(set(intent["proven"])) != len(intent["proven"])
+            or len(set(intent["obligations"])) != len(intent["obligations"])
             or not set(intent["evidence_scopes"]) <= {"none", "point", "points", "interval"}):
         raise ValueError("invalid intent scope")
+    if "unchecked" in intent:
+        names = intent["unchecked"]
+        if (status != "FAIL" or not isinstance(names, list) or not names
+                or not all(isinstance(name, str) for name in names) or sorted(set(names)) != names
+                or any(not get(name.partition(".")[0]).kind(name).scope_notice for name in names)):
+            raise ValueError("invalid unchecked claims")
     domain = render_domains(intent["domains"])
     if intent["domain"] != domain:
         raise ValueError("intent domain differs from its covered domains")
@@ -361,15 +400,15 @@ def validate_scope(scope: object, summary: object, report: dict | None, status: 
     if plan is not None:
         # Registry membership and matching totals cannot tell whether a declared cell
         # is the cell that was actually read. Only the sealed plan can.
-        covered = plan_domains(plan)
-        declared = [{key: value for key, value in domain.items() if key != "proven"}
-                    for domain in intent["domains"]]
-        if declared != covered:
-            raise ValueError("intent domains differ from the sealed plan")
+        if intent.get("unchecked", []) != plan.get("unchecked", []):
+            raise ValueError("unchecked claims differ from the sealed plan")
         planned = {item["obligation_id"] for item in plan["obligations"]
                    if isinstance(item.get("obligation_id"), str)}
         if not set(intent["obligations"]) <= planned:
             raise ValueError("intent names an obligation the sealed plan never carried")
+        covered = plan_domains(plan, proven=set(intent["proven"]))
+        if intent["domains"] != covered:
+            raise ValueError("intent domains differ from the sealed plan or proof counts")
         if not set(intent["devices"]) <= plan_devices(plan):
             raise ValueError("intent names a device the sealed plan never touched")
     if status == "PASS" and (not intent["obligations"]

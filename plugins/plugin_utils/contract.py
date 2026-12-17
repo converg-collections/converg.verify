@@ -994,6 +994,9 @@ class ClaimKind:
     # The witness field whose certified age can license an interval for this kind's temporal
     # rows. None: sampled points at most. Derivation checks the kind's rows agree.
     witness: str | None = None
+    # Distinguish claims in the same cell when they prove different things.
+    scope_label: str | None = None
+    scope_notice: str | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "reads", tuple(self.reads))

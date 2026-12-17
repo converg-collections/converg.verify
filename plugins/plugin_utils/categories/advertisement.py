@@ -929,17 +929,28 @@ def decode_router(device, values, cell, *, unreadable):
     return c.FamilyFacts(tuple(records))
 
 
+CLUSTER_NOTICE = ("OpenShift route checks cover the cluster only. "
+                  "Converg did not check this route on the external router.")
+
+
 CATEGORY = c.Category(
     "advertisement",
     ("vrf", "afi", "safi"),
     ATTRIBUTES,
     FIELDS,
-    (c.ClaimKind(REALIZED, READS, True), c.ClaimKind(CONFIGURED, READS), c.ClaimKind(WITHDRAWN, READS, True),
-     c.ClaimKind(RECEIVED, ROUTER_READS, True)),
+    (c.ClaimKind(REALIZED, READS, True, scope_label="OpenShift RouteAdvertisements on the cluster",
+                 scope_notice=CLUSTER_NOTICE),
+     c.ClaimKind(CONFIGURED, READS, scope_label="OpenShift FRRConfiguration settings only",
+                 scope_notice=CLUSTER_NOTICE),
+     c.ClaimKind(WITHDRAWN, READS, True,
+                 scope_label="cluster object absence and checks for any selections unique to the deleted "
+                             "RouteAdvertisements object",
+                 scope_notice=CLUSTER_NOTICE),
+     c.ClaimKind(RECEIVED, ROUTER_READS, True, scope_label="receipt on the selected router")),
     omega,
     rows_for,
     decode,
-    lambda cell: "cluster advertisement configuration and realization",
+    lambda cell: "route advertisement checks",
     key_domain,
     c.PreservationSpec(
         c.Health("realized", c.Equals(True)),

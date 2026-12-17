@@ -1,0 +1,5 @@
+bugfixes:
+  - OpenShift summaries and saved results distinguish route checks on the cluster from FRRConfiguration settings and deletion checks. A PASS can occur even when the external router rejects the route or installs a different one.
+  - The OpenShift limit stays visible in shortened summaries. Enforcement checks the reported proof counts against the original plan.
+known_issues:
+  - Check receipt, installation and withdrawal separately on the external router. Adding the router to inventory does not extend the OpenShift check.

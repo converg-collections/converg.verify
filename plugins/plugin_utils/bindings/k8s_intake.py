@@ -234,6 +234,18 @@ class Adapter:
     proof_entry_pattern = r"objects\[\d+\]"
     proof_state_paths = frozenset({"state"})
 
+    @staticmethod
+    def unchecked_kinds(fields):
+        """Identify failed writes from projected objects, never the task name."""
+        kinds = set()
+        requested = list(fields.get("requested_kinds", ()))
+        requested.extend(obj.get("record_kind") for obj in fields.get("objects", ()) if isinstance(obj, Mapping))
+        if "routeadvertisements" in requested:
+            kinds.add(a.WITHDRAWN if fields.get("state") == "absent" else a.REALIZED)
+        if "frrconfiguration" in requested:
+            kinds.add(a.CONFIGURED)
+        return kinds
+
     def __init__(self, action, patch=False):
         self.action = action
         self.patch = patch
@@ -268,6 +280,15 @@ class Adapter:
                 fields["target"][key] = value if isinstance(value, str) else WITHHELD
         located = dict(located_definitions(args.get("resource_definition", args.get("definition"))))
         definitions = list(located.values())
+        if (result or {}).get("failed"):
+            # A rejected create has no server identity. Keep only known kinds
+            # for the failure notice. These never create an obligation.
+            requested = {(version, kind) for version, kind in KINDS
+                         if (args.get("api_version"), args.get("kind")) == (version, kind)
+                         or any((obj.get("apiVersion"), obj.get("kind")) == (version, kind)
+                                for obj in definitions)}
+            if requested:
+                fields["requested_kinds"] = sorted(KINDS[key] for key in requested)
         returned = objects((result or {}).get("result")) or objects((result or {}).get("results"))
         source = returned or definitions
         if state == "absent":

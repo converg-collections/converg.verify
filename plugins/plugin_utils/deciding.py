@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 from ansible_collections.converg.verify.plugins.plugin_utils import (
@@ -516,5 +517,7 @@ def reconcile(plan: dict, fragments: list[dict], *, run_id: str | None = None,
     except (TypeError, ValueError, KeyError, AttributeError) as error:
         _problem(problems, f"preservation integrity failed: {error}")
         decision = verdict.decide(obligations, index, problems, coverage=plan.get("coverage", []), policy=policy)
+    if plan.get("unchecked"):
+        decision = replace(decision, unchecked=tuple(plan["unchecked"]))
     # No finding over obligations that differ from their intents counts as proven.
     return verdict.unproven(decision, mismatch[0]) if mismatch else decision
