@@ -97,7 +97,13 @@ def without_change(row, variables, owned):
         expected = f"neighbor {peer} remote-as {variables['bgp_peer_as']}"
         matches = [s for s in lines if s.strip() == expected]
         require(len(matches) == 1, "expected neighbor was not confirmed")
-        lines.remove(matches[0])
+        index = lines.index(matches[0])
+        del lines[index]
+        # IOS-XE can create the IPv4 family when adding its first neighbor.
+        # Accept only the complete block for this peer, with no other settings.
+        activation = [" address-family ipv4", f"  neighbor {peer} activate", " exit-address-family"]
+        if is_ios and lines[index:index + len(activation)] == activation:
+            del lines[index:index + len(activation)]
     else:
         loop = "interface " + variables["vrf_loopback"]
         description = "description converg example loopback"

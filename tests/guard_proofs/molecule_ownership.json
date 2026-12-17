@@ -1,5 +1,19 @@
 [
   [
+    "example-requires-trusted-keys",
+    "plugins/action/molecule_snapshot.py",
+    "and options.get(\"host_key_auto_add\") is False",
+    "and True",
+    "tests/integration/test_molecule_safety.py::test_unsafe_ssh_handoff_stops_before_read[override3]"
+  ],
+  [
+    "example-only-exact-activation",
+    "plugins/plugin_utils/packs/molecule.py",
+    "if is_ios and lines[index:index + len(activation)] == activation:",
+    "if is_ios:",
+    "tests/integration/test_molecule_safety.py::test_only_ios_default_activation_belongs_to_the_example"
+  ],
+  [
     "example-distinct-endpoints",
     "extensions/molecule/shared/action_plugins/example_guard.py",
     "for key in (\"endpoint\", \"device\")",

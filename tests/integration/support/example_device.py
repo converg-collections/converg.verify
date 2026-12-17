@@ -31,7 +31,11 @@ class ActionModule(ActionBase):
                     config = config.replace(" no ip address\n", "")
                     config = config.replace("interface Loopback101\n description converg example loopback\n", "")
                 if line.startswith("no neighbor "):
-                    config = config.replace(f" neighbor {task_vars['bgp_peer_address']} remote-as {task_vars['bgp_peer_as']}\n", "")
+                    peer = task_vars["bgp_peer_address"]
+                    config = config.replace(f" neighbor {peer} remote-as {task_vars['bgp_peer_as']}\n", "")
+                    config = config.replace(
+                        f" address-family ipv4\n  neighbor {peer} activate\n exit-address-family\n", ""
+                    )
                 if line.startswith("no vrf "):
                     config = config.replace(f"{line[3:]}\n rd {task_vars['vrf_rd']}\n", "")
             path.write_text(config)
@@ -41,7 +45,10 @@ class ActionModule(ActionBase):
         vendor = "ios" if task_vars["ansible_network_os"] == "cisco.ios.ios" else "eos"
         if os.environ.get("EXAMPLE_SIMULATE_WRITE") and task_vars.get(f"example_{vendor}_change", {}).get("changed"):
             if "bgp_peer_address" in task_vars:
-                addition = f" neighbor {task_vars['bgp_peer_address']} remote-as {task_vars['bgp_peer_as']}\n"
+                peer = task_vars["bgp_peer_address"]
+                addition = f" neighbor {peer} remote-as {task_vars['bgp_peer_as']}\n"
+                if vendor == "ios":
+                    addition += f" address-family ipv4\n  neighbor {peer} activate\n exit-address-family\n"
             else:
                 kind = "definition" if vendor == "ios" else "instance"
                 addition = f"vrf {kind} CV_A\n rd {task_vars['vrf_rd']}\n"
