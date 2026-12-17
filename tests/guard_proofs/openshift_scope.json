@@ -1,0 +1,23 @@
+[
+  [
+    "openshift-scope-notice",
+    "plugins/plugin_utils/verdict.py",
+    "        if notice:\n            notices[notice] = None",
+    "        if False:\n            notices[notice] = None",
+    "tests/unit/test_cluster_advertisement.py::test_openshift_scope_audit_retains_failure"
+  ],
+  [
+    "openshift-scope-counts",
+    "plugins/plugin_utils/verdict.py",
+    "        if intent[\"domains\"] != covered:",
+    "        if False:",
+    "tests/unit/test_summary_bound.py::test_mixed_fail_cannot_move_proof_between_claim_kinds"
+  ],
+  [
+    "openshift-scope-truncated",
+    "plugins/plugin_utils/verdict.py",
+    "        if notice:\n            notices[notice] = None",
+    "        if False:\n            notices[notice] = None",
+    "tests/unit/test_summary_bound.py::test_openshift_scope_survives_a_shortened_mixed_summary[PASS]"
+  ]
+]

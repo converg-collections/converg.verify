@@ -170,7 +170,7 @@
   [
     "scope-cells-bound-to-plan",
     "plugins/plugin_utils/verdict.py",
-    "        if declared != covered:",
+    "        if intent[\"domains\"] != covered:",
     "        if False:",
     "tests/unit/test_scoped_pass.py::test_scope_cannot_claim_a_cell_the_sealed_plan_never_covered"
   ],
