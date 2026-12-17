@@ -56,6 +56,8 @@ INTERFACES = Read(interface_blocks.PLATFORM_INTERFACES, Cell(),
                   True, (), enumerates=False, key_domain=interface_blocks.interface_key,
                   schema=interface_blocks.validate_projection)
 
+FACTS = "cisco.ios.ios_facts"
+
 PLATFORM = Platform(
     platform="cisco.ios.ios",
     aliases=("ios",),
@@ -63,7 +65,7 @@ PLATFORM = Platform(
     pack_name="converg.verify.ios",
     version="0.1.0",
     read_module="cisco.ios.ios_command",
-    read_only_actions=("cisco.ios.ios_facts",),
+    read_only_actions=(FACTS,),
     shared_reads=(CLOCK, INTERFACES),
 )
 

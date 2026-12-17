@@ -139,6 +139,24 @@ def test_unsafe_logging_stops_before_read(tmp_path, args, settings):
     assert not lab.calls and "logging" in lab.output
 
 
+@pytest.mark.parametrize("collision", ["endpoint", "serial"])
+def test_bgp_pair_requires_two_distinct_devices(tmp_path, collision):
+    lab = Lab(tmp_path, "bgp-neighbor")
+    if collision == "endpoint":
+        inventory = yaml.safe_load(lab.inventory.read_text())
+        hosts = inventory["all"]["children"]["bgp_pair"]["hosts"]
+        hosts["eos-01"]["ansible_host"] = hosts["ios-01"]["ansible_host"]
+        lab.inventory.write_text(yaml.safe_dump(inventory))
+    else:
+        # Both simulated devices return the same serial number.
+        (tmp_path / "different-device").touch()
+    code = lab.run("prepare")
+    assert not lab.writes
+    assert code == 2 and "distinct devices" in lab.output, lab.output
+    assert "fake-other" not in lab.output
+    assert not (lab.directory.parent / ".converg-ownership/active.json").exists()
+
+
 @pytest.mark.parametrize("problem", ["missing", "mismatch", "group", "truncated", "limit"])
 def test_bgp_refuses_incomplete_or_conflicting_input(tmp_path, problem):
     lab = Lab(tmp_path, "bgp-neighbor")

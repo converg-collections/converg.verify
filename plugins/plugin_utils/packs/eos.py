@@ -54,6 +54,8 @@ INTERFACES = Read(interface_blocks.PLATFORM_INTERFACES, Cell(),
                   True, (), enumerates=False, key_domain=interface_blocks.interface_key,
                   schema=interface_blocks.validate_projection)
 
+FACTS = "arista.eos.eos_facts"
+
 PLATFORM = Platform(
     platform="arista.eos.eos",
     aliases=("eos",),
@@ -61,7 +63,7 @@ PLATFORM = Platform(
     pack_name="converg.verify.eos",
     version="0.1.0",
     read_module="arista.eos.eos_command",
-    read_only_actions=("arista.eos.eos_facts",),
+    read_only_actions=(FACTS,),
     shared_reads=(CLOCK, INTERFACES),
 )
 
