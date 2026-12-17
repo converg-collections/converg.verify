@@ -38,6 +38,8 @@ class ActionModule(ActionBase):
                     )
                 if line.startswith("no vrf "):
                     config = config.replace(f"{line[3:]}\n rd {task_vars['vrf_rd']}\n", "")
+                    if line.startswith("no vrf instance "):
+                        config = config.replace(f"no ip routing vrf {task_vars['vrf_name']}\n", "")
             path.write_text(config)
             return {"changed": True}
         # The vendor module stubs validate arguments without applying changes.
@@ -52,6 +54,8 @@ class ActionModule(ActionBase):
             else:
                 kind = "definition" if vendor == "ios" else "instance"
                 addition = f"vrf {kind} CV_A\n rd {task_vars['vrf_rd']}\n"
+                if vendor == "eos":
+                    addition += "no ip routing vrf CV_A\n"
             if addition not in config:
                 config = config.replace("end\n", addition + "end\n")
                 path.write_text(config)

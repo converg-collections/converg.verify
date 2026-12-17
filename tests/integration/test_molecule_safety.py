@@ -189,6 +189,28 @@ def test_only_ios_default_activation_belongs_to_the_example(vendor, activation, 
     assert (actual == digest(original)) is owned
 
 
+@pytest.mark.parametrize("extra,owned", [
+    (["no ip routing vrf CV_A"], True),
+    (["ip routing vrf CV_A"], False),
+    (["no ip routing vrf OTHER"], False),
+    (["no ip routing vrf CV_A", "no ip routing vrf CV_A"], False),
+    (["no ip routing vrf CV_A", "ip route vrf CV_A 192.0.2.0/24 Null0"], False),
+])
+def test_eos_default_routing_is_limited_to_the_new_vrf(extra, owned):
+    from ansible_collections.converg.verify.plugins.plugin_utils.packs.molecule import (
+        digest,
+        without_change,
+    )
+
+    settings = {"vrf_name": "CV_A", "vrf_rd": "65002:101", "vrf_loopback": "Loopback101",
+                "vrf_loopback_address": "10.202.1.1/24"}
+    config = ["vrf instance CV_A", "   rd 65002:101", "interface Loopback101",
+              "   description converg example loopback", "   vrf CV_A", "   ip address 10.202.1.1/24",
+              *extra, "end"]
+    actual = without_change({"vendor": "eos", "config": config}, settings, "vrf")
+    assert (actual == digest(["end"])) is owned
+
+
 @pytest.mark.parametrize("collision", ["endpoint", "serial"])
 def test_bgp_pair_requires_two_distinct_devices(tmp_path, collision):
     lab = Lab(tmp_path, "bgp-neighbor")
