@@ -78,6 +78,7 @@ def test_records_carry_an_evidence_level_and_the_current_normalizer():
     assert set(levels.values()) <= set(vf.EVIDENCE)
     assert levels[("cisco.ios", "11.4.2")] == levels[("arista.eos", "12.2.0")] == "lab_captures"
     assert levels[("cisco.ios", "11.7.0")] == levels[("arista.eos", "12.3.0")] == "option_list_only"
+    assert levels[("cisco.ios", "12.0.0")] == "option_list_only"
     # No capture note records the kubernetes.core version the cluster captures used.
     assert levels[("kubernetes.core", "6.6.0")] == levels[("community.okd", "6.0.0")] == (
         "fingerprint_only")
@@ -359,16 +360,34 @@ def test_a_chain_needs_every_link_and_works_both_ways():
     assert ledger.covers("cisco.ios", "x.py", "a", "d")
 
 
+def assert_ios_review(verdicts, report, version, *, complete):
+    """The test record covers only ios.py. Real changes in other files stay visible."""
+    edited = f"cisco.ios {IOS_PY}"
+    for action in ("cisco.ios.ios_lacp", "cisco.ios.ios_vrf"):
+        item = verdicts[action]
+        pending = [] if complete else [edited]
+        if version == "12.0.0" and action == "cisco.ios.ios_lacp":
+            # IOS 12 adds facts and removes a legacy BGP monitoring option.
+            # The legacy VRF module does not import either shared file.
+            pending.extend([
+                "cisco.ios plugins/module_utils/network/ios/facts/facts.py",
+                "cisco.ios plugins/module_utils/network/ios/utils/utils.py",
+            ])
+        status = "changed" if pending else "reviewed"
+        assert item.against == LAB_IOS[0]
+        assert item.status == status, report
+        assert sorted(item.files) == sorted(pending), report
+        assert item.levels == (["shared"] if pending else []), report
+        assert (edited in item.reviewed) == complete, report
+        assert f"  {status:<10} {action} vs {LAB_IOS[0]}" in report
+
+
 def test_a_recorded_change_makes_the_action_reviewed(ios_copy):
-    target, _version, _unmeasured = ios_copy
+    target, version, _unmeasured = ios_copy
     before = hash_of(target / IOS_PY)
     edit(target / IOS_PY, "def ", FIRST)
     verdicts, report = lab_report(target, ledger_with(change(IOS_PY, before, hash_of(target / IOS_PY))))
-    for action in ("cisco.ios.ios_lacp", "cisco.ios.ios_vrf"):
-        assert verdicts[action].status == "reviewed", report
-        assert verdicts[action].against == LAB_IOS[0]
-        assert f"cisco.ios {IOS_PY}" in verdicts[action].reviewed
-    assert f"  reviewed   cisco.ios.ios_lacp vs {LAB_IOS[0]}" in report
+    assert_ios_review(verdicts, report, version, complete=True)
     assert all(f"cisco.ios {IOS_PY}" not in item.files for item in verdicts.values())
 
 
@@ -396,7 +415,7 @@ def test_a_draft_record_does_not_count(ios_copy):
 
 
 def test_a_missing_link_in_a_chain_keeps_the_action_changed(ios_copy):
-    target, _version, _unmeasured = ios_copy
+    target, version, _unmeasured = ios_copy
     first = hash_of(target / IOS_PY)
     edit(target / IOS_PY, "def ", FIRST)
     second = hash_of(target / IOS_PY)
@@ -404,10 +423,9 @@ def test_a_missing_link_in_a_chain_keeps_the_action_changed(ios_copy):
     third = hash_of(target / IOS_PY)
     whole, report = lab_report(target, ledger_with(change(IOS_PY, first, second),
                                                    change(IOS_PY, second, third)))
-    assert whole["cisco.ios.ios_lacp"].status == "reviewed", report
+    assert_ios_review(whole, report, version, complete=True)
     broken, report = lab_report(target, ledger_with(change(IOS_PY, second, third)))
-    assert broken["cisco.ios.ios_lacp"].status == "changed", report
-    assert broken["cisco.ios.ios_lacp"].files == [f"cisco.ios {IOS_PY}"], report
+    assert_ios_review(broken, report, version, complete=False)
 
 
 def test_lab_judgement_of_the_installed_collections(installed):

@@ -14,7 +14,7 @@ It is tested with these vendor collection versions:
 | --- | --- | --- |
 | `ansible.netcommon` | 8.6.0 | 8.8.1 |
 | `ansible.utils` | 6.0.3 | not fingerprinted |
-| `cisco.ios` | 11.4.2 | 11.7.1 |
+| `cisco.ios` | 11.4.2 | 12.0.0 |
 | `arista.eos` | 12.2.0 | 12.3.0 |
 | `kubernetes.core` | 6.6.0 | 7.0.0 |
 
@@ -25,6 +25,13 @@ A fingerprint is a hash of the vendor files that decide how an adapted module
 behaves. `plugins/plugin_utils/vendor_fingerprints.json` lists every fingerprinted
 release. `scripts/vendor_fingerprint.py compare` checks an installed release
 against that list and names every vendor file that changed, for review.
+
+The cisco.ios 12.0.0 checks cover module options and source files. See
+[coverage](coverage.md) for the versions tested on devices. In 12.0.0,
+`ios_bgp_global` rejects the old BGP Monitoring Protocol options
+`bmp.server`, `bmp.server_options` and `neighbors[].bmp_activate.server`.
+Use `bmp.servers` and `neighbors[].bmp_activate.servers` on that version.
+Converg does not verify monitoring server settings.
 
 The collection declares `ansible.netcommon` 8.6.0 or later. `arista.eos` 12.2.0
 declares 8.5.2 or later but needs 8.6.0, so an older netcommon breaks
