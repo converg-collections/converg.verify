@@ -2,15 +2,15 @@
   [
     "unclaimed-names-in-line",
     "plugins/plugin_utils/verdict.py",
-    "            + unclaimed_names(scope[\"unclaimed\"], named))",
-    "            + \"\")",
+    "            + unclaimed_names(scope[\"unclaimed\"], named)",
+    "            + \"\"",
     "tests/unit/test_unclaimed_names.py::test_one_unclaimed_task_is_named_after_its_count"
   ],
   [
     "unclaimed-names-recomputed",
     "plugins/plugin_utils/verdict.py",
-    "            + unclaimed_names(scope[\"unclaimed\"], named))",
-    "            + \"\")",
+    "            + unclaimed_names(scope[\"unclaimed\"], named)",
+    "            + \"\"",
     "tests/unit/test_unclaimed_names.py::test_recomputed_decision_names_the_same_entries"
   ],
   [
