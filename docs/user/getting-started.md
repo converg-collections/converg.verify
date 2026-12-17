@@ -1,10 +1,10 @@
 # Install converg
 
-Until 0.1.0 is on Galaxy, build and install it from a checkout of the repository.
+Build and install version 0.1.1 from the Git tag.
 Use a supported [Ansible and Python combination](compatibility.md).
 
 ```sh
-git clone https://github.com/converg-collections/converg.verify.git
+git clone --branch v0.1.1 https://github.com/converg-collections/converg.verify.git
 cd converg.verify
 python3.13 -m venv .venv-dev
 .venv-dev/bin/python -m pip install "ansible-core~=2.20.0"
@@ -12,8 +12,14 @@ python3.13 -m venv .venv-dev
     -r tests/requirements/collections-floor.yml
 mkdir -p .build
 .venv-dev/bin/ansible-galaxy collection build --output-path .build
-.venv-dev/bin/ansible-galaxy collection install .build/converg-verify-0.1.0.tar.gz --force
+.venv-dev/bin/ansible-galaxy collection install .build/converg-verify-0.1.1.tar.gz --force
 ```
+
+**The 0.1.0 Molecule examples can delete existing configuration.**
+An upgrade leaves copied playbooks in place. Keep the old working directory
+and its evidence. Copy the new `extensions` directory to a fresh directory.
+Use the [updated examples](../../extensions/molecule/README.md) on disposable
+devices only.
 
 Follow [Verify a network change](../docsite/rst/guide_verify.rst) to enable capture,
 create an inventory, make a change, and run verification. Keep the final

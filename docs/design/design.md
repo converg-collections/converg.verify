@@ -1,7 +1,7 @@
-# converg 0.1.0 design
+# converg 0.1.1 design
 
 Scope of this document: what converg is, what it must never do, how it works, and what
-0.1.0 covers. It is deliberately short. Anything not written here is an implementation
+0.1.1 covers. It is deliberately short. Anything not written here is an implementation
 decision, not a product decision.
 
 ## 1. What converg is
@@ -66,9 +66,9 @@ A hybrid of both adds surface without answering a question the capture path cann
 This choice matches converg's purpose. It also uses a stable public Ansible extension
 point and touches no Ansible internals.
 
-## 5. Release scope for 0.1.0
+## 5. Release scope for 0.1.1
 
-**Five services on two vendors.** 0.1.0 verifies BGP, VRF, ACLs, OSPF, and EtherChannel
+**Five services on two vendors.** 0.1.1 verifies BGP, VRF, ACLs, OSPF, and EtherChannel
 with LACP on Cisco IOS-XE and Arista EOS. The automation expresses each service through
 Ansible network resource modules:
 
@@ -92,20 +92,23 @@ feature.
 This is the release target, not a statement of what is built. The README states what
 the current build verifies.
 
-**OpenShift 4.22.** 0.1.0 also verifies BGP route advertisement on OpenShift 4.22. This
-is BGP reached through a different source of intent and a different transport. The
-intent is a RouteAdvertisements custom resource, which is a Kubernetes object that asks
-the cluster to advertise its networks over BGP. converg reads the cluster through the
-Kubernetes API: the status of that resource, the BGP configuration the cluster generated
-from it, and the per-node BGP state. The claim passes only when the advertised prefix is
-observed at the provider router, which converg reads as a network device. One claim
-carries evidence from the cluster and from the router. No published mapping exists
-between an OpenShift version and its shipped network behaviour, so the cluster readers
-are written against the shipped cluster and pinned by its payload commit, never against
-upstream source.
+**OpenShift 4.22.** The check covers the cluster only. The plan is sealed
+before observations start. The expected prefix and speaker become known
+from the cluster reads. The plan has no external router check, even when
+that router is in inventory. A router can reject the route or install a
+competing route while the cluster check passes.
 
-**Preservation across all of them.** For every service above, converg also checks that
-the change did not break something it never mentioned.
+A `RouteAdvertisements` object requests advertisement of cluster networks.
+Converg reads its status, generated BGP configuration and node state through
+the Kubernetes API. A `FRRConfiguration` claim covers settings only.
+Deletion checks cover object absence and any selections unique to it.
+Another object can keep a prefix selected. The summary and saved scope
+distinguish these checks. The router limit remains visible even when the
+summary omits individual checks.
+
+**Preservation across all of them.** For every service above, converg reports the scope of
+preservation checks and any exclusions. Cluster preservation does not
+establish the state of an external router.
 
 **What one run can hold.** Several subjects in one task, one subject across ordered
 tasks, and several devices and vendors in one run.
@@ -114,16 +117,16 @@ A task or field that converg cannot verify yet is listed in the result as unclai
 coverage, with the reason, and the summary line names it. It is never counted as proven. It does not block a PASS on
 the obligations converg did prove, and every PASS states exactly what it proved.
 
-**Not in 0.1.0.** These are planned for 0.2.0:
+**Not in 0.1.1.** These are planned for 0.2.0:
 
 - Line intake: CLI configuration lines, such as `ios_config`, and rendered templates,
   compiled into the same intent a resource module produces.
 - QoS, spanning tree, VRRP, and object tracking, which need line intake.
 - Juniper Junos and Nokia SR Linux, each to the same live bar.
 - AAP portability: a verdict that survives a job boundary.
-- Deletion and replacement states beyond what the five services express in 0.1.0.
+- Deletion and replacement states beyond what the five services express in 0.1.1.
 
-Also not in 0.1.0: general reachability testing, drift comparison, continuous monitoring,
+Also not in 0.1.1: general reachability testing, drift comparison, continuous monitoring,
 and automatic repair.
 
 ## 6. Architecture

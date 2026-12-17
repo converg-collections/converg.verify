@@ -10,7 +10,7 @@ argument_specs:
         The C(converg.verify.capture) callback must be enabled before the playbook
         starts. Without it there is no trusted capture and the role fails closed.
       - >-
-        Version 0.1.0 fixes the sampling policy in the sealed plan: wait 5 seconds
+        The sealed plan sets the sampling policy. Wait 5 seconds
         after seal before the first read, read every 5 seconds, require 3
         consecutive healthy samples, and allow 30 seconds for each read. The role
         does not accept sampling settings. Any future setting must be supplied at

@@ -57,7 +57,7 @@ class ActionModule(ActionBase):
                 body,
                 runtime={
                     "ansible_core": ansible.release.__version__,
-                    "collection": "converg.verify 0.1.0",
+                    "collection": "converg.verify 0.1.1",
                 },
                 capture=capture,
             )

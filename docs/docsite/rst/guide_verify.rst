@@ -205,6 +205,34 @@ callback's ``.converg`` directory), ``artifact_dir`` (the role's
 last evidence line, and refuses when a newer run never reached a verdict or
 reached one without a line in the log.
 
+Read an OpenShift result
+------------------------
+
+A PASS covers the cluster only. The job summary and the saved result say
+what remains unchecked, even when the summary is shortened.
+
+.. code-block:: text
+
+  OpenShift route checks cover the cluster only. Converg did not check this route on the external router.
+
+A router can reject the route or install another route. Adding the router
+to inventory does not extend the cluster check. Verify receipt from the
+expected speaker, installation and withdrawal separately on that router.
+
+Use ``converg_result.scope.intent.domains`` to identify each claim in a
+mixed job. The ``kind`` field distinguishes the OpenShift checks.
+
+- ``advertisement.realized`` covers the RouteAdvertisements object, generated
+  configuration and node state on the cluster.
+- ``advertisement.configured`` covers FRRConfiguration settings only.
+- ``advertisement.withdrawn`` checks object absence and any selections unique
+  to it. A prefix can remain advertised if another object selects it.
+
+If the API rejects the request, the failed task has no verified change.
+The result can list its unchecked claim in ``scope.intent.unchecked``.
+Audit mode retains the FAIL result even when the playbook continues.
+Checking older evidence cannot add observations to it.
+
 Test with Molecule
 ------------------
 

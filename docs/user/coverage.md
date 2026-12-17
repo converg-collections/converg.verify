@@ -2,8 +2,7 @@
 
 ## Release scope
 
-converg 0.1.0 is the first release. It verifies these services for the tasks and
-fields it admits:
+Version 0.1.1 verifies the following services for supported tasks and fields.
 
 - BGP: local and remote AS values, neighbor activation, established sessions,
   and administrative shutdown on IOS-XE and EOS.
@@ -18,11 +17,17 @@ fields it admits:
 - EtherChannel and LACP: bundle membership and mode, bundled state, LACP partner
   state, priorities and rate, plus supported IOS-XE bundle controls. Static
   bundles prove only the local member state.
-- OpenShift 4.22 route advertisement: RouteAdvertisements and FRRConfiguration
-  intent, current object status, generated configuration, per-node BGP state,
-  and the selected prefixes at the provider router. Deleting a
-  RouteAdvertisements object also checks withdrawal of its unique selections.
-  [OpenShift reader setup](openshift-reader.md) describes the cluster credentials.
+- OpenShift 4.22 checks cover the cluster only. For a `RouteAdvertisements`
+  object, converg reads its status, generated configuration and node BGP
+  state. A `FRRConfiguration` check covers settings only. Deletion checks
+  cover object absence and selections unique to that object. A prefix
+  selected by another object can remain advertised.
+  [OpenShift reader setup](openshift-reader.md) describes the credentials.
+
+**The external router is unchecked.** A cluster PASS can occur if the router
+rejects the route or installs a competing route. Adding the router to
+inventory does not change the check. Verify receipt, installation and
+withdrawal separately on the router.
 
 A field without an admitted claim stays visible as unclaimed coverage.
 Each result names the scope its reads can prove. [Known limits](known-limits.md)
@@ -67,12 +72,17 @@ ran against real devices and produced the expected PASS and FAIL verdicts.
   address, because IOS-XE gives every IPv6 interface an automatic one. An
   earlier build read the automatic address and failed the first two cases.
 
+The live results above used earlier builds. The 0.1.0 examples can
+delete existing configuration. Keep old copies with their evidence.
+Start in a fresh directory with the updated examples on disposable devices.
+
 The [Molecule example](../../extensions/molecule/README.md) states the commands,
 results and limits, and dates each live result it quotes.
 
 ACLs, OSPF, and EtherChannel with LACP have not completed their live proof on
-both vendors. OpenShift route advertisement has not completed its live cluster
-and provider proof. These services have unit and replay tests.
+both vendors. OpenShift has unit tests and replays of recorded cluster API replies.
+A live cluster test remains outstanding. The router rejection and competing
+route cases both produced a cluster PASS in replay.
 
 ## More detail
 
