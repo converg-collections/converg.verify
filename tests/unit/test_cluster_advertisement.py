@@ -631,8 +631,7 @@ def test_withdrawn_while_another_owner_selects_everything_passes_empty(monkeypat
     assert result.status == 'PASS', result.summary
     assert 'checks for any selections unique to the deleted' in result.scope['intent']['domain']
     assert NOTICE in result.summary
-    assert 'every combination the deleted object selected is still selected by another RouteAdvertisements' in (
-        withdrawn_details(result))
+    assert 'No unique selection matched in this scope. No prefix withdrawal was proven.' in withdrawn_details(result)
 
 
 def test_withdrawn_object_still_present_is_refuted(monkeypatch, tmp_path, kubeconfig):
@@ -746,7 +745,7 @@ def test_withdrawn_rows_cover_only_what_the_deleted_object_selected(monkeypatch,
     result, _, _, _ = execute(monkeypatch, tmp_path, kubeconfig, bodies('lifecycle-a-generated-remaining'),
                               plan=withdrawal_plan(record))
     assert result.status == 'PASS', result.summary
-    assert 'every combination the deleted object selected is still selected' in withdrawn_details(result)
+    assert 'No unique selection matched in this scope. No prefix withdrawal was proven.' in withdrawn_details(result)
 
 
 def test_configuration_value_refuses_entries_it_would_not_produce():
