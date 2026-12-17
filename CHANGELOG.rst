@@ -4,6 +4,28 @@ converg.verify Release Notes
 
 .. contents:: Topics
 
+v0.1.1
+======
+
+Bugfixes
+--------
+
+- Molecule verification now requires evidence from the final change in the current test.
+- OpenShift summaries and saved results distinguish route checks on the cluster from FRRConfiguration settings and deletion checks. A PASS can occur even when the external router rejects the route or installs a different one.
+- The Molecule examples refuse existing neighbors, VRFs and loopbacks. Cleanup checks that the same execution created the resources and that the device configuration still matches.
+- The OpenShift limit stays visible in shortened summaries. Enforcement checks the reported proof counts against the original plan.
+
+Known Issues
+------------
+
+- Check receipt, installation and withdrawal separately on the external router. Adding the router to inventory does not extend the OpenShift check.
+- Old copies can delete existing configuration. Copy the updated Molecule examples into a fresh directory. Use trusted SSH host keys and set a fresh CONVERG_EXAMPLE_RUN for each test. Keep that value for recovery.
+
+New Modules
+-----------
+
+- converg.verify.molecule_snapshot - Check device state for the shipped Molecule examples.
+
 v0.1.0
 ======
 

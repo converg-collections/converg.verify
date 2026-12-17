@@ -192,3 +192,30 @@ releases:
         name: capture
         namespace: null
     release_date: '2026-12-10'
+  0.1.1:
+    changes:
+      bugfixes:
+      - Molecule verification now requires evidence from the final change in the current
+        test.
+      - OpenShift summaries and saved results distinguish route checks on the cluster
+        from FRRConfiguration settings and deletion checks. A PASS can occur even
+        when the external router rejects the route or installs a different one.
+      - The Molecule examples refuse existing neighbors, VRFs and loopbacks. Cleanup
+        checks that the same execution created the resources and that the device configuration
+        still matches.
+      - The OpenShift limit stays visible in shortened summaries. Enforcement checks
+        the reported proof counts against the original plan.
+      known_issues:
+      - Check receipt, installation and withdrawal separately on the external router.
+        Adding the router to inventory does not extend the OpenShift check.
+      - Old copies can delete existing configuration. Copy the updated Molecule examples
+        into a fresh directory. Use trusted SSH host keys and set a fresh CONVERG_EXAMPLE_RUN
+        for each test. Keep that value for recovery.
+    fragments:
+    - molecule-ownership.yml
+    - openshift-scope.yml
+    modules:
+    - description: Check device state for the shipped Molecule examples.
+      name: molecule_snapshot
+      namespace: ''
+    release_date: '2026-12-17'
