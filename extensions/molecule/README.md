@@ -48,6 +48,10 @@ Molecule stops with `'molecule/default/molecule.yml' glob failed` and exits nonz
 
 - ansible-core 2.19, 2.20 or 2.21 on the controller.
 - Molecule.
+- The `ansible-pylibssh` Python package in the environment that runs Ansible.
+  These examples require libssh. The Paramiko connection in
+  `ansible.netcommon` 8.6.0 accepted an unknown key during testing even
+  with automatic enrollment disabled.
 - The `converg.verify` collection, with `ansible.netcommon`, `cisco.ios` and
   `arista.eos`.
 - For `vrf-ios-xe`: one IOS-XE device.
@@ -87,10 +91,14 @@ inventory targets only its platform. The top-level `inventory.yml` holds the
 two BGP devices. Replace every value marked `replace`: the address, port, user
 and password of each device. Keep real passwords out of the file. Use your vault.
 
-For BGP, the two devices must have different serial numbers and different
-management endpoints (host and port). Verify both device identities with
-the lab owner. Install their trusted SSH host keys in the controller
-account's known hosts file before connecting.
+For every scenario, verify each device's SSH host key with the lab owner.
+Install it in the controller account's `~/.ssh/known_hosts` before connecting.
+Use `[address]:port` for a port other than 22. Changing the `HOME` environment
+variable alone may leave libssh using the account's original file.
+Keep the inventory's `network_cli` connection and explicit `libssh` setting.
+Do not override the target with an SSH alias or proxy.
+For BGP, the devices must have different serial numbers and different
+management endpoints (host and port).
 The scenarios require host key checks and disable automatic trust of new
 keys. Keep these settings enabled in every run. Use an account that can read
 the full running configuration. The example compares configuration hashes

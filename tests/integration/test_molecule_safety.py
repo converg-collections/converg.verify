@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -121,10 +122,39 @@ def test_clean_prepare(tmp_path, name):
 
 @pytest.mark.parametrize("name", SCENARIOS)
 def test_require_trusted_ssh_keys(name):
-    settings = yaml.safe_load((EXAMPLES / name / "molecule.yml").read_text())["ansible"]["cfg"]
+    scenario = EXAMPLES / name
+    inventory = EXAMPLES if name.startswith("bgp-") else scenario
+    groups = yaml.safe_load((inventory / "inventory.yml").read_text())["all"]["children"]
+    target = groups["bgp_pair" if name.startswith("bgp-") else "vrf_device"]["vars"]
+    assert target["ansible_network_cli_ssh_type"] == "libssh"
+    settings = yaml.safe_load((scenario / "molecule.yml").read_text())["ansible"]["cfg"]
     assert settings["defaults"]["host_key_checking"] is True
-    for section in ("paramiko_connection", "libssh_connection"):
-        assert settings[section]["host_key_auto_add"] is False
+    assert settings["libssh_connection"]["host_key_auto_add"] is False
+
+
+@pytest.mark.parametrize("override", [
+    {"ssh_type": "paramiko"}, {"ssh_type": "auto"}, {"host_key_checking": False},
+    {"host_key_auto_add": True}, {"remote_addr": "192.0.2.22"}, {"port": 2222},
+    {"transport": "ansible.netcommon.httpapi"}, {"proxy_command": "proxy"},
+    {"ssh_args": "proxy"}, {"ssh_common_args": "proxy"}, {"ssh_extra_args": "proxy"},
+    {"config_file": "other-config"},
+])
+def test_unsafe_ssh_handoff_stops_before_read(override):
+    from ansible_collections.converg.verify.plugins.action.molecule_snapshot import ActionModule
+
+    options = {"ssh_type": "libssh", "host_key_checking": True, "host_key_auto_add": False,
+               "remote_addr": "192.0.2.11", "port": 22}
+    options.update(override)
+    action = object.__new__(ActionModule)
+    action._task = SimpleNamespace(args={"family": "bgp", "phase": "prepare"})
+    action._play_context = SimpleNamespace(port=options["port"])
+    action._connection = SimpleNamespace(
+        transport=options.get("transport", "ansible.netcommon.network_cli"), ssh_type=options["ssh_type"],
+        has_option=lambda name: name in options, get_option=options.get, get_options=options.copy,
+    )
+    action._read = lambda variables: pytest.fail("contacted a device with unsafe SSH settings")
+    result = action.run(task_vars={"inventory_hostname": "ios-01", "ansible_host": "192.0.2.11"})
+    assert "SSH" in result["refusal"] and "ios-01" in result["refusal"]
 
 
 @pytest.mark.parametrize("args,settings", [
