@@ -25,7 +25,7 @@ installation and withdrawal separately on the router.
 leaves old copies in place. Keep their evidence. Copy the entire new
 `extensions` directory to a fresh directory before running Molecule.
 Follow the [example instructions](https://github.com/converg-collections/converg.verify/blob/v0.1.1/extensions/molecule/README.md)
-to verify SSH keys and set a new execution ID for each test.
+to install `ansible-pylibssh`, verify SSH keys and set a new execution ID for each test.
 Use only disposable devices.
 
 [Known limits](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/known-limits.md) lists other checks that need separate verification.

@@ -29,6 +29,25 @@ def unsafe_logging(connection, variables):
     return any(str(value).lower() not in ("0", "false", "no", "off") for value in settings)
 
 
+def check_ssh(connection, context, variables, host):
+    # Only the offline fixtures use a local or recorded device.
+    if connection.transport in ("local", "capture_replay"):
+        return
+    require(connection.transport == "ansible.netcommon.network_cli",
+            f"use network_cli with SSH for {host}")
+    # Ansible passes the merged options to a separate connection process.
+    # The Paramiko defaults in netcommon 8.6.0 can overwrite host_key_auto_add.
+    options = connection.get_options()
+    overrides = ("proxy_command", "ssh_args", "ssh_common_args", "ssh_extra_args", "config_file")
+    require(options.get("ssh_type") == connection.ssh_type == "libssh"
+            and not any(options.get(key) for key in overrides)
+            and options.get("host_key_checking") is True
+            and options.get("host_key_auto_add") is False
+            and options.get("remote_addr") == variables["ansible_host"]
+            and int(context.port or 22) == int(variables.get("ansible_port", 22)),
+            f"check the libssh transport, SSH host key settings and inventory address for {host}")
+
+
 class ActionModule(ActionBase):
     """Only the example controller decides whether the entire set is safe."""
 
@@ -55,6 +74,7 @@ class ActionModule(ActionBase):
         try:
             require(not unsafe_logging(self._connection, task_vars),
                     f"disable debug, verbose or persistent logging for {host}")
+            check_ssh(self._connection, self._play_context, task_vars, host)
             family, phase = self._task.args["family"], self._task.args["phase"]
             require(family in ("bgp", "vrf"), "unknown example family")
             row = read_state(host, task_vars, self._read(task_vars), family)

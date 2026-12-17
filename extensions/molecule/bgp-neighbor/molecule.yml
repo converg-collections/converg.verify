@@ -13,8 +13,6 @@ ansible:
     defaults:
       host_key_checking: true
       fact_caching: memory
-    paramiko_connection:
-      host_key_auto_add: false
     libssh_connection:
       host_key_auto_add: false
   env:
