@@ -1,52 +1,44 @@
 ---
-# Prepare: remove the VRF and the loopback if an earlier run left them, then create
-# the loopback outside the VRF, so converge has a real change to make.
-# This playbook runs outside the capture scope (CONVERG_CAPTURE_PLAYBOOKS names
-# converge.yml only), so converg does not record or verify it.
-- name: Reset the device before the change
-  hosts: vrf_device
+- name: Check VRF ownership for prepare
+  ansible.builtin.import_playbook: ../shared/check.yml
+  vars:
+    example_family: vrf
+    example_phase: prepare
+
+- name: Create the new loopback outside any VRF
+  hosts: router-01
   gather_facts: false
+  any_errors_fatal: true
   tasks:
-    - name: Read the VRFs and interfaces on IOS-XE
-      cisco.ios.ios_command:
-        commands: ["show vrf", "show running-config | include ^interface"]
-      register: ios_state
-      when: ansible_network_os == 'cisco.ios.ios'
-
-    - name: Remove the VRF on IOS-XE
-      cisco.ios.ios_config:
-        lines: ["no vrf definition {{ vrf_name }}"]
-      when: ansible_network_os == 'cisco.ios.ios' and vrf_name in ios_state.stdout[0].split()
-
-    - name: Remove the loopback on IOS-XE
-      cisco.ios.ios_config:
-        lines: ["no interface {{ vrf_loopback }}"]
-      when: ansible_network_os == 'cisco.ios.ios' and vrf_loopback in ios_state.stdout[1].split()
-
-    - name: Read the VRFs and interfaces on EOS
-      arista.eos.eos_command:
-        commands: ["show vrf", "show running-config | include ^interface"]
-      register: eos_state
-      when: ansible_network_os == 'arista.eos.eos'
-
-    - name: Remove the VRF on EOS
-      arista.eos.eos_config:
-        lines: ["no vrf instance {{ vrf_name }}"]
-      when: ansible_network_os == 'arista.eos.eos' and vrf_name in eos_state.stdout[0].split()
-
-    - name: Remove the loopback on EOS
-      arista.eos.eos_config:
-        lines: ["no interface {{ vrf_loopback }}"]
-      when: ansible_network_os == 'arista.eos.eos' and vrf_loopback in eos_state.stdout[1].split()
+    - name: Require permission from this playbook before changing the device
+      ansible.builtin.assert:
+        that:
+          - hostvars['localhost'].example_permit.phase | default('') == 'prepare'
+          - inventory_hostname in hostvars['localhost'].example_permit.targets
+        fail_msg: "Refusing to change {{ inventory_hostname }} without a complete ownership check."
 
     - name: Create the loopback on IOS-XE, outside any VRF
       cisco.ios.ios_config:
         parents: ["interface {{ vrf_loopback }}"]
         lines: ["description converg example loopback"]
-      when: ansible_network_os == 'cisco.ios.ios'
+      register: example_ios_created
+      when:
+        - ansible_network_os == 'cisco.ios.ios'
+        - hostvars['localhost'].example_permit.phase == 'prepare'
+        - inventory_hostname in hostvars['localhost'].example_permit.targets
 
     - name: Create the loopback on EOS, outside any VRF
       arista.eos.eos_config:
         parents: ["interface {{ vrf_loopback }}"]
         lines: ["description converg example loopback"]
-      when: ansible_network_os == 'arista.eos.eos'
+      register: example_eos_created
+      when:
+        - ansible_network_os == 'arista.eos.eos'
+        - hostvars['localhost'].example_permit.phase == 'prepare'
+        - inventory_hostname in hostvars['localhost'].example_permit.targets
+
+- name: Check VRF ownership for prepared
+  ansible.builtin.import_playbook: ../shared/check.yml
+  vars:
+    example_family: vrf
+    example_phase: prepared

@@ -9,7 +9,11 @@
         - neighbor_address: "{{ bgp_peer_address }}"
           remote_as: "{{ bgp_peer_as }}"
     state: merged
-  when: ansible_network_os == 'cisco.ios.ios'
+  register: example_ios_change
+  when:
+    - ansible_network_os == 'cisco.ios.ios'
+    - hostvars['localhost'].example_permit.phase == 'change'
+    - inventory_hostname in hostvars['localhost'].example_permit.targets
 
 - name: Add the neighbor on EOS
   arista.eos.eos_bgp_global:
@@ -19,4 +23,8 @@
         - neighbor_address: "{{ bgp_peer_address }}"
           remote_as: "{{ bgp_peer_as }}"
     state: merged
-  when: ansible_network_os == 'arista.eos.eos'
+  register: example_eos_change
+  when:
+    - ansible_network_os == 'arista.eos.eos'
+    - hostvars['localhost'].example_permit.phase == 'change'
+    - inventory_hostname in hostvars['localhost'].example_permit.targets

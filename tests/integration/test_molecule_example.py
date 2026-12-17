@@ -72,6 +72,30 @@ class Scenario:
         self.replay, self.tree, self.name, self.inventory = replay, tree, name, inventory
         self.directory = tree / name
         self.environment = molecule_environment(self.directory / "molecule.yml")
+        self.environment.update(EXAMPLE_DEVICES=str(self.directory), EXAMPLE_SIMULATE_WRITE="1",
+                                CONVERG_EXAMPLE_RUN="b" * 32)
+        self.plays = yaml.safe_load((self.directory / "molecule.yml").read_text())["ansible"]["playbooks"]
+        self.baseline = {}
+        for host, bgp in [("ios-01", "router bgp 65001"), ("eos-01", "router bgp 65002"), ("router-01", "")]:
+            self.baseline[host] = f"version 17.6\nhostname {host}\n{bgp}\nend\n"
+            (self.directory / host).write_text(self.baseline[host])
+        for group, vendor in (("cisco", "ios"), ("arista", "eos")):
+            plugins = tree.parent / "collections/ansible_collections" / group / vendor / "plugins"
+            (plugins / "action").mkdir(exist_ok=True)
+            for kind in ("config", "facts"):
+                file = f"{vendor}_{kind}.py"
+                shutil.copyfile(Path(__file__).with_name("support") / "example_device.py", plugins / "action" / file)
+                (plugins / "modules" / file).touch()
+
+    def prepare(self):
+        step = self.run(self.plays["prepare"])
+        assert step.process.returncode == 0, step.output
+
+    def cleanup(self):
+        step = self.run(self.plays["cleanup"])
+        assert step.process.returncode == 0, step.output
+        for host, original in self.baseline.items():
+            assert (self.directory / host).read_text() == original
 
     def run(self, playbook: str, *, verifier: bool = False, verbose: bool = False):
         environment = dict(self.replay.environment)
@@ -127,8 +151,13 @@ def bgp_tree(tmp_path_factory):
 def bgp_neighbor(bgp_tree):
     """converge, then idempotence: two invocations of the same converge playbook."""
     scenario = Scenario(bgp_tree.replay, bgp_tree.tree, "bgp-neighbor", bgp_tree.inventory)
-    scenario.converge = [scenario.run("converge.yml"), scenario.run("converge.yml")]
-    return scenario
+    scenario.prepare()
+    first = scenario.run("converge.yml")
+    scenario.before_repeat = scenario.run("../shared/verify.yml", verifier=True)
+    scenario.first_change = (scenario.tree / ".converg-ownership/active.json").read_bytes()
+    scenario.converge = [first, scenario.run("converge.yml")]
+    yield scenario
+    scenario.cleanup()
 
 
 def test_bgp_neighbor_converge_and_idempotence_pass(bgp_neighbor):
@@ -167,21 +196,16 @@ def test_bgp_neighbor_captures_the_inventory_values(bgp_neighbor):
     assert {item["subject"]["device"] for item in evidence["intent"]} == {"ios-01", "eos-01"}
 
 
-def test_prepare_and_cleanup_run_outside_the_capture(bgp_neighbor, bgp_tree):
-    # The replay transport has no cliconf, so the shipped prepare and cleanup cannot run
-    # here. Stand-ins with the same file names prove what the scope does with them.
-    stand_ins = bgp_tree.tree / "stand-ins"
-    stand_ins.mkdir(exist_ok=True)
-    before = bgp_neighbor.runs()
-    for name in ("prepare.yml", "cleanup.yml"):
-        (stand_ins / name).write_text(yaml.safe_dump([{
-            "name": f"Stand in for {name}", "hosts": "ios-01,eos-01", "gather_facts": False,
-            "tasks": [{"name": "Touch nothing", "ansible.builtin.debug": {"msg": name}}]}]))
-        step = bgp_neighbor.run(f"../stand-ins/{name}")
+def test_prepare_and_cleanup_run_outside_the_capture(bgp_tree):
+    tree = bgp_tree.tree.with_name("scope")
+    shutil.copytree(EXAMPLE, tree)
+    scenario = Scenario(bgp_tree.replay, tree, "bgp-neighbor", bgp_tree.inventory)
+    for phase in ("prepare", "cleanup"):
+        step = scenario.run(scenario.plays[phase])
         assert step.process.returncode == 0, step.output
-        assert step.process.stdout.count(SCOPE_NOTICE.format(name)) == 1, step.output
+        assert step.process.stdout.count(SCOPE_NOTICE.format(phase + ".yml")) == 1, step.output
         assert "never reached a verdict" not in step.output
-        assert bgp_neighbor.runs() == before
+        assert scenario.runs() == []
 
 
 def test_verify_checks_the_last_witnessed_run(bgp_neighbor):
@@ -195,8 +219,36 @@ def test_verify_checks_the_last_witnessed_run(bgp_neighbor):
     assert len(bgp_neighbor.runs()) == 2
 
 
+def test_verify_cannot_reuse_evidence_from_another_execution(bgp_neighbor, monkeypatch):
+    monkeypatch.setitem(bgp_neighbor.environment, "CONVERG_EXAMPLE_RUN", "c" * 32)
+    step = bgp_neighbor.run("../shared/verify.yml", verifier=True)
+    assert step.process.returncode == 2, step.output
+    assert "Refusing" in step.output and "MATCH: converg PASS" not in step.output
+
+
+def test_skipped_repeat_cannot_verify_the_first_run(bgp_neighbor):
+    step = bgp_neighbor.before_repeat
+    assert step.process.returncode == 2, step.output
+    assert "no matching final run" in step.output and "MATCH: converg PASS" not in step.output
+
+
+def test_wrong_final_run_id_cannot_pass(bgp_neighbor):
+    record = bgp_neighbor.tree / ".converg-ownership/active.json"
+    original = record.read_bytes()
+    try:
+        record.write_bytes(bgp_neighbor.first_change)
+        step = bgp_neighbor.run("../shared/verify.yml", verifier=True)
+        assert step.process.returncode == 2, step.output
+        assert "Refusing" in step.output and "MATCH: converg PASS" not in step.output
+    finally:
+        record.write_bytes(original)
+
+
 def test_bgp_hidden_failure_fails_at_converge_and_at_verify(bgp_tree):
-    scenario = Scenario(bgp_tree.replay, bgp_tree.tree, "bgp-hidden-failure", bgp_tree.inventory)
+    tree = bgp_tree.tree.with_name("hidden")
+    shutil.copytree(EXAMPLE, tree)
+    scenario = Scenario(bgp_tree.replay, tree, "bgp-hidden-failure", bgp_tree.inventory)
+    scenario.prepare()
     converge = scenario.run("converge.yml")
     assert converge.process.returncode == 2, converge.output
     reports = REPORT.findall(converge.output)
@@ -204,11 +256,12 @@ def test_bgp_hidden_failure_fails_at_converge_and_at_verify(bgp_tree):
     assert reports[0][1].startswith("AUTOMATION_FAILED: task ")
     assert f"'{HIDDEN_TASK}' (arista.eos.eos_bgp_global) failed on eos-01" in reports[0][1]
     assert "0 unclaimed tasks, 0 unclaimed leaves on 0 devices" in reports[0][1]
-    verify =scenario.run("../shared/verify.yml", verifier=True, verbose=True)
+    verify = scenario.run("../shared/verify.yml", verifier=True, verbose=True)
     assert verify.process.returncode != 0, verify.output
     result = task_result(verify.output, "Check the newest completed converg run against the job log")
     assert result["msg"].startswith("converg FAIL: "), verify.output
     assert (result["converg_check"], result["converg_status"]) == ("MATCH", "FAIL")
+    scenario.cleanup()
 
 
 def vendor_collections_present() -> bool:
@@ -300,6 +353,7 @@ def run_vrf(tmp_path, vendor, reads, *, repeat=False, swapped=False):
         scenario = Scenario(environment, tree, name, inventory)
         config = yaml.safe_load((scenario.directory / "molecule.yml").read_text())
         playbooks = config["ansible"]["playbooks"]
+        scenario.prepare()
         step = scenario.run(playbooks["converge"])
         runs = scenario.runs()
         assert len(runs) == 1, step.output
@@ -314,6 +368,7 @@ def run_vrf(tmp_path, vendor, reads, *, repeat=False, swapped=False):
             assert step.process.returncode == 0, step.output
             steps.append(scenario.run(playbooks["converge"]))
             verification = scenario.run(playbooks["verify"], verifier=True, verbose=True)
+            scenario.cleanup()
         return SimpleNamespace(step=step, run=run, evidence=evidence, tasks=tasks, calls=calls,
                                steps=steps, verification=verification, runs=scenario.runs(), log=scenario.log(),
                                verdict=json.loads((run / "verdict.json").read_text()))
@@ -383,13 +438,16 @@ def test_vrf_one_device_passes_on_each_platform(tmp_path, vendor):
     assert (checked["converg_check"], checked["converg_status"], checked["run_id"]) == ("MATCH", "PASS", run_ids[1])
     assert '"msg": "MATCH: converg PASS"' in result.verification.output
     assert result.verdict["status"] == "PASS", result.verdict
+    reads = [task for task in result.tasks if task["action"] == "converg.verify.molecule_snapshot"]
+    assert len(reads) == 2 and all(task["host"] == "router-01" for task in reads)
     # The include is a structural record. Only this platform's vendor tasks ran.
     device_tasks = [task for task in result.tasks
-                    if task["host"] == "router-01" and not task["action"].startswith("converg.verify.")]
+                    if task["host"] == "router-01" and not task["action"].startswith("converg.verify.")
+                    and task["action"] != "ansible.builtin.assert"]
     assert [task["action"] for task in device_tasks] == ["ansible.builtin.include_tasks", *VRF_ACTIONS[vendor]]
     assert all(not task["failed"] and not task["skipped"] for task in device_tasks)
     other = "eos" if vendor == "ios" else "ios"
-    assert not any(f".{other}." in task["action"] for task in result.tasks)
+    assert not any(f".{other}." in task["action"] and not task["skipped"] for task in result.tasks)
     kinds = sorted(item["kind"] for item in result.evidence["obligations"])
     assert kinds == sorted(["vrf.present", "vrf_interface.member", "vrf_interface.routed", "vrf_interface.address",
                             *(["vrf_af.active", "vrf_af.route_targets"] if vendor == "ios" else [])]), kinds

@@ -6,6 +6,7 @@
       - name: "{{ vrf_name }}"
         rd: "{{ vrf_rd }}"
     state: merged
+  register: example_eos_change
 
 # arista.eos has no vrf_interfaces module. eos_vrf puts interfaces into a VRF.
 - name: Put the loopback interface into the VRF

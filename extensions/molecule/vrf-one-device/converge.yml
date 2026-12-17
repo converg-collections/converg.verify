@@ -1,12 +1,35 @@
 ---
+- name: Check VRF ownership for change
+  ansible.builtin.import_playbook: ../shared/check.yml
+  vars:
+    example_family: vrf
+    example_phase: change
+
 # One device: create a VRF with a route distinguisher, put a loopback interface in it,
 # then verify. The device's platform picks the task file, so only its own tasks run.
 - name: Put a loopback interface into a new VRF
-  hosts: vrf_device
+  hosts: router-01
   gather_facts: false
+  any_errors_fatal: true
   tasks:
+    - name: Require permission from this playbook before changing the device
+      ansible.builtin.assert:
+        that:
+          - hostvars['localhost'].example_permit.phase | default('') == 'change'
+          - inventory_hostname in hostvars['localhost'].example_permit.targets
+        fail_msg: "Refusing to change {{ inventory_hostname }} without a complete ownership check."
+
     - name: Run the VRF tasks for this device's platform
+      when:
+        - hostvars['localhost'].example_permit.phase == 'change'
+        - inventory_hostname in hostvars['localhost'].example_permit.targets
       ansible.builtin.include_tasks: "tasks/{{ ansible_network_os | split('.') | last }}.yml"
+
+- name: Check VRF ownership for changed
+  ansible.builtin.import_playbook: ../shared/check.yml
+  vars:
+    example_family: vrf
+    example_phase: changed
 
 - name: Verify the change reached the network
   hosts: localhost

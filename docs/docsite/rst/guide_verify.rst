@@ -208,6 +208,13 @@ reached one without a line in the log.
 Test with Molecule
 ------------------
 
+Use dedicated disposable devices with verified SSH host keys. Examples from
+0.1.0 can remove existing configuration. Upgrading the collection leaves old
+copies intact. Start from a fresh copy of the installed extensions directory.
+Follow its README for prerequisites and recovery. The example refuses a
+conflict on either device and requires a fresh execution ID for each test.
+Keep that ID for cleanup. Do not share the lab during a scenario.
+
 Molecule runs a scenario as a sequence of steps. Each step is a separate
 ``ansible-playbook`` run. converg uses these steps:
 
@@ -245,7 +252,9 @@ Edit the inventory inside the chosen VRF scenario's directory, then run one of:
 
 .. code-block:: console
 
+  $ export CONVERG_EXAMPLE_RUN="$(python -c 'import secrets; print(secrets.token_hex(16))')"
   $ molecule test -s vrf-ios-xe
+  $ export CONVERG_EXAMPLE_RUN="$(python -c 'import secrets; print(secrets.token_hex(16))')"
   $ molecule test -s vrf-eos
 
 An earlier FAIL run followed by a later PASS run is caught at converge, not in
@@ -269,7 +278,12 @@ This is the ``molecule.yml`` of the shipped example's ``bgp-neighbor`` scenario:
   ansible:
     cfg:
       defaults:
-        host_key_checking: false
+        host_key_checking: true
+        fact_caching: memory
+      paramiko_connection:
+        host_key_auto_add: false
+      libssh_connection:
+        host_key_auto_add: false
     env:
       ANSIBLE_CALLBACKS_ENABLED: converg.verify.capture
       CONVERG_CAPTURE_PLAYBOOKS: converge.yml
@@ -346,22 +360,9 @@ path of your other collections. Under ``ansible.cfg.defaults``, set
 loads. Molecule writes its own
 ``ansible.cfg`` in a temporary directory, so use absolute paths there.
 
-The verify playbook is one task:
-
-.. code-block:: yaml
-
-  - name: Check the converge run's evidence and require PASS
-    hosts: localhost
-    connection: local
-    gather_facts: false
-    vars:
-      scenario_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
-    tasks:
-      - name: Check the newest completed converg run against the job log
-        converg.verify.check_evidence:
-          capture_dir: "{{ scenario_dir }}/.converg"
-          artifact_dir: "{{ scenario_dir }}/converg-artifacts"
-          line: "{{ lookup('ansible.builtin.file', scenario_dir ~ '/ansible-job.log') }}"
+Use the installed ``extensions/molecule/shared/verify.yml`` with its adjacent
+action plugin. It requires a final evidence match for the last change step
+of this execution. An earlier PASS cannot replace a missing second run.
 
 ``require`` is ``PASS`` by default: the task fails unless the files match and the
 run's verdict is PASS, and a FAIL verdict fails it with
@@ -375,16 +376,17 @@ edits), not an edit that also rewrites the log line with converg's own code. The
 strong check is the same ``check_evidence`` command run against the evidence
 line in the CI job output, a record the controller user cannot change.
 
-Add the three paths converg and the job log write to ``.gitignore``:
+Add the evidence and ownership paths to ``.gitignore``:
 
 .. code-block:: text
 
   .converg/
+  .converg-ownership/
   converg-artifacts/
   ansible-job.log
 
-They accumulate across ``molecule test`` runs and belong together. Delete all
-three or none, because the check refuses a log line whose run is gone.
+Keep the run directories, evidence and log together. Preserve the private
+ownership directory until cleanup and restoration have been confirmed.
 
 Public CI cannot run these scenarios against IOS-XE and EOS. The EOS container
 image and the IOS-XE virtual machine image are licensed downloads from each

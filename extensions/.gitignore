@@ -1,0 +1,4 @@
+.converg/
+.converg-ownership/
+converg-artifacts/
+ansible-job.log
