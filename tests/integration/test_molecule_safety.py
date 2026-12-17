@@ -169,6 +169,26 @@ def test_unsafe_logging_stops_before_read(tmp_path, args, settings):
     assert not lab.calls and "logging" in lab.output
 
 
+@pytest.mark.parametrize("vendor,activation,owned", [
+    ("ios", "  neighbor 10.100.0.2 activate", True),
+    ("ios", "  neighbor 10.100.0.3 activate", False),
+    ("ios", "  neighbor 10.100.0.2 activate\n  neighbor 10.100.0.2 route-map OTHER in", False),
+    ("eos", "  neighbor 10.100.0.2 activate", False),
+])
+def test_only_ios_default_activation_belongs_to_the_example(vendor, activation, owned):
+    from ansible_collections.converg.verify.plugins.plugin_utils.packs.molecule import (
+        digest,
+        without_change,
+    )
+
+    original = ["router bgp 65001", "end"]
+    config = [original[0], " neighbor 10.100.0.2 remote-as 65002", " address-family ipv4",
+              *activation.splitlines(), " exit-address-family", "end"]
+    settings = {"bgp_peer_address": "10.100.0.2", "bgp_peer_as": "65002"}
+    actual = without_change({"vendor": vendor, "config": config}, settings, "neighbor")
+    assert (actual == digest(original)) is owned
+
+
 @pytest.mark.parametrize("collision", ["endpoint", "serial"])
 def test_bgp_pair_requires_two_distinct_devices(tmp_path, collision):
     lab = Lab(tmp_path, "bgp-neighbor")
