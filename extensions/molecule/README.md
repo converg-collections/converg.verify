@@ -21,9 +21,10 @@ change and prints a PASS or a FAIL with an evidence file.
 
 ## Where to find the example
 
-The example ships with the collection. After
-`ansible-galaxy collection install converg.verify`, it is in
+Install version 0.1.1 from the [release tag](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/getting-started.md).
+The examples are in
 `<collections path>/ansible_collections/converg/verify/extensions/molecule/`.
+Use the same collection version for the installed code and the copied playbooks.
 
 Install into a path Ansible searches. If you use a custom collection path,
 export it before running Molecule. Include the path holding the vendor collections:

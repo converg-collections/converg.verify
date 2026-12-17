@@ -1,7 +1,7 @@
 ---
 namespace: converg
 name: verify
-version: 0.1.0
+version: 0.1.1
 readme: README.md
 authors:
   - eparenti
@@ -22,7 +22,7 @@ tags:
   - bgp
   - openshift
 repository: https://github.com/converg-collections/converg.verify
-documentation: https://github.com/converg-collections/converg.verify/blob/main/docs/README.md
+documentation: https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/README.md
 homepage: https://github.com/converg-collections/converg.verify
 issues: https://github.com/converg-collections/converg.verify/issues
 dependencies:

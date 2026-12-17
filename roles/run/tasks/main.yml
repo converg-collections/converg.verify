@@ -11,7 +11,7 @@
 # The report line carries the evidence head at decide. enforce prints the final
 # evidence line. Both are witnesses for a check after the run; see the README.
 #
-# The sampling policy is fixed for 0.1.0 and stored under the sealed plan digest:
+# The sealed plan digest covers the sampling policy.
 # wait 5 seconds, read every 5 seconds, allow 120 seconds per device, require 3
 # consecutive healthy samples, and allow 30 seconds per read. Future policy
 # settings must be supplied at seal time so downstream tasks cannot weaken them.

@@ -1,6 +1,6 @@
-# Known limits of converg 0.1.0
+# Known limits of converg 0.1.1
 
-This page lists the cases where converg 0.1.0 cannot prove a change, or where a
+This page lists the cases where converg 0.1.1 cannot prove a change, or where a
 result needs a closer look. Each entry says what you see and what to do.
 
 The entries use three kinds of result:
@@ -16,6 +16,35 @@ The entries use three kinds of result:
 The [glossary](../glossary.md) defines the other terms. The
 [supported modules page](supported-modules.md) lists every module, state and
 field converg can claim.
+
+## OpenShift PASS covers the cluster only
+
+**No claim.** Versions 0.1.0 and 0.1.1 do not check the external router.
+A PASS can occur when the router rejects the route or installs a different
+one. Adding the router to inventory leaves the cluster check unchanged.
+Check receipt from the intended speaker, the installed route and withdrawal
+on that router separately.
+
+A `FRRConfiguration` check proves settings only. Deleting a
+`RouteAdvertisements` object checks its absence and any selections unique
+to it. If another object still selects the prefix, the cluster can keep
+advertising it. A PASS in this case does not mean the prefix disappeared.
+
+The 0.1.1 summary names this limit. Older evidence has no warning.
+Checking an old evidence file does not add a router observation.
+See [coverage and validation](coverage.md) for the replay results.
+
+## Copied 0.1.0 Molecule examples can delete existing configuration
+
+The old prepare and cleanup steps can remove an existing neighbor, VRF
+or loopback. An upgrade leaves old playbooks unchanged. Preserve the old
+directory and its evidence. If a run stopped, inspect the devices with the
+lab owner before removing anything. Do not use the old cleanup commands.
+
+Copy the new `extensions` directory into a fresh directory. Use disposable
+devices, trusted SSH keys and a fresh execution ID for each test.
+Follow the [recovery instructions](../../extensions/molecule/README.md#ownership-and-recovery)
+if cleanup stops. A verification PASS alone does not confirm restoration.
 
 ## Verification ends at the sealed task count
 
@@ -44,7 +73,7 @@ A subject can also disappear and return between the two reads.
 
 ## EOS: converg does not read IPv6 addresses
 
-converg 0.1.0 reads IPv6 addresses on IOS-XE only.
+converg 0.1.1 reads IPv6 addresses on IOS-XE only.
 
 - **No claim.** IPv6 items in an `arista.eos.eos_l3_interfaces` task stay
   unclaimed with the reason `no_reader_for_leaf`.
@@ -126,7 +155,7 @@ proof format is refused with a message that names the `converg.proof.v2` proof
 contract.
 
 What to do: verify each run with the converg version that sealed it. To verify a
-change with 0.1.0, run the playbook again with 0.1.0 installed.
+change with 0.1.1, run the playbook again with 0.1.1 installed.
 
 How we know: unit tests cover the refusal of the older proof format. A direct
 check confirmed the refusal of a plan without the link-local read.
@@ -185,7 +214,7 @@ run on a device.
 
 ## BGP peer groups
 
-**No claim.** converg 0.1.0 does not verify BGP peer groups. A peer group
+**No claim.** converg 0.1.1 does not verify BGP peer groups. A peer group
 declaration, and a neighbor that takes its remote AS from a group, stay
 unclaimed with the reason `peer_group_entry`. A task with only peer group
 entries claims nothing. When nothing else in the run is claimed, the run fails
@@ -235,13 +264,13 @@ What to do: if other VRFs on the device matter to the change, check
 
 How we know: a unit test replays recorded IOS-XE output with one VRF being
 deleted. The test expects a REFUTED preservation finding, and it is marked as an
-expected failure because converg 0.1.0 does not report one.
+expected failure because converg 0.1.1 does not report one.
 
 ## Services without live device proof
 
 ACLs, OSPF, and EtherChannel with LACP have unit and replay tests, but have not
-completed their live proof on both vendors. OpenShift route advertisement has
-not completed its live cluster and provider proof. The
+completed their live proof on both vendors. The OpenShift cluster
+checks have replay coverage. Live cluster proof remains outstanding. The
 [coverage page](coverage.md) lists what has run on real devices, with dates.
 
 ## Scope

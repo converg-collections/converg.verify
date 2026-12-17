@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/converg-collections/converg.verify/actions/workflows/ci.yml)
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
-[![Release: 0.1.0](https://img.shields.io/badge/release-0.1.0-blue)](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/coverage.md)
+[![Release: 0.1.1](https://img.shields.io/badge/release-0.1.1-blue)](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/coverage.md)
 
 **Verify network changes from executed Ansible tasks and independent device evidence.**
 
@@ -17,8 +17,18 @@ devices over their own connections, and reports a scoped PASS or FAIL with an
 evidence file. You do not write a separate verification specification. converg
 never configures, repairs or rolls back a device.
 
-**v0.1.0 is the first release.** [Known limits](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/known-limits.md) lists
-what it cannot prove yet.
+**OpenShift route checks cover the cluster only.** A PASS can coexist with a
+route that the external router rejected or replaced. Check receipt,
+installation and withdrawal separately on the router.
+
+**The 0.1.0 Molecule examples can delete existing configuration.** An upgrade
+leaves old copies in place. Keep their evidence. Copy the entire new
+`extensions` directory to a fresh directory before running Molecule.
+Follow the [example instructions](https://github.com/converg-collections/converg.verify/blob/v0.1.1/extensions/molecule/README.md)
+to verify SSH keys and set a new execution ID for each test.
+Use only disposable devices.
+
+[Known limits](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/known-limits.md) lists other checks that need separate verification.
 
 ## How it works
 
@@ -32,15 +42,15 @@ flowchart LR
 
 ## Install
 
-Install the 0.1.0 release from its Git tag:
+Install 0.1.1 from its Git tag.
 
 ```sh
-ansible-galaxy collection install git+https://github.com/converg-collections/converg.verify.git,v0.1.0
+ansible-galaxy collection install git+https://github.com/converg-collections/converg.verify.git,v0.1.1
 ```
 
 converg supports ansible-core 2.19, 2.20 and 2.21. The
-[compatibility page](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/compatibility.md) lists the Python and vendor
-collection versions, and [getting started](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/getting-started.md) shows how
+[compatibility page](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/compatibility.md) lists the Python and vendor
+collection versions, and [getting started](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/getting-started.md) shows how
 to build and install from a checkout.
 
 ## Use
@@ -87,15 +97,16 @@ full run, from enabling capture to checking the evidence afterwards.
 | OSPF | `ios_ospfv2`, `ios_ospfv3`, `ios_ospf_interfaces` | `eos_ospfv2`, `eos_ospfv3`, `eos_ospf_interfaces` | merged, replaced |
 | EtherChannel and LACP | `ios_lag_interfaces`, `ios_lacp`, `ios_lacp_interfaces` | `eos_lag_interfaces`, `eos_lacp`, `eos_lacp_interfaces` | merged, replaced |
 
-OpenShift route advertisement is verified from `kubernetes.core.k8s`,
+For OpenShift, converg reads the cluster after `kubernetes.core.k8s`,
 `kubernetes.core.k8s_json_patch`, `redhat.openshift.k8s` and `community.okd.k8s`
-tasks on RouteAdvertisements and FRRConfiguration objects.
+tasks on RouteAdvertisements and FRRConfiguration objects. A configuration
+check alone does not prove that the cluster advertised a route.
 
 Coverage is specific to supported fields. The
-[supported modules page](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/supported-modules.md), generated from the code,
+[supported modules page](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/supported-modules.md), generated from the code,
 lists every field converg can claim on each platform, and why each other state
-the module offers is refused. [Coverage and validation](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/coverage.md)
-states which services have live proof. [Known limits](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/user/known-limits.md)
+the module offers is refused. [Coverage and validation](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/coverage.md)
+states which services have live proof. [Known limits](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/user/known-limits.md)
 lists the cases converg cannot prove yet, what you see in each case and what to do.
 
 ## What a result looks like
@@ -131,12 +142,12 @@ every observation. With the tasks in the right order, the same IOS-XE example in
 `0 unclaimed tasks, 0 unclaimed leaves on 0 devices`.
 
 A PASS proves only its stated scope. Unsupported tasks and fields stay visible as
-unclaimed coverage. An empty scope cannot pass. The [glossary](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/glossary.md)
+unclaimed coverage. An empty scope cannot pass. The [glossary](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/glossary.md)
 defines these terms.
 
 ## Documentation
 
-The [documentation index](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/README.md) groups every page by reader: using
+The [documentation index](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/README.md) groups every page by reader: using
 converg, understanding the design, and contributing.
 
 ## Communication
@@ -149,7 +160,7 @@ converg, understanding the design, and contributing.
 ## Contribute
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the quick and full checks, commit
-sign-off, and review requirements. [Extend converg](https://github.com/converg-collections/converg.verify/blob/v0.1.0/docs/contributors/extending.md)
+sign-off, and review requirements. [Extend converg](https://github.com/converg-collections/converg.verify/blob/v0.1.1/docs/contributors/extending.md)
 explains how to add a field, a module or a platform.
 
 ## License

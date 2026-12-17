@@ -31,15 +31,29 @@ def installed(tmp_path_factory):
 
 
 def test_installed_markdown_links(installed):
+    version = json.loads((installed / "MANIFEST.json").read_text())["collection_info"]["version"]
+    project = "https://github.com/converg-collections/converg.verify/blob/"
     for document in installed.rglob("*.md"):
         text = re.sub(r"^```.*?^```", "", document.read_text(), flags=re.MULTILINE | re.DOTALL)
         for target in re.findall(r"\]\(([^\s)]+)\)", text):
             url = urlsplit(target)
-            prefix = "https://github.com/converg-collections/converg.verify/blob/v0.1.0/"
-            if target.startswith(prefix):
+            prefix = project + "v" + version + "/"
+            if target.startswith(project):
+                assert target.startswith(prefix), (document.name, target)
                 assert (REPO / unquote(target.removeprefix(prefix).split("#")[0])).is_file(), target
             if url.path and not url.scheme and not url.netloc:
                 assert (document.parent / unquote(url.path)).exists(), (document.name, target)
+
+
+def test_installed_upgrade_and_router_limits(installed):
+    readme = (installed / "README.md").read_text()
+    assert "0.1.0 Molecule examples can delete existing configuration" in readme
+    assert "fresh directory" in readme
+    assert "external router" in readme
+    assert "external router" in (installed / "docs/docsite/rst/guide_verify.rst").read_text()
+    for name in ("coverage", "known-limits", "openshift-reader"):
+        text = (REPO / f"docs/user/{name}.md").read_text()
+        assert "external router" in text and "cluster only" in text
 
 
 @pytest.fixture()
@@ -66,6 +80,7 @@ def test_ios_local_as_verdict_and_evidence(replay, requested, observed, status):
     run = run_playbook(replay, transform=request_as, environment_update={"CONVERG_TEST_FIXTURE_DIR": str(captures)})
     result = json.loads((run.root / "published.json").read_text())
     assert result["status"] == status, result["summary"]
+    assert "OpenShift route checks" not in result["summary"]
     assert (run.process.returncode == 0) == (status == "PASS")
     if status == "FAIL":
         assert "STATE_MISMATCH" in result["failure_codes"]
