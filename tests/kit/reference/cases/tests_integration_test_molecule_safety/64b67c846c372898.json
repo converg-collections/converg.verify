@@ -1,0 +1,1 @@
+{"nodeid":"tests/integration/test_molecule_safety.py::test_cleanup_refuses_untrusted_state[exception-read]","sha256":{"/context":"bfd7ca94eb76dbe00512553c87331fd2","/recordings":"37517e5f3dc66819f61f5a7bb8ace192"},"values":{"/recordings":[]}}

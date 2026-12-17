@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_device_schedule.py::test_seal_of_a_plan_without_devices_keeps_one_slot","sha256":{"/context":"452e2e46f80f1e77c4a94e3ccf8135c0","/plans":"051fca955cd79746798d43bea2eea5bd"}}
+{"nodeid":"tests/unit/test_device_schedule.py::test_seal_of_a_plan_without_devices_keeps_one_slot","sha256":{"/context":"452e2e46f80f1e77c4a94e3ccf8135c0","/plans":"44d311ae0a342d29e463adf3d7ee935a"}}
