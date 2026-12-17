@@ -483,7 +483,7 @@ def _withdrawn_rows(item):
                 failure_code=code,
                 detail="a node, neighbor and prefix only the deleted object selected is still " + field,
                 missing_code=code,
-                empty_detail="every combination the deleted object selected is still selected by another RouteAdvertisements",
+                empty_detail="No unique selection matched in this scope. No prefix withdrawal was proven.",
             )
         )
     return tuple(rows)

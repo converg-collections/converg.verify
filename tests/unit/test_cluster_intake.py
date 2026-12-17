@@ -719,8 +719,8 @@ def test_baseline_object_in_another_vrf_selected_nothing_here(callback, kubeconf
                         'lifecycle-a-generated-remaining', before(targetVRF='red'))
     assert result.status == 'PASS', result.summary
     details = ' '.join(finding.detail for finding in result.findings)
-    assert ("scoped by the object's own selectors read before the change (its uid begins 311a2bd4); every "
-            "combination the deleted object selected is still selected by another RouteAdvertisements") in details
+    assert "No unique selection matched in this scope. No prefix withdrawal was proven." in details
+    assert "scoped by the object's own selectors read before the change (its uid begins 311a2bd4)" in details
 
 
 def test_deleted_uid_edit_is_integrity_failure(callback, kubeconfig, monkeypatch, tmp_path):
