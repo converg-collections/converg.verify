@@ -87,8 +87,10 @@ inventory targets only its platform. The top-level `inventory.yml` holds the
 two BGP devices. Replace every value marked `replace`: the address, port, user
 and password of each device. Keep real passwords out of the file. Use your vault.
 
-Verify both device identities with the lab owner. Install their trusted SSH
-host keys in the controller account's known hosts file before connecting.
+For BGP, the two devices must have different serial numbers and different
+management endpoints (host and port). Verify both device identities with
+the lab owner. Install their trusted SSH host keys in the controller
+account's known hosts file before connecting.
 The scenarios require host key checks and disable automatic trust of new
 keys. Keep these settings enabled in every run. Use an account that can read
 the full running configuration. The example compares configuration hashes
@@ -114,7 +116,7 @@ scenario was interrupted, preserve the private
 original working directory, execution ID, inventory and scenario name for
 manual recovery. For the shipped examples only, run `molecule destroy -s bgp-neighbor`
 with the original scenario name. This runs guarded cleanup and resets
-Molecule’s preparation state. The shipped destroy playbook leaves the devices
+the preparation state in Molecule. The shipped destroy playbook leaves the devices
 in place. Other projects may destroy their devices.
 
 If ownership cannot be confirmed, cleanup stops. Review the original

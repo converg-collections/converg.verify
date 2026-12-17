@@ -139,6 +139,10 @@ def check_execution(folder, family, phase, hosts):
     require(scenario.startswith(family + "-") and folder.is_absolute(), "wrong scenario")
     token = execution(folder)
     rows = {h: read_state(h, hosts[h], platform) for h, platform in targets.items()}
+    if family == "bgp":
+        require(all(len({row[key] for row in rows.values()}) == len(targets)
+                    for key in ("endpoint", "device")),
+                "BGP neighbors on ios-01 and eos-01 require distinct devices and management endpoints")
     scope = digest([str(folder), token, {h: row["identity"] for h, row in rows.items()}])
     path = folder.parent / ".converg-ownership"
     path.mkdir(mode=0o700, exist_ok=True)

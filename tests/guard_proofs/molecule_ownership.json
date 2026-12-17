@@ -1,0 +1,37 @@
+[
+  [
+    "example-distinct-endpoints",
+    "extensions/molecule/shared/action_plugins/example_guard.py",
+    "for key in (\"endpoint\", \"device\")",
+    "for key in (\"device\",)",
+    "tests/integration/test_molecule_safety.py::test_bgp_pair_requires_two_distinct_devices[endpoint]"
+  ],
+  [
+    "example-distinct-devices",
+    "extensions/molecule/shared/action_plugins/example_guard.py",
+    "for key in (\"endpoint\", \"device\")",
+    "for key in (\"endpoint\",)",
+    "tests/integration/test_molecule_safety.py::test_bgp_pair_requires_two_distinct_devices[serial]"
+  ],
+  [
+    "example-existing-peer",
+    "extensions/molecule/shared/action_plugins/example_guard.py",
+    "require(not row[\"exists\"],",
+    "require(True,",
+    "tests/integration/test_molecule_safety.py::test_existing_resources_survive[prepare-bgp-neighbor]"
+  ],
+  [
+    "example-preserve-changed-loopback",
+    "extensions/molecule/shared/action_plugins/example_guard.py",
+    "state[\"stage\"] in (\"ready\", \"closed\") and state[\"expected\"] == current",
+    "state[\"stage\"] in (\"ready\", \"closed\")",
+    "tests/integration/test_molecule_safety.py::test_cleanup_preserves_loopback_modified_by_someone_else"
+  ],
+  [
+    "example-requires-repeat",
+    "extensions/molecule/shared/action_plugins/example_guard.py",
+    "count = 1 if folder.name == \"bgp-hidden-failure\" else 2",
+    "count = 1",
+    "tests/integration/test_molecule_example.py::test_skipped_repeat_cannot_verify_the_first_run"
+  ]
+]
