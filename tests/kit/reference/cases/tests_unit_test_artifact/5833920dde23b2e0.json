@@ -1,1 +1,1 @@
-{"nodeid":"tests/unit/test_artifact.py::test_a_failing_result_carries_every_code_in_precedence_order","sha256":{"/context":"f3b63418529b6f3172290854aa39a530","/obligations":"d22bac73ac9d4026d6beced72a2d255e","/published":"96afebd7bc5b3e2a4239bf6046064014"}}
+{"nodeid":"tests/unit/test_artifact.py::test_a_failing_result_carries_every_code_in_precedence_order","sha256":{"/context":"f3b63418529b6f3172290854aa39a530","/obligations":"d22bac73ac9d4026d6beced72a2d255e","/published":"396db3fe0ec2434e264047a6136f8d8b"}}
