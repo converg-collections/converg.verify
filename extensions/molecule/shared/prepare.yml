@@ -1,36 +1,6 @@
 ---
-# Prepare: remove the example neighbors if an earlier run left them, so converge adds them.
-# This playbook runs outside the capture scope (CONVERG_CAPTURE_PLAYBOOKS names
-# converge.yml only), so converg does not record or verify it. converg prints one
-# line at the end that says so.
-- name: Remove the example neighbors before the change
-  hosts: ios-01,eos-01
-  gather_facts: false
-  tasks:
-    - name: Read the IOS-XE BGP configuration
-      cisco.ios.ios_command:
-        commands: ["show running-config | section ^router bgp"]
-      register: ios_bgp
-      when: ansible_network_os == 'cisco.ios.ios'
-
-    - name: Remove the IOS-XE example neighbor
-      cisco.ios.ios_config:
-        parents: ["router bgp {{ bgp_local_as }}"]
-        lines: ["no neighbor {{ bgp_peer_address }}"]
-      when: >-
-        ansible_network_os == 'cisco.ios.ios'
-        and ('neighbor ' ~ bgp_peer_address ~ ' remote-as') in ios_bgp.stdout[0]
-
-    - name: Read the EOS BGP configuration
-      arista.eos.eos_command:
-        commands: ["show running-config section router bgp"]
-      register: eos_bgp
-      when: ansible_network_os == 'arista.eos.eos'
-
-    - name: Remove the EOS example neighbor
-      arista.eos.eos_config:
-        parents: ["router bgp {{ bgp_local_as }}"]
-        lines: ["no neighbor {{ bgp_peer_address }}"]
-      when: >-
-        ansible_network_os == 'arista.eos.eos'
-        and ('neighbor ' ~ bgp_peer_address ~ ' remote-as') in eos_bgp.stdout[0]
+- name: Check neighbor ownership for prepare
+  ansible.builtin.import_playbook: check.yml
+  vars:
+    example_family: bgp
+    example_phase: prepare

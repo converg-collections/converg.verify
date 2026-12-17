@@ -15,6 +15,10 @@
         line: "{{ lookup('ansible.builtin.file', scenario_dir ~ '/ansible-job.log') }}"
       register: converg_checked
 
+    - name: Require the final run of this scenario execution
+      example_guard:
+        phase: verify
+
     - name: Show the evidence check and verdict
       ansible.builtin.debug:
         msg: "{{ converg_checked.converg_check }}: converg {{ converg_checked.converg_status }}"

@@ -1,0 +1,25 @@
+---
+- name: Read every target before checking ownership
+  hosts: "{{ {'bgp': 'ios-01,eos-01', 'vrf': 'router-01'}.get(example_family | default(''), 'localhost') }}"
+  gather_facts: false
+  any_errors_fatal: true
+  strategy: linear
+  tasks:
+    - name: Read the running configuration and serial number privately
+      converg.verify.molecule_snapshot:
+        family: "{{ example_family }}"
+        phase: "{{ example_phase }}"
+      register: example_read
+      no_log: true
+
+- name: Check the complete set of target devices on the controller
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  any_errors_fatal: true
+  tasks:
+    - name: Check this execution and the state of every target
+      example_guard:
+        family: "{{ example_family }}"
+        phase: "{{ example_phase }}"
+      register: example_permit

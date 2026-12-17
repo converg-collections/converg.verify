@@ -1,5 +1,11 @@
 # converg with Molecule
 
+**Use only dedicated, disposable lab devices.** The 0.1.0 examples can delete
+existing configuration. An upgrade leaves old working copies unchanged.
+Preserve them with their evidence. Use a fresh directory for these examples.
+Only one person and one scenario may change the lab at a time. Another
+writer can change a device between a read and a write.
+
 These scenarios run converg inside Molecule, against devices you already have.
 Each scenario makes one change with the vendor modules, then runs the converg
 verification role in the same playbook. converg reads the devices after the
@@ -30,8 +36,7 @@ Copy the `extensions` directory to a working directory and run Molecule there,
 so the files Molecule and converg write stay out of the installed collection:
 
 ```sh
-cp -r <collections path>/ansible_collections/converg/verify/extensions ./converg-example
-cd converg-example
+work=$(mktemp -d) && cp -r /path/to/collections/ansible_collections/converg/verify/extensions "$work/converg-example" && cd "$work/converg-example"
 ```
 
 Run every `molecule` command from `converg-example`, the directory that holds
@@ -81,8 +86,41 @@ inventory targets only its platform. The top-level `inventory.yml` holds the
 two BGP devices. Replace every value marked `replace`: the address, port, user
 and password of each device. Keep real passwords out of the file. Use your vault.
 
-The example connects with `host_key_checking` turned off, in each
-`molecule.yml`. Remove that line for devices whose keys you already know.
+Verify both device identities with the lab owner. Install their trusted SSH
+host keys in the controller account's known hosts file before connecting.
+The scenarios require host key checks and disable automatic trust of new
+keys. Keep these settings enabled in every run. Use an account that can read
+the full running configuration. The example compares configuration hashes
+before and after each change. Keep fact caching in memory. Leave Ansible
+debug mode and persistent command logging off. Console and log verbosity
+must both be below 5. Higher settings can expose the running configuration.
+The examples refuse these settings before asking for configuration.
+
+### Ownership and recovery
+
+Set a fresh execution ID for each test. The commands below generate it with
+Python. Keep its value until cleanup succeeds. It identifies the entire
+scenario. Each change step has a separate Converg run ID. Before each test,
+save the working directory path, the execution ID and the scenario name in
+a private record. Ask the lab owner to keep a copy of the starting configuration.
+If the shell closes, return to that directory and export the same value
+of `CONVERG_EXAMPLE_RUN` before recovery.
+
+If a target is occupied, missing or unreadable, inspect it with the lab
+owner. Do not remove a conflicting object to make a test pass. If the
+scenario was interrupted, preserve the private
+`molecule/.converg-ownership/` directory and all evidence. Use the
+original working directory, execution ID, inventory and scenario name for
+manual recovery. For the shipped examples only, run `molecule destroy -s bgp-neighbor`
+with the original scenario name. This runs guarded cleanup and resets
+Molecule’s preparation state. The shipped destroy playbook leaves the devices
+in place. Other projects may destroy their devices.
+
+If ownership cannot be confirmed, cleanup stops. Review the original
+job log and compare the current device state with the starting state.
+Have the lab owner restore the disposable lab before using a fresh working
+directory. Never use an old ID to start a new test. A verification PASS
+alone does not show that cleanup succeeded.
 
 ### The one-device VRF change
 
@@ -116,6 +154,7 @@ Use the AS each router already runs. The change adds a neighbor with
 ## One IOS-XE device: vrf-ios-xe
 
 ```sh
+export CONVERG_EXAMPLE_RUN="$(python -c 'import secrets; print(secrets.token_hex(16))')"
 molecule test -s vrf-ios-xe
 ```
 
@@ -129,8 +168,8 @@ IOS-XE tasks give the VRF an IPv4 family with the route targets in
 `vrf_rt_export` and `vrf_rt_import`. The module sends nothing for a family with
 no settings, so the family needs the route targets.
 
-Prepare removes the VRF and the loopback if an earlier run left them, then
-creates the loopback outside any VRF. Cleanup removes both.
+Preparation requires an unused VRF name and loopback. It creates the
+loopback outside any VRF. Cleanup checks ownership before removing either.
 IOS-XE removes an interface's addresses when it joins a VRF, so the address
 task runs after the join.
 
@@ -163,14 +202,15 @@ verified-leaf proof contract and do not establish that later contract.
 ## One EOS device: vrf-eos
 
 ```sh
+export CONVERG_EXAMPLE_RUN="$(python -c 'import secrets; print(secrets.token_hex(16))')"
 molecule test -s vrf-eos
 ```
 
 The change creates the VRF with its route distinguisher, puts the loopback
 interface in it, and then gives the loopback its address. It uses
 `arista.eos.eos_vrf_global`, `arista.eos.eos_vrf` and
-`arista.eos.eos_l3_interfaces`. Prepare removes the VRF and loopback left by an
-earlier run, then creates the loopback outside any VRF. Cleanup removes both.
+`arista.eos.eos_l3_interfaces`. Preparation refuses existing objects. It
+creates the loopback outside any VRF. Cleanup checks ownership first.
 EOS removes an interface's addresses when it joins a VRF, so the address task
 runs after the join.
 
@@ -263,13 +303,14 @@ converg FAIL: EVIDENCE_UNAVAILABLE: Loopback101 / connected_prefix_present: unre
 ## Two devices: bgp-neighbor
 
 ```sh
+export CONVERG_EXAMPLE_RUN="$(python -c 'import secrets; print(secrets.token_hex(16))')"
 molecule test -s bgp-neighbor
 ```
 
 What you see, step by step:
 
 1. create and destroy do nothing. The devices already exist.
-2. prepare removes the example neighbors if an earlier run left them. Create,
+2. prepare checks that both neighbors are absent before any write. Create,
    prepare, cleanup and destroy run outside the capture scope. Each prints a
    line with its playbook name. For prepare:
    `converg: prepare.yml ran outside the capture scope (CONVERG_CAPTURE_PLAYBOOKS=converge.yml); its tasks were not verified.`
@@ -280,7 +321,7 @@ What you see, step by step:
    verifies the network again, under a new run id, and prints PASS again.
 5. verify checks the evidence of the last run and requires PASS. The task
    prints `MATCH: converg PASS` at default verbosity.
-6. cleanup removes the example neighbors.
+6. cleanup removes only the neighbors this scenario created and checks restoration.
 
 `molecule test` exits 0.
 
@@ -295,6 +336,7 @@ The role also prints the evidence head after the scope.
 ## Two devices: bgp-hidden-failure
 
 ```sh
+export CONVERG_EXAMPLE_RUN="$(python -c 'import secrets; print(secrets.token_hex(16))')"
 molecule test -s bgp-hidden-failure
 ```
 
@@ -308,9 +350,9 @@ converg FAIL: AUTOMATION_FAILED: task <n> 'Ask EOS for a second BGP AS and ignor
 ```
 
 The converge step fails with exit 2. Molecule skips verify, runs cleanup and
-destroy to clean up, and `molecule test` exits 2. Cleanup removes the example
-neighbors. With `molecule test --destroy=never` nothing is cleaned up: run
-`molecule cleanup -s bgp-hidden-failure` yourself.
+destroy to clean up, and `molecule test` exits 2. Cleanup checks ownership before removing
+the example neighbors. With `molecule test --destroy=never` nothing is cleaned up: run
+`molecule destroy -s bgp-hidden-failure` with the original execution ID.
 
 ## What converg checks, and when
 
@@ -318,7 +360,7 @@ A converg FAIL fails the converge step, so `molecule test` stops at converge and
 verify does not run. Verify never sees a FAIL run followed by a later PASS run in
 the same test: the FAIL is caught at converge.
 
-Verify checks the last witnessed run. That is the run named by the last
+Verify requires the final run ID recorded for this scenario execution. That is the run named by the last
 evidence line in `ansible-job.log`. For `vrf-ios-xe` and `bgp-neighbor`, this is
 the run made by idempotence. For `vrf-eos`, it is the second converge step.
 The check fails unless that run's files are the bytes converg recorded and its
@@ -344,16 +386,17 @@ output, a record the controller user cannot change.
 
 ## Files to keep out of git
 
-Add these three to `.gitignore`:
+Keep the following entries in `.gitignore`.
 
 ```text
 .converg/
+.converg-ownership/
 converg-artifacts/
 ansible-job.log
 ```
 
-They grow with every `molecule test`. Delete all three or none: the check
-refuses a log line whose run is gone.
+Keep the evidence, run directories and job log together. Preserve the
+ownership record until the lab owner has confirmed restoration.
 
 ## When converge fails for another reason
 

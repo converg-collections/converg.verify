@@ -1,39 +1,42 @@
 ---
-# Cleanup: remove the VRF and the loopback after verify.
-# This playbook runs outside the capture scope (CONVERG_CAPTURE_PLAYBOOKS names
-# converge.yml only), so converg does not record or verify it.
-- name: Remove the VRF and the loopback
-  hosts: vrf_device
+- name: Check VRF ownership for cleanup
+  ansible.builtin.import_playbook: ../shared/check.yml
+  vars:
+    example_family: vrf
+    example_phase: cleanup
+
+- name: Remove only objects confirmed for this execution
+  hosts: router-01
   gather_facts: false
+  any_errors_fatal: true
   tasks:
-    - name: Read the VRFs and interfaces on IOS-XE
-      cisco.ios.ios_command:
-        commands: ["show vrf", "show running-config | include ^interface"]
-      register: ios_state
-      when: ansible_network_os == 'cisco.ios.ios'
+    - name: Require permission from this playbook before changing the device
+      ansible.builtin.assert:
+        that:
+          - hostvars['localhost'].example_permit.phase | default('') == 'cleanup'
+          - inventory_hostname in hostvars['localhost'].example_permit.targets
+        fail_msg: "Refusing to change {{ inventory_hostname }} without a complete ownership check."
 
-    - name: Remove the VRF on IOS-XE
+    - name: Remove the owned IOS-XE configuration
       cisco.ios.ios_config:
-        lines: ["no vrf definition {{ vrf_name }}"]
-      when: ansible_network_os == 'cisco.ios.ios' and vrf_name in ios_state.stdout[0].split()
+        lines: >-
+          {{ ['no interface ' ~ vrf_loopback] +
+             (['no vrf definition ' ~ vrf_name] if hostvars['localhost'].example_permit.owned == 'vrf' else []) }}
+      when:
+        - ansible_network_os == 'cisco.ios.ios'
+        - hostvars['localhost'].example_permit.owned in ['vrf', 'loopback']
 
-    - name: Remove the loopback on IOS-XE
-      cisco.ios.ios_config:
-        lines: ["no interface {{ vrf_loopback }}"]
-      when: ansible_network_os == 'cisco.ios.ios' and vrf_loopback in ios_state.stdout[1].split()
-
-    - name: Read the VRFs and interfaces on EOS
-      arista.eos.eos_command:
-        commands: ["show vrf", "show running-config | include ^interface"]
-      register: eos_state
-      when: ansible_network_os == 'arista.eos.eos'
-
-    - name: Remove the VRF on EOS
+    - name: Remove the owned EOS configuration
       arista.eos.eos_config:
-        lines: ["no vrf instance {{ vrf_name }}"]
-      when: ansible_network_os == 'arista.eos.eos' and vrf_name in eos_state.stdout[0].split()
+        lines: >-
+          {{ ['no interface ' ~ vrf_loopback] +
+             (['no vrf instance ' ~ vrf_name] if hostvars['localhost'].example_permit.owned == 'vrf' else []) }}
+      when:
+        - ansible_network_os == 'arista.eos.eos'
+        - hostvars['localhost'].example_permit.owned in ['vrf', 'loopback']
 
-    - name: Remove the loopback on EOS
-      arista.eos.eos_config:
-        lines: ["no interface {{ vrf_loopback }}"]
-      when: ansible_network_os == 'arista.eos.eos' and vrf_loopback in eos_state.stdout[1].split()
+- name: Check VRF ownership for restored
+  ansible.builtin.import_playbook: ../shared/check.yml
+  vars:
+    example_family: vrf
+    example_phase: restored

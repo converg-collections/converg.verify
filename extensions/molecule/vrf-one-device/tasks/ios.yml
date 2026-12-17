@@ -7,6 +7,7 @@
         - name: "{{ vrf_name }}"
           rd: "{{ vrf_rd }}"
     state: merged
+  register: example_ios_change
 
 # IOS-XE refuses an address on a member of a VRF with no IPv4 family. A family the
 # module sends must carry a child, so it carries the VRF's route targets.

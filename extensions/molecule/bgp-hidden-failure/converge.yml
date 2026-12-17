@@ -1,10 +1,24 @@
 ---
+- name: Check neighbor ownership for change
+  ansible.builtin.import_playbook: ../shared/check.yml
+  vars:
+    example_family: bgp
+    example_phase: change
+
 # The same change, plus one vendor task that fails and is ignored. Ansible's summary
 # reports no failure. converg reads the captured result and fails the run.
 - name: Peer the two routers and hide a failed vendor task
   hosts: ios-01,eos-01
   gather_facts: false
+  any_errors_fatal: true
   tasks:
+    - name: Require permission from this playbook before changing the device
+      ansible.builtin.assert:
+        that:
+          - hostvars['localhost'].example_permit.phase | default('') == 'change'
+          - inventory_hostname in hostvars['localhost'].example_permit.targets
+        fail_msg: "Refusing to change {{ inventory_hostname }} without a complete ownership check."
+
     - name: Add the BGP neighbor on each router
       ansible.builtin.import_tasks: ../shared/neighbors.yml
 
@@ -20,9 +34,17 @@
               remote_as: "{{ bgp_peer_as }}"
         state: merged
       ignore_errors: true
-      when: ansible_network_os == 'arista.eos.eos'
+      when:
+        - ansible_network_os == 'arista.eos.eos'
+        - hostvars['localhost'].example_permit.phase == 'change'
+        - inventory_hostname in hostvars['localhost'].example_permit.targets
 
-# The role runs after the ignored task, so this file does not import change.yml.
+- name: Check neighbor ownership for changed
+  ansible.builtin.import_playbook: ../shared/check.yml
+  vars:
+    example_family: bgp
+    example_phase: changed
+
 - name: Verify the change reached the network
   hosts: localhost
   connection: local

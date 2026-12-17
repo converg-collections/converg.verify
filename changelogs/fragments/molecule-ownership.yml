@@ -1,0 +1,5 @@
+bugfixes:
+  - The Molecule examples refuse existing neighbors, VRFs and loopbacks. Cleanup checks that the same execution created the resources and that the device configuration still matches.
+  - Molecule verification now requires evidence from the final change in the current test.
+known_issues:
+  - Old copies can delete existing configuration. Copy the updated Molecule examples into a fresh directory. Use trusted SSH host keys and set a fresh CONVERG_EXAMPLE_RUN for each test. Keep that value for recovery.

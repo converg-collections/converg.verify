@@ -60,6 +60,7 @@ build_ignore:
   - tests/output
   # Files that converg and Molecule write when the shipped example runs.
   - "**/.converg"
+  - "**/.converg-ownership"
   - "**/converg-artifacts"
   - "**/ansible-job.log"
   - "**/__pycache__"

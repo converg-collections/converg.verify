@@ -13,3 +13,4 @@ dist/
 .collections/
 .build/
 .work/
+.converg-ownership/
