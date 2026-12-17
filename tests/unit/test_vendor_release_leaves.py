@@ -1,4 +1,4 @@
-"""Leaves added by cisco.ios 11.7.0 are named in coverage and leave other intent unchanged.
+"""Check coverage when the installed cisco.ios release adds or removes options.
 
 Each task runs through the capture callback, so its arguments are rebuilt and validated
 by the installed vendor argument spec. On cisco.ios 11.4.2 the new options do not exist:
@@ -6,6 +6,7 @@ the module would reject the task, and converg withholds its arguments as a whole
 """
 import pytest
 from ansible_collections.converg.verify.plugins.plugin_utils import planning
+from direct_execution import run_module
 from test_capture_arguments import callback, make_result, records  # noqa: F401
 from test_seal_logic import HOSTVARS
 from test_vrf_coverage import installed_version
@@ -13,7 +14,7 @@ from test_vrf_coverage import installed_version
 L3 = 'cisco.ios.ios_l3_interfaces'
 BGP = 'cisco.ios.ios_bgp_global'
 # Whether the installed cisco.ios argument spec accepts the new options.
-ACCEPTS_NEW_LEAVES = {'11.4.2': False, '11.7.0': True, '11.7.1': True}
+ACCEPTS_NEW_LEAVES = {'11.4.2': False, '11.7.0': True, '11.7.1': True, '12.0.0': True}
 
 
 def l3(state='merged', **leaves):
@@ -100,6 +101,38 @@ def test_new_leaf_is_named_and_other_intent_is_unchanged(callback, case):  # noq
     assert new_paths and sorted(item['path'] for item in added) == new_paths
     assert all(item['disposition'] == 'unclaimed' and item['reason'] == reason for item in added), added
     proof_adds_only(base, plan, new_paths, reason)
+
+
+@pytest.mark.parametrize('args', [
+    bgp(bmp={'server': 1}),
+    bgp(bmp={'server': 1, 'server_options': {'activate': True}}),
+    bgp({'bmp_activate': {'server': 1}}),
+], ids=['bmp-server', 'bmp-server-options', 'neighbor-bmp-server'])
+def test_removed_bmp_options_cannot_claim_a_neighbor(callback, args):  # noqa: F811
+    """cisco.ios 12 removed the singular BGP Monitoring Protocol server options."""
+    version = installed_version('ios')
+    assert version in ACCEPTS_NEW_LEAVES, f'no expectation for cisco.ios {version}'
+    result = run_module(BGP, args, request_invocation=False)
+    if version == '12.0.0':
+        assert result['failed'] and 'server' in result['msg']
+        record, plan = plan_for(callback, BGP, args)
+        assert not record['args_available'] and not plan.obligations
+        assert [(item['path'], item['disposition'], item['reason']) for item in plan.coverage] == [
+            (None, 'unclaimed', 'arguments_withheld')]
+        callback.v2_runner_on_failed(make_result(BGP, args, result), ignore_errors=True)
+        failed = {**records()[-1], 'host': 'ios-01'}
+        rejected = planning.build_plan([failed], HOSTVARS)
+        assert not rejected.obligations
+        assert [code for code, _ in rejected.problems] == ['AUTOMATION_FAILED']
+        return
+    assert not result.get('failed')
+    record, plan = plan_for(callback, BGP, args)
+    _, base = plan_for(callback, BGP, bgp())
+    assert record['args_available'] and base.obligations
+    assert without_coverage(plan) == without_coverage(base)
+    added = [item for item in plan.coverage if item not in base.coverage]
+    assert added and all(item['disposition'] == 'unclaimed' and item['reason'] == 'no_admission_for_leaf'
+                         for item in added)
 
 
 def test_integer_local_as_keeps_the_same_named_coverage_on_both_versions(callback):  # noqa: F811
